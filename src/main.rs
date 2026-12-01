@@ -34,6 +34,7 @@ mod mail_navigation;
 mod mail_render_projection;
 mod mail_scope;
 mod mail_setup;
+mod news_groups;
 mod mail_view_model;
 mod mail_work;
 mod message_appearance;
@@ -7476,6 +7477,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     );
     mail_setup::register(&app, &runtime);
     mail_setup::register_local_folder(&app, &runtime);
+    news_groups::register(&app, &state, &runtime);
     let begin_exchange = exchange_controller::register(
         &app,
         &state,

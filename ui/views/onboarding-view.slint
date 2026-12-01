@@ -35,6 +35,7 @@ export component OnboardingView inherits Rectangle {
     callback submit-oauth-redirect(string);
     callback import-mail-certificate();
     callback browse-local-folder(bool);
+    callback news-group-action(string, string);
     in-out property <string> imap-security: "auto";
     in-out property <string> smtp-security: "auto";
     in-out property <string> trusted-certificate-pem;
@@ -292,6 +293,7 @@ export component OnboardingView inherits Rectangle {
                     email-edited(value) => { root.suggest-account-settings(value); }
                     import-certificate => { root.import-mail-certificate(); }
                     browse-local-folder(file) => { root.browse-local-folder(file); }
+                    news-group-action(action, value) => { root.news-group-action(action, value); }
                 }
                 Rectangle { height: 2px; }
                 if root.show-account-status && root.status != "" : OnScreenSurface {

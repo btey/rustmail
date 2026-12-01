@@ -1,4 +1,4 @@
-import { VerticalBox, HorizontalBox, ScrollView, ComboBox, Switch } from "std-widgets.slint";
+import { VerticalBox, HorizontalBox, ScrollView, ComboBox, Switch, ListView } from "std-widgets.slint";
 import { Button } from "button.slint";
 import { FormField, SettingsNavItem } from "settings-components.slint";
 import { MailSecurityFields } from "mail-security-fields.slint";
@@ -39,6 +39,9 @@ export component AccountSetupForm inherits Rectangle {
     callback import-certificate();
     // Opens a file chooser; the argument says whether to pick a single file (mbox).
     callback browse-local-folder(bool);
+    // "browse" with a search text loads the groups the server offers; "toggle" with a
+    // group name subscribes to it or drops it.
+    callback news-group-action(string, string);
 
     in-out property <string> picked: "account";
     private property <[string]> ids: root.limited
@@ -276,6 +279,29 @@ export component AccountSetupForm inherits Rectangle {
                             placeholder: @tr("comp.lang.rust, alt.test");
                             label-color: root.label-color;
                             edited(value) => { root.advanced.news-groups = value; }
+                        }
+                        if root.news : HorizontalBox {
+                            padding: 0px;
+                            height: 40px;
+                            spacing: 10px;
+                            FormField { enabled: root.enabled; horizontal-stretch: 1; label: @tr("Find groups on the server"); value: root.advanced.news-group-filter; placeholder: @tr("rust, comp.lang.*"); label-color: root.label-color; edited(value) => { root.advanced.news-group-filter = value; } }
+                            Button { width: max(120px, self.content-width + 28px); height: 40px; text: root.advanced.news-groups-busy ? @tr("Loading…") : @tr("Browse groups"); enabled: root.enabled && !root.advanced.news-groups-busy && root.imap-host != ""; clicked => { root.news-group-action("browse", root.advanced.news-group-filter); } }
+                        }
+                        if root.news && root.advanced.news-group-choices.length > 0 : Rectangle {
+                            height: 150px;
+                            border-width: 1px;
+                            border-color: root.muted-text.transparentize(0.6);
+                            border-radius: 8px;
+                            ListView {
+                                for choice in root.advanced.news-group-choices : Rectangle {
+                                    height: 32px;
+                                    background: area.has-hover ? root.accent-soft : transparent;
+                                    area := TouchArea { enabled: root.enabled; clicked => { root.news-group-action("toggle", choice.name); } }
+                                    Text { x: 10px; y: 0px; width: 22px; height: parent.height; vertical-alignment: center; text: choice.picked ? "✓" : ""; color: root.accent; font-weight: 700; }
+                                    Text { x: 34px; y: 0px; width: parent.width * 0.45; height: parent.height; vertical-alignment: center; text: choice.name; color: root.body-text; overflow: elide; }
+                                    Text { x: 34px + parent.width * 0.45 + 6px; y: 0px; width: parent.width - self.x - 8px; height: parent.height; vertical-alignment: center; text: choice.description; color: root.muted-text; font-size: TypeScale.caption; overflow: elide; }
+                                }
+                            }
                         }
                         if root.news : Text {
                             text: @tr("Separate groups with commas or spaces; a pasted .newsrc works too. To start a new discussion, address the message to group.name@news; replies go to the group they answer.");

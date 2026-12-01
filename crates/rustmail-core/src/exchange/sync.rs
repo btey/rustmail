@@ -1364,6 +1364,7 @@ async fn apply(
     let role = folder.role;
     let cache_dir = ctx.paths.mail_dir(account_id);
     let remind = config.settings.connection.exchange.flag_reminders;
+    let clear_completes = config.settings.connection.exchange.flag_clear_completes;
     let (threads, reminders, settled) = ctx
         .db
         .write(move |conn| {
@@ -1430,6 +1431,10 @@ async fn apply(
                         if has_pending_action(&tx, *local_id)? {
                             continue;
                         }
+                        // Flagged here before this change? Then a flag that is
+                        // gone (cleared, not completed) was cleared elsewhere.
+                        let was_flagged = repo::messages::get_row(&tx, *local_id)?
+                            .is_some_and(|row| row.is_starred);
                         repo::messages::set_flags(&tx, *local_id, message.is_read, message.flagged)?;
                         sync_categories(&tx, account_id, *local_id, &message.categories)?;
                         if *local_folder != folder_id {
@@ -1447,10 +1452,11 @@ async fn apply(
                             if let Some(due) = reminder_due(remind, message, now) {
                                 reminders.push((thread_id, due));
                             }
-                            if remind && (message.flag_complete || message.flagged) {
+                            let cleared = clear_completes && was_flagged && !message.flagged;
+                            if remind && (message.flag_complete || message.flagged || cleared) {
                                 settled.push((
                                     thread_id,
-                                    message.flag_complete,
+                                    message.flag_complete || cleared,
                                     message.flag_due_ms,
                                 ));
                             }

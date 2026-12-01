@@ -1186,6 +1186,19 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// The groups a news server offers (name, description), for choosing
+    /// subscriptions before the account exists.
+    pub async fn list_news_groups(
+        &self,
+        args: AddPasswordAccountArgs,
+        pattern: Option<String>,
+    ) -> Result<Vec<(String, String)>, String> {
+        self.core
+            .list_news_groups(&args, pattern.as_deref())
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     /// The subscriptions of all news accounts as `.newsrc` text, if any.
     pub async fn export_newsrc(&self) -> Result<Option<String>, String> {
         self.core.export_newsrc().await.map_err(|error| error.to_string())

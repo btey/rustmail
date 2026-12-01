@@ -1183,6 +1183,80 @@ async fn a_task_made_from_a_flag_follows_the_flag_but_a_task_made_by_hand_does_n
 }
 
 #[tokio::test]
+async fn a_cleared_flag_finishes_its_task_only_when_the_switch_is_on() {
+    use rustmail_core::tasks::ColumnKind;
+    let run = |clear_completes: bool| async move {
+        let due = (chrono::Utc::now() + chrono::Duration::days(3))
+            .format("%Y-%m-%dT%H:%M:%S.0000000")
+            .to_string();
+        let raw = mail("Soon", "a@example.org").replacen(
+            "Subject:",
+            &format!("X-Test-Flag-Due: {due}\r\nSubject:"),
+            1,
+        );
+        let flagged = Msg {
+            id: "F1".into(),
+            folder: "inbox",
+            read: false,
+            flagged: true,
+            categories: "",
+            raw,
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let shared: Shared = Arc::new(Mutex::new(State {
+            messages: vec![flagged],
+            ..State::default()
+        }));
+        let base = serve(shared.clone()).await;
+        let core = start(temp.path()).await;
+        let account = add_with(
+            &core,
+            ExchangeSettings {
+                flag_reminders: true,
+                flag_clear_completes: clear_completes,
+                ..settings(&base)
+            },
+        )
+        .await;
+        core.sync_now(Some(account.id)).await.unwrap();
+        let kinds = |core: Core| async move {
+            core.task_threads(None)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|t| (t.title, t.status_kind))
+                .collect::<Vec<_>>()
+        };
+        let before = kinds(core.clone()).await;
+        assert_eq!(before.len(), 1, "{before:?}");
+        assert_ne!(before[0].1, ColumnKind::Done);
+        // The flag is cleared in Outlook: not flagged, not completed.
+        {
+            let mut state = shared.lock().unwrap();
+            let mut cleared = Msg {
+                id: "F1".into(),
+                folder: "inbox",
+                read: false,
+                flagged: false,
+                categories: "",
+                raw: mail("Soon", "a@example.org"),
+            };
+            cleared.flagged = false;
+            state.pending.push(("inbox", message_json(&cleared)));
+        }
+        core.sync_now(Some(account.id)).await.unwrap();
+        let after = kinds(core.clone()).await;
+        (temp, core, after)
+    };
+    let (_keep_off, _core_off, off) = run(false).await;
+    assert_eq!(off.len(), 1, "{off:?}");
+    assert_ne!(off[0].1, ColumnKind::Done, "{off:?}");
+    let (_keep_on, _core_on, on) = run(true).await;
+    assert_eq!(on.len(), 1, "{on:?}");
+    assert_eq!(on[0].1, ColumnKind::Done, "{on:?}");
+}
+
+#[tokio::test]
 async fn first_sync_reads_folders_roles_flags_and_bodies() {
     let temp = tempfile::tempdir().unwrap();
     let shared = seeded();

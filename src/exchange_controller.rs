@@ -300,6 +300,7 @@ pub(super) fn begin(
         let days = |text: slint::SharedString| text.trim().parse::<u32>().unwrap_or(0);
         let (past_days, future_days) = (days(ui.get_calendar_past()), days(ui.get_calendar_future()));
         let flag_reminders = ui.get_flag_reminders();
+        let flag_clear_completes = ui.get_flag_clear_completes();
         let limit_kb = days(ui.get_message_limit()).saturating_mul(1024);
         let body_days = days(ui.get_body_days());
         if unchanged {
@@ -328,6 +329,13 @@ pub(super) fn begin(
                     .await
                 {
                     tracing::warn!("could not save the flag reminders switch: {error}");
+                }
+                if let Err(error) = core
+                    .file_core()
+                    .set_exchange_flag_clear_completes(account_id, flag_clear_completes)
+                    .await
+                {
+                    tracing::warn!("could not save the flag clear switch: {error}");
                 }
                 if let Err(error) = core
                     .file_core()
@@ -533,6 +541,7 @@ pub(super) fn register(
                 ui.set_calendar_past(days(settings.calendar_past_days).into());
                 ui.set_calendar_future(days(settings.calendar_future_days).into());
                 ui.set_flag_reminders(settings.flag_reminders);
+                ui.set_flag_clear_completes(settings.flag_clear_completes);
                 ui.set_message_limit(days(settings.message_limit_kb.div_ceil(1024)).into());
                 ui.set_body_days(days(settings.body_days).into());
                 ui.set_force_sign_in(force);

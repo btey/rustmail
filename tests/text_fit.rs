@@ -30,11 +30,11 @@ use rustmail::{
     CalendarEventRow, CalendarSourceRow, CalendarWeekDay, ContactAccountRow, ContactRow,
     ContactSidebarRow, ContactSidebarRowKind, EmailRow, ExchangeSetupUi, LinkRow, LinkedTask,
     LocalizedMessage, MailAttachment, MailAttachments, MailLabelRow, MailListEntry, MailProfileRow,
-    MailboxRow, MotionSettings, ScheduledRow, ScheduledUi, SendUndoUi, SidebarRow, SidebarRowKind,
-    StorageUsageRow, TaskCardRow, TaskChipEntry, TaskChipRow, TaskChips, TaskColumnRow,
-    TaskComposeUi, TaskDetailRow, TaskFromMail, TaskNavRow, TaskReplyUi, TasksUi, ThreadMessageRow,
-    TimelineBarRow, TimelineDayRow, TimelineEdgeRow, TimelineEventRow, TimelineLinkRow,
-    TimelinePinRow,
+    MailboxRow, MotionSettings, NewsGroupChoice, ScheduledRow, ScheduledUi, SendUndoUi, SidebarRow,
+    SidebarRowKind, StorageUsageRow, TaskCardRow, TaskChipEntry, TaskChipRow, TaskChips,
+    TaskColumnRow, TaskComposeUi, TaskDetailRow, TaskFromMail, TaskNavRow, TaskReplyUi, TasksUi,
+    ThreadMessageRow, TimelineBarRow, TimelineDayRow, TimelineEdgeRow, TimelineEventRow,
+    TimelineLinkRow, TimelinePinRow,
 };
 use slint::platform::{
     Platform, WindowAdapter,
@@ -989,6 +989,35 @@ fn states() -> Vec<State> {
         state("onboarding pop3 account", |app| {
             app.set_connected_accounts(model(Vec::new()));
             app.set_account_protocol("pop3".into());
+        }),
+        state("onboarding news account with the server's groups", |app| {
+            app.set_connected_accounts(model(Vec::new()));
+            app.set_account_protocol("news".into());
+            app.set_imap_host("news.example.org".into());
+            let mut advanced = app.get_advanced();
+            advanced.news_group_filter = "comp.lang.*".into();
+            advanced.news_groups = "comp.lang.rust".into();
+            advanced.news_group_choices = model(vec![
+                NewsGroupChoice {
+                    name: "comp.lang.rust".into(),
+                    description: "Discussion of the Rust programming language and its tools".into(),
+                    picked: true,
+                },
+                NewsGroupChoice {
+                    name: "comp.lang.functional.programming.announce.moderated".into(),
+                    description: "Ankündigungen · Annonces · Anuncios · Duyurular".into(),
+                    picked: false,
+                },
+            ]);
+            app.set_advanced(advanced);
+        }),
+        state("onboarding news account loading groups", |app| {
+            app.set_connected_accounts(model(Vec::new()));
+            app.set_account_protocol("news".into());
+            app.set_imap_host("news.example.org".into());
+            let mut advanced = app.get_advanced();
+            advanced.news_groups_busy = true;
+            app.set_advanced(advanced);
         }),
         state("onboarding local account", |app| {
             app.set_connected_accounts(model(Vec::new()));

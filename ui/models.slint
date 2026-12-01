@@ -196,6 +196,13 @@ export struct ThreadMessageRow {
     selected: bool,
 }
 
+// One newsgroup offered by a news server, with whether it is subscribed.
+export struct NewsGroupChoice {
+    name: string,
+    description: string,
+    picked: bool,
+}
+
 // Per-account options beyond host, port and encryption. Empty strings mean
 // "default"; the Rust side parses them back into MailConnectionSettings.
 export struct AdvancedOptions {
@@ -230,6 +237,10 @@ export struct AdvancedOptions {
     local_format: string,
     // News accounts: subscribed newsgroups, separated by commas, spaces or new lines.
     news_groups: string,
+    // The server's groups shown for choosing, the search text, and whether the list is loading.
+    news_group_choices: [NewsGroupChoice],
+    news_group_filter: string,
+    news_groups_busy: bool,
     // POP3 accounts: keep mail on the server, delete it after N days (empty or 0: never),
     // skip messages larger than N KiB (empty or 0: no limit), log in to POP3 before sending.
     pop3_leave_on_server: bool,

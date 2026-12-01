@@ -427,6 +427,7 @@ export component SettingsDialog inherits Rectangle {
     callback submit_oauth_redirect(string);
     callback import_mail_certificate();
     callback browse_local_folder(bool);
+    callback news_group_action(string, string);
     in-out property <string> imap_host: "";
     in-out property <string> imap_port: "993";
     in-out property <string> smtp_host: "";
@@ -2231,6 +2232,27 @@ export component SettingsDialog inherits Rectangle {
                                         alignment: start;
                                         Button { text: @tr("Back up local mail"); width: max(150px, self.content-width + 28px); clicked => { root.backup_local_mail(); } }
                                         Button { text: @tr("Restore local mail"); width: max(150px, self.content-width + 28px); clicked => { root.restore_local_mail(); } }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: max(root.compact ? 190px : 140px, self.preferred-height);
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 15px;
+                                    padding-right: 20px;
+                                    padding-bottom: 15px;
+                                    padding-left: 20px;
+                                    spacing: 8px;
+                                    Text { text: @tr("Newsgroups"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    Text { text: @tr("Save the groups of your news accounts as a .newsrc file for tin, slrn or Claws Mail. Read marks are not included."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
                                         Button { text: @tr("Export .newsrc"); width: max(130px, self.content-width + 28px); clicked => { root.export_newsrc(); } }
                                     }
                                 }
@@ -2810,6 +2832,7 @@ export component SettingsDialog inherits Rectangle {
                             email-edited(value) => { root.suggest_account_settings(value); }
                             import-certificate => { root.import_mail_certificate(); }
                             browse-local-folder(file) => { root.browse_local_folder(file); }
+                            news-group-action(action, value) => { root.news_group_action(action, value); }
                         }
 
                         if root.show_account_status && root.sync_status != "" : OnScreenSurface {

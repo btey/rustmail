@@ -25,7 +25,7 @@ import { LoadingSkeletonBlock } from "components/loading-skeleton.slint";
 import { AccountRow, AdvancedOptions, CalendarAgendaRow, CalendarAgendaFilterRow, CalendarDay, CalendarEventRow, CalendarSourceRow, CalendarWeekDay, ComposeAttachment, ComposeContact, ComposeEditorTile, ContactSidebarRow, ContactRow, EmailLink, EmailRow, EmailTemplateRow, EmailTile, LocalizedMessage, MailListEntry, MailProfileRow, SidebarRow, MailLabelRow, StorageUsageRow, ThreadMessageRow, RecipientGroup } from "models.slint";
 export { EmailReader, ReaderCaret, ReaderImage, ReaderItem, MailDragApi } from "models.slint";
 export { MailListNavigation, MailNavigationTarget } from "models.slint";
-export { ThreadMessageRow, StorageUsageRow } from "models.slint";
+export { ThreadMessageRow, StorageUsageRow, NewsGroupChoice } from "models.slint";
 export { CalendarAgendaNavigation } from "components/calendar-agenda.slint";
 import { FunctionalCalendarView } from "components/calendar.slint";
 import { CompactProductNav, ProductRail, WindowTopBar } from "components/workspace-navigation.slint";
@@ -329,6 +329,13 @@ export global I18n {
         if (key == "Import tasks") { return @tr("Import tasks"); }
         if (key == "Rustmail tasks") { return @tr("Rustmail tasks"); }
         if (key == "Tasks exported.") { return @tr("Tasks exported."); }
+        if (key == "Enter the news server first.") { return @tr("Enter the news server first."); }
+        if (key == "News server port must be between 1 and 65535.") { return @tr("News server port must be between 1 and 65535."); }
+        if (key == "Loading the newsgroups…") { return @tr("Loading the newsgroups…"); }
+        if (key == "No newsgroups match that search.") { return @tr("No newsgroups match that search."); }
+        if (key == "Showing the first 300 newsgroups. Narrow the search to see the others.") { return @tr("Showing the first 300 newsgroups. Narrow the search to see the others."); }
+        if (key == "Newsgroups loaded.") { return @tr("Newsgroups loaded."); }
+        if (key == "Could not list the newsgroups: {}") { return @tr("Could not list the newsgroups: {}", argument); }
         if (key == "Export newsgroups") { return @tr("Export newsgroups"); }
         if (key == "Newsgroup list") { return @tr("Newsgroup list"); }
         if (key == "Newsgroups exported.") { return @tr("Newsgroups exported."); }
@@ -1127,6 +1134,7 @@ export component AppWindow inherits Window {
 
     callback import_mail_certificate();
     callback browse_local_folder(bool);
+    callback news_group_action(string, string);
     in-out property <string> imap_host: "";
     in-out property <string> imap_port: "993";
     in-out property <string> smtp_host: "";
@@ -2013,6 +2021,7 @@ export component AppWindow inherits Window {
             submit_oauth_redirect(address) => { root.submit_oauth_redirect(address); }
             import_mail_certificate => { root.import_mail_certificate(); }
             browse_local_folder(file) => { root.browse_local_folder(file); }
+            news_group_action(action, value) => { root.news_group_action(action, value); }
             imap_host <=> root.imap_host;
             imap_port <=> root.imap_port;
             smtp_host <=> root.smtp_host;
@@ -2385,6 +2394,7 @@ export component AppWindow inherits Window {
         submit-oauth-redirect(address) => { root.submit_oauth_redirect(address); }
         import-mail-certificate => { root.import_mail_certificate(); }
         browse-local-folder(file) => { root.browse_local_folder(file); }
+        news-group-action(action, value) => { root.news_group_action(action, value); }
         imap-host <=> root.imap_host;
         imap-port <=> root.imap_port;
         smtp-host <=> root.smtp_host;

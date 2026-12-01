@@ -2516,6 +2516,7 @@ impl Core {
         // The form has no offline switch: editing never changes it.
         new.work_offline = old.work_offline;
         new.flag_reminders = old.flag_reminders;
+        new.flag_clear_completes = old.flag_clear_completes;
         new.message_limit_kb = old.message_limit_kb;
         new.body_days = old.body_days;
         new.calendar_past_days = old.calendar_past_days;
@@ -2975,6 +2976,32 @@ impl Core {
                     ));
                 }
                 config.settings.connection.exchange.flag_reminders = on;
+                repo::accounts::set_settings(&tx, account_id, &config.settings)?;
+                tx.commit()?;
+                Ok(config.settings)
+            })
+            .await?;
+        if let Some(handle) = self.handles.read().await.get(&account_id).cloned() {
+            handle.update_settings(settings);
+        }
+        Ok(())
+    }
+
+    /// Whether a task made from a follow-up flag also finishes when the flag
+    /// is cleared in another program (not only when it is marked complete).
+    pub async fn set_exchange_flag_clear_completes(&self, account_id: i64, on: bool) -> Result<()> {
+        let settings = self
+            .db
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                let mut config = repo::accounts::get_config(&tx, account_id)?
+                    .ok_or_else(|| CoreError::NotFound(format!("account {account_id}")))?;
+                if config.mail_protocol != MailProtocol::Exchange {
+                    return Err(CoreError::Other(
+                        "this account is not a Microsoft 365 account".into(),
+                    ));
+                }
+                config.settings.connection.exchange.flag_clear_completes = on;
                 repo::accounts::set_settings(&tx, account_id, &config.settings)?;
                 tx.commit()?;
                 Ok(config.settings)

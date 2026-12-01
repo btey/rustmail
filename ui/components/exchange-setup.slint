@@ -40,6 +40,7 @@ export global ExchangeSetupUi {
     // Offline mail limits: largest message in MB and days of message text
     // ("" = no limit).
     in-out property <bool> flag-reminders: false;
+    in-out property <bool> flag-clear-completes: false;
     in-out property <string> message-limit;
     in-out property <string> body-days;
     // "" (nothing running), "paste", "device" or "browser".
@@ -313,6 +314,16 @@ export component ExchangeSetupFields inherits VerticalBox {
         title-color: root.label-color;
         description-color: root.body-text;
         toggled(value) => { ExchangeSetupUi.flag-reminders = value; }
+    }
+    if ExchangeSetupUi.edit-account-id != 0 && ExchangeSetupUi.flag-reminders : SettingsSwitchRow {
+        enabled: root.enabled;
+        compact: true;
+        title: @tr("Clearing a flag finishes its task");
+        description: @tr("Also finish the task when the flag is removed in Outlook, not only when it is marked complete.");
+        checked: ExchangeSetupUi.flag-clear-completes;
+        title-color: root.label-color;
+        description-color: root.body-text;
+        toggled(value) => { ExchangeSetupUi.flag-clear-completes = value; }
     }
     if ExchangeSetupUi.edit-account-id != 0 : FormField {
         enabled: root.enabled;

@@ -199,6 +199,9 @@ pub struct ExchangeSettings {
     pub body_days: u32,
     /// Make a task from a flagged message that has a follow-up due date.
     pub flag_reminders: bool,
+    /// A flag that was cleared in another program (not marked complete) also
+    /// finishes the task that was made from it.
+    pub flag_clear_completes: bool,
 }
 
 /// The proxy URL can carry the proxy login, so `Debug` shows only where it
@@ -234,6 +237,7 @@ impl std::fmt::Debug for ExchangeSettings {
             .field("message_limit_kb", &self.message_limit_kb)
             .field("body_days", &self.body_days)
             .field("flag_reminders", &self.flag_reminders)
+            .field("flag_clear_completes", &self.flag_clear_completes)
             .finish()
     }
 }
@@ -259,6 +263,7 @@ impl Default for ExchangeSettings {
             message_limit_kb: 0,
             body_days: 0,
             flag_reminders: false,
+            flag_clear_completes: false,
         }
     }
 }

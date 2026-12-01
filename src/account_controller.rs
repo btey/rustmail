@@ -71,6 +71,9 @@ pub(super) fn advanced_options(
         local_path: connection.local_path.clone().into(),
         local_format: connection.local_format.as_str().into(),
         news_groups: connection.news_groups.clone().into(),
+        news_group_choices: Default::default(),
+        news_group_filter: Default::default(),
+        news_groups_busy: false,
         pop3_leave_on_server: connection.pop3_leave_on_server,
         pop3_delete_after_days: if connection.pop3_delete_after_days == 0 {
             "".into()
