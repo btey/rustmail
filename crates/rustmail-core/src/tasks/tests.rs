@@ -1581,6 +1581,7 @@ fn an_import_creates_missing_projects_and_columns_and_rejects_other_versions() {
                 completed_at: None,
                 percent: Some(40),
                 co_assignees: vec![("di@example.org".into(), Some("Di".into()))],
+                mail_links: Vec::new(),
             }],
         }],
     };
@@ -1782,4 +1783,74 @@ fn more_people_can_be_added_to_a_task_and_removed() {
     // Deleting the task hides its people.
     s.delete_task(t.id).unwrap();
     assert!(s.list_co_assignees().unwrap().is_empty());
+}
+
+#[test]
+fn an_export_carries_mail_links_by_message_id_and_can_be_limited_to_one_account() {
+    let (mut c, p) = setup();
+    let mut s = SqliteTaskStore::new(&mut c);
+    let linked = plain_task(&mut s, p, "Answer the landlord");
+    let other = plain_task(&mut s, p, "Water the plants");
+    let unlinked = plain_task(&mut s, p, "Nothing to do with mail");
+    let _ = (&other, &unlinked);
+    s.add_link(
+        linked.id,
+        NewLink {
+            kind: LinkKind::MailReceived,
+            account_email: Some("me@local.test".into()),
+            thread_id: Some(7),
+            message_id: Some("<a@host>".into()),
+            event_uid: None,
+            other_task_uid: None,
+        },
+    )
+    .unwrap();
+    s.add_link(
+        other.id,
+        NewLink {
+            kind: LinkKind::MailSent,
+            account_email: Some("work@example.org".into()),
+            thread_id: None,
+            message_id: Some("<b@host>".into()),
+            event_uid: None,
+            other_task_uid: None,
+        },
+    )
+    .unwrap();
+
+    let everything = s.export_all(1).unwrap();
+    let all_tasks: usize = everything.projects.iter().map(|p| p.tasks.len()).sum();
+    assert_eq!(all_tasks, 3);
+
+    let only = s.export_for_account(1, "ME@local.test").unwrap();
+    let tasks: Vec<&transfer::ExportTask> =
+        only.projects.iter().flat_map(|p| p.tasks.iter()).collect();
+    assert_eq!(tasks.len(), 1, "only the task linked to that account");
+    assert_eq!(tasks[0].title, "Answer the landlord");
+    assert_eq!(tasks[0].mail_links[0].message_id, "<a@host>");
+
+    // Another database: the task comes back with its link, by Message-ID.
+    let json = serde_json::to_string(&only).unwrap();
+    let (mut target, _) = setup();
+    let mut t = SqliteTaskStore::new(&mut target);
+    let report = t
+        .import_all(&serde_json::from_str::<transfer::TaskExport>(&json).unwrap())
+        .unwrap();
+    assert_eq!((report.tasks_created, report.links_created), (1, 1));
+    let created = t
+        .list_tasks(&TaskFilter {
+            include_done: true,
+            ..Default::default()
+        })
+        .unwrap()
+        .into_iter()
+        .find(|task| task.title == "Answer the landlord")
+        .unwrap();
+    let links = t.list_links(created.id).unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].link.message_id.as_deref(), Some("<a@host>"));
+    assert_eq!(
+        links[0].link.account_email.as_deref(),
+        Some("me@local.test")
+    );
 }

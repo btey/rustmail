@@ -673,6 +673,18 @@ impl Core {
             .map_err(|error| CoreError::Other(format!("task export failed: {error}")))
     }
 
+    /// The tasks linked to mail of one account, as the same JSON export (used by
+    /// the local-account backup).
+    pub async fn task_export_json_for_account(&self, email: String) -> Result<String> {
+        let now = now_ms();
+        let export = self
+            .db
+            .read(move |conn| SqliteTaskStore::new(conn).export_for_account(now, &email))
+            .await?;
+        serde_json::to_string_pretty(&export)
+            .map_err(|error| CoreError::Other(format!("task export failed: {error}")))
+    }
+
     /// Add the tasks of a JSON export to the database; existing tasks with
     /// the same project, title and description are skipped.
     pub async fn task_import_json(&self, json: &str) -> Result<transfer::ImportReport> {

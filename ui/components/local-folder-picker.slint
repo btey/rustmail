@@ -1,0 +1,19 @@
+// The folders of Local accounts a message can be copied or moved to (the
+// "Copy to local folder…" and "Move to local folder…" items of a message's menu
+// open the list in the mail list pane). The host fills `rows` when `refresh`
+// is called and copies the message `thread-key` when a row is chosen.
+export struct LocalFolderRow {
+    id: int,
+    // `address / folder`.
+    label: string,
+}
+
+export global LocalFolderPickerUi {
+    in-out property <[LocalFolderRow]> rows;
+    // The list row (message) the menu was opened on.
+    in-out property <int> thread-key: -1;
+    // Move rather than copy.
+    in-out property <bool> moving: false;
+    callback refresh();
+    callback choose(int);
+}

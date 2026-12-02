@@ -1,8 +1,10 @@
 //! Export and import of tasks as JSON (Phase 11).
 //!
 //! The file is portable: projects, columns, tasks, checklists, labels and
-//! contexts are named, never numbered. Links to mail and events are local
-//! references and are not exported. Importing adds to what exists: a task whose
+//! contexts are named, never numbered. Links to mail are exported by the
+//! account address and the Message-ID (they resolve again wherever the same mail
+//! is present); links to events and to other tasks are local references and are
+//! not exported. Importing adds to what exists: a task whose
 //! title and description already exist in the same project is skipped, so
 //! importing the same file twice changes nothing.
 
@@ -13,6 +15,8 @@ pub const EXPORT_VERSION: u32 = 1;
 /// Largest file the importer reads, and the most tasks it will create.
 pub const MAX_IMPORT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_IMPORT_TASKS: usize = 50_000;
+/// Mail links read from one task of a file.
+const MAX_IMPORT_LINKS: usize = 50;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskExport {
@@ -66,6 +70,18 @@ pub struct ExportTask {
     /// The other people on the task: (address, name).
     #[serde(default)]
     pub co_assignees: Vec<(String, Option<String>)>,
+    /// Mail the task is linked to, by account address and Message-ID.
+    #[serde(default)]
+    pub mail_links: Vec<ExportMailLink>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExportMailLink {
+    /// `mail_received` or `mail_sent`.
+    pub kind: String,
+    #[serde(default)]
+    pub account_email: Option<String>,
+    pub message_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,11 +102,24 @@ pub struct ImportReport {
     pub projects_created: usize,
     pub tasks_created: usize,
     pub tasks_skipped: usize,
+    #[serde(default)]
+    pub links_created: usize,
 }
 
 impl SqliteTaskStore<'_> {
     /// Every project with its columns, open and done tasks.
     pub fn export_all(&mut self, now_ms: i64) -> Result<TaskExport> {
+        self.export_filtered(now_ms, None)
+    }
+
+    /// The tasks linked to mail of the account with this address (with the
+    /// projects and columns they sit in); projects without such a task are left
+    /// out.
+    pub fn export_for_account(&mut self, now_ms: i64, email: &str) -> Result<TaskExport> {
+        self.export_filtered(now_ms, Some(email))
+    }
+
+    fn export_filtered(&mut self, now_ms: i64, only_account: Option<&str>) -> Result<TaskExport> {
         let contexts = self.list_contexts()?;
         let labels = self.list_labels()?;
         let others = self.list_co_assignees()?;
@@ -104,6 +133,27 @@ impl SqliteTaskStore<'_> {
             };
             let mut tasks = Vec::new();
             for task in self.list_tasks(&filter)? {
+                let mail_links: Vec<ExportMailLink> = self
+                    .list_links(task.id)?
+                    .into_iter()
+                    .filter(|resolved| resolved.link.kind.is_mail())
+                    .filter_map(|resolved| {
+                        Some(ExportMailLink {
+                            kind: resolved.link.kind.as_str().to_owned(),
+                            account_email: resolved.link.account_email,
+                            message_id: resolved.link.message_id?,
+                        })
+                    })
+                    .collect();
+                if let Some(email) = only_account
+                    && !mail_links.iter().any(|link| {
+                        link.account_email
+                            .as_deref()
+                            .is_some_and(|found| found.eq_ignore_ascii_case(email))
+                    })
+                {
+                    continue;
+                }
                 let column = columns
                     .iter()
                     .find(|column| column.id == task.column_id)
@@ -148,7 +198,11 @@ impl SqliteTaskStore<'_> {
                         .filter(|(task_id, _, _)| *task_id == task.id)
                         .map(|(_, email, name)| (email.clone(), name.clone()))
                         .collect(),
+                    mail_links,
                 });
+            }
+            if only_account.is_some() && tasks.is_empty() {
+                continue;
             }
             projects.push(ExportProject {
                 name: project.name,
@@ -301,6 +355,29 @@ impl SqliteTaskStore<'_> {
                 }
                 if task.completed_at.is_some() {
                     self.complete_task(created.id)?;
+                }
+                for link in task.mail_links.iter().take(MAX_IMPORT_LINKS) {
+                    let kind = match link.kind.as_str() {
+                        "mail_sent" => LinkKind::MailSent,
+                        _ => LinkKind::MailReceived,
+                    };
+                    // A link the store refuses (an empty Message-ID) is left out.
+                    if self
+                        .add_link(
+                            created.id,
+                            NewLink {
+                                kind,
+                                account_email: link.account_email.clone(),
+                                thread_id: None,
+                                message_id: Some(link.message_id.clone()),
+                                event_uid: None,
+                                other_task_uid: None,
+                            },
+                        )
+                        .is_ok()
+                    {
+                        report.links_created += 1;
+                    }
                 }
                 report.tasks_created += 1;
             }

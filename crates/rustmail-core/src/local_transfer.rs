@@ -48,6 +48,9 @@ static STAGED: AtomicU64 = AtomicU64::new(0);
 pub struct CopyReport {
     /// Messages written into the target folder.
     pub copied: usize,
+    /// Messages that were already in the target folder (a copy an earlier,
+    /// interrupted attempt made); not copied a second time.
+    pub already_there: usize,
     /// Messages that were not copied, each with its subject and the reason.
     pub skipped: Vec<String>,
     /// Messages still queued when the wait ended (the target account is busy
@@ -85,6 +88,15 @@ impl CopyReport {
     }
 }
 
+/// A folder that can receive copies of mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalCopyTarget {
+    pub folder_id: i64,
+    pub account_id: i64,
+    /// `address / folder`, for a list.
+    pub label: String,
+}
+
 /// What a backup wrote.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalBackupReport {
@@ -94,11 +106,16 @@ pub struct LocalBackupReport {
     pub labelled_messages: usize,
     /// Conversations whose snooze was saved with the backup.
     pub snoozed_threads: usize,
+    /// Tasks linked to this account's mail that were saved with the backup.
+    pub tasks: usize,
 }
 
 const BACKUP_FORMAT: &str = "rustmail-local-backup";
 const BACKUP_VERSION: u32 = 1;
 const BACKUP_FILE: &str = "rustmail-local-backup.json";
+/// The tasks linked to the account's mail (the task export format), beside the
+/// sidecar; absent when there are none.
+const BACKUP_TASKS_FILE: &str = "rustmail-local-tasks.json";
 const BACKUP_MAIL_DIR: &str = "mail";
 const MAX_BACKUP_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_BACKUP_ENTRIES: usize = 500_000;
@@ -149,6 +166,8 @@ struct SourceMessage {
     account_id: i64,
     thread_id: i64,
     subject: String,
+    /// The Message-ID header, used to see that a copy is already in the target.
+    header_id: Option<String>,
     is_read: bool,
     is_starred: bool,
 }
@@ -173,6 +192,31 @@ fn partial_reason(
 }
 
 impl Core {
+    /// The folders of Local accounts that can hold mail, for a "copy to" list.
+    pub async fn local_copy_targets(&self) -> Result<Vec<LocalCopyTarget>> {
+        self.db
+            .read(|conn| {
+                let mut statement = conn.prepare(
+                    "SELECT f.id, f.account_id, a.email, f.imap_name
+                     FROM local_folders lf
+                     JOIN folders f ON f.id = lf.folder_id
+                     JOIN accounts a ON a.id = f.account_id
+                     ORDER BY a.email, f.imap_name",
+                )?;
+                let rows = statement.query_map([], |row| {
+                    let email: String = row.get(2)?;
+                    let name: String = row.get(3)?;
+                    Ok(LocalCopyTarget {
+                        folder_id: row.get(0)?,
+                        account_id: row.get(1)?,
+                        label: format!("{email} / {name}"),
+                    })
+                })?;
+                Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+            })
+            .await
+    }
+
     /// Copy (or, with `remove_source`, move) whole conversations into a folder
     /// of a Local account. Every message is copied with all its parts; a
     /// message that cannot be read in full is skipped and named in the report.
@@ -229,7 +273,7 @@ impl Core {
                 let mut out = Vec::new();
                 for thread_id in ids {
                     let mut statement = conn.prepare(
-                        "SELECT id, account_id, COALESCE(subject, ''), is_read, is_starred
+                        "SELECT id, account_id, COALESCE(subject, ''), is_read, is_starred, message_id
                          FROM messages WHERE thread_id = ?1 ORDER BY date, id",
                     )?;
                     let rows = statement.query_map(params![thread_id], |row| {
@@ -238,6 +282,7 @@ impl Core {
                             account_id: row.get(1)?,
                             thread_id,
                             subject: row.get(2)?,
+                            header_id: row.get(5)?,
                             is_read: row.get::<_, i64>(3)? != 0,
                             is_starred: row.get::<_, i64>(4)? != 0,
                         })
@@ -260,6 +305,8 @@ impl Core {
         // from being complete.
         let mut staged: Vec<(SourceMessage, PathBuf)> = Vec::new();
         let mut incomplete: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        // Conversations with a message that is already in the target folder.
+        let mut already_in_target: Vec<i64> = Vec::new();
         for message in messages {
             if remove_source && message.account_id == target_account {
                 report.skipped.push(format!(
@@ -267,6 +314,18 @@ impl Core {
                     shorten(&message.subject)
                 ));
                 incomplete.insert(message.thread_id);
+                continue;
+            }
+            // A copy an interrupted earlier attempt already filed is not made
+            // again; the move still finishes below.
+            if self
+                .is_in_folder(target_folder_id, message.header_id.clone())
+                .await
+            {
+                report.already_there += 1;
+                if !already_in_target.contains(&message.thread_id) {
+                    already_in_target.push(message.thread_id);
+                }
                 continue;
             }
             match self.read_original(&message).await {
@@ -320,6 +379,10 @@ impl Core {
                 .await?
         };
         if action_ids.is_empty() {
+            if remove_source {
+                self.trash_finished(&already_in_target, &incomplete, &mut report)
+                    .await?;
+            }
             return Ok(report);
         }
 
@@ -351,25 +414,56 @@ impl Core {
         }
 
         if remove_source {
-            let mut done_threads: Vec<i64> = Vec::new();
-            for (message, _) in &staged {
-                if !incomplete.contains(&message.thread_id)
-                    && !done_threads.contains(&message.thread_id)
-                {
-                    done_threads.push(message.thread_id);
-                }
-            }
-            if !done_threads.is_empty() {
-                self.perform_action(PerformActionArgs {
-                    kind: ActionKind::Trash,
-                    thread_ids: done_threads,
-                    params: None,
-                })
+            let mut finished: Vec<i64> = staged.iter().map(|(m, _)| m.thread_id).collect();
+            finished.extend(already_in_target.iter().copied());
+            self.trash_finished(&finished, &incomplete, &mut report)
                 .await?;
-                report.source_removed = true;
-            }
         }
         Ok(report)
+    }
+
+    /// Move the conversations whose messages are all in the target to Trash.
+    async fn trash_finished(
+        &self,
+        threads: &[i64],
+        incomplete: &std::collections::HashSet<i64>,
+        report: &mut CopyReport,
+    ) -> Result<()> {
+        let mut done: Vec<i64> = Vec::new();
+        for thread in threads {
+            if !incomplete.contains(thread) && !done.contains(thread) {
+                done.push(*thread);
+            }
+        }
+        if done.is_empty() {
+            return Ok(());
+        }
+        self.perform_action(PerformActionArgs {
+            kind: ActionKind::Trash,
+            thread_ids: done,
+            params: None,
+        })
+        .await?;
+        report.source_removed = true;
+        Ok(())
+    }
+
+    /// Whether a message with this Message-ID is already in the folder.
+    async fn is_in_folder(&self, folder_id: i64, header_id: Option<String>) -> bool {
+        let Some(header_id) = header_id.filter(|id| !id.trim().is_empty()) else {
+            return false;
+        };
+        self.db
+            .read(move |conn| {
+                Ok(conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM messages
+                     WHERE folder_id = ?1 AND message_id = ?2)",
+                    params![folder_id, header_id],
+                    |row| row.get::<_, bool>(0),
+                )?)
+            })
+            .await
+            .unwrap_or(false)
     }
 
     /// The complete original of a message, downloading it first when needed.
@@ -540,6 +634,19 @@ impl Core {
             .read(move |conn| collect_meta(conn, account_id))
             .await?;
 
+        // Tasks that link to this account's mail travel too (by Message-ID).
+        let tasks_json = self
+            .task_export_json_for_account(config.email.clone())
+            .await?;
+        let (tasks_json, task_count) =
+            match serde_json::from_str::<crate::tasks::transfer::TaskExport>(&tasks_json) {
+                Ok(export) => {
+                    let count: usize = export.projects.iter().map(|p| p.tasks.len()).sum();
+                    ((count > 0).then_some(tasks_json), count)
+                }
+                Err(_) => (None, 0),
+            };
+
         let mut portable = PortableAccountConfig {
             email: config.email.clone(),
             display_name: config.display_name.clone(),
@@ -589,6 +696,9 @@ impl Core {
                 None => copy_tree(&root, &mail),
             }
             .map_err(io)?;
+            if let Some(tasks) = &tasks_json {
+                std::fs::write(destination.join(BACKUP_TASKS_FILE), tasks).map_err(io)?;
+            }
             // The sidecar goes last: a backup without it is plainly unfinished.
             std::fs::write(destination.join(BACKUP_FILE), json).map_err(io)?;
             Ok(counts)
@@ -600,6 +710,7 @@ impl Core {
             bytes,
             labelled_messages,
             snoozed_threads,
+            tasks: task_count,
         })
     }
 
@@ -694,6 +805,22 @@ impl Core {
                 Ok(())
             })
             .await?;
+        // The tasks that were linked to this account's mail.
+        let tasks_path = backup.join(BACKUP_TASKS_FILE);
+        let tasks_text = tokio::task::spawn_blocking(move || -> Option<String> {
+            let meta = std::fs::symlink_metadata(&tasks_path).ok()?;
+            if !meta.is_file() || meta.len() > crate::tasks::transfer::MAX_IMPORT_BYTES as u64 {
+                return None;
+            }
+            std::fs::read_to_string(&tasks_path).ok()
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(text) = tasks_text {
+            // A damaged task file must not undo a restored account.
+            let _ = self.task_import_json(&text).await;
+        }
         // Show the restored labels at once.
         let _ = self.sync_now(Some(account_id)).await;
         Ok(account)

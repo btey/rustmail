@@ -149,7 +149,7 @@ fn validate_folder_leaf(value: &str) -> Result<String> {
 
 pub use crate::db::repo::notifications::{NotificationOutboxItem, RoutedTab};
 pub use crate::db::snapshot::DatabaseSnapshotManifest;
-pub use crate::local_transfer::{CopyReport, LocalBackupReport};
+pub use crate::local_transfer::{CopyReport, LocalBackupReport, LocalCopyTarget};
 
 /// Read the presentation state needed to lay out the first application frame.
 ///

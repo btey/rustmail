@@ -871,7 +871,7 @@ impl CoreMailSource {
     /// The failed changes one by one (newest first, at most 50).
     pub async fn failed_change_rows(&self) -> Vec<rustmail_core::db::repo::actions::FailedChange> {
         self.core
-            .failed_change_list(None, 50)
+            .failed_change_list(None, 500)
             .await
             .unwrap_or_default()
     }
@@ -1229,6 +1229,17 @@ impl CoreMailSource {
         target_folder_id: i64,
     ) -> Result<(), String> {
         let moves = self.load_settings().await?.cross_account_drop_moves;
+        self.copy_thread(thread_id, target_folder_id, moves).await
+    }
+
+    /// Copy or move a conversation into a folder of a Local folders account;
+    /// the choice is the caller's (the menu says which).
+    pub async fn copy_thread(
+        &self,
+        thread_id: i64,
+        target_folder_id: i64,
+        moves: bool,
+    ) -> Result<(), String> {
         let report = self
             .core
             .copy_threads_to_folder(vec![thread_id], target_folder_id, moves)
@@ -1238,6 +1249,11 @@ impl CoreMailSource {
             Some(problem) => Err(problem),
             None => Ok(()),
         }
+    }
+
+    /// The folders of Local accounts, for the "copy to" list.
+    pub async fn local_copy_targets(&self) -> Vec<rustmail_core::LocalCopyTarget> {
+        self.core.local_copy_targets().await.unwrap_or_default()
     }
 
     pub async fn set_show_avatars(&self, enabled: bool) -> Result<(), String> {

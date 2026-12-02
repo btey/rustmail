@@ -49,6 +49,7 @@ export { ComposeScheduleUi, ScheduledRow, ScheduledUi, TaskComposeUi, TaskSettin
 export { TaskReplyUi } from "components/task-reply.slint";
 export { SendUndoUi } from "components/send-undo.slint";
 export { FailedChangesUi, FailedChangeRow } from "components/failed-changes.slint";
+export { LocalFolderPickerUi, LocalFolderRow } from "components/local-folder-picker.slint";
 export { ExchangeSetupUi } from "components/exchange-setup.slint";
 export { TasksUi, TaskCardRow, TaskColumnRow, TaskNavRow, TaskDetailRow, TaskLabelRow, ChipPos, ChecklistRow, LinkRow, ActivityRow } from "views/tasks-view.slint";
 import { TasksView, TasksUi } from "views/tasks-view.slint";
@@ -336,6 +337,8 @@ export global I18n {
         if (key == "Showing the first 300 newsgroups. Narrow the search to see the others.") { return @tr("Showing the first 300 newsgroups. Narrow the search to see the others."); }
         if (key == "Newsgroups loaded.") { return @tr("Newsgroups loaded."); }
         if (key == "Could not list the newsgroups: {}") { return @tr("Could not list the newsgroups: {}", argument); }
+        if (key == "Copied to the local folder.") { return @tr("Copied to the local folder."); }
+        if (key == "Moved to the local folder.") { return @tr("Moved to the local folder."); }
         if (key == "Export newsgroups") { return @tr("Export newsgroups"); }
         if (key == "Newsgroup list") { return @tr("Newsgroup list"); }
         if (key == "Newsgroups exported.") { return @tr("Newsgroups exported."); }

@@ -13,6 +13,7 @@ import { WorkspaceListLoadingRow, WorkspaceListTransition } from "../components/
 import { TabsUi } from "../components/workspace-navigation.slint";
 import { TaskBadge, TaskChips } from "../components/linked-task-banner.slint";
 import { FailedChangesUi } from "../components/failed-changes.slint";
+import { LocalFolderPickerUi } from "../components/local-folder-picker.slint";
 
 component MailListLabelChip inherits Rectangle {
     in property <string> name;
@@ -256,6 +257,65 @@ export component MailListPane inherits Rectangle {
     private property <length> group-row-height: root.compact ? 44px : 40px;
     forward-focus: list-keyboard;
 
+    // The folders of Local accounts a message can be copied or moved to.
+    local-folder-popup := PopupWindow {
+        x: 8px;
+        y: 56px;
+        width: max(260px, min(560px, root.width - 16px));
+        height: min(320px, 36px * max(LocalFolderPickerUi.rows.length, 1) + 44px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: root.surface;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: root.border;
+            clip: true;
+            accessible-role: groupbox;
+            accessible-label: LocalFolderPickerUi.moving ? @tr("Move to a local folder") : @tr("Copy to a local folder");
+            VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+                Text {
+                    height: 28px;
+                    text: LocalFolderPickerUi.moving ? @tr("Move to a local folder") : @tr("Copy to a local folder");
+                    color: root.heading;
+                    font-size: TypeScale.body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if LocalFolderPickerUi.rows.length == 0 : Text {
+                    height: 36px;
+                    text: @tr("Add a Local folders account to keep mail here.");
+                    color: root.secondary-text;
+                    font-size: TypeScale.caption;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                ListView {
+                    for folder in LocalFolderPickerUi.rows : Rectangle {
+                        height: 36px;
+                        Text {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            height: parent.height;
+                            text: folder.label;
+                            color: root.body-text;
+                            font-size: TypeScale.caption;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            accessible-role: button;
+                            accessible-action-default => { LocalFolderPickerUi.choose(folder.id); local-folder-popup.close(); }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { LocalFolderPickerUi.choose(folder.id); local-folder-popup.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
     sender-line-probe := Text { visible: false; text: "Ag"; font-size: TypeScale.body-large; font-weight: 700; }
     subject-line-probe := Text { visible: false; text: "Ag"; font-size: TypeScale.body; font-weight: 700; }
     detail-line-probe := Text { visible: false; text: "Ag"; font-size: TypeScale.secondary; }
@@ -1178,6 +1238,8 @@ export component MailListPane inherits Rectangle {
                                             MenuItem { title: mail-data.unread ? @tr("Mark as read") : @tr("Mark as unread"); activated => { root.message_action_for_email(mail-data.id, mail-data.unread ? "mark_read" : "mark_unread"); } }
                                             MenuItem { title: @tr("Create task"); activated => { root.message_action_for_email(mail-data.id, "create_task"); } }
                                             MenuItem { title: @tr("Archive"); activated => { root.message_action_for_email(mail-data.id, "archive"); } }
+                                            MenuItem { title: @tr("Copy to local folder…"); activated => { LocalFolderPickerUi.thread-key = mail-data.id; LocalFolderPickerUi.moving = false; LocalFolderPickerUi.refresh(); local-folder-popup.show(); } }
+                                            MenuItem { title: @tr("Move to local folder…"); activated => { LocalFolderPickerUi.thread-key = mail-data.id; LocalFolderPickerUi.moving = true; LocalFolderPickerUi.refresh(); local-folder-popup.show(); } }
                                             MenuItem { title: @tr("Move to spam"); activated => { root.message_action_for_email(mail-data.id, "spam"); } }
                                             MenuItem { title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"); activated => { root.message_action_for_email(mail-data.id, root.trash_view ? "delete_permanently" : "trash"); } }
                                         }

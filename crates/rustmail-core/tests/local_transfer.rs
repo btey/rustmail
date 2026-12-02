@@ -664,3 +664,141 @@ async fn a_single_mbox_file_account_backs_up_and_restores() {
     settle(&other, restored.id).await;
     assert_eq!(found(&other, restored.id, "In the file").await.len(), 1);
 }
+
+#[tokio::test]
+async fn a_message_already_in_the_target_is_not_copied_again_and_the_move_finishes() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let thread = thread_of(&s.core, s.source, "Report").await;
+
+    // A copy that was filed, then the app stopped before the Trash step.
+    let first = s
+        .core
+        .copy_threads_to_folder(vec![thread], inbox, false)
+        .await
+        .unwrap();
+    assert_eq!(first.copied, 1, "{first:?}");
+    settle(&s.core, s.target).await;
+    assert_eq!(found(&s.core, s.target, "Report").await.len(), 1);
+
+    // Trying the move again files nothing twice but still finishes the move.
+    let again = s
+        .core
+        .copy_threads_to_folder(vec![thread], inbox, true)
+        .await
+        .unwrap();
+    assert_eq!((again.copied, again.already_there), (0, 1), "{again:?}");
+    assert!(again.source_removed, "{again:?}");
+    assert!(again.problem().is_none());
+    settle(&s.core, s.source).await;
+    settle(&s.core, s.target).await;
+    assert_eq!(found(&s.core, s.target, "Report").await.len(), 1);
+    assert_eq!(found(&s.core, s.source, "Report").await[0].0, "Trash");
+}
+
+#[tokio::test]
+async fn the_folders_that_can_receive_a_copy_are_listed_by_account_and_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let targets = s.core.local_copy_targets().await.unwrap();
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let entry = targets
+        .iter()
+        .find(|target| target.folder_id == inbox)
+        .expect("the kept account's inbox is offered");
+    assert_eq!(entry.account_id, s.target);
+    assert_eq!(entry.label, "kept@example.org / INBOX");
+    // The source account is local too, so it is offered as well.
+    assert!(targets.iter().any(|target| target.account_id == s.source));
+}
+
+#[tokio::test]
+async fn tasks_linked_to_the_accounts_mail_travel_with_the_backup() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("Maildir");
+    make_maildir(&root);
+    std::fs::write(
+        root.join("cur/1700000001.M1P1.host:2,S"),
+        plain("Invoice", "inv", "please pay"),
+    )
+    .unwrap();
+    let core = start(temp.path(), "profile").await;
+    let account = core
+        .add_account_password(args("home@example.org", &root, LocalFormat::Maildir))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+    let project = core
+        .task_project_create_default("Home".into())
+        .await
+        .unwrap()
+        .id;
+    let task = core
+        .task_create(rustmail_core::tasks::NewTask {
+            project_id: project,
+            title: "Pay the invoice".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    core.task_link_add(
+        task.id,
+        rustmail_core::tasks::NewLink {
+            kind: rustmail_core::tasks::LinkKind::MailReceived,
+            account_email: Some("home@example.org".into()),
+            thread_id: None,
+            message_id: Some("inv@example.org".into()),
+            event_uid: None,
+            other_task_uid: None,
+        },
+    )
+    .await
+    .unwrap();
+    // A task with no link to this account's mail stays behind.
+    core.task_create(rustmail_core::tasks::NewTask {
+        project_id: project,
+        title: "Unrelated chore".into(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    let backup = temp.path().join("backup");
+    let report = core
+        .backup_local_account(account.id, backup.clone())
+        .await
+        .unwrap();
+    assert_eq!(report.tasks, 1, "{report:?}");
+    assert!(backup.join("rustmail-local-tasks.json").is_file());
+    let text = std::fs::read_to_string(backup.join("rustmail-local-tasks.json")).unwrap();
+    assert!(text.contains("Pay the invoice") && !text.contains("Unrelated chore"));
+
+    // Another profile gets the account, its mail and the task with its link.
+    let other = start(temp.path(), "other-profile").await;
+    let restored = other
+        .restore_local_account(backup, temp.path().join("restored"))
+        .await
+        .unwrap();
+    settle(&other, restored.id).await;
+    let tasks = other
+        .task_list(rustmail_core::tasks::TaskFilter {
+            include_done: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let pay = tasks
+        .iter()
+        .find(|task| task.title == "Pay the invoice")
+        .expect("the linked task came back");
+    assert!(!tasks.iter().any(|task| task.title == "Unrelated chore"));
+    let links = other.task_links(pay.id).await.unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].link.message_id.as_deref(), Some("inv@example.org"));
+    // The link resolves to the restored message once the account was scanned.
+    assert!(matches!(
+        links[0].target,
+        rustmail_core::tasks::LinkTarget::Mail { .. }
+    ));
+}

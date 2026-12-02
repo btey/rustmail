@@ -5564,6 +5564,90 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         }
     }
 
+    // "Copy to / Move to local folder…" from a message's menu: list the folders
+    // of Local accounts, then copy the message into the one that is chosen.
+    {
+        let picker = app.global::<LocalFolderPickerUi>();
+        let app_weak_refresh = app.as_weak();
+        let state_for_refresh = Rc::clone(&state);
+        let runtime_for_refresh = Rc::clone(&runtime);
+        picker.on_refresh(move || {
+            let Some(core) = state_for_refresh.borrow().core.clone() else {
+                return;
+            };
+            let app_weak = app_weak_refresh.clone();
+            runtime_for_refresh.spawn(async move {
+                let targets = core.local_copy_targets().await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(app) = app_weak.upgrade() else {
+                        return;
+                    };
+                    let rows: Vec<LocalFolderRow> = targets
+                        .into_iter()
+                        .map(|target| LocalFolderRow {
+                            id: i32::try_from(target.folder_id).unwrap_or(i32::MAX),
+                            label: target.label.into(),
+                        })
+                        .collect();
+                    app.global::<LocalFolderPickerUi>()
+                        .set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+                });
+            });
+        });
+        let app_weak_choose = app.as_weak();
+        let state_for_choose = Rc::clone(&state);
+        let runtime_for_choose = Rc::clone(&runtime);
+        picker.on_choose(move |folder_id| {
+            let Some(app) = app_weak_choose.upgrade() else {
+                return;
+            };
+            let picker = app.global::<LocalFolderPickerUi>();
+            let message_id = picker.get_thread_key();
+            let moves = picker.get_moving();
+            let (core, thread_id) = {
+                let state = state_for_choose.borrow();
+                let thread = state
+                    .messages
+                    .iter()
+                    .find(|message| message.id == message_id)
+                    .and_then(|message| message.thread_id);
+                (state.core.clone(), thread)
+            };
+            let (Some(core), Some(thread_id)) = (core, thread_id) else {
+                app.set_render_status(UiMessage::detail(
+                    "Message action failed: {}",
+                    "the message is no longer in the list",
+                ));
+                return;
+            };
+            let app_weak = app.as_weak();
+            runtime_for_choose.spawn(async move {
+                let result = core
+                    .copy_thread(thread_id, i64::from(folder_id), moves)
+                    .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(app) = app_weak.upgrade() else {
+                        return;
+                    };
+                    match result {
+                        Ok(()) if moves => {
+                            app.set_sync_status(UiMessage::plain("Moved to the local folder."));
+                        }
+                        Ok(()) => {
+                            app.set_sync_status(UiMessage::plain("Copied to the local folder."));
+                        }
+                        Err(error) => {
+                            app.set_render_status(UiMessage::detail(
+                                "Message action failed: {}",
+                                error,
+                            ));
+                        }
+                    }
+                });
+            });
+        });
+    }
+
     app.on_sync_mail(move || {
         let Some(app) = app_weak.upgrade() else {
             return;
