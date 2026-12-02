@@ -465,6 +465,19 @@ pub fn retry_failed(conn: &Connection, account_id: Option<i64>) -> Result<usize>
 /// Give up on every failed change (kept as `cancelled` until garbage
 /// collection). Returns how many.
 pub fn discard_failed(conn: &Connection, account_id: Option<i64>) -> Result<usize> {
+    // Simple flag and move changes are undone locally first (see
+    // `discard_failed_one_reverting`).
+    let ids: Vec<i64> = {
+        let mut statement = conn.prepare(&format!(
+            "SELECT id FROM pending_actions WHERE {FAILED_CHANGES}"
+        ))?;
+        statement
+            .query_map(params![account_id], |row| row.get(0))?
+            .collect::<std::result::Result<_, _>>()?
+    };
+    for id in ids {
+        let _ = revert_local_effect(conn, id);
+    }
     Ok(conn.execute(
         &format!(
             "UPDATE pending_actions SET state = 'cancelled', finished_at = ?2
@@ -537,13 +550,115 @@ pub fn retry_failed_one(conn: &Connection, id: i64) -> Result<bool> {
 
 /// Give up on one failed change. False when it is not a failed change.
 pub fn discard_failed_one(conn: &Connection, id: i64) -> Result<bool> {
-    Ok(conn.execute(
-        &format!(
-            "UPDATE pending_actions SET state = 'cancelled', finished_at = ?3
-             WHERE id = ?2 AND {FAILED_CHANGES}"
-        ),
-        params![Option::<i64>::None, id, now_ms()],
-    )? > 0)
+    Ok(discard_failed_one_reverting(conn, id)?.is_some())
+}
+
+/// Give up on one failed change and, when it is a simple flag or move, undo
+/// what it had already done in the local database so the message shows what the
+/// server has. `None` when it is not a failed change, `Some(true)` when the
+/// local change was undone, `Some(false)` when it was left (labels, snoozes and
+/// other changes, or a message that was changed again since).
+pub fn discard_failed_one_reverting(conn: &Connection, id: i64) -> Result<Option<bool>> {
+    let failed: bool = conn.query_row(
+        &format!("SELECT EXISTS(SELECT 1 FROM pending_actions WHERE id = ?2 AND {FAILED_CHANGES})"),
+        params![Option::<i64>::None, id],
+        |row| row.get(0),
+    )?;
+    if !failed {
+        return Ok(None);
+    }
+    let reverted = revert_local_effect(conn, id).unwrap_or(false);
+    conn.execute(
+        "UPDATE pending_actions SET state = 'cancelled', finished_at = ?2 WHERE id = ?1",
+        params![id, now_ms()],
+    )?;
+    Ok(Some(reverted))
+}
+
+/// Undo the local effect of a failed flag or move, only while the message still
+/// shows the result of that change.
+fn revert_local_effect(conn: &Connection, id: i64) -> Result<bool> {
+    let row: Option<(String, Option<i64>, Option<i64>, String)> = conn
+        .query_row(
+            "SELECT kind, message_id, thread_id, payload FROM pending_actions WHERE id = ?1",
+            params![id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?;
+    let Some((kind, Some(message_id), thread_id, payload)) = row else {
+        return Ok(false);
+    };
+    let payload: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+    let flags: Option<(bool, bool)> = conn
+        .query_row(
+            "SELECT is_read, is_starred FROM messages WHERE id = ?1",
+            params![message_id],
+            |row| Ok((row.get::<_, i64>(0)? != 0, row.get::<_, i64>(1)? != 0)),
+        )
+        .optional()?;
+    let Some((is_read, is_starred)) = flags else {
+        return Ok(false);
+    };
+    let reverted = match kind.as_str() {
+        "mark_read" if is_read => {
+            super::messages::set_read(conn, message_id, false)?;
+            true
+        }
+        "mark_unread" if !is_read => {
+            super::messages::set_read(conn, message_id, true)?;
+            true
+        }
+        "star" if is_starred => {
+            super::messages::set_starred(conn, message_id, false)?;
+            true
+        }
+        "unstar" if !is_starred => {
+            super::messages::set_starred(conn, message_id, true)?;
+            true
+        }
+        "move" | "archive" | "trash" | "spam" | "unarchive" | "not_spam" => {
+            let source = payload.get("srcFolderId").and_then(|v| v.as_i64());
+            let target = payload.get("targetFolderId").and_then(|v| v.as_i64());
+            let uid = payload.get("srcUid").and_then(|v| v.as_i64());
+            let here: Option<i64> = conn
+                .query_row(
+                    "SELECT folder_id FROM messages WHERE id = ?1",
+                    params![message_id],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .flatten();
+            match (source, target) {
+                (Some(source), Some(target)) if here == Some(target) && source != target => {
+                    super::messages::set_uid_and_folder(conn, message_id, source, uid)?;
+                    // Gmail-style accounts also list a message under each label.
+                    let listed: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM message_folders WHERE message_id = ?1)",
+                        params![message_id],
+                        |row| row.get(0),
+                    )?;
+                    if listed {
+                        conn.execute(
+                            "DELETE FROM message_folders WHERE message_id = ?1 AND folder_id = ?2",
+                            params![message_id, target],
+                        )?;
+                        conn.execute(
+                            "INSERT OR IGNORE INTO message_folders (message_id, folder_id)
+                             VALUES (?1, ?2)",
+                            params![message_id, source],
+                        )?;
+                    }
+                    true
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    };
+    if reverted && let Some(thread_id) = thread_id {
+        super::threads::recompute(conn, thread_id)?;
+    }
+    Ok(reverted)
 }
 
 pub fn gc(conn: &Connection, older_than_ms: i64) -> Result<()> {

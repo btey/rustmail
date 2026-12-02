@@ -730,6 +730,17 @@ fn pick_database_snapshot_path(title: String) -> Option<PathBuf> {
         })
 }
 
+/// A snapshot's creation time (RFC 3339) as local `YYYY-MM-DD HH:MM`.
+pub(super) fn snapshot_time(created_at: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(created_at)
+        .map(|time| {
+            time.with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_else(|_| created_at.to_owned())
+}
+
 /// Clears the in-progress flag when the snapshot task ends, even by panic.
 struct SnapshotRunning(Arc<AtomicBool>);
 
@@ -1026,6 +1037,106 @@ pub(super) fn register_data_management_callbacks(
         }
         // Staging runs on the runtime; only the export picker goes through
         // the shared document request path.
+    });
+
+    // Restoring a snapshot: pick its folder, check it without changing
+    // anything, ask, and only then stage it. The databases are replaced by the
+    // next start (`rustmail_core::db::restore`).
+    let picked_snapshot: std::sync::Arc<std::sync::Mutex<Option<PathBuf>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(None));
+    let app_weak = app.as_weak();
+    let state_for_restore_pick = Rc::clone(state);
+    let runtime_for_restore_pick = Rc::clone(runtime);
+    let picked_for_pick = std::sync::Arc::clone(&picked_snapshot);
+    app.on_restore_database_snapshot(move || {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_restore_pick.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain(
+                "Local data storage is unavailable. Retry startup.",
+            ));
+            return;
+        };
+        let Some(folder) = rfd::FileDialog::new()
+            .set_title(
+                translated(
+                    &app,
+                    &UiMessage::plain("Choose the folder of a database snapshot to restore"),
+                )
+                .to_string(),
+            )
+            .pick_folder()
+        else {
+            return;
+        };
+        app.set_sync_status(UiMessage::plain("Checking the database snapshot…"));
+        let weak = app.as_weak();
+        let picked = std::sync::Arc::clone(&picked_for_pick);
+        runtime_for_restore_pick.spawn(async move {
+            match core.inspect_database_snapshot(folder.clone()).await {
+                Ok(summary) => {
+                    if let Ok(mut slot) = picked.lock() {
+                        *slot = Some(folder);
+                    }
+                    let _ = weak.upgrade_in_event_loop(move |app| {
+                        let text = translated(
+                            &app,
+                            &UiMessage::three_arguments(
+                                "Snapshot of {} with {} accounts, made by Rustmail {}",
+                                snapshot_time(&summary.created_at),
+                                summary.accounts,
+                                summary.core_version,
+                            ),
+                        );
+                        app.set_restore_snapshot_summary(text);
+                        app.set_restore_snapshot_confirmation(true);
+                        app.set_sync_status(UiMessage::EMPTY);
+                    });
+                }
+                Err(error) => {
+                    let _ = weak.upgrade_in_event_loop(move |app| {
+                        app.set_sync_status(UiMessage::detail(
+                            "Could not restore database snapshot: {}",
+                            error,
+                        ));
+                    });
+                }
+            }
+        });
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_restore_confirm = Rc::clone(state);
+    let runtime_for_restore_confirm = Rc::clone(runtime);
+    let picked_for_confirm = std::sync::Arc::clone(&picked_snapshot);
+    app.on_confirm_restore_database_snapshot(move || {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_restore_confirm.borrow().core.clone() else {
+            return;
+        };
+        let Some(folder) = picked_for_confirm
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+        else {
+            return;
+        };
+        app.set_sync_status(UiMessage::plain("Preparing the database restore…"));
+        let weak = app.as_weak();
+        runtime_for_restore_confirm.spawn(async move {
+            let message = match core.stage_database_restore(folder).await {
+                Ok(_) => UiMessage::plain(
+                    "Restore prepared. Quit and start Rustmail again to finish; your current data is kept in a before-restore folder.",
+                ),
+                Err(error) => {
+                    UiMessage::detail("Could not restore database snapshot: {}", error)
+                }
+            };
+            let _ = weak.upgrade_in_event_loop(move |app| app.set_sync_status(message));
+        });
     });
 
     let app_weak = app.as_weak();

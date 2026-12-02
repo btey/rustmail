@@ -148,8 +148,9 @@ fn validate_folder_leaf(value: &str) -> Result<String> {
 }
 
 pub use crate::db::repo::notifications::{NotificationOutboxItem, RoutedTab};
+pub use crate::db::restore::{RestoreOutcome, SnapshotSummary};
 pub use crate::db::snapshot::DatabaseSnapshotManifest;
-pub use crate::local_transfer::{CopyReport, LocalBackupReport, LocalCopyTarget};
+pub use crate::local_transfer::{CopyReport, LocalBackupReport, LocalCopyTarget, MoveUndo};
 
 /// Read the presentation state needed to lay out the first application frame.
 ///
@@ -370,6 +371,9 @@ pub struct Core {
     /// Serializes AI routing passes so the background router and an inline
     /// re-sort never classify the same 'pending' threads twice.
     ai_router_lock: Arc<tokio::sync::Mutex<()>>,
+    /// What the start did about a staged database restore, until the host
+    /// reads it once with `take_restore_outcome`.
+    restore_outcome: Arc<std::sync::Mutex<Option<db::restore::RestoreOutcome>>>,
 }
 
 impl Core {
@@ -433,6 +437,17 @@ impl Core {
                 paths.cache_dir.display()
             ))
         })?;
+        // A database restore staged by the previous run replaces the databases
+        // before any of them is opened.
+        let restore_outcome = match db::restore::apply_pending(&paths) {
+            Ok(outcome) => outcome,
+            Err(error) => Some(db::restore::RestoreOutcome::Rejected {
+                reason: error.to_string(),
+            }),
+        };
+        if let Some(outcome) = &restore_outcome {
+            tracing::info!(?outcome, "core startup: staged database restore");
+        }
         let mail_db_path = paths.db_file();
         tracing::info!(database = %mail_db_path.display(), "core startup: opening mail database");
         let db = Db::open(&mail_db_path).map_err(|error| {
@@ -466,6 +481,7 @@ impl Core {
             oauth_cancel: Arc::new(tokio::sync::Notify::new()),
             ui_ready: Arc::new(tokio::sync::Notify::new()),
             ai_router_lock: Arc::new(tokio::sync::Mutex::new(())),
+            restore_outcome: Arc::new(std::sync::Mutex::new(restore_outcome)),
         };
 
         // Finish any destructive operation interrupted between the mail and
@@ -2818,9 +2834,14 @@ impl Core {
     /// until the next sync brings the server's state (flags follow the server;
     /// a move or delete the server never saw is not redone). Returns how many.
     pub async fn discard_failed_changes(&self, account_id: Option<i64>) -> Result<usize> {
-        self.db
+        let count = self
+            .db
             .write(move |conn| repo::actions::discard_failed(conn, account_id))
-            .await
+            .await?;
+        if count > 0 {
+            self.bus.emit(CoreEvent::MailUpdated { thread_ids: vec![] });
+        }
+        Ok(count)
     }
 
     /// The failed mail changes one by one (newest first, at most `limit`),
@@ -2853,9 +2874,23 @@ impl Core {
 
     /// Give up on one failed change. False when it is no longer a failed change.
     pub async fn discard_failed_change(&self, id: i64) -> Result<bool> {
-        self.db
-            .write(move |conn| repo::actions::discard_failed_one(conn, id))
-            .await
+        Ok(self.discard_failed_change_reverting(id).await?.is_some())
+    }
+
+    /// Discard one failed change and, for a simple flag or move, undo what it
+    /// had done in the local database (the message shows what the server has).
+    /// `None` when it is not a failed change; `Some(true)` when the local
+    /// change was undone; `Some(false)` when it could not be (labels, snoozes
+    /// and other changes, or a message changed again since).
+    pub async fn discard_failed_change_reverting(&self, id: i64) -> Result<Option<bool>> {
+        let outcome = self
+            .db
+            .write(move |conn| repo::actions::discard_failed_one_reverting(conn, id))
+            .await?;
+        if outcome == Some(true) {
+            self.bus.emit(CoreEvent::MailUpdated { thread_ids: vec![] });
+        }
+        Ok(outcome)
     }
 
     /// Turn "Work offline" on or off for every account. Turning it off wakes
@@ -4046,6 +4081,45 @@ impl Core {
         self.bus.emit(CoreEvent::MailUpdated { thread_ids: vec![] });
         self.bus.emit(CoreEvent::CalendarUpdated { account_id: 0 });
         Ok(())
+    }
+
+    /// Check a database snapshot folder without changing anything: manifest,
+    /// schema versions (a newer one is refused), integrity, no links.
+    pub async fn inspect_database_snapshot(
+        &self,
+        snapshot: std::path::PathBuf,
+    ) -> Result<db::restore::SnapshotSummary> {
+        tokio::task::spawn_blocking(move || db::restore::inspect(&snapshot))
+            .await
+            .map_err(|e| CoreError::Other(format!("snapshot check failed: {e}")))?
+    }
+
+    /// Stage a snapshot so the next start replaces the databases with it. The
+    /// current data is untouched until then, and is kept in a
+    /// `before-restore-…` folder afterwards.
+    pub async fn stage_database_restore(
+        &self,
+        snapshot: std::path::PathBuf,
+    ) -> Result<db::restore::SnapshotSummary> {
+        let paths = Arc::clone(&self.paths);
+        tokio::task::spawn_blocking(move || db::restore::stage(&paths, &snapshot))
+            .await
+            .map_err(|e| CoreError::Other(format!("snapshot staging failed: {e}")))?
+    }
+
+    /// Creation time of the snapshot staged for the next start, if any.
+    pub fn pending_database_restore(&self) -> Option<String> {
+        db::restore::pending(&self.paths)
+    }
+
+    /// Drop a staged restore.
+    pub fn cancel_database_restore(&self) -> Result<()> {
+        db::restore::cancel(&self.paths)
+    }
+
+    /// What this start did about a staged restore; read once.
+    pub fn take_restore_outcome(&self) -> Option<db::restore::RestoreOutcome> {
+        self.restore_outcome.lock().ok().and_then(|mut o| o.take())
     }
 
     /// Export coherent, integrity-checked copies of all three SQLite stores plus a

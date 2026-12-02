@@ -59,6 +59,20 @@ pub struct CopyReport {
     /// The source conversations were moved to Trash (a move that copied
     /// everything).
     pub source_removed: bool,
+    /// What `Core::undo_move` needs to put a finished move back.
+    pub undo: Option<MoveUndo>,
+}
+
+/// What an undo of a move across accounts needs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MoveUndo {
+    /// Each conversation that went to Trash and the folder most of its
+    /// messages were in before: `(thread id, folder id)`.
+    pub restore: Vec<(i64, i64)>,
+    /// Message-IDs of the copies this move filed (not copies that were
+    /// already there), and the folder they went to.
+    pub copies: Vec<String>,
+    pub target_folder_id: i64,
 }
 
 impl CopyReport {
@@ -108,6 +122,9 @@ pub struct LocalBackupReport {
     pub snoozed_threads: usize,
     /// Tasks linked to this account's mail that were saved with the backup.
     pub tasks: usize,
+    /// Saved contacts (the address book) and drafts of the account saved with it.
+    pub contacts: usize,
+    pub drafts: usize,
 }
 
 const BACKUP_FORMAT: &str = "rustmail-local-backup";
@@ -116,11 +133,61 @@ const BACKUP_FILE: &str = "rustmail-local-backup.json";
 /// The tasks linked to the account's mail (the task export format), beside the
 /// sidecar; absent when there are none.
 const BACKUP_TASKS_FILE: &str = "rustmail-local-tasks.json";
+/// Saved contacts and the account's drafts, beside the sidecar; absent when
+/// there are none. Draft attachments are files in `rustmail-local-drafts/<n>/<i>`.
+const BACKUP_EXTRAS_FILE: &str = "rustmail-local-extras.json";
+const BACKUP_DRAFTS_DIR: &str = "rustmail-local-drafts";
+const MAX_EXTRA_CONTACTS: i64 = 20_000;
+const MAX_EXTRA_DRAFTS: i64 = 500;
+const MAX_DRAFT_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_DRAFT_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 const BACKUP_MAIL_DIR: &str = "mail";
 const MAX_BACKUP_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_BACKUP_ENTRIES: usize = 500_000;
 const MAX_TREE_DEPTH: usize = 40;
 const MAX_TREE_FILES: u64 = 5_000_000;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupContact {
+    record: crate::models::ContactRecord,
+    /// The photo, base64.
+    #[serde(default)]
+    photo: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupDraftFile {
+    /// The name the attachment had.
+    name: String,
+    /// `<draft number>/<attachment number>` below the drafts folder.
+    file: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupDraft {
+    to: Vec<crate::models::Address>,
+    cc: Vec<crate::models::Address>,
+    bcc: Vec<crate::models::Address>,
+    subject: String,
+    body_text: String,
+    #[serde(default)]
+    body_html: Option<String>,
+    mode: String,
+    #[serde(default)]
+    attachments: Vec<BackupDraftFile>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupExtras {
+    #[serde(default)]
+    contacts: Vec<BackupContact>,
+    #[serde(default)]
+    drafts: Vec<BackupDraft>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -380,8 +447,14 @@ impl Core {
         };
         if action_ids.is_empty() {
             if remove_source {
-                self.trash_finished(&already_in_target, &incomplete, &mut report)
-                    .await?;
+                self.trash_finished(
+                    &already_in_target,
+                    &incomplete,
+                    &mut report,
+                    target_folder_id,
+                    Vec::new(),
+                )
+                .await?;
             }
             return Ok(report);
         }
@@ -393,9 +466,15 @@ impl Core {
             let _ = self.sync_now(Some(target_account)).await;
         }
         let outcome = self.wait_for_actions(&action_ids).await?;
+        let mut filed: Vec<String> = Vec::new();
         for ((message, _), action_id) in staged.iter().zip(&action_ids) {
             match outcome.get(action_id) {
-                Some((state, _)) if state == "done" => report.copied += 1,
+                Some((state, _)) if state == "done" => {
+                    report.copied += 1;
+                    if let Some(id) = message.header_id.clone().filter(|id| !id.trim().is_empty()) {
+                        filed.push(id);
+                    }
+                }
                 Some((state, error)) if state == "failed" || state == "cancelled" => {
                     report.skipped.push(format!(
                         "{}: {}",
@@ -416,7 +495,7 @@ impl Core {
         if remove_source {
             let mut finished: Vec<i64> = staged.iter().map(|(m, _)| m.thread_id).collect();
             finished.extend(already_in_target.iter().copied());
-            self.trash_finished(&finished, &incomplete, &mut report)
+            self.trash_finished(&finished, &incomplete, &mut report, target_folder_id, filed)
                 .await?;
         }
         Ok(report)
@@ -428,6 +507,8 @@ impl Core {
         threads: &[i64],
         incomplete: &std::collections::HashSet<i64>,
         report: &mut CopyReport,
+        target_folder_id: i64,
+        copies: Vec<String>,
     ) -> Result<()> {
         let mut done: Vec<i64> = Vec::new();
         for thread in threads {
@@ -438,6 +519,31 @@ impl Core {
         if done.is_empty() {
             return Ok(());
         }
+        // Remember where each conversation was, so an undo can put it back.
+        let list = serde_json::to_string(&done)?;
+        let restore: Vec<(i64, i64)> = self
+            .db
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT thread_id, folder_id FROM messages
+                     WHERE thread_id IN (SELECT value FROM json_each(?1))
+                       AND folder_id IS NOT NULL
+                     GROUP BY thread_id, folder_id
+                     ORDER BY thread_id, COUNT(*) DESC",
+                )?;
+                let rows = statement.query_map(params![list], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+                })?;
+                let mut out: Vec<(i64, i64)> = Vec::new();
+                for row in rows {
+                    let (thread, folder) = row?;
+                    if !out.iter().any(|(t, _)| *t == thread) {
+                        out.push((thread, folder));
+                    }
+                }
+                Ok(out)
+            })
+            .await?;
         self.perform_action(PerformActionArgs {
             kind: ActionKind::Trash,
             thread_ids: done,
@@ -445,6 +551,76 @@ impl Core {
         })
         .await?;
         report.source_removed = true;
+        report.undo = Some(MoveUndo {
+            restore,
+            copies,
+            target_folder_id,
+        });
+        Ok(())
+    }
+
+    /// Put a move across accounts back: the originals return to the folders
+    /// they were taken from, then the copies the move filed go to the target
+    /// account's Trash. Nothing is deleted. Copies are found by Message-ID in
+    /// the target folder; a copy the user already moved elsewhere stays.
+    pub async fn undo_move(&self, undo: MoveUndo) -> Result<()> {
+        let mut by_folder: Vec<(i64, Vec<i64>)> = Vec::new();
+        for (thread, folder) in &undo.restore {
+            match by_folder.iter_mut().find(|(f, _)| f == folder) {
+                Some((_, threads)) => threads.push(*thread),
+                None => by_folder.push((*folder, vec![*thread])),
+            }
+        }
+        let mut problems: Vec<String> = Vec::new();
+        for (folder, threads) in by_folder {
+            let result = self
+                .perform_action(PerformActionArgs {
+                    kind: ActionKind::Move,
+                    thread_ids: threads,
+                    params: Some(crate::models::ActionParams {
+                        wake_at: None,
+                        target_folder_id: Some(folder),
+                        label_id: None,
+                    }),
+                })
+                .await;
+            if let Err(error) = result {
+                problems.push(error.to_string());
+            }
+        }
+        if !problems.is_empty() {
+            // The originals are not all back: leave the copies alone.
+            return Err(CoreError::Other(format!(
+                "the originals could not all be put back ({}); the copies were kept",
+                problems[0]
+            )));
+        }
+        if undo.copies.is_empty() {
+            return Ok(());
+        }
+        let folder_id = undo.target_folder_id;
+        let list = serde_json::to_string(&undo.copies)?;
+        let threads: Vec<i64> = self
+            .db
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT DISTINCT thread_id FROM messages
+                     WHERE folder_id = ?1
+                       AND message_id IN (SELECT value FROM json_each(?2))",
+                )?;
+                let rows =
+                    statement.query_map(params![folder_id, list], |row| row.get::<_, i64>(0))?;
+                Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+            })
+            .await?;
+        if !threads.is_empty() {
+            self.perform_action(PerformActionArgs {
+                kind: ActionKind::Trash,
+                thread_ids: threads,
+                params: None,
+            })
+            .await?;
+        }
         Ok(())
     }
 
@@ -520,16 +696,33 @@ impl Core {
         }
         let is_exchange = state.4.as_deref() == Some("exchange");
         if let Some(reason) = partial_reason(is_exchange, state.2.as_deref(), state.3.as_deref()) {
-            // A message cached as headers only can be downloaded whole on
-            // Microsoft 365; anything else is refused rather than copied short.
-            if is_exchange && !reason.contains("rebuilt") {
-                self.exchange_download_message(message_id)
-                    .await
-                    .map_err(|error| error.to_string())?;
+            // A message cached as headers only, or rebuilt because Microsoft 365
+            // could not make its MIME at the time, is asked for again; if the
+            // server still cannot, it is refused rather than copied short.
+            if is_exchange {
+                if let Err(error) = self.exchange_download_message(message_id).await {
+                    return Err(format!(
+                        "{reason} ({error}); the original stays in your Microsoft 365 mailbox, export it from Outlook to keep it"
+                    ));
+                }
                 state = load(self).await?;
                 if partial_reason(is_exchange, state.2.as_deref(), state.3.as_deref()).is_some() {
                     return Err(reason.into());
                 }
+            } else if state.4.as_deref() == Some("pop3") {
+                // A POP3 message over the receive limit stayed on the server:
+                // read it from there now, without storing it in the mailbox.
+                let handle = self.handles.read().await.get(&message.account_id).cloned();
+                let Some(handle) = handle else {
+                    return Err(reason.into());
+                };
+                return match handle.fetch_original(message_id).await {
+                    Ok(bytes) if bytes.len() <= MAX_RAW_BYTES => Ok(bytes),
+                    Ok(_) => Err("the message is too large to copy".into()),
+                    Err(error) => Err(format!(
+                        "{reason}; it could not be read from the mail server ({error})"
+                    )),
+                };
             } else {
                 return Err(reason.into());
             }
@@ -647,6 +840,14 @@ impl Core {
                 Err(_) => (None, 0),
             };
 
+        let (extras, draft_files) = self.collect_backup_extras(account_id).await?;
+        let (contact_count, draft_count) = (extras.contacts.len(), extras.drafts.len());
+        let extras_json = if contact_count + draft_count > 0 {
+            Some(serde_json::to_vec_pretty(&extras)?)
+        } else {
+            None
+        };
+
         let mut portable = PortableAccountConfig {
             email: config.email.clone(),
             display_name: config.display_name.clone(),
@@ -699,6 +900,16 @@ impl Core {
             if let Some(tasks) = &tasks_json {
                 std::fs::write(destination.join(BACKUP_TASKS_FILE), tasks).map_err(io)?;
             }
+            for (source, relative) in &draft_files {
+                let target = destination.join(BACKUP_DRAFTS_DIR).join(relative);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).map_err(io)?;
+                }
+                copy_file(source, &target).map_err(io)?;
+            }
+            if let Some(extras) = &extras_json {
+                std::fs::write(destination.join(BACKUP_EXTRAS_FILE), extras).map_err(io)?;
+            }
             // The sidecar goes last: a backup without it is plainly unfinished.
             std::fs::write(destination.join(BACKUP_FILE), json).map_err(io)?;
             Ok(counts)
@@ -711,7 +922,225 @@ impl Core {
             labelled_messages,
             snoozed_threads,
             tasks: task_count,
+            contacts: contact_count,
+            drafts: draft_count,
         })
+    }
+
+    /// The saved contacts (the address book) and the drafts of an account, and
+    /// the draft attachment files to copy (`source`, path below the drafts
+    /// folder). Contacts that only exist because mail was seen are left out:
+    /// they are learned again from the restored mail.
+    async fn collect_backup_extras(
+        &self,
+        account_id: i64,
+    ) -> Result<(BackupExtras, Vec<(PathBuf, String)>)> {
+        use base64::Engine;
+        let mut extras = BackupExtras::default();
+        let records = self
+            .db
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT id FROM contacts WHERE is_managed = 1 OR is_favorite = 1
+                     ORDER BY id LIMIT ?1",
+                )?;
+                let ids = statement
+                    .query_map(params![MAX_EXTRA_CONTACTS], |row| row.get::<_, i64>(0))?
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                let mut out = Vec::new();
+                for id in ids {
+                    if let Some(record) = repo::contacts::get_record(conn, id)? {
+                        out.push(record);
+                    }
+                }
+                Ok(out)
+            })
+            .await?;
+        for mut record in records {
+            let photo = record
+                .extras
+                .photo
+                .take()
+                .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes));
+            extras.contacts.push(BackupContact { record, photo });
+        }
+
+        let draft_ids: Vec<i64> = self
+            .db
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT id FROM messages WHERE account_id = ?1 AND is_draft = 1
+                     ORDER BY id LIMIT ?2",
+                )?;
+                Ok(statement
+                    .query_map(params![account_id, MAX_EXTRA_DRAFTS], |row| row.get(0))?
+                    .collect::<std::result::Result<Vec<_>, _>>()?)
+            })
+            .await?;
+        let mut files: Vec<(PathBuf, String)> = Vec::new();
+        let mut total = 0_u64;
+        for draft_id in draft_ids {
+            let Ok(draft) = self.get_draft(draft_id).await else {
+                continue;
+            };
+            let number = extras.drafts.len();
+            let mut attachments = Vec::new();
+            let mut complete = true;
+            for (index, attachment) in draft.attachments.iter().enumerate() {
+                let path = PathBuf::from(&attachment.file_path);
+                let size = match std::fs::symlink_metadata(&path) {
+                    Ok(meta) if meta.is_file() && meta.len() <= MAX_DRAFT_FILE_BYTES => meta.len(),
+                    _ => {
+                        complete = false;
+                        break;
+                    }
+                };
+                total += size;
+                if total > MAX_DRAFT_TOTAL_BYTES {
+                    complete = false;
+                    break;
+                }
+                let relative = format!("{number}/{index}");
+                attachments.push(BackupDraftFile {
+                    name: attachment.filename.clone(),
+                    file: relative.clone(),
+                });
+                files.push((path, relative));
+            }
+            if !complete {
+                // A draft is kept whole or not at all; one with a missing or
+                // oversized attachment is left out of the backup.
+                files.retain(|(_, relative)| !relative.starts_with(&format!("{number}/")));
+                continue;
+            }
+            extras.drafts.push(BackupDraft {
+                to: draft.to,
+                cc: draft.cc,
+                bcc: draft.bcc,
+                subject: draft.subject,
+                body_text: draft.body_text,
+                body_html: draft.body_html,
+                mode: draft.mode,
+                attachments,
+            });
+        }
+        Ok((extras, files))
+    }
+
+    /// Put back what `collect_backup_extras` saved. A contact that already
+    /// exists here is kept as it is. Anything damaged is skipped.
+    async fn restore_backup_extras(&self, backup: &Path, account_id: i64) {
+        use base64::Engine;
+        let path = backup.join(BACKUP_EXTRAS_FILE);
+        let text = tokio::task::spawn_blocking(move || -> Option<Vec<u8>> {
+            let meta = std::fs::symlink_metadata(&path).ok()?;
+            if !meta.is_file() || meta.len() > MAX_BACKUP_FILE_BYTES {
+                return None;
+            }
+            std::fs::read(&path).ok()
+        })
+        .await
+        .ok()
+        .flatten();
+        let Some(extras) =
+            text.and_then(|bytes| serde_json::from_slice::<BackupExtras>(&bytes).ok())
+        else {
+            return;
+        };
+        let now = now_ms();
+        for contact in extras
+            .contacts
+            .into_iter()
+            .take(MAX_EXTRA_CONTACTS as usize)
+        {
+            let mut record = contact.record;
+            record.id = 0;
+            record.is_managed = true;
+            record.has_photo = false;
+            record.account_ids.clear();
+            let photo = contact
+                .photo
+                .and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok())
+                .filter(|bytes| {
+                    !bytes.is_empty() && bytes.len() <= crate::models::MAX_CONTACT_PHOTO_BYTES
+                });
+            let _ = self
+                .db
+                .write(move |conn| {
+                    let email = record.email.trim().to_lowercase();
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM contacts WHERE email = ?1 COLLATE NOCASE)",
+                        params![email],
+                        |row| row.get(0),
+                    )?;
+                    if exists {
+                        return Ok(());
+                    }
+                    let saved = repo::contacts::save_record(conn, &record, now)?;
+                    if let Some(photo) = photo {
+                        repo::contacts::set_photo(conn, saved.id, Some(&photo))?;
+                    }
+                    Ok(())
+                })
+                .await;
+        }
+        for (number, draft) in extras
+            .drafts
+            .into_iter()
+            .take(MAX_EXTRA_DRAFTS as usize)
+            .enumerate()
+        {
+            let mut attachments = Vec::new();
+            let mut usable = true;
+            for file in &draft.attachments {
+                // Only `<number>/<number>` below the drafts folder is read.
+                let well_formed = file
+                    .file
+                    .split('/')
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                    && file.file.split('/').count() == 2;
+                let path = backup.join(BACKUP_DRAFTS_DIR).join(&file.file);
+                let regular = well_formed
+                    && std::fs::symlink_metadata(&path)
+                        .map(|meta| meta.is_file() && meta.len() <= MAX_DRAFT_FILE_BYTES)
+                        .unwrap_or(false);
+                if !regular {
+                    usable = false;
+                    break;
+                }
+                attachments.push(crate::models::DraftAttachmentIn {
+                    file_path: path.to_string_lossy().into_owned(),
+                    filename: file.name.clone(),
+                });
+            }
+            if !usable {
+                tracing::warn!(draft = number, "a draft in the backup is damaged; skipped");
+                continue;
+            }
+            let mode = match draft.mode.as_str() {
+                "reply" | "reply_all" | "forward" => draft.mode.clone(),
+                _ => "new".to_owned(),
+            };
+            let result = self
+                .save_draft(crate::models::SaveDraftArgs {
+                    draft_id: None,
+                    account_id,
+                    from: None,
+                    to: draft.to,
+                    cc: draft.cc,
+                    bcc: draft.bcc,
+                    subject: draft.subject,
+                    body_text: draft.body_text,
+                    body_html: draft.body_html,
+                    mode,
+                    in_reply_to_message_id: None,
+                    attachments,
+                })
+                .await;
+            if let Err(error) = result {
+                tracing::warn!(draft = number, %error, "a draft in the backup could not be restored");
+            }
+        }
     }
 
     /// Restore a backup made by `backup_local_account` into `target` (a new or
@@ -821,6 +1250,7 @@ impl Core {
             // A damaged task file must not undo a restored account.
             let _ = self.task_import_json(&text).await;
         }
+        self.restore_backup_extras(&backup, account_id).await;
         // Show the restored labels at once.
         let _ = self.sync_now(Some(account_id)).await;
         Ok(account)

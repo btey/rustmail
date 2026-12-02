@@ -555,6 +555,8 @@ export component MailReadingPane inherits Rectangle {
         { id: "read", title: root.selected_unread ? @tr("Mark as read") : @tr("Mark as unread"), icon: root.selected_unread ? @image-url("../icons/lucide/outline/mail-open.svg") : @image-url("../icons/lucide/outline/mail.svg") },
         { id: "create_task", title: @tr("Create task"), icon: @image-url("../icons/lucide/outline/tasks.svg") },
         { id: "archive", title: @tr("Archive"), icon: @image-url("../icons/lucide/outline/archive.svg") },
+        { id: "copy_local", title: @tr("Copy to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
+        { id: "move_local", title: @tr("Move to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
         { id: "spam", title: @tr("Move to spam"), icon: @image-url("../icons/lucide/outline/alert.svg") },
         { id: root.trash_view ? "delete_permanently" : "trash", title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"), icon: @image-url("../icons/lucide/outline/trash.svg"), destructive: true },
     ];
@@ -573,6 +575,8 @@ export component MailReadingPane inherits Rectangle {
         { id: "read", title: root.selected_unread ? @tr("Mark as read") : @tr("Mark as unread"), icon: root.selected_unread ? @image-url("../icons/lucide/outline/mail-open.svg") : @image-url("../icons/lucide/outline/mail.svg") },
         { id: "create_task", title: @tr("Create task"), icon: @image-url("../icons/lucide/outline/tasks.svg") },
         { id: "archive", title: @tr("Archive"), icon: @image-url("../icons/lucide/outline/archive.svg") },
+        { id: "copy_local", title: @tr("Copy to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
+        { id: "move_local", title: @tr("Move to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
         { id: "spam", title: @tr("Move to spam"), icon: @image-url("../icons/lucide/outline/alert.svg") },
         { id: root.trash_view ? "delete_permanently" : "trash", title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"), icon: @image-url("../icons/lucide/outline/trash.svg"), destructive: true },
     ];

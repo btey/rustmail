@@ -781,6 +781,33 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Check a database snapshot folder without changing anything.
+    pub async fn inspect_database_snapshot(
+        &self,
+        snapshot: std::path::PathBuf,
+    ) -> Result<rustmail_core::SnapshotSummary, String> {
+        self.core
+            .inspect_database_snapshot(snapshot)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Stage a snapshot so the next start restores it.
+    pub async fn stage_database_restore(
+        &self,
+        snapshot: std::path::PathBuf,
+    ) -> Result<rustmail_core::SnapshotSummary, String> {
+        self.core
+            .stage_database_restore(snapshot)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// What the start did about a staged restore (read once).
+    pub fn take_restore_outcome(&self) -> Option<rustmail_core::RestoreOutcome> {
+        self.core.take_restore_outcome()
+    }
+
     pub async fn load_settings(&self) -> Result<Settings, String> {
         self.core
             .get_settings()
@@ -876,12 +903,16 @@ impl CoreMailSource {
             .unwrap_or_default()
     }
 
-    /// Retry (`true`) or discard (`false`) one failed change.
+    /// Retry (`true`) or discard (`false`) one failed change. For a discard the
+    /// answer says whether the local change was undone.
     pub async fn decide_failed_change(&self, id: i64, retry: bool) -> Result<bool, String> {
         if retry {
             self.core.retry_failed_change(id).await
         } else {
-            self.core.discard_failed_change(id).await
+            self.core
+                .discard_failed_change_reverting(id)
+                .await
+                .map(|outcome| outcome == Some(true))
         }
         .map_err(|error| error.to_string())
     }
@@ -1229,26 +1260,48 @@ impl CoreMailSource {
         target_folder_id: i64,
     ) -> Result<(), String> {
         let moves = self.load_settings().await?.cross_account_drop_moves;
-        self.copy_thread(thread_id, target_folder_id, moves).await
+        self.copy_thread(thread_id, target_folder_id, moves)
+            .await
+            .map(|_| ())
     }
 
     /// Copy or move a conversation into a folder of a Local folders account;
-    /// the choice is the caller's (the menu says which).
+    /// the choice is the caller's (the menu says which). A finished move
+    /// returns what `undo_move` needs.
     pub async fn copy_thread(
         &self,
         thread_id: i64,
         target_folder_id: i64,
         moves: bool,
-    ) -> Result<(), String> {
+    ) -> Result<Option<rustmail_core::MoveUndo>, String> {
+        self.copy_threads(vec![thread_id], target_folder_id, moves)
+            .await
+    }
+
+    /// The same for several conversations at once (the checked messages).
+    pub async fn copy_threads(
+        &self,
+        thread_ids: Vec<i64>,
+        target_folder_id: i64,
+        moves: bool,
+    ) -> Result<Option<rustmail_core::MoveUndo>, String> {
         let report = self
             .core
-            .copy_threads_to_folder(vec![thread_id], target_folder_id, moves)
+            .copy_threads_to_folder(thread_ids, target_folder_id, moves)
             .await
             .map_err(|error| error.to_string())?;
         match report.problem() {
             Some(problem) => Err(problem),
-            None => Ok(()),
+            None => Ok(report.undo),
         }
+    }
+
+    /// Put a move across accounts back.
+    pub async fn undo_move(&self, undo: rustmail_core::MoveUndo) -> Result<(), String> {
+        self.core
+            .undo_move(undo)
+            .await
+            .map_err(|error| error.to_string())
     }
 
     /// The folders of Local accounts, for the "copy to" list.

@@ -974,6 +974,18 @@ fn perform_mail_drop(
     )
 }
 
+/// Ask the mail list pane to show the folder picker for "Copy to / Move to
+/// local folder…" from the reading pane (`bulk` false, `key` the message) or the
+/// bulk menu (`bulk` true, the checked messages).
+fn open_local_folder_picker(app: &AppWindow, key: i32, moving: bool, bulk: bool) {
+    let picker = app.global::<LocalFolderPickerUi>();
+    picker.set_thread_key(key);
+    picker.set_moving(moving);
+    picker.set_bulk(bulk);
+    picker.invoke_refresh();
+    picker.set_open_requested(true);
+}
+
 fn perform_mail_list_action(
     _app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
@@ -4414,6 +4426,29 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         settings,
                     } = snapshot;
 
+                    // A database restore staged before the last quit was
+                    // applied (or refused) while the core started.
+                    if let Some(outcome) = core.take_restore_outcome() {
+                        let message = match outcome {
+                            rustmail_core::RestoreOutcome::Applied {
+                                created_at,
+                                backup_dir,
+                            } => UiMessage::arguments(
+                                "Database restored from the snapshot of {}. The previous data is in {}.",
+                                data_controller::snapshot_time(&created_at),
+                                backup_dir.display(),
+                            ),
+                            rustmail_core::RestoreOutcome::Rejected { reason } => {
+                                UiMessage::detail(
+                                    "The staged database restore was not applied: {}",
+                                    reason,
+                                )
+                            }
+                        };
+                        app.set_sync_status(message.clone());
+                        app.set_toast(message);
+                    }
+
                     let allow_remote_images = remote_images_enabled
                         && cfg!(feature = "remote-content")
                         && !startup_benchmark_disable_background;
@@ -5514,8 +5549,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         decision: Option<(i64, bool)>| {
             async move {
                 let done = match decision {
-                    Some((id, retry)) => core.decide_failed_change(id, retry).await.map(|_| ()),
-                    None => Ok(()),
+                    Some((id, retry)) => core
+                        .decide_failed_change(id, retry)
+                        .await
+                        .map(|answer| (!retry).then_some(answer)),
+                    None => Ok(None),
                 };
                 let rows = core.failed_change_rows().await;
                 let remaining = core.failed_changes().await.unwrap_or(0);
@@ -5537,8 +5575,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         .set_rows(slint::ModelRc::new(slint::VecModel::from(model)));
                     app.set_failed_changes(i32::try_from(remaining).unwrap_or(i32::MAX));
                     app.set_failed_changes_reason(reason.into());
-                    if let Err(error) = done {
-                        app.set_sync_status(UiMessage::detail("Message action failed: {}", error));
+                    match done {
+                        Err(error) => app
+                            .set_sync_status(UiMessage::detail("Message action failed: {}", error)),
+                        Ok(Some(true)) => app.set_sync_status(UiMessage::plain(
+                            "Change discarded and undone on this device.",
+                        )),
+                        Ok(Some(false)) => app.set_sync_status(UiMessage::plain(
+                            "Change discarded; the message still shows it.",
+                        )),
+                        Ok(None) => {}
                     }
                 });
             }
@@ -5594,6 +5640,45 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 });
             });
         });
+        // What "Undo" after a move to another account's folder needs.
+        let move_undo_slot: Arc<std::sync::Mutex<Option<rustmail_core::MoveUndo>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        {
+            let app_weak_undo = app.as_weak();
+            let state_for_undo = Rc::clone(&state);
+            let runtime_for_undo = Rc::clone(&runtime);
+            let slot_for_undo = Arc::clone(&move_undo_slot);
+            app.global::<MoveUndoUi>().on_undo(move || {
+                let Some(app) = app_weak_undo.upgrade() else {
+                    return;
+                };
+                app.global::<MoveUndoUi>().set_active(false);
+                let Some(undo) = slot_for_undo.lock().ok().and_then(|mut slot| slot.take())
+                else {
+                    return;
+                };
+                let Some(core) = state_for_undo.borrow().core.clone() else {
+                    return;
+                };
+                let weak = app.as_weak();
+                runtime_for_undo.spawn(async move {
+                    let result = core.undo_move(undo).await;
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let Some(app) = weak.upgrade() else {
+                            return;
+                        };
+                        app.set_sync_status(match result {
+                            Ok(()) => UiMessage::plain(
+                                "Move undone. The originals are back and the copies are in Trash.",
+                            ),
+                            Err(error) => {
+                                UiMessage::detail("Could not undo the move: {}", error)
+                            }
+                        });
+                    });
+                });
+            });
+        }
         let app_weak_choose = app.as_weak();
         let state_for_choose = Rc::clone(&state);
         let runtime_for_choose = Rc::clone(&runtime);
@@ -5604,16 +5689,29 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             let picker = app.global::<LocalFolderPickerUi>();
             let message_id = picker.get_thread_key();
             let moves = picker.get_moving();
-            let (core, thread_id) = {
+            let bulk = picker.get_bulk();
+            let (core, thread_ids) = {
                 let state = state_for_choose.borrow();
-                let thread = state
-                    .messages
-                    .iter()
-                    .find(|message| message.id == message_id)
-                    .and_then(|message| message.thread_id);
-                (state.core.clone(), thread)
+                let ids = if bulk {
+                    mail_operation_ids(&state.messages, &state.checked_ids, message_id)
+                } else {
+                    vec![message_id]
+                };
+                let mut threads: Vec<i64> = Vec::new();
+                for id in ids {
+                    if let Some(thread) = state
+                        .messages
+                        .iter()
+                        .find(|message| message.id == id)
+                        .and_then(|message| message.thread_id)
+                        && !threads.contains(&thread)
+                    {
+                        threads.push(thread);
+                    }
+                }
+                (state.core.clone(), threads)
             };
-            let (Some(core), Some(thread_id)) = (core, thread_id) else {
+            let Some(core) = core.filter(|_| !thread_ids.is_empty()) else {
                 app.set_render_status(UiMessage::detail(
                     "Message action failed: {}",
                     "the message is no longer in the list",
@@ -5621,19 +5719,29 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 return;
             };
             let app_weak = app.as_weak();
+            let move_undo_slot_for_result = Arc::clone(&move_undo_slot);
             runtime_for_choose.spawn(async move {
                 let result = core
-                    .copy_thread(thread_id, i64::from(folder_id), moves)
+                    .copy_threads(thread_ids, i64::from(folder_id), moves)
                     .await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(app) = app_weak.upgrade() else {
                         return;
                     };
                     match result {
-                        Ok(()) if moves => {
-                            app.set_sync_status(UiMessage::plain("Moved to the local folder."));
+                        Ok(undo) if moves => {
+                            let message = UiMessage::plain("Moved to the local folder.");
+                            app.set_sync_status(message.clone());
+                            if let Some(undo) = undo {
+                                if let Ok(mut slot) = move_undo_slot_for_result.lock() {
+                                    *slot = Some(undo);
+                                }
+                                let undo_ui = app.global::<MoveUndoUi>();
+                                undo_ui.set_text(translated(&app, &message));
+                                undo_ui.set_active(true);
+                            }
                         }
-                        Ok(()) => {
+                        Ok(_) => {
                             app.set_sync_status(UiMessage::plain("Copied to the local folder."));
                         }
                         Err(error) => {
@@ -5814,6 +5922,17 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
+        if matches!(action.as_str(), "copy_local" | "move_local") {
+            let selected = state_for_action.borrow().selected_id;
+            match selected {
+                Some(id) => open_local_folder_picker(&app, id, action == "move_local", false),
+                None => app.set_render_status(UiMessage::detail(
+                    "Message action failed: {}",
+                    "no message is selected",
+                )),
+            }
+            return;
+        }
         if let Err(error) =
             perform_selected_action(&app, &state_for_action, &runtime_for_action, &action)
         {
@@ -5856,6 +5975,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         else {
             return;
         };
+        if matches!(action.as_str(), "copy_local" | "move_local") {
+            open_local_folder_picker(&app, trigger_id, action == "move_local", true);
+            return;
+        }
         if let Err(error) = perform_mail_list_action(
             &app,
             &state_for_bulk_action,

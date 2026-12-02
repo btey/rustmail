@@ -14,6 +14,11 @@ export global LocalFolderPickerUi {
     in-out property <int> thread-key: -1;
     // Move rather than copy.
     in-out property <bool> moving: false;
+    // Act on every checked message of the list instead of `thread-key`.
+    in-out property <bool> bulk: false;
+    // Set by the host (reading pane menu, bulk menu); the list pane shows the
+    // popup and clears it.
+    in-out property <bool> open-requested: false;
     callback refresh();
     callback choose(int);
 }

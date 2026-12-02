@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-const SNAPSHOT_FORMAT: &str = "rustmail-database-snapshot";
-const SNAPSHOT_VERSION: u32 = 2;
-const MAIL_FILE: &str = "mail.sqlite3";
-const CALENDAR_FILE: &str = "calendar.sqlite3";
-const FILES_FILE: &str = "files.sqlite3";
-const MANIFEST_FILE: &str = "manifest.json";
+pub(super) const SNAPSHOT_FORMAT: &str = "rustmail-database-snapshot";
+pub(super) const SNAPSHOT_VERSION: u32 = 2;
+pub(super) const MAIL_FILE: &str = "mail.sqlite3";
+pub(super) const CALENDAR_FILE: &str = "calendar.sqlite3";
+pub(super) const FILES_FILE: &str = "files.sqlite3";
+pub(super) const MANIFEST_FILE: &str = "manifest.json";
 const GATE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const BACKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
@@ -69,7 +69,11 @@ fn snapshot_store(
     })
 }
 
-fn verify_store(path: &Path, expected: &DatabaseSnapshotStore, store: &str) -> Result<()> {
+pub(super) fn verify_store(
+    path: &Path,
+    expected: &DatabaseSnapshotStore,
+    store: &str,
+) -> Result<()> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let schema: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if schema != expected.schema_version {

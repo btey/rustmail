@@ -802,3 +802,339 @@ async fn tasks_linked_to_the_accounts_mail_travel_with_the_backup() {
         rustmail_core::tasks::LinkTarget::Mail { .. }
     ));
 }
+
+#[tokio::test]
+async fn a_move_across_accounts_can_be_undone() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let thread = thread_of(&s.core, s.source, "Report").await;
+
+    let report = s
+        .core
+        .copy_threads_to_folder(vec![thread], inbox, true)
+        .await
+        .unwrap();
+    assert!(report.source_removed, "{report:?}");
+    let undo = report.undo.clone().expect("a finished move can be undone");
+    assert_eq!(undo.copies.len(), 1);
+    settle(&s.core, s.source).await;
+    settle(&s.core, s.target).await;
+    assert_eq!(found(&s.core, s.source, "Report").await[0].0, "Trash");
+    assert_eq!(found(&s.core, s.target, "Report").await[0].0, "INBOX");
+
+    s.core.undo_move(undo).await.unwrap();
+    settle(&s.core, s.source).await;
+    settle(&s.core, s.target).await;
+    // The original is back where it was, the copy is in the target's Trash.
+    let source = found(&s.core, s.source, "Report").await;
+    assert_eq!(source.len(), 1, "{source:?}");
+    assert_eq!(source[0].0, "INBOX", "{source:?}");
+    let target = found(&s.core, s.target, "Report").await;
+    assert_eq!(target.len(), 1, "{target:?}");
+    assert_eq!(target[0].0, "Trash", "{target:?}");
+    // A copy is only reported for a move that finished.
+    let copy_only = s
+        .core
+        .copy_threads_to_folder(
+            vec![thread_of(&s.core, s.source, "Plain").await],
+            inbox,
+            false,
+        )
+        .await
+        .unwrap();
+    assert!(copy_only.undo.is_none());
+}
+
+#[tokio::test]
+async fn discarding_a_failed_flag_or_move_undoes_it_here_and_other_changes_are_left() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let (message, thread, inbox, trash) = s
+        .core
+        .db
+        .read({
+            let source = s.source;
+            move |conn| {
+                let (message, thread): (i64, i64) = conn.query_row(
+                    "SELECT id, thread_id FROM messages WHERE account_id=?1 AND subject='Plain'",
+                    [source],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                let inbox: i64 = conn.query_row(
+                    "SELECT id FROM folders WHERE account_id=?1 AND imap_name='INBOX'",
+                    [source],
+                    |r| r.get(0),
+                )?;
+                let trash: i64 = conn.query_row(
+                    "SELECT id FROM folders WHERE account_id=?1 AND role='trash'",
+                    [source],
+                    |r| r.get(0),
+                )?;
+                Ok((message, thread, inbox, trash))
+            }
+        })
+        .await
+        .unwrap();
+    let source = s.source;
+    // A failed "mark as read" (the message shows as read now), a failed move to
+    // Trash (it shows in Trash now) and a failed label change.
+    let (read_id, move_id, label_id): (i64, i64, i64) = s
+        .core
+        .db
+        .write(move |conn| {
+            conn.execute("UPDATE messages SET is_read = 1 WHERE id = ?1", [message])?;
+            let read = rustmail_core::db::repo::actions::enqueue(
+                conn,
+                source,
+                "mark_read",
+                Some(message),
+                Some(thread),
+                &serde_json::json!({}),
+                None,
+            )?;
+            conn.execute(
+                "UPDATE messages SET folder_id = ?2, uid = NULL WHERE id = ?1",
+                rusqlite::params![message, trash],
+            )?;
+            let moved = rustmail_core::db::repo::actions::enqueue(
+                conn,
+                source,
+                "trash",
+                Some(message),
+                Some(thread),
+                &serde_json::json!({
+                    "srcFolderId": inbox,
+                    "srcUid": null,
+                    "targetFolderId": trash,
+                }),
+                None,
+            )?;
+            let label = rustmail_core::db::repo::actions::enqueue(
+                conn,
+                source,
+                "add_label",
+                Some(message),
+                Some(thread),
+                &serde_json::json!({}),
+                None,
+            )?;
+            conn.execute(
+                "UPDATE pending_actions SET state='failed', last_error='refused' WHERE id IN (?1, ?2, ?3)",
+                rusqlite::params![read, moved, label],
+            )?;
+            Ok((read, moved, label))
+        })
+        .await
+        .unwrap();
+
+    let state = |core: Core| async move {
+        core.db
+            .read(move |conn| {
+                Ok(conn.query_row(
+                    "SELECT is_read, folder_id FROM messages WHERE id = ?1",
+                    [message],
+                    |r| Ok((r.get::<_, i64>(0)? != 0, r.get::<_, i64>(1)?)),
+                )?)
+            })
+            .await
+            .unwrap()
+    };
+    assert_eq!(state(s.core.clone()).await, (true, trash));
+
+    // A label change cannot be undone here; the answer says so.
+    assert_eq!(
+        s.core
+            .discard_failed_change_reverting(label_id)
+            .await
+            .unwrap(),
+        Some(false)
+    );
+    assert_eq!(state(s.core.clone()).await, (true, trash));
+    // The move goes back to the folder it came from.
+    assert_eq!(
+        s.core
+            .discard_failed_change_reverting(move_id)
+            .await
+            .unwrap(),
+        Some(true)
+    );
+    assert_eq!(state(s.core.clone()).await, (true, inbox));
+    // The read mark is undone too.
+    assert_eq!(
+        s.core
+            .discard_failed_change_reverting(read_id)
+            .await
+            .unwrap(),
+        Some(true)
+    );
+    assert_eq!(state(s.core.clone()).await, (false, inbox));
+    // A change that is no longer failed is not touched again.
+    assert_eq!(
+        s.core
+            .discard_failed_change_reverting(read_id)
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+/// (name, notes, favourite) of the contacts with this address.
+async fn saved_contacts(core: &Core, email: &'static str) -> Vec<(String, String, bool)> {
+    core.db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT COALESCE(name, ''), notes, is_favorite FROM contacts
+                 WHERE email = ?1 COLLATE NOCASE",
+            )?;
+            Ok(stmt
+                .query_map([email], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_address_book_and_drafts_travel_with_a_local_backup() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("Maildir");
+    make_maildir(&root);
+    std::fs::write(
+        root.join("cur/1700000001.M1P1.host:2,S"),
+        plain("Invoice", "inv", "please pay"),
+    )
+    .unwrap();
+    let core = start(temp.path(), "profile").await;
+    let account = core
+        .add_account_password(args("home@example.org", &root, LocalFormat::Maildir))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+
+    // A saved contact, and a draft with an attachment.
+    core.save_contact(rustmail_core::models::ContactRecord {
+        id: 0,
+        name: "Dana Reyes".into(),
+        email: "dana@example.org".into(),
+        phone: "555-0100".into(),
+        company: "Reyes & Co".into(),
+        job_title: String::new(),
+        website: String::new(),
+        birthday: String::new(),
+        postal_address: String::new(),
+        notes: "met at the fair".into(),
+        tags: String::new(),
+        is_favorite: true,
+        interactions: 0,
+        last_interacted: None,
+        account_ids: Vec::new(),
+        is_managed: true,
+        extras: Default::default(),
+        has_photo: false,
+    })
+    .await
+    .unwrap();
+    let attachment = temp.path().join("notes.txt");
+    std::fs::write(&attachment, b"remember the milk").unwrap();
+    core.save_draft(rustmail_core::models::SaveDraftArgs {
+        draft_id: None,
+        account_id: account.id,
+        from: None,
+        to: vec![rustmail_core::models::Address {
+            name: Some("Dana".into()),
+            email: "dana@example.org".into(),
+        }],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        subject: "Unfinished business".into(),
+        body_text: "Dear Dana,".into(),
+        body_html: None,
+        mode: "new".into(),
+        in_reply_to_message_id: None,
+        attachments: vec![rustmail_core::models::DraftAttachmentIn {
+            file_path: attachment.to_string_lossy().into_owned(),
+            filename: "notes.txt".into(),
+        }],
+    })
+    .await
+    .unwrap();
+
+    let backup = temp.path().join("backup");
+    let report = core
+        .backup_local_account(account.id, backup.clone())
+        .await
+        .unwrap();
+    assert_eq!((report.contacts, report.drafts), (1, 1), "{report:?}");
+    assert!(backup.join("rustmail-local-extras.json").is_file());
+    assert!(backup.join("rustmail-local-drafts/0/0").is_file());
+
+    // Another profile gets the contact and the draft with its attachment.
+    let other = start(temp.path(), "other-profile").await;
+    let restored = other
+        .restore_local_account(backup, temp.path().join("restored"))
+        .await
+        .unwrap();
+    settle(&other, restored.id).await;
+    let contacts = saved_contacts(&other, "dana@example.org").await;
+    assert_eq!(contacts.len(), 1, "{contacts:?}");
+    assert_eq!(contacts[0].1, "met at the fair");
+    assert!(contacts[0].2);
+    let draft_ids: Vec<i64> = other
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id FROM messages WHERE account_id=?1 AND is_draft=1 ORDER BY id",
+            )?;
+            Ok(stmt
+                .query_map([restored.id], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(draft_ids.len(), 1);
+    let draft = other.get_draft(draft_ids[0]).await.unwrap();
+    assert_eq!(draft.subject, "Unfinished business");
+    assert_eq!(draft.body_text, "Dear Dana,");
+    assert_eq!(draft.to[0].email, "dana@example.org");
+    assert_eq!(draft.attachments.len(), 1);
+    assert_eq!(draft.attachments[0].filename, "notes.txt");
+    assert_eq!(
+        std::fs::read(&draft.attachments[0].file_path).unwrap(),
+        b"remember the milk"
+    );
+
+    // Restoring again into a profile that has the contact keeps that contact.
+    let third = start(temp.path(), "third-profile").await;
+    let mut kept = rustmail_core::models::ContactRecord {
+        id: 0,
+        name: "Dana (mine)".into(),
+        email: "dana@example.org".into(),
+        phone: String::new(),
+        company: String::new(),
+        job_title: String::new(),
+        website: String::new(),
+        birthday: String::new(),
+        postal_address: String::new(),
+        notes: "already here".into(),
+        tags: String::new(),
+        is_favorite: false,
+        interactions: 0,
+        last_interacted: None,
+        account_ids: Vec::new(),
+        is_managed: true,
+        extras: Default::default(),
+        has_photo: false,
+    };
+    kept.name = "Dana (mine)".into();
+    third.save_contact(kept).await.unwrap();
+    third
+        .restore_local_account(temp.path().join("backup"), temp.path().join("restored3"))
+        .await
+        .unwrap();
+    let after = saved_contacts(&third, "dana@example.org").await;
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].1, "already here");
+}

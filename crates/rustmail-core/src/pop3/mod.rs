@@ -531,13 +531,51 @@ async fn execute(
     }
 }
 
+/// The whole of a message that was too large to download and stayed on the
+/// server: read it with a short session of its own and hand it back. Nothing is
+/// stored and nothing is deleted. A message that was downloaded whole has no
+/// need of this (its original is the stored file).
+async fn fetch_large_original(
+    ctx: &SyncCtx,
+    config: &AccountConfig,
+    message_id: i64,
+) -> Result<Vec<u8>> {
+    use rusqlite::OptionalExtension;
+    let account_id = config.id;
+    let known: Option<(String, bool)> = ctx
+        .db
+        .read(move |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT uidl, skipped FROM pop3_seen
+                     WHERE account_id = ?1 AND message_id = ?2",
+                    params![account_id, message_id],
+                    |row| Ok((row.get(0)?, row.get::<_, i64>(1)? != 0)),
+                )
+                .optional()?)
+        })
+        .await?;
+    let Some((uidl, true)) = known else {
+        return Err(CoreError::Other(
+            "this message was downloaded whole; its stored copy is the original".into(),
+        ));
+    };
+    let mut client = open(ctx, config).await?;
+    let listed = client.uidl().await?.unwrap_or_default();
+    let Some((number, _)) = listed.into_iter().find(|(_, id)| *id == uidl) else {
+        client.quit_quietly().await;
+        return Err(CoreError::NotFound(
+            "the message is no longer on the mail server".into(),
+        ));
+    };
+    let raw = client.retr(number).await;
+    client.quit_quietly().await;
+    raw
+}
+
 /// Every message is cached whole (or as a deliberate header-only note), so
 /// there is nothing to fetch for a body request.
-async fn body_actor(
-    ctx: SyncCtx,
-    _config: AccountConfig,
-    mut rx: mpsc::Receiver<PriorityFetchCmd>,
-) {
+async fn body_actor(ctx: SyncCtx, config: AccountConfig, mut rx: mpsc::Receiver<PriorityFetchCmd>) {
     while let Some(command) = rx.recv().await {
         match command {
             PriorityFetchCmd::Body(message_id) => {
@@ -546,10 +584,14 @@ async fn body_actor(
                     .write(move |conn| repo::messages::cancel_body_fetch(conn, message_id))
                     .await;
             }
-            PriorityFetchCmd::Original { complete, .. } => {
-                let _ = complete.send(Err(
-                    "this kind of account cannot download the original message directly".into(),
-                ));
+            PriorityFetchCmd::Original {
+                message_id,
+                complete,
+            } => {
+                let result = fetch_large_original(&ctx, &config, message_id)
+                    .await
+                    .map_err(|error| error.to_string());
+                let _ = complete.send(result);
             }
             PriorityFetchCmd::Attachment {
                 attachment_id,

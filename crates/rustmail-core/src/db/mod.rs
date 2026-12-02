@@ -7,6 +7,7 @@ pub mod calendar_migrations;
 pub mod files_migrations;
 pub mod migrations;
 pub mod repo;
+pub mod restore;
 pub mod snapshot;
 
 use crate::{

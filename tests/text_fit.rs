@@ -1632,6 +1632,21 @@ fn states() -> Vec<State> {
             app.set_settings_open(true);
             press(app, "Add profile");
         }),
+        state("settings data buttons", |app| {
+            app.set_settings_tab("Data".into());
+            app.set_settings_open(true);
+        }),
+        State {
+            dismiss: Some("Keep current data"),
+            ..state("settings restore snapshot confirmation", |app| {
+                app.set_settings_tab("Data".into());
+                app.set_settings_open(true);
+                app.set_restore_snapshot_summary(
+                    "Snapshot of 2026-12-01 12:30 with 12 accounts, made by Rustmail 0.2.29".into(),
+                );
+                app.set_restore_snapshot_confirmation(true);
+            })
+        },
         State {
             dismiss: Some("Keep my data"),
             ..state("settings delete confirmation", |app| {

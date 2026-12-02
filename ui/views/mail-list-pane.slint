@@ -257,6 +257,14 @@ export component MailListPane inherits Rectangle {
     private property <length> group-row-height: root.compact ? 44px : 40px;
     forward-focus: list-keyboard;
 
+    // The reading pane's menu and the bulk menu ask for the same popup.
+    private property <bool> local-folder-popup-requested: LocalFolderPickerUi.open-requested;
+    changed local-folder-popup-requested => {
+        if (LocalFolderPickerUi.open-requested) {
+            LocalFolderPickerUi.open-requested = false;
+            local-folder-popup.show();
+        }
+    }
     // The folders of Local accounts a message can be copied or moved to.
     local-folder-popup := PopupWindow {
         x: 8px;
@@ -723,6 +731,8 @@ export component MailListPane inherits Rectangle {
                                     MenuItem { title: @tr("Star message"); activated => { root.bulk_message_action("star"); } }
                                     MenuItem { title: @tr("Remove star"); activated => { root.bulk_message_action("unstar"); } }
                                     MenuItem { title: @tr("Create tasks"); activated => { root.bulk_message_action("create_task"); } }
+                                    MenuItem { title: @tr("Copy to local folder…"); activated => { root.bulk_message_action("copy_local"); } }
+                                    MenuItem { title: @tr("Move to local folder…"); activated => { root.bulk_message_action("move_local"); } }
                                 }
                             }
                         }

@@ -1,0 +1,51 @@
+import { Button } from "button.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+// "Moved to the local folder. Undo": shown for a short while after a move to
+// a folder of another account (menu path). `undo` puts the originals back and
+// sends the copies to the target account's Trash.
+export global MoveUndoUi {
+    in-out property <bool> active: false;
+    in-out property <string> text;
+    callback undo();
+}
+
+export component MoveUndoBar inherits Rectangle {
+    visible: MoveUndoUi.active;
+    background: AppTheme.surface;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: AppTheme.control-border;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000044;
+    accessible-role: groupbox;
+    accessible-label: MoveUndoUi.text;
+
+    Text {
+        x: 16px;
+        y: 0px;
+        width: parent.width - undo-button.width - 40px;
+        height: parent.height;
+        text: MoveUndoUi.text;
+        overflow: elide;
+        vertical-alignment: center;
+        color: AppTheme.heading;
+        font-size: TypeScale.secondary;
+    }
+    undo-button := Button {
+        x: parent.width - self.width - 10px;
+        y: 9px;
+        height: 30px;
+        width: max(80px, self.content-width + 28px);
+        text: @tr("Undo");
+        primary: true;
+        clicked => { MoveUndoUi.undo(); }
+    }
+    Timer {
+        interval: 20s;
+        running: MoveUndoUi.active;
+        triggered => { MoveUndoUi.active = false; }
+    }
+}
