@@ -398,6 +398,8 @@ export global TasksUi {
     // Display menu: completed tasks on the board, and compact cards.
     in-out property <bool> show-completed: true;
     in-out property <bool> compact-cards: false;
+    // A flat list shows as a table (columns of cells) instead of cards.
+    in-out property <bool> table-view: false;
     in-out property <[ActionMenuEntry]> filter-menu;
     in-out property <[ActionMenuEntry]> context-menu;
     in-out property <[TaskLabelRow]> label-rows;
@@ -1933,6 +1935,159 @@ component TaskCard inherits Rectangle {
     }
 }
 
+// One row of the task table: a cell per column (done mark, title, status, due,
+// priority, context, assignee). A click opens the task.
+component TaskTableRow inherits Rectangle {
+    in property <TaskCardRow> card;
+    // The wide columns drop out on a narrow window so the title keeps its room.
+    in property <bool> wide: true;
+    callback open();
+    height: 34px;
+    accessible-role: list-item;
+    accessible-label: root.card.title;
+    accessible-action-default => { root.open(); }
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+    }
+    Rectangle {
+        background: row-touch.has-hover ? AppTheme.selected-row : transparent;
+        border-radius: 6px;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        Text {
+            width: 16px;
+            text: root.card.done ? "✓" : "○";
+            color: root.card.done ? AppTheme.accent : AppTheme.secondary;
+            font-size: TypeScale.secondary;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.card.title;
+            color: root.card.done ? AppTheme.secondary : AppTheme.heading;
+            font-size: TypeScale.secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.wide : Text {
+            width: 110px;
+            text: root.card.status;
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: 86px;
+            text: root.card.due;
+            color: root.card.due-warn ? AppTheme.destructive : AppTheme.secondary;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: 64px;
+            text: root.card.high-priority ? @tr("High") : "";
+            color: AppTheme.destructive;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.wide : Text {
+            width: 110px;
+            text: root.card.context;
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.wide : Text {
+            width: 100px;
+            text: root.card.assignee;
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// A column heading of the task table; a sortable one orders the list.
+component TaskTableHead inherits Rectangle {
+    in property <string> token;
+    in property <string> text;
+    in property <bool> sortable;
+    Text {
+        width: parent.width;
+        y: (parent.height - self.height) / 2;
+        text: root.text + (TasksUi.sort == root.token ? " ↑"
+            : TasksUi.sort == root.token + "-reversed" ? " ↓" : "");
+        color: TasksUi.sort == root.token || TasksUi.sort == root.token + "-reversed" ? AppTheme.heading : AppTheme.secondary;
+        font-size: TypeScale.caption;
+        font-weight: 600;
+        overflow: elide;
+    }
+    if root.sortable : TouchArea {
+        accessible-role: button;
+        accessible-label: @tr("Sort by {}", root.text);
+        mouse-cursor: pointer;
+        clicked => { TasksUi.command("group", "sort:" + root.token, ""); }
+    }
+}
+
+// The flat list as a table with a header: Title, Due and Priority order the
+// list (a second click reverses it); the other columns only show the cell.
+component TaskTable inherits Rectangle {
+    private property <bool> wide: root.width >= 640px;
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            height: 28px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            Rectangle { width: 16px; }
+            TaskTableHead { horizontal-stretch: 1; token: "title"; text: @tr("Title"); sortable: true; }
+            if root.wide : TaskTableHead { width: 110px; token: "status"; text: @tr("Status"); sortable: false; }
+            TaskTableHead { width: 86px; token: "due"; text: @tr("Due"); sortable: true; }
+            TaskTableHead { width: 64px; token: "priority"; text: @tr("Priority"); sortable: true; }
+            if root.wide : TaskTableHead { width: 110px; token: "context"; text: @tr("Context"); sortable: false; }
+            if root.wide : TaskTableHead { width: 100px; token: "assignee"; text: @tr("Assignee"); sortable: false; }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                for group in TasksUi.columns : VerticalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    if TasksUi.columns.length > 1 && group.name != "" : Text {
+                        height: 26px;
+                        text: group.name + "  ·  " + group.count;
+                        color: AppTheme.heading;
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    for card in group.cards : TaskTableRow {
+                        card: card;
+                        wide: root.wide;
+                        open => { TasksUi.command("open", "" + card.id, ""); }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component TaskColumnView inherits Rectangle {
     in property <TaskColumnRow> column;
     // A card was clicked: the board takes keyboard focus there.
@@ -3435,6 +3590,7 @@ export component TasksView inherits Rectangle {
                     entries: [
                         { id: "completed", title: (TasksUi.show-completed ? "✓ " : "") + @tr("Show completed tasks") },
                         { id: "compact", title: (TasksUi.compact-cards ? "✓ " : "") + @tr("Compact cards") },
+                        { id: "table", title: (TasksUi.table-view ? "✓ " : "") + @tr("Show lists as a table") },
                         { id: "collapse-empty", title: @tr("Collapse empty columns") },
                     ];
                     menu-width: 240px;
@@ -3576,7 +3732,7 @@ export component TasksView inherits Rectangle {
             }
             // The flat lists have a header row: a click orders by that column, a
             // second click reverses it.
-            if TasksUi.group-menu.length > 0 : HorizontalLayout {
+            if TasksUi.group-menu.length > 0 && !TasksUi.table-view : HorizontalLayout {
                 height: 28px;
                 spacing: 6px;
                 for column[i] in [
@@ -3604,7 +3760,10 @@ export component TasksView inherits Rectangle {
                     }
                 }
             }
-            if !TasksUi.timeline-mode : board-focus := FocusScope {
+            if TasksUi.group-menu.length > 0 && TasksUi.table-view && !TasksUi.timeline-mode : TaskTable {
+                vertical-stretch: 1;
+            }
+            if !TasksUi.timeline-mode && !(TasksUi.group-menu.length > 0 && TasksUi.table-view) : board-focus := FocusScope {
               vertical-stretch: 1;
               accessible-role: list;
               accessible-label: @tr("Task board");

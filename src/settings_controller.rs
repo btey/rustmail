@@ -166,7 +166,7 @@ pub(super) fn register_settings_preference_callbacks(
     }
 
     // Defaults of "New task from email": project, context and starting list.
-    for kind in ["project", "context", "status", "columns"] {
+    for kind in ["project", "context", "status", "columns", "wip"] {
         let app_weak = app.as_weak();
         let state_for_defaults = Rc::clone(state);
         let runtime_for_defaults = Rc::clone(runtime);
@@ -193,6 +193,7 @@ pub(super) fn register_settings_preference_callbacks(
                     ui.set_context_index(index.max(0));
                 }
                 "columns" => ui.set_columns_index(index.clamp(0, 1)),
+                "wip" => ui.set_wip_index(index.clamp(0, 3)),
                 _ => ui.set_status_index(index.clamp(0, 3)),
             }
             let Some(core) = state_for_defaults.borrow().core.clone() else {
@@ -205,6 +206,7 @@ pub(super) fn register_settings_preference_callbacks(
                 ui.get_context().to_string(),
                 status.to_owned(),
                 if ui.get_columns_index() == 1 { "simple" } else { "full" }.to_owned(),
+                [0, 3, 5, 10][usize::try_from(ui.get_wip_index().clamp(0, 3)).unwrap_or(0)],
             )) {
                 Ok(()) => app.set_sync_status(UiMessage::plain("Task settings saved.")),
                 Err(error) => app.set_sync_status(UiMessage::detail(
@@ -218,6 +220,7 @@ pub(super) fn register_settings_preference_callbacks(
             "project" => ui.on_save_project(save),
             "context" => ui.on_save_context(save),
             "columns" => ui.on_save_columns(save),
+            "wip" => ui.on_save_wip(save),
             _ => ui.on_save_status(save),
         }
     }

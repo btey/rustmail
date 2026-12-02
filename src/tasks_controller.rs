@@ -1814,12 +1814,17 @@ pub(crate) fn register(
                 match a.as_str() {
                     "completed" => ui.set_show_completed(!ui.get_show_completed()),
                     "compact" => ui.set_compact_cards(!ui.get_compact_cards()),
+                    "table" => ui.set_table_view(!ui.get_table_view()),
                     _ => return,
                 }
                 if let Some(core) = command.state.borrow().core.clone() {
-                    let (hide, compact) = (!ui.get_show_completed(), ui.get_compact_cards());
+                    let (hide, compact, table) = (
+                        !ui.get_show_completed(),
+                        ui.get_compact_cards(),
+                        ui.get_table_view(),
+                    );
                     command.handle.spawn(async move {
-                        if let Err(error) = core.set_task_display(hide, compact).await {
+                        if let Err(error) = core.set_task_display(hide, compact, table).await {
                             tracing::warn!("saving the Display menu choice failed: {error}");
                         }
                     });
@@ -2267,6 +2272,12 @@ pub(crate) fn apply_task_defaults(app: &AppWindow, settings: &rustmail_core::mod
             .unwrap_or(0) as i32,
     );
     ui.set_columns_index(i32::from(settings.task_project_columns == "simple"));
+    ui.set_wip_index(match settings.task_default_wip_limit {
+        3 => 1,
+        5 => 2,
+        10 => 3,
+        _ => 0,
+    });
     set_shortcut_index(
         app,
         match settings.task_shortcut.as_str() {
@@ -2278,6 +2289,7 @@ pub(crate) fn apply_task_defaults(app: &AppWindow, settings: &rustmail_core::mod
     let tasks = app.global::<TasksUi>();
     tasks.set_show_completed(!settings.task_hide_completed);
     tasks.set_compact_cards(settings.task_compact_cards);
+    tasks.set_table_view(settings.task_table_view);
     set_choice_indexes(&ui);
 }
 
@@ -4342,6 +4354,40 @@ mod tests {
             .unwrap();
         assert_eq!(next.as_deref(), Some("focus:inbox"));
         assert_eq!(name(core.task_projects().await.unwrap()), None);
+    }
+
+    #[tokio::test]
+    async fn a_new_project_gets_the_task_limit_chosen_in_the_settings() {
+        let (_tmp, core, _sel) = board().await;
+        let next_limit = |columns: Vec<rustmail_core::tasks::TaskColumn>| {
+            columns
+                .into_iter()
+                .find(|c| c.kind == rustmail_core::tasks::ColumnKind::Next)
+                .map(|c| c.wip_limit)
+        };
+        // No limit chosen: the column has none.
+        let plain = core.task_project_create_default("Plain".into()).await.unwrap();
+        assert_eq!(next_limit(core.task_columns(plain.id).await.unwrap()), Some(None));
+
+        // A limit of five goes on Next actions only, in a full and a simple project.
+        let mut settings = core.get_settings().await.unwrap();
+        settings.task_default_wip_limit = 5;
+        core.set_settings(settings.clone()).await.unwrap();
+        let limited = core.task_project_create_default("Limited".into()).await.unwrap();
+        let columns = core.task_columns(limited.id).await.unwrap();
+        assert_eq!(columns.iter().filter(|c| c.wip_limit.is_some()).count(), 1);
+        assert_eq!(next_limit(columns), Some(Some(5)));
+        settings.task_project_columns = "simple".into();
+        core.set_settings(settings.clone()).await.unwrap();
+        let simple = core.task_project_create_default("Simple".into()).await.unwrap();
+        assert_eq!(next_limit(core.task_columns(simple.id).await.unwrap()), Some(Some(5)));
+
+        // A value that is not offered is ignored, and projects made before keep theirs.
+        settings.task_default_wip_limit = 7;
+        core.set_settings(settings).await.unwrap();
+        let odd = core.task_project_create_default("Odd".into()).await.unwrap();
+        assert_eq!(next_limit(core.task_columns(odd.id).await.unwrap()), Some(None));
+        assert_eq!(next_limit(core.task_columns(limited.id).await.unwrap()), Some(Some(5)));
     }
 
     #[tokio::test]

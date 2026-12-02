@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-01 14:08+0000\n"
+"POT-Creation-Date: 2026-12-01 15:13+0000\n"
 "PO-Revision-Date: 2026-09-20 23:21+0000\n"
 "Last-Translator: Admin <admin@rustmail.org>\n"
 "Language-Team: Spanish <https://translate.rustmail.org/projects/rustmail/"
@@ -761,11 +761,11 @@ msgstr "Importar copia de seguridad de cuentas de Rustmail"
 msgid "Rustmail backup"
 msgstr "Copia de seguridad de Rustmail"
 
-#: ui/app.slint:328 ui/dialogs/settings-dialog.slint:2210
+#: ui/app.slint:328 ui/dialogs/settings-dialog.slint:2227
 msgid "Export tasks"
 msgstr "Exportar tareas"
 
-#: ui/app.slint:329 ui/dialogs/settings-dialog.slint:2211
+#: ui/app.slint:329 ui/dialogs/settings-dialog.slint:2228
 msgid "Import tasks"
 msgstr "Importar tareas"
 
@@ -1044,7 +1044,7 @@ msgstr "Calendario local"
 
 #: ui/app.slint:406 ui/components/calendar.slint:272
 #: ui/components/calendar.slint:320 ui/components/calendar.slint:452
-#: ui/dialogs/settings-dialog.slint:2054
+#: ui/dialogs/settings-dialog.slint:2071
 msgid "Calendar"
 msgstr "Calendario"
 
@@ -1722,8 +1722,8 @@ msgstr ""
 "Ya hay otra autorización del navegador en curso; termínala o selecciona "
 "Cancelar."
 
-#: ui/app.slint:596 ui/dialogs/settings-dialog.slint:1762
-#: ui/dialogs/settings-dialog.slint:1805 ui/views/onboarding-view.slint:166
+#: ui/app.slint:596 ui/dialogs/settings-dialog.slint:1779
+#: ui/dialogs/settings-dialog.slint:1822 ui/views/onboarding-view.slint:166
 msgid "Add app keys in Sign-in settings to enable this provider."
 msgstr ""
 "Añade claves de aplicación en los ajustes de inicio de sesión para habilitar "
@@ -1838,7 +1838,7 @@ msgid "Loading message…"
 msgstr "Cargando mensaje…"
 
 #: ui/app.slint:630 ui/components/workspace-navigation.slint:581
-#: ui/dialogs/settings-dialog.slint:2470 ui/tray.slint:13
+#: ui/dialogs/settings-dialog.slint:2487 ui/tray.slint:13
 #: ui/views/onboarding-view.slint:132
 msgid "Rustmail"
 msgstr "Rustmail"
@@ -1946,7 +1946,7 @@ msgid "Open task"
 msgstr "Abrir tarea"
 
 #: ui/app.slint:2726 ui/components/workspace-navigation.slint:126
-#: ui/dialogs/settings-dialog.slint:2205
+#: ui/dialogs/settings-dialog.slint:2222
 msgid "Tasks"
 msgstr "Tareas"
 
@@ -2116,9 +2116,9 @@ msgstr "Añadir dirección de remitente"
 
 #: ui/components/account-mail-preferences.slint:184
 #: ui/components/filter-rules.slint:375 ui/dialogs/folder-dialog.slint:128
-#: ui/dialogs/settings-dialog.slint:2101 ui/dialogs/settings-dialog.slint:2860
-#: ui/dialogs/settings-dialog.slint:3095 ui/views/contacts-view.slint:592
-#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:2630
+#: ui/dialogs/settings-dialog.slint:2118 ui/dialogs/settings-dialog.slint:2877
+#: ui/dialogs/settings-dialog.slint:3112 ui/views/contacts-view.slint:592
+#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:2785
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -2211,7 +2211,7 @@ msgstr "Guardar firma"
 
 #: ui/components/account-mail-preferences.slint:209
 #: ui/components/filter-rules.slint:262 ui/views/contacts-view.slint:596
-#: ui/views/tasks-view.slint:2635
+#: ui/views/tasks-view.slint:2790
 msgid "Delete"
 msgstr "Eliminar"
 
@@ -2413,9 +2413,9 @@ msgid "Export decrypted message"
 msgstr "Exportar mensaje descifrado"
 
 #: ui/components/account-mail-preferences.slint:296
-#: ui/dialogs/settings-dialog.slint:2675 ui/dialogs/settings-dialog.slint:2941
+#: ui/dialogs/settings-dialog.slint:2692 ui/dialogs/settings-dialog.slint:2958
 #: ui/views/files-view.slint:519 ui/views/files-view.slint:685
-#: ui/views/tasks-view.slint:2388 ui/window-chrome.slint:211
+#: ui/views/tasks-view.slint:2543 ui/window-chrome.slint:211
 msgid "Close"
 msgstr "Cerrar"
 
@@ -2448,7 +2448,7 @@ msgid "name@example.com"
 msgstr "nombre@ejemplo.com"
 
 #: ui/components/account-setup-form.slint:145
-#: ui/dialogs/settings-dialog.slint:2706
+#: ui/dialogs/settings-dialog.slint:2723
 msgid "Username"
 msgstr "Nombre de usuario"
 
@@ -2670,6 +2670,7 @@ msgid "Largest message, KiB · Optional"
 msgstr "Mensaje más grande, KiB · Opcional"
 
 #: ui/components/account-setup-form.slint:336
+#: ui/dialogs/settings-dialog.slint:569
 msgid "No limit"
 msgstr "Sin límite"
 
@@ -2747,7 +2748,7 @@ msgstr "Los filtros solo afectan a esta agenda."
 
 #: ui/components/calendar-agenda.slint:212 ui/components/calendar.slint:612
 #: ui/dialogs/task-from-mail-dialog.slint:182 ui/views/tasks-view.slint:307
-#: ui/views/tasks-view.slint:480 ui/views/tasks-view.slint:1042
+#: ui/views/tasks-view.slint:482 ui/views/tasks-view.slint:1044
 msgid "Today"
 msgstr "Hoy"
 
@@ -2922,7 +2923,7 @@ msgstr "Periodo anterior"
 msgid "Next period"
 msgstr "Periodo siguiente"
 
-#: ui/components/calendar.slint:609 ui/views/tasks-view.slint:714
+#: ui/components/calendar.slint:609 ui/views/tasks-view.slint:716
 msgid "Week"
 msgstr "Semana"
 
@@ -3052,7 +3053,7 @@ msgid "After sending, move task to"
 msgstr "Tras enviar, mover la tarea a"
 
 #: ui/components/composer-actions.slint:355
-#: ui/dialogs/settings-dialog.slint:560 ui/views/tasks-view.slint:482
+#: ui/dialogs/settings-dialog.slint:560 ui/views/tasks-view.slint:484
 msgid "Waiting for"
 msgstr "En espera"
 
@@ -3060,9 +3061,9 @@ msgstr "En espera"
 msgid "Stay in place"
 msgstr "Dejar donde está"
 
-#: ui/components/composer-actions.slint:355 ui/views/tasks-view.slint:1343
-#: ui/views/tasks-view.slint:2889 ui/views/tasks-view.slint:3018
-#: ui/views/tasks-view.slint:3062
+#: ui/components/composer-actions.slint:355 ui/views/tasks-view.slint:1345
+#: ui/views/tasks-view.slint:3044 ui/views/tasks-view.slint:3173
+#: ui/views/tasks-view.slint:3217
 msgid "Done"
 msgstr "Hecho"
 
@@ -3122,7 +3123,7 @@ msgstr "HH:MM"
 msgid "Send time"
 msgstr "Hora de envío"
 
-#: ui/components/composer-actions.slint:505 ui/views/tasks-view.slint:3264
+#: ui/components/composer-actions.slint:505 ui/views/tasks-view.slint:3419
 msgid "Schedule"
 msgstr "Programar"
 
@@ -3194,7 +3195,7 @@ msgstr "El texto seleccionado abrirá esta dirección."
 msgid "https://example.com"
 msgstr "https://ejemplo.com"
 
-#: ui/components/composer-actions.slint:729 ui/views/tasks-view.slint:3158
+#: ui/components/composer-actions.slint:729 ui/views/tasks-view.slint:3313
 msgid "Remove link"
 msgstr "Eliminar enlace"
 
@@ -3286,7 +3287,7 @@ msgid "On"
 msgstr "Activado"
 
 #: ui/components/controls.slint:198 ui/dialogs/settings-dialog.slint:529
-#: ui/dialogs/settings-dialog.slint:2380
+#: ui/dialogs/settings-dialog.slint:2397
 msgid "Off"
 msgstr "Desactivado"
 
@@ -3921,7 +3922,7 @@ msgid "Create task"
 msgstr "Crear tarea"
 
 #: ui/components/filter-rules.slint:170 ui/components/sidebar.slint:239
-#: ui/views/tasks-view.slint:479
+#: ui/views/tasks-view.slint:481
 msgid "Inbox"
 msgstr "Bandeja de entrada"
 
@@ -3942,7 +3943,7 @@ msgid "Folder name, for example Receipts"
 msgstr "Nombre de carpeta, por ejemplo Recibos"
 
 #: ui/components/filter-rules.slint:199 ui/views/mail-reading-pane.slint:2181
-#: ui/views/tasks-view.slint:2600
+#: ui/views/tasks-view.slint:2755
 msgid "Label name"
 msgstr "Nombre de la etiqueta"
 
@@ -4039,7 +4040,7 @@ msgstr "Detener: omitir los filtros siguientes cuando este coincida"
 msgid "Save changes"
 msgstr "Guardar cambios"
 
-#: ui/components/filter-rules.slint:369 ui/views/tasks-view.slint:3485
+#: ui/components/filter-rules.slint:369 ui/views/tasks-view.slint:3641
 msgid "Add filter"
 msgstr "Añadir filtro"
 
@@ -4059,7 +4060,7 @@ msgstr "Tarea vinculada"
 msgid "Linked task: {}"
 msgstr "Tarea vinculada: {}"
 
-#: ui/components/linked-task-banner.slint:111 ui/views/tasks-view.slint:737
+#: ui/components/linked-task-banner.slint:111 ui/views/tasks-view.slint:739
 msgid "Undo"
 msgstr "Deshacer"
 
@@ -4079,7 +4080,7 @@ msgstr "Cifrado de POP3"
 msgid "IMAP encryption"
 msgstr "Cifrado IMAP"
 
-#: ui/components/mail-security-fields.slint:46 ui/views/tasks-view.slint:2696
+#: ui/components/mail-security-fields.slint:46 ui/views/tasks-view.slint:2851
 msgid "Automatic"
 msgstr "Automático"
 
@@ -4423,7 +4424,7 @@ msgid "Important"
 msgstr "Importante"
 
 #: ui/components/sidebar.slint:386 ui/components/sidebar.slint:541
-#: ui/views/tasks-view.slint:2459
+#: ui/views/tasks-view.slint:2614
 msgid "Labels"
 msgstr "Etiquetas"
 
@@ -4464,7 +4465,7 @@ msgstr "Ver hoy"
 msgid "Tasks due: {}"
 msgstr "Tareas pendientes: {}"
 
-#: ui/components/task-reply.slint:20 ui/views/tasks-view.slint:1838
+#: ui/components/task-reply.slint:20 ui/views/tasks-view.slint:1840
 msgid "Reply received"
 msgstr "Respuesta recibida"
 
@@ -4629,7 +4630,7 @@ msgid "Revert"
 msgstr "Revertir"
 
 #: ui/components/theme-editor.slint:773 ui/views/files-view.slint:621
-#: ui/views/tasks-view.slint:2618
+#: ui/views/tasks-view.slint:2773
 msgid "Save"
 msgstr "Guardar"
 
@@ -4699,7 +4700,7 @@ msgid "thunderbird -file %f"
 msgstr "thunderbird -file %f"
 
 #: ui/components/workspace-navigation.slint:104
-#: ui/dialogs/settings-dialog.slint:2375 ui/views/tasks-view.slint:3097
+#: ui/dialogs/settings-dialog.slint:2392 ui/views/tasks-view.slint:3252
 msgid "Mail"
 msgstr "Correo"
 
@@ -4708,7 +4709,7 @@ msgid "Files"
 msgstr "Archivos"
 
 #: ui/components/workspace-navigation.slint:148
-#: ui/dialogs/settings-dialog.slint:1457 ui/dialogs/settings-dialog.slint:2531
+#: ui/dialogs/settings-dialog.slint:1474 ui/dialogs/settings-dialog.slint:2548
 #: ui/views/contacts-view.slint:246
 msgid "Contacts"
 msgstr "Contactos"
@@ -4829,7 +4830,7 @@ msgstr "REPETICIÓN"
 msgid "ATTENDEES"
 msgstr "ASISTENTES"
 
-#: ui/dialogs/calendar-details-dialog.slint:192 ui/views/tasks-view.slint:2974
+#: ui/dialogs/calendar-details-dialog.slint:192 ui/views/tasks-view.slint:3129
 msgid "DESCRIPTION"
 msgstr "DESCRIPCIÓN"
 
@@ -5435,39 +5436,51 @@ msgstr "20 segundos"
 msgid "30 seconds"
 msgstr "30 segundos"
 
-#: ui/dialogs/settings-dialog.slint:564 ui/dialogs/settings-dialog.slint:2380
+#: ui/dialogs/settings-dialog.slint:564 ui/dialogs/settings-dialog.slint:2397
 msgid "Ctrl+Shift+K"
 msgstr "Ctrl+Shift+K"
 
-#: ui/dialogs/settings-dialog.slint:565 ui/dialogs/settings-dialog.slint:2380
+#: ui/dialogs/settings-dialog.slint:565 ui/dialogs/settings-dialog.slint:2397
 msgid "Ctrl+Shift+T"
 msgstr "Ctrl+Shift+T"
 
-#: ui/dialogs/settings-dialog.slint:569
+#: ui/dialogs/settings-dialog.slint:570
+msgid "3 tasks"
+msgstr "3 tareas"
+
+#: ui/dialogs/settings-dialog.slint:571
+msgid "5 tasks"
+msgstr "5 tareas"
+
+#: ui/dialogs/settings-dialog.slint:572
+msgid "10 tasks"
+msgstr "10 tareas"
+
+#: ui/dialogs/settings-dialog.slint:575
 msgid "All columns"
 msgstr "Todas las columnas"
 
-#: ui/dialogs/settings-dialog.slint:570
+#: ui/dialogs/settings-dialog.slint:576
 msgid "Simple (no Scheduled or Someday)"
 msgstr "Simple (sin Programadas ni Algún día)"
 
-#: ui/dialogs/settings-dialog.slint:573
+#: ui/dialogs/settings-dialog.slint:579
 msgid "System language"
 msgstr "Idioma del sistema"
 
-#: ui/dialogs/settings-dialog.slint:574
+#: ui/dialogs/settings-dialog.slint:580
 msgid "English"
 msgstr "Inglés"
 
-#: ui/dialogs/settings-dialog.slint:575
+#: ui/dialogs/settings-dialog.slint:581
 msgid "Spanish"
 msgstr "Español"
 
-#: ui/dialogs/settings-dialog.slint:576
+#: ui/dialogs/settings-dialog.slint:582
 msgid "Turkish"
 msgstr "Turco"
 
-#: ui/dialogs/settings-dialog.slint:608
+#: ui/dialogs/settings-dialog.slint:614
 msgid ""
 "general theme appearance palette language workspace layout window frameless "
 "title bar renderer privacy remote images sync group messages date inbox tray "
@@ -5478,7 +5491,7 @@ msgstr ""
 "sincronización agrupar mensajes fecha bandeja de entrada bandeja del sistema "
 "segundo plano inicio iniciar sesión"
 
-#: ui/dialogs/settings-dialog.slint:610
+#: ui/dialogs/settings-dialog.slint:616
 msgid ""
 "accounts profiles personal work colors providers gmail outlook imap jmap "
 "caldav carddav mail history oauth security signatures"
@@ -5486,7 +5499,7 @@ msgstr ""
 "cuentas perfiles personal trabajo colores proveedores gmail outlook imap "
 "jmap caldav carddav correo historial oauth seguridad firmas"
 
-#: ui/dialogs/settings-dialog.slint:612
+#: ui/dialogs/settings-dialog.slint:618
 msgid ""
 "contacts people suggestions autocomplete recipients senders address book "
 "privacy clear"
@@ -5494,15 +5507,15 @@ msgstr ""
 "contactos personas sugerencias autocompletar destinatarios remitentes "
 "libreta de direcciones privacidad borrar"
 
-#: ui/dialogs/settings-dialog.slint:614
+#: ui/dialogs/settings-dialog.slint:620
 msgid "notifications alerts sounds desktop new mail"
 msgstr "notificaciones alertas sonidos escritorio correo nuevo"
 
-#: ui/dialogs/settings-dialog.slint:616
+#: ui/dialogs/settings-dialog.slint:622
 msgid "shortcuts keyboard compose search archive spam trash"
 msgstr "atajos teclado redactar buscar archivar spam papelera"
 
-#: ui/dialogs/settings-dialog.slint:618
+#: ui/dialogs/settings-dialog.slint:624
 msgid ""
 "filters rules mail incoming move label star archive trash spam sender "
 "subject automatic"
@@ -5510,14 +5523,14 @@ msgstr ""
 "filtros reglas correo entrante mover etiqueta destacar archivar papelera "
 "spam remitente asunto automático"
 
-#: ui/dialogs/settings-dialog.slint:620
+#: ui/dialogs/settings-dialog.slint:626
 msgid ""
 "actions external editor commands scripts run message open editor compose"
 msgstr ""
 "acciones editor externo comandos scripts ejecutar mensaje abrir editor "
 "redactar"
 
-#: ui/dialogs/settings-dialog.slint:622
+#: ui/dialogs/settings-dialog.slint:628
 msgid ""
 "storage data usage mail attachments files databases backup snapshot import "
 "export delete"
@@ -5525,108 +5538,108 @@ msgstr ""
 "almacenamiento datos uso correo adjuntos archivos bases de datos copia de "
 "seguridad instantánea importar exportar eliminar"
 
-#: ui/dialogs/settings-dialog.slint:623
+#: ui/dialogs/settings-dialog.slint:629
 msgid "about version credits contributors license rustmail"
 msgstr "acerca de versión créditos colaboradores licencia rustmail"
 
-#: ui/dialogs/settings-dialog.slint:878 ui/dialogs/settings-dialog.slint:2598
+#: ui/dialogs/settings-dialog.slint:884 ui/dialogs/settings-dialog.slint:2615
 msgid "SETTINGS"
 msgstr "AJUSTES"
 
-#: ui/dialogs/settings-dialog.slint:881 ui/dialogs/settings-dialog.slint:2600
+#: ui/dialogs/settings-dialog.slint:887 ui/dialogs/settings-dialog.slint:2617
 msgid "No settings found"
 msgstr "No se encontraron ajustes"
 
-#: ui/dialogs/settings-dialog.slint:882 ui/dialogs/settings-dialog.slint:913
-#: ui/dialogs/settings-dialog.slint:2601
+#: ui/dialogs/settings-dialog.slint:888 ui/dialogs/settings-dialog.slint:919
+#: ui/dialogs/settings-dialog.slint:2618
 msgid "General"
 msgstr "General"
 
-#: ui/dialogs/settings-dialog.slint:883 ui/dialogs/settings-dialog.slint:1607
-#: ui/dialogs/settings-dialog.slint:2602
+#: ui/dialogs/settings-dialog.slint:889 ui/dialogs/settings-dialog.slint:1624
+#: ui/dialogs/settings-dialog.slint:2619
 msgid "Accounts"
 msgstr "Cuentas"
 
-#: ui/dialogs/settings-dialog.slint:885 ui/dialogs/settings-dialog.slint:2323
-#: ui/dialogs/settings-dialog.slint:2604
+#: ui/dialogs/settings-dialog.slint:891 ui/dialogs/settings-dialog.slint:2340
+#: ui/dialogs/settings-dialog.slint:2621
 msgid "Notifications"
 msgstr "Notificaciones"
 
-#: ui/dialogs/settings-dialog.slint:886 ui/dialogs/settings-dialog.slint:2533
+#: ui/dialogs/settings-dialog.slint:892 ui/dialogs/settings-dialog.slint:2550
 msgid "Shortcuts"
 msgstr "Atajos"
 
-#: ui/dialogs/settings-dialog.slint:887 ui/dialogs/settings-dialog.slint:2120
-#: ui/dialogs/settings-dialog.slint:2606
+#: ui/dialogs/settings-dialog.slint:893 ui/dialogs/settings-dialog.slint:2137
+#: ui/dialogs/settings-dialog.slint:2623
 msgid "Filters"
 msgstr "Filtros"
 
-#: ui/dialogs/settings-dialog.slint:888 ui/dialogs/settings-dialog.slint:2151
-#: ui/dialogs/settings-dialog.slint:2607
+#: ui/dialogs/settings-dialog.slint:894 ui/dialogs/settings-dialog.slint:2168
+#: ui/dialogs/settings-dialog.slint:2624
 msgid "Actions"
 msgstr "Acciones"
 
-#: ui/dialogs/settings-dialog.slint:889 ui/dialogs/settings-dialog.slint:2183
-#: ui/dialogs/settings-dialog.slint:2608
+#: ui/dialogs/settings-dialog.slint:895 ui/dialogs/settings-dialog.slint:2200
+#: ui/dialogs/settings-dialog.slint:2625
 msgid "Storage"
 msgstr "Almacenamiento"
 
-#: ui/dialogs/settings-dialog.slint:890 ui/dialogs/settings-dialog.slint:2400
-#: ui/dialogs/settings-dialog.slint:2609
+#: ui/dialogs/settings-dialog.slint:896 ui/dialogs/settings-dialog.slint:2417
+#: ui/dialogs/settings-dialog.slint:2626
 msgid "About"
 msgstr "Acerca de"
 
-#: ui/dialogs/settings-dialog.slint:914
+#: ui/dialogs/settings-dialog.slint:920
 msgid "Manage appearance, privacy, and synchronization."
 msgstr "Gestiona la apariencia, la privacidad y la sincronización."
 
-#: ui/dialogs/settings-dialog.slint:926
+#: ui/dialogs/settings-dialog.slint:932
 msgid "Message appearance"
 msgstr "Apariencia de los mensajes"
 
-#: ui/dialogs/settings-dialog.slint:927
+#: ui/dialogs/settings-dialog.slint:933
 msgid "Choose the background and text colors used to read messages."
 msgstr "Elige los colores de fondo y de texto para leer los mensajes."
 
-#: ui/dialogs/settings-dialog.slint:928
+#: ui/dialogs/settings-dialog.slint:934
 msgid "Follow app theme"
 msgstr "Seguir el tema de la aplicación"
 
-#: ui/dialogs/settings-dialog.slint:985
+#: ui/dialogs/settings-dialog.slint:991
 msgid "Interface"
 msgstr "Interfaz"
 
-#: ui/dialogs/settings-dialog.slint:988
+#: ui/dialogs/settings-dialog.slint:994
 msgid "Monochrome sidebar icons"
 msgstr "Iconos monocromos en la barra lateral"
 
-#: ui/dialogs/settings-dialog.slint:989
+#: ui/dialogs/settings-dialog.slint:995
 msgid "Use one neutral color for mailbox and folder icons."
 msgstr "Usa un único color neutro para los iconos de buzones y carpetas."
 
-#: ui/dialogs/settings-dialog.slint:1001
+#: ui/dialogs/settings-dialog.slint:1007
 msgid "No avatars"
 msgstr "Sin avatares"
 
-#: ui/dialogs/settings-dialog.slint:1002
+#: ui/dialogs/settings-dialog.slint:1008
 msgid "Hide sender images in the message list and reader."
 msgstr ""
 "Oculta las imágenes de los remitentes en la lista de mensajes y el lector."
 
-#: ui/dialogs/settings-dialog.slint:1014
+#: ui/dialogs/settings-dialog.slint:1020
 msgid "Reverse scroll direction"
 msgstr "Invertir el sentido del desplazamiento"
 
-#: ui/dialogs/settings-dialog.slint:1015
+#: ui/dialogs/settings-dialog.slint:1021
 msgid "Flip the mouse wheel and touchpad direction in this window."
 msgstr ""
 "Invierte el sentido de la rueda del ratón y del panel táctil en esta ventana."
 
-#: ui/dialogs/settings-dialog.slint:1027
+#: ui/dialogs/settings-dialog.slint:1033
 msgid "Move mail dropped on a local folder"
 msgstr "Mover el correo soltado en una carpeta local"
 
-#: ui/dialogs/settings-dialog.slint:1028
+#: ui/dialogs/settings-dialog.slint:1034
 msgid ""
 "Mail dropped on a folder of a local account is moved there; the original "
 "goes to Trash. Off keeps the original."
@@ -5634,80 +5647,80 @@ msgstr ""
 "El correo soltado en una carpeta de una cuenta local se mueve allí; el "
 "original va a la papelera. Desactivado conserva el original."
 
-#: ui/dialogs/settings-dialog.slint:1040
+#: ui/dialogs/settings-dialog.slint:1046
 msgid "Frameless window"
 msgstr "Ventana sin marco"
 
-#: ui/dialogs/settings-dialog.slint:1041
+#: ui/dialogs/settings-dialog.slint:1047
 msgid "Replace the system title bar with window controls in the toolbar."
 msgstr ""
 "Sustituye la barra de título del sistema por controles de ventana en la "
 "barra de herramientas."
 
-#: ui/dialogs/settings-dialog.slint:1048
+#: ui/dialogs/settings-dialog.slint:1054
 msgid "Workspace layout"
 msgstr "Diseño del espacio de trabajo"
 
-#: ui/dialogs/settings-dialog.slint:1060
+#: ui/dialogs/settings-dialog.slint:1066
 msgid "Minimal"
 msgstr "Mínimo"
 
-#: ui/dialogs/settings-dialog.slint:1080
+#: ui/dialogs/settings-dialog.slint:1086
 msgid "Language"
 msgstr "Idioma"
 
-#: ui/dialogs/settings-dialog.slint:1083
+#: ui/dialogs/settings-dialog.slint:1089
 msgid "Display language"
 msgstr "Idioma de la interfaz"
 
-#: ui/dialogs/settings-dialog.slint:1084
+#: ui/dialogs/settings-dialog.slint:1090
 msgid "Follow your device language when a translation is available."
 msgstr "Usa el idioma del dispositivo cuando haya una traducción disponible."
 
-#: ui/dialogs/settings-dialog.slint:1084
+#: ui/dialogs/settings-dialog.slint:1090
 msgid "Choose the language used throughout Rustmail."
 msgstr "Elige el idioma que se usa en Rustmail."
 
-#: ui/dialogs/settings-dialog.slint:1106
+#: ui/dialogs/settings-dialog.slint:1112
 msgid "Inbox behavior"
 msgstr "Comportamiento de la bandeja de entrada"
 
-#: ui/dialogs/settings-dialog.slint:1109
+#: ui/dialogs/settings-dialog.slint:1115
 msgid "Unified Inbox"
 msgstr "Bandeja unificada"
 
-#: ui/dialogs/settings-dialog.slint:1110
+#: ui/dialogs/settings-dialog.slint:1116
 msgid "DEFAULT"
 msgstr "PREDETERMINADO"
 
-#: ui/dialogs/settings-dialog.slint:1112
+#: ui/dialogs/settings-dialog.slint:1118
 msgid "Combines incoming messages from every connected account."
 msgstr "Combina los mensajes entrantes de todas las cuentas conectadas."
 
-#: ui/dialogs/settings-dialog.slint:1116
+#: ui/dialogs/settings-dialog.slint:1122
 msgid "Group messages by date"
 msgstr "Agrupar mensajes por fecha"
 
-#: ui/dialogs/settings-dialog.slint:1117
+#: ui/dialogs/settings-dialog.slint:1123
 msgid "Show collapsible date sections in the mail list."
 msgstr ""
 "Mostrar secciones por fecha que se pueden contraer en la lista de mensajes."
 
-#: ui/dialogs/settings-dialog.slint:1134
+#: ui/dialogs/settings-dialog.slint:1140
 msgid "Mark messages as read when opened"
 msgstr "Marcar los mensajes como leídos al abrirlos"
 
-#: ui/dialogs/settings-dialog.slint:1135
+#: ui/dialogs/settings-dialog.slint:1141
 msgid "Turn this off to keep unread status until you change it manually."
 msgstr ""
 "Desactiva esta opción para mantenerlos sin leer hasta que los cambies "
 "manualmente."
 
-#: ui/dialogs/settings-dialog.slint:1148
+#: ui/dialogs/settings-dialog.slint:1154
 msgid "Work offline"
 msgstr "Trabajar sin conexión"
 
-#: ui/dialogs/settings-dialog.slint:1149
+#: ui/dialogs/settings-dialog.slint:1155
 msgid ""
 "Microsoft 365 accounts make no network request; changes wait and are sent "
 "when you turn this off."
@@ -5715,192 +5728,204 @@ msgstr ""
 "Las cuentas de Microsoft 365 no hacen ninguna petición de red; los cambios "
 "esperan y se envían cuando lo desactives."
 
-#: ui/dialogs/settings-dialog.slint:1161
+#: ui/dialogs/settings-dialog.slint:1167
 msgid "Undo send window"
 msgstr "Ventana para deshacer el envío"
 
-#: ui/dialogs/settings-dialog.slint:1162
+#: ui/dialogs/settings-dialog.slint:1168
 msgid "How long a sent message can be taken back before it leaves."
 msgstr "Cuánto tiempo se puede retirar un mensaje enviado antes de que salga."
 
-#: ui/dialogs/settings-dialog.slint:1189
+#: ui/dialogs/settings-dialog.slint:1195
 msgid "Follow-up for task email"
 msgstr "Seguimiento del correo de tareas"
 
-#: ui/dialogs/settings-dialog.slint:1190
+#: ui/dialogs/settings-dialog.slint:1196
 msgid "How long to wait for a reply before a task is flagged."
 msgstr "Cuánto esperar una respuesta antes de marcar la tarea."
 
-#: ui/dialogs/settings-dialog.slint:1200
+#: ui/dialogs/settings-dialog.slint:1206
 msgid "Archive the email when making a task"
 msgstr "Archivar el correo al crear una tarea"
 
-#: ui/dialogs/settings-dialog.slint:1201
+#: ui/dialogs/settings-dialog.slint:1207
 msgid "Tick “Archive email once the task exists” by default."
 msgstr ""
 "Marcar «Archivar el correo cuando exista la tarea» de forma predeterminada."
 
-#: ui/dialogs/settings-dialog.slint:1210
+#: ui/dialogs/settings-dialog.slint:1216
 msgid "Default list for a new task"
 msgstr "Lista predeterminada de una tarea nueva"
 
-#: ui/dialogs/settings-dialog.slint:1211
+#: ui/dialogs/settings-dialog.slint:1217
 msgid "Where “New task from email” puts the task."
 msgstr "Dónde pone la tarea «Nueva tarea desde correo»."
 
-#: ui/dialogs/settings-dialog.slint:1221
+#: ui/dialogs/settings-dialog.slint:1227
 msgid "Default project"
 msgstr "Proyecto predeterminado"
 
-#: ui/dialogs/settings-dialog.slint:1222
+#: ui/dialogs/settings-dialog.slint:1228
 msgid "The project a task made from email starts in."
 msgstr "El proyecto en el que empieza una tarea creada desde un correo."
 
-#: ui/dialogs/settings-dialog.slint:1232
+#: ui/dialogs/settings-dialog.slint:1238
 msgid "Default context"
 msgstr "Contexto predeterminado"
 
-#: ui/dialogs/settings-dialog.slint:1233
+#: ui/dialogs/settings-dialog.slint:1239
 msgid "The context a task made from email starts with."
 msgstr "El contexto con el que empieza una tarea creada desde un correo."
 
-#: ui/dialogs/settings-dialog.slint:1243
+#: ui/dialogs/settings-dialog.slint:1249
 msgid "Shortcut for a new task from email"
 msgstr "Atajo para nueva tarea desde correo"
 
-#: ui/dialogs/settings-dialog.slint:1244
+#: ui/dialogs/settings-dialog.slint:1250
 msgid "Opens “New task from email” for the open conversation in Mail."
 msgstr ""
 "Abre «Nueva tarea desde correo» para la conversación abierta en Correo."
 
-#: ui/dialogs/settings-dialog.slint:1254
+#: ui/dialogs/settings-dialog.slint:1260
 msgid "Columns of a new project"
 msgstr "Columnas de un proyecto nuevo"
 
-#: ui/dialogs/settings-dialog.slint:1255
+#: ui/dialogs/settings-dialog.slint:1261
 msgid "Which columns a project starts with when you create it."
 msgstr "Con qué columnas empieza un proyecto al crearlo."
 
-#: ui/dialogs/settings-dialog.slint:1279
+#: ui/dialogs/settings-dialog.slint:1271
+msgid "Task limit for Next actions"
+msgstr "Límite de tareas en Siguientes acciones"
+
+#: ui/dialogs/settings-dialog.slint:1272
+msgid ""
+"A new project warns when Next actions holds more open tasks than this. "
+"Existing projects keep their limits."
+msgstr ""
+"Un proyecto nuevo avisa cuando Siguientes acciones tiene más tareas abiertas "
+"que este límite. Los proyectos existentes conservan sus límites."
+
+#: ui/dialogs/settings-dialog.slint:1296
 msgid "Remote images"
 msgstr "Imágenes remotas"
 
-#: ui/dialogs/settings-dialog.slint:1280
+#: ui/dialogs/settings-dialog.slint:1297
 msgid "Load sender favicons and images embedded in message bodies."
 msgstr ""
 "Carga los iconos de los remitentes y las imágenes incluidas en los mensajes."
 
-#: ui/dialogs/settings-dialog.slint:1280
+#: ui/dialogs/settings-dialog.slint:1297
 msgid "Unavailable in this minimal build."
 msgstr "No disponible en esta compilación mínima."
 
-#: ui/dialogs/settings-dialog.slint:1281
+#: ui/dialogs/settings-dialog.slint:1298
 msgid "Off by default to block tracking pixels and minimize memory use."
 msgstr ""
 "Desactivadas de forma predeterminada para bloquear píxeles de seguimiento y "
 "reducir el uso de memoria."
 
-#: ui/dialogs/settings-dialog.slint:1307
+#: ui/dialogs/settings-dialog.slint:1324
 msgid "Keep running in system tray"
 msgstr "Seguir ejecutándose en la bandeja del sistema"
 
-#: ui/dialogs/settings-dialog.slint:1308
+#: ui/dialogs/settings-dialog.slint:1325
 msgid "Closing the window hides Rustmail while mail continues syncing."
 msgstr ""
 "Al cerrar la ventana, Rustmail se oculta mientras el correo sigue "
 "sincronizándose."
 
-#: ui/dialogs/settings-dialog.slint:1309
+#: ui/dialogs/settings-dialog.slint:1326
 msgid "Disabled by default; Quit from the tray menu stops the app."
 msgstr ""
 "Desactivado de forma predeterminada; Salir en el menú de la bandeja detiene "
 "la aplicación."
 
-#: ui/dialogs/settings-dialog.slint:1335
+#: ui/dialogs/settings-dialog.slint:1352
 msgid "Start automatically"
 msgstr "Iniciar automáticamente"
 
-#: ui/dialogs/settings-dialog.slint:1336
+#: ui/dialogs/settings-dialog.slint:1353
 msgid "Starts Rustmail in the system tray when you sign in."
 msgstr "Inicia Rustmail en la bandeja del sistema al iniciar sesión."
 
-#: ui/dialogs/settings-dialog.slint:1336
+#: ui/dialogs/settings-dialog.slint:1353
 msgid "Opens Rustmail when you sign in."
 msgstr "Abre Rustmail al iniciar sesión."
 
-#: ui/dialogs/settings-dialog.slint:1337
+#: ui/dialogs/settings-dialog.slint:1354
 msgid "Disabled by default; also listed in your system's startup apps."
 msgstr ""
 "Desactivado de forma predeterminada; también aparece en las aplicaciones de "
 "inicio del sistema."
 
-#: ui/dialogs/settings-dialog.slint:1361
+#: ui/dialogs/settings-dialog.slint:1378
 msgid "Sync and notifications"
 msgstr "Sincronización y notificaciones"
 
-#: ui/dialogs/settings-dialog.slint:1364
+#: ui/dialogs/settings-dialog.slint:1381
 msgid "Check for new mail"
 msgstr "Buscar correo nuevo"
 
-#: ui/dialogs/settings-dialog.slint:1365
+#: ui/dialogs/settings-dialog.slint:1382
 msgid "How often to refresh when an instant provider update is unavailable."
 msgstr ""
 "Con qué frecuencia actualizar cuando no haya una actualización instantánea "
 "del proveedor."
 
-#: ui/dialogs/settings-dialog.slint:1375 ui/dialogs/settings-dialog.slint:2340
+#: ui/dialogs/settings-dialog.slint:1392 ui/dialogs/settings-dialog.slint:2357
 msgid "Desktop notifications"
 msgstr "Notificaciones de escritorio"
 
-#: ui/dialogs/settings-dialog.slint:1376 ui/dialogs/settings-dialog.slint:2341
+#: ui/dialogs/settings-dialog.slint:1393 ui/dialogs/settings-dialog.slint:2358
 msgid "Choose which incoming messages can alert you."
 msgstr "Elige qué mensajes entrantes pueden enviarte alertas."
 
-#: ui/dialogs/settings-dialog.slint:1389
+#: ui/dialogs/settings-dialog.slint:1406
 msgid "Provider synchronization is ready."
 msgstr "La sincronización del proveedor está lista."
 
-#: ui/dialogs/settings-dialog.slint:1397 ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1414 ui/dialogs/settings-dialog.slint:1903
 msgid "Syncing…"
 msgstr "Sincronizando…"
 
-#: ui/dialogs/settings-dialog.slint:1397
+#: ui/dialogs/settings-dialog.slint:1414
 msgid "Sync now"
 msgstr "Sincronizar ahora"
 
-#: ui/dialogs/settings-dialog.slint:1416
+#: ui/dialogs/settings-dialog.slint:1433
 msgid "Renderer"
 msgstr "Motor de renderizado"
 
-#: ui/dialogs/settings-dialog.slint:1417
+#: ui/dialogs/settings-dialog.slint:1434
 msgid "Changes take effect after restarting Rustmail."
 msgstr "Los cambios se aplican al reiniciar Rustmail."
 
-#: ui/dialogs/settings-dialog.slint:1417
+#: ui/dialogs/settings-dialog.slint:1434
 msgid "GPU mode is unavailable in this build."
 msgstr "El modo GPU no está disponible en esta compilación."
 
-#: ui/dialogs/settings-dialog.slint:1418
+#: ui/dialogs/settings-dialog.slint:1435
 msgid "CPU — Low Memory"
 msgstr "CPU — Bajo consumo de memoria"
 
-#: ui/dialogs/settings-dialog.slint:1418
+#: ui/dialogs/settings-dialog.slint:1435
 msgid "GPU — WGPU"
 msgstr "GPU — WGPU"
 
-#: ui/dialogs/settings-dialog.slint:1432
+#: ui/dialogs/settings-dialog.slint:1449
 msgid "Restart required. Your current renderer is still active."
 msgstr "Es necesario reiniciar. El motor actual sigue activo."
 
-#: ui/dialogs/settings-dialog.slint:1432
+#: ui/dialogs/settings-dialog.slint:1449
 msgid "Active: GPU — WGPU"
 msgstr "Activo: GPU — WGPU"
 
-#: ui/dialogs/settings-dialog.slint:1432
+#: ui/dialogs/settings-dialog.slint:1449
 msgid "Active: CPU — Low Memory"
 msgstr "Activo: CPU — Bajo consumo de memoria"
 
-#: ui/dialogs/settings-dialog.slint:1460
+#: ui/dialogs/settings-dialog.slint:1477
 msgid ""
 "Keep your address book clean while still making frequent recipients easy to "
 "find."
@@ -5908,11 +5933,11 @@ msgstr ""
 "Mantén tu libreta de direcciones ordenada y encuentra fácilmente a los "
 "destinatarios frecuentes."
 
-#: ui/dialogs/settings-dialog.slint:1482
+#: ui/dialogs/settings-dialog.slint:1499
 msgid "Remember people I email"
 msgstr "Recordar a las personas a quienes escribo"
 
-#: ui/dialogs/settings-dialog.slint:1483
+#: ui/dialogs/settings-dialog.slint:1500
 msgid ""
 "While enabled, remember To, Cc, and Bcc recipients from new sends and synced "
 "Sent mail."
@@ -5920,11 +5945,11 @@ msgstr ""
 "Mientras esté activado, recuerda los destinatarios de Para, Cc y Cco de los "
 "nuevos envíos y del correo Enviado sincronizado."
 
-#: ui/dialogs/settings-dialog.slint:1498
+#: ui/dialogs/settings-dialog.slint:1515
 msgid "Remember incoming senders"
 msgstr "Recordar remitentes"
 
-#: ui/dialogs/settings-dialog.slint:1499
+#: ui/dialogs/settings-dialog.slint:1516
 msgid ""
 "Remember human senders from new mail. Automated, spam, trash, and existing "
 "mail are excluded."
@@ -5932,11 +5957,11 @@ msgstr ""
 "Recuerda a los remitentes reales del correo nuevo. Se excluyen los mensajes "
 "automáticos, de spam, de la papelera y el correo existente."
 
-#: ui/dialogs/settings-dialog.slint:1514
+#: ui/dialogs/settings-dialog.slint:1531
 msgid "Use suggestions from all accounts"
 msgstr "Usar sugerencias de todas las cuentas"
 
-#: ui/dialogs/settings-dialog.slint:1515
+#: ui/dialogs/settings-dialog.slint:1532
 msgid ""
 "Include people emailed from any connected account. Turn off to keep learned "
 "recipients account-specific."
@@ -5945,11 +5970,11 @@ msgstr ""
 "conectada. Desactívalo para mantener los destinatarios aprendidos separados "
 "por cuenta."
 
-#: ui/dialogs/settings-dialog.slint:1530
+#: ui/dialogs/settings-dialog.slint:1547
 msgid "Use suggestions when composing"
 msgstr "Usar sugerencias al redactar"
 
-#: ui/dialogs/settings-dialog.slint:1531
+#: ui/dialogs/settings-dialog.slint:1548
 msgid ""
 "Include learned people in recipient autocomplete. Saved and CardDAV contacts "
 "are always available."
@@ -5957,11 +5982,11 @@ msgstr ""
 "Incluye las personas recordadas en el autocompletado de destinatarios. Los "
 "contactos guardados y de CardDAV siempre están disponibles."
 
-#: ui/dialogs/settings-dialog.slint:1552
+#: ui/dialogs/settings-dialog.slint:1569
 msgid "Suggested people"
 msgstr "Personas sugeridas"
 
-#: ui/dialogs/settings-dialog.slint:1555
+#: ui/dialogs/settings-dialog.slint:1572
 msgid ""
 "People you email remain available as local suggestions and never sync to "
 "CardDAV. Clear them any time to restart learning."
@@ -5970,15 +5995,15 @@ msgstr ""
 "locales y nunca se sincronizan con CardDAV. Bórralas cuando quieras para "
 "reiniciar el aprendizaje."
 
-#: ui/dialogs/settings-dialog.slint:1573
+#: ui/dialogs/settings-dialog.slint:1590
 msgid "Clear now"
 msgstr "Borrar ahora"
 
-#: ui/dialogs/settings-dialog.slint:1573
+#: ui/dialogs/settings-dialog.slint:1590
 msgid "Clear suggested people"
 msgstr "Borrar personas sugeridas"
 
-#: ui/dialogs/settings-dialog.slint:1608
+#: ui/dialogs/settings-dialog.slint:1625
 msgid ""
 "Manage connected mailboxes and add providers. Drag an account to change its "
 "order everywhere."
@@ -5986,11 +6011,11 @@ msgstr ""
 "Gestiona los buzones conectados y añade proveedores. Arrastra una cuenta "
 "para cambiar su orden en todas partes."
 
-#: ui/dialogs/settings-dialog.slint:1625 ui/dialogs/settings-dialog.slint:3044
+#: ui/dialogs/settings-dialog.slint:1642 ui/dialogs/settings-dialog.slint:3061
 msgid "Profiles"
 msgstr "Perfiles"
 
-#: ui/dialogs/settings-dialog.slint:1635
+#: ui/dialogs/settings-dialog.slint:1652
 msgid ""
 "Group accounts as Personal or Work and identify them by color in the mail "
 "list."
@@ -5998,15 +6023,15 @@ msgstr ""
 "Agrupa las cuentas como Personal o Trabajo e identifícalas por color en la "
 "lista de correo."
 
-#: ui/dialogs/settings-dialog.slint:1644 ui/dialogs/settings-dialog.slint:1674
+#: ui/dialogs/settings-dialog.slint:1661 ui/dialogs/settings-dialog.slint:1691
 msgid "Add profile"
 msgstr "Añadir perfil"
 
-#: ui/dialogs/settings-dialog.slint:1658 ui/dialogs/settings-dialog.slint:1666
+#: ui/dialogs/settings-dialog.slint:1675 ui/dialogs/settings-dialog.slint:1683
 msgid "Show account color at the left edge of each message"
 msgstr "Mostrar el color de la cuenta en el borde izquierdo de cada mensaje"
 
-#: ui/dialogs/settings-dialog.slint:1688
+#: ui/dialogs/settings-dialog.slint:1705
 msgid ""
 "No profiles yet. Accounts keep their individual or generated colors until "
 "you create one."
@@ -6014,128 +6039,128 @@ msgstr ""
 "Aún no hay perfiles. Las cuentas conservan sus colores individuales o "
 "generados hasta que crees uno."
 
-#: ui/dialogs/settings-dialog.slint:1719
+#: ui/dialogs/settings-dialog.slint:1736
 msgid "No accounts"
 msgstr "Ninguna cuenta"
 
-#: ui/dialogs/settings-dialog.slint:1720
+#: ui/dialogs/settings-dialog.slint:1737
 msgid "1 account"
 msgstr "1 cuenta"
 
-#: ui/dialogs/settings-dialog.slint:1721
+#: ui/dialogs/settings-dialog.slint:1738
 msgid "{} accounts"
 msgstr "{} cuentas"
 
-#: ui/dialogs/settings-dialog.slint:1733 ui/dialogs/settings-dialog.slint:2884
+#: ui/dialogs/settings-dialog.slint:1750 ui/dialogs/settings-dialog.slint:2901
 msgid "Edit profile"
 msgstr "Editar perfil"
 
-#: ui/dialogs/settings-dialog.slint:1743 ui/dialogs/settings-dialog.slint:3144
+#: ui/dialogs/settings-dialog.slint:1760 ui/dialogs/settings-dialog.slint:3161
 msgid "Delete profile"
 msgstr "Eliminar perfil"
 
-#: ui/dialogs/settings-dialog.slint:1759 ui/dialogs/settings-dialog.slint:1805
+#: ui/dialogs/settings-dialog.slint:1776 ui/dialogs/settings-dialog.slint:1822
 msgid "Add Gmail"
 msgstr "Añadir Gmail"
 
-#: ui/dialogs/settings-dialog.slint:1772 ui/dialogs/settings-dialog.slint:1806
+#: ui/dialogs/settings-dialog.slint:1789 ui/dialogs/settings-dialog.slint:1823
 msgid "Add Outlook"
 msgstr "Añadir Outlook"
 
-#: ui/dialogs/settings-dialog.slint:1785 ui/dialogs/settings-dialog.slint:1807
+#: ui/dialogs/settings-dialog.slint:1802 ui/dialogs/settings-dialog.slint:1824
 msgid "Add mail account"
 msgstr "Añadir cuenta de correo"
 
-#: ui/dialogs/settings-dialog.slint:1798 ui/dialogs/settings-dialog.slint:1808
+#: ui/dialogs/settings-dialog.slint:1815 ui/dialogs/settings-dialog.slint:1825
 msgid "Cancel sign-in"
 msgstr "Cancelar inicio de sesión"
 
-#: ui/dialogs/settings-dialog.slint:1819
+#: ui/dialogs/settings-dialog.slint:1836
 msgid "Mail synchronization error: {}"
 msgstr "Error de sincronización del correo: {}"
 
-#: ui/dialogs/settings-dialog.slint:1820
+#: ui/dialogs/settings-dialog.slint:1837
 msgid "Calendar synchronization error: {}"
 msgstr "Error de sincronización del calendario: {}"
 
-#: ui/dialogs/settings-dialog.slint:1820 ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1837 ui/dialogs/settings-dialog.slint:1903
 msgid "Sign-in required"
 msgstr "Se requiere iniciar sesión"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Offline · retrying automatically"
 msgstr "Sin conexión · reintentando automáticamente"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · JMAP"
 msgstr "Conectado · JMAP"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · Microsoft 365"
 msgstr "Conectado · Microsoft 365"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · Microsoft 365 · synced {}"
 msgstr "Conectado · Microsoft 365 · sincronizado {}"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · POP3"
 msgstr "Conectado · POP3"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · Local folder"
 msgstr "Conectado · Carpeta local"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · News"
 msgstr "Conectado · Noticias"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Connected · IMAP + SMTP"
 msgstr "Conectado · IMAP + SMTP"
 
-#: ui/dialogs/settings-dialog.slint:1886
+#: ui/dialogs/settings-dialog.slint:1903
 msgid "Account status: {}"
 msgstr "Estado de la cuenta: {}"
 
-#: ui/dialogs/settings-dialog.slint:1889 ui/dialogs/settings-dialog.slint:2101
+#: ui/dialogs/settings-dialog.slint:1906 ui/dialogs/settings-dialog.slint:2118
 msgid "Reconnect"
 msgstr "Volver a conectar"
 
-#: ui/dialogs/settings-dialog.slint:1909 ui/dialogs/settings-dialog.slint:2056
+#: ui/dialogs/settings-dialog.slint:1926 ui/dialogs/settings-dialog.slint:2073
 msgid "Sync calendar"
 msgstr "Sincronizar calendario"
 
-#: ui/dialogs/settings-dialog.slint:1920 ui/dialogs/settings-dialog.slint:2050
+#: ui/dialogs/settings-dialog.slint:1937 ui/dialogs/settings-dialog.slint:2067
 msgid "Add calendar"
 msgstr "Añadir calendario"
 
-#: ui/dialogs/settings-dialog.slint:1920 ui/dialogs/settings-dialog.slint:2050
+#: ui/dialogs/settings-dialog.slint:1937 ui/dialogs/settings-dialog.slint:2067
 msgid "Retry calendar"
 msgstr "Reintentar calendario"
 
-#: ui/dialogs/settings-dialog.slint:1927 ui/dialogs/settings-dialog.slint:2070
-#: ui/dialogs/settings-dialog.slint:2671
+#: ui/dialogs/settings-dialog.slint:1944 ui/dialogs/settings-dialog.slint:2087
+#: ui/dialogs/settings-dialog.slint:2688
 msgid "Set up CalDAV"
 msgstr "Configurar CalDAV"
 
-#: ui/dialogs/settings-dialog.slint:1940 ui/views/files-view.slint:463
+#: ui/dialogs/settings-dialog.slint:1957 ui/views/files-view.slint:463
 msgid "Manage"
 msgstr "Gestionar"
 
-#: ui/dialogs/settings-dialog.slint:1940
+#: ui/dialogs/settings-dialog.slint:1957
 msgid "Fix CardDAV"
 msgstr "Corregir CardDAV"
 
-#: ui/dialogs/settings-dialog.slint:1940
+#: ui/dialogs/settings-dialog.slint:1957
 msgid "CardDAV"
 msgstr "CardDAV"
 
-#: ui/dialogs/settings-dialog.slint:1971
+#: ui/dialogs/settings-dialog.slint:1988
 msgid "Mail history"
 msgstr "Historial de correo"
 
-#: ui/dialogs/settings-dialog.slint:1974
+#: ui/dialogs/settings-dialog.slint:1991
 msgid ""
 "Download the full mailbox. Large accounts can take considerable time and "
 "storage."
@@ -6143,117 +6168,117 @@ msgstr ""
 "Descarga todo el buzón. Las cuentas grandes pueden requerir bastante tiempo "
 "y almacenamiento."
 
-#: ui/dialogs/settings-dialog.slint:1975
+#: ui/dialogs/settings-dialog.slint:1992
 msgid "How far back to download. Mail already stored on this device is kept."
 msgstr ""
 "Hasta qué fecha descargar. Se conserva el correo ya almacenado en este "
 "dispositivo."
 
-#: ui/dialogs/settings-dialog.slint:1988
+#: ui/dialogs/settings-dialog.slint:2005
 msgid "Sent copies"
 msgstr "Copias enviadas"
 
-#: ui/dialogs/settings-dialog.slint:1990
+#: ui/dialogs/settings-dialog.slint:2007
 msgid ""
 "Choose who saves sent mail. Use Rustmail if your server does not save a copy."
 msgstr ""
 "Elige quién guarda los mensajes enviados. Usa Rustmail si tu servidor no "
 "guarda una copia."
 
-#: ui/dialogs/settings-dialog.slint:1991
+#: ui/dialogs/settings-dialog.slint:2008
 msgid "Provider default"
 msgstr "Predeterminado del proveedor"
 
-#: ui/dialogs/settings-dialog.slint:1991
+#: ui/dialogs/settings-dialog.slint:2008
 msgid "Server saves a copy"
 msgstr "El servidor guarda una copia"
 
-#: ui/dialogs/settings-dialog.slint:1991
+#: ui/dialogs/settings-dialog.slint:2008
 msgid "Rustmail saves a copy"
 msgstr "Rustmail guarda una copia"
 
-#: ui/dialogs/settings-dialog.slint:2008
+#: ui/dialogs/settings-dialog.slint:2025
 msgid "Profile"
 msgstr "Perfil"
 
-#: ui/dialogs/settings-dialog.slint:2018
+#: ui/dialogs/settings-dialog.slint:2035
 msgid "Uses the {} color in the mail list"
 msgstr "Usa el color de {} en la lista de correo"
 
-#: ui/dialogs/settings-dialog.slint:2020
+#: ui/dialogs/settings-dialog.slint:2037
 msgid "Uses a custom account color"
 msgstr "Usa un color de cuenta personalizado"
 
-#: ui/dialogs/settings-dialog.slint:2021
+#: ui/dialogs/settings-dialog.slint:2038
 msgid "Uses a generated account color"
 msgstr "Usa un color generado para la cuenta"
 
-#: ui/dialogs/settings-dialog.slint:2032
+#: ui/dialogs/settings-dialog.slint:2049
 msgid "No profile"
 msgstr "Sin perfil"
 
-#: ui/dialogs/settings-dialog.slint:2070 ui/dialogs/settings-dialog.slint:2622
+#: ui/dialogs/settings-dialog.slint:2087 ui/dialogs/settings-dialog.slint:2639
 msgid "CalDAV settings"
 msgstr "Configuración de CalDAV"
 
-#: ui/dialogs/settings-dialog.slint:2081
+#: ui/dialogs/settings-dialog.slint:2098
 msgid "OAuth app credentials"
 msgstr "Credenciales de la aplicación OAuth"
 
-#: ui/dialogs/settings-dialog.slint:2081
+#: ui/dialogs/settings-dialog.slint:2098
 msgid "Custom desktop app credentials are configured."
 msgstr "Las credenciales personalizadas de escritorio están configuradas."
 
-#: ui/dialogs/settings-dialog.slint:2081
+#: ui/dialogs/settings-dialog.slint:2098
 msgid "Advanced: use your own Gmail or Microsoft desktop app registration."
 msgstr ""
 "Avanzado: usa tu propio registro de aplicación de escritorio de Gmail o "
 "Microsoft."
 
-#: ui/dialogs/settings-dialog.slint:2082
+#: ui/dialogs/settings-dialog.slint:2099
 msgid "Hide"
 msgstr "Ocultar"
 
-#: ui/dialogs/settings-dialog.slint:2082
+#: ui/dialogs/settings-dialog.slint:2099
 msgid "Configure"
 msgstr "Configurar"
 
-#: ui/dialogs/settings-dialog.slint:2085 ui/dialogs/settings-dialog.slint:2086
+#: ui/dialogs/settings-dialog.slint:2102 ui/dialogs/settings-dialog.slint:2103
 msgid "Gmail desktop client ID"
 msgstr "ID de cliente de escritorio de Gmail"
 
-#: ui/dialogs/settings-dialog.slint:2085 ui/dialogs/settings-dialog.slint:2086
+#: ui/dialogs/settings-dialog.slint:2102 ui/dialogs/settings-dialog.slint:2103
 msgid "Gmail client secret (optional)"
 msgstr "Secreto de cliente de Gmail (opcional)"
 
-#: ui/dialogs/settings-dialog.slint:2085
+#: ui/dialogs/settings-dialog.slint:2102
 msgid "Save Gmail"
 msgstr "Guardar Gmail"
 
-#: ui/dialogs/settings-dialog.slint:2086
+#: ui/dialogs/settings-dialog.slint:2103
 msgid "Save Gmail settings"
 msgstr "Guardar ajustes de Gmail"
 
-#: ui/dialogs/settings-dialog.slint:2087
+#: ui/dialogs/settings-dialog.slint:2104
 msgid "Save Outlook"
 msgstr "Guardar Outlook"
 
-#: ui/dialogs/settings-dialog.slint:2088
+#: ui/dialogs/settings-dialog.slint:2105
 msgid ""
 "Outlook public desktop clients use PKCE and do not need a client secret."
 msgstr ""
 "Los clientes públicos de escritorio de Outlook usan PKCE y no necesitan un "
 "secreto de cliente."
 
-#: ui/dialogs/settings-dialog.slint:2089
+#: ui/dialogs/settings-dialog.slint:2106
 msgid "Sign-in proxy, e.g. http://host:3128"
 msgstr "Proxy de inicio de sesión, p. ej. http://host:3128"
 
-#: ui/dialogs/settings-dialog.slint:2089
+#: ui/dialogs/settings-dialog.slint:2106
 msgid "Save proxy"
 msgstr "Guardar proxy"
 
-#: ui/dialogs/settings-dialog.slint:2090
+#: ui/dialogs/settings-dialog.slint:2107
 msgid ""
 "Used when adding a Gmail or Outlook account, before it has proxy settings of "
 "its own."
@@ -6261,33 +6286,33 @@ msgstr ""
 "Se usa al añadir una cuenta de Gmail u Outlook, antes de que tenga su propia "
 "configuración de proxy."
 
-#: ui/dialogs/settings-dialog.slint:2096
+#: ui/dialogs/settings-dialog.slint:2113
 msgid "Connect CardDAV"
 msgstr "Conectar CardDAV"
 
-#: ui/dialogs/settings-dialog.slint:2096
+#: ui/dialogs/settings-dialog.slint:2113
 msgid "Sync contacts with a standards-compliant CardDAV server."
 msgstr ""
 "Sincroniza los contactos con un servidor CardDAV compatible con los "
 "estándares."
 
-#: ui/dialogs/settings-dialog.slint:2099
+#: ui/dialogs/settings-dialog.slint:2116
 msgid "https://contacts.example.com/"
 msgstr "https://contacts.example.com/"
 
-#: ui/dialogs/settings-dialog.slint:2100 ui/dialogs/settings-dialog.slint:2715
+#: ui/dialogs/settings-dialog.slint:2117 ui/dialogs/settings-dialog.slint:2732
 msgid "App password"
 msgstr "Contraseña de aplicación"
 
-#: ui/dialogs/settings-dialog.slint:2101
+#: ui/dialogs/settings-dialog.slint:2118
 msgid "Disconnect"
 msgstr "Desconectar"
 
-#: ui/dialogs/settings-dialog.slint:2101 ui/dialogs/settings-dialog.slint:2735
+#: ui/dialogs/settings-dialog.slint:2118 ui/dialogs/settings-dialog.slint:2752
 msgid "Connect"
 msgstr "Conectar"
 
-#: ui/dialogs/settings-dialog.slint:2123
+#: ui/dialogs/settings-dialog.slint:2140
 msgid ""
 "Sort incoming mail automatically: mark, star, archive or move it by sender, "
 "recipient, subject or size."
@@ -6295,19 +6320,19 @@ msgstr ""
 "Ordena el correo entrante automáticamente: márcalo, destácalo, archívalo o "
 "muévelo según remitente, destinatario, asunto o tamaño."
 
-#: ui/dialogs/settings-dialog.slint:2154
+#: ui/dialogs/settings-dialog.slint:2171
 msgid "Run your own commands on messages and write in the editor you prefer."
 msgstr ""
 "Ejecuta tus propios comandos sobre los mensajes y escribe en el editor que "
 "prefieras."
 
-#: ui/dialogs/settings-dialog.slint:2186
+#: ui/dialogs/settings-dialog.slint:2203
 msgid "See what Rustmail stores locally and manage the data on this device."
 msgstr ""
 "Consulta lo que Rustmail almacena localmente y gestiona los datos de este "
 "dispositivo."
 
-#: ui/dialogs/settings-dialog.slint:2206
+#: ui/dialogs/settings-dialog.slint:2223
 msgid ""
 "Export tasks to a JSON file, or add the tasks of such a file. Tasks that "
 "already exist are skipped. Links to mail are not included."
@@ -6315,11 +6340,11 @@ msgstr ""
 "Exporta las tareas a un archivo JSON, o añade las tareas de uno. Las tareas "
 "que ya existen se omiten. Los vínculos a correos no se incluyen."
 
-#: ui/dialogs/settings-dialog.slint:2228
+#: ui/dialogs/settings-dialog.slint:2245
 msgid "Local mail"
 msgstr "Correo local"
 
-#: ui/dialogs/settings-dialog.slint:2229
+#: ui/dialogs/settings-dialog.slint:2246
 msgid ""
 "Back up the mail of your Local folders accounts to a folder you can copy to "
 "another computer, or restore such a backup into a new empty folder. Labels "
@@ -6330,15 +6355,15 @@ msgstr ""
 "carpeta nueva y vacía. Las etiquetas y los aplazamientos se incluyen; las "
 "contraseñas, las tareas y los vínculos con correos no."
 
-#: ui/dialogs/settings-dialog.slint:2233
+#: ui/dialogs/settings-dialog.slint:2250
 msgid "Back up local mail"
 msgstr "Copia de seguridad del correo local"
 
-#: ui/dialogs/settings-dialog.slint:2234
+#: ui/dialogs/settings-dialog.slint:2251
 msgid "Restore local mail"
 msgstr "Restaurar correo local"
 
-#: ui/dialogs/settings-dialog.slint:2252
+#: ui/dialogs/settings-dialog.slint:2269
 msgid ""
 "Save the groups of your news accounts as a .newsrc file for tin, slrn or "
 "Claws Mail. Read marks are not included."
@@ -6346,15 +6371,15 @@ msgstr ""
 "Guarda los grupos de sus cuentas de noticias como archivo .newsrc para tin, "
 "slrn o Claws Mail. Las marcas de lectura no se incluyen."
 
-#: ui/dialogs/settings-dialog.slint:2256
+#: ui/dialogs/settings-dialog.slint:2273
 msgid "Export .newsrc"
 msgstr "Exportar .newsrc"
 
-#: ui/dialogs/settings-dialog.slint:2280
+#: ui/dialogs/settings-dialog.slint:2297
 msgid "Database snapshot"
 msgstr "Instantánea de la base de datos"
 
-#: ui/dialogs/settings-dialog.slint:2280
+#: ui/dialogs/settings-dialog.slint:2297
 msgid ""
 "Export verified copies of the mail and calendar databases with their schema "
 "versions."
@@ -6362,7 +6387,7 @@ msgstr ""
 "Exporta copias verificadas de las bases de datos de correo y calendario con "
 "sus versiones de esquema."
 
-#: ui/dialogs/settings-dialog.slint:2282
+#: ui/dialogs/settings-dialog.slint:2299
 msgid ""
 "The snapshot contains private local mail and settings, but not passwords or "
 "OAuth tokens. Store it securely."
@@ -6370,15 +6395,15 @@ msgstr ""
 "La instantánea contiene correo local y ajustes privados, pero no contraseñas "
 "ni tokens OAuth. Guárdala de forma segura."
 
-#: ui/dialogs/settings-dialog.slint:2283
+#: ui/dialogs/settings-dialog.slint:2300
 msgid "Export snapshot"
 msgstr "Exportar instantánea"
 
-#: ui/dialogs/settings-dialog.slint:2290
+#: ui/dialogs/settings-dialog.slint:2307
 msgid "Transfer account setup"
 msgstr "Transferir configuración de cuentas"
 
-#: ui/dialogs/settings-dialog.slint:2290
+#: ui/dialogs/settings-dialog.slint:2307
 msgid "Import a backup or export one connected account and your preferences."
 msgid_plural ""
 "Import a backup or export {n} connected accounts and your preferences."
@@ -6389,7 +6414,7 @@ msgstr[1] ""
 "Importa una copia de seguridad o exporta {n} cuentas conectadas y tus "
 "preferencias."
 
-#: ui/dialogs/settings-dialog.slint:2292
+#: ui/dialogs/settings-dialog.slint:2309
 msgid ""
 "Passwords and OAuth tokens stay in the system keyring. A restored device "
 "asks you to sign in securely."
@@ -6397,19 +6422,19 @@ msgstr ""
 "Las contraseñas y los tokens OAuth permanecen en el llavero del sistema. Un "
 "dispositivo restaurado te pedirá que inicies sesión de forma segura."
 
-#: ui/dialogs/settings-dialog.slint:2299
+#: ui/dialogs/settings-dialog.slint:2316
 msgid "Import"
 msgstr "Importar"
 
-#: ui/dialogs/settings-dialog.slint:2300
+#: ui/dialogs/settings-dialog.slint:2317
 msgid "Export"
 msgstr "Exportar"
 
-#: ui/dialogs/settings-dialog.slint:2307
+#: ui/dialogs/settings-dialog.slint:2324
 msgid "Delete all local data"
 msgstr "Eliminar todos los datos locales"
 
-#: ui/dialogs/settings-dialog.slint:2307
+#: ui/dialogs/settings-dialog.slint:2324
 msgid ""
 "Remove accounts, downloaded mail, calendars, contacts, preferences, and "
 "credentials from this device."
@@ -6417,92 +6442,92 @@ msgstr ""
 "Elimina de este dispositivo las cuentas, el correo descargado, los "
 "calendarios, los contactos, las preferencias y las credenciales."
 
-#: ui/dialogs/settings-dialog.slint:2309
+#: ui/dialogs/settings-dialog.slint:2326
 msgid "This does not delete anything from Gmail, Outlook, or your IMAP server."
 msgstr "Esto no elimina nada de Gmail, Outlook ni de tu servidor IMAP."
 
-#: ui/dialogs/settings-dialog.slint:2310 ui/dialogs/settings-dialog.slint:3106
+#: ui/dialogs/settings-dialog.slint:2327 ui/dialogs/settings-dialog.slint:3123
 msgid "Delete everything"
 msgstr "Eliminar todo"
 
-#: ui/dialogs/settings-dialog.slint:2324
+#: ui/dialogs/settings-dialog.slint:2341
 msgid "Choose how Rustmail gets your attention."
 msgstr "Elige cómo Rustmail llama tu atención."
 
-#: ui/dialogs/settings-dialog.slint:2351
+#: ui/dialogs/settings-dialog.slint:2368
 msgid "Notification sounds"
 msgstr "Sonidos de notificación"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2369
 msgid "Play a sound for new mail and sent messages."
 msgstr "Reproduce un sonido al recibir correo y al enviar mensajes."
 
-#: ui/dialogs/settings-dialog.slint:2372
+#: ui/dialogs/settings-dialog.slint:2389
 msgid "Keyboard shortcuts"
 msgstr "Atajos de teclado"
 
-#: ui/dialogs/settings-dialog.slint:2373
+#: ui/dialogs/settings-dialog.slint:2390
 msgid "Move through mail without leaving the keyboard."
 msgstr "Muévete por el correo sin apartar las manos del teclado."
 
-#: ui/dialogs/settings-dialog.slint:2376
+#: ui/dialogs/settings-dialog.slint:2393
 msgid "Compose a new message"
 msgstr "Redactar un mensaje nuevo"
 
-#: ui/dialogs/settings-dialog.slint:2376
+#: ui/dialogs/settings-dialog.slint:2393
 msgid "C"
 msgstr "C"
 
-#: ui/dialogs/settings-dialog.slint:2377 ui/views/mail-list-pane.slint:389
+#: ui/dialogs/settings-dialog.slint:2394 ui/views/mail-list-pane.slint:389
 msgid "Search mail"
 msgstr "Buscar correo"
 
-#: ui/dialogs/settings-dialog.slint:2377
+#: ui/dialogs/settings-dialog.slint:2394
 msgid "/"
 msgstr "/"
 
-#: ui/dialogs/settings-dialog.slint:2378 ui/views/mail-list-pane.slint:624
+#: ui/dialogs/settings-dialog.slint:2395 ui/views/mail-list-pane.slint:624
 msgid "Archive selected message"
 msgstr "Archivar el mensaje seleccionado"
 
-#: ui/dialogs/settings-dialog.slint:2378
+#: ui/dialogs/settings-dialog.slint:2395
 msgid "E"
 msgstr "E"
 
-#: ui/dialogs/settings-dialog.slint:2379
+#: ui/dialogs/settings-dialog.slint:2396
 msgid "!"
 msgstr "!"
 
-#: ui/dialogs/settings-dialog.slint:2380
+#: ui/dialogs/settings-dialog.slint:2397
 msgid "New task from email"
 msgstr "Nueva tarea desde correo"
 
-#: ui/dialogs/settings-dialog.slint:2381
+#: ui/dialogs/settings-dialog.slint:2398
 msgid "#"
 msgstr "#"
 
-#: ui/dialogs/settings-dialog.slint:2401
+#: ui/dialogs/settings-dialog.slint:2418
 msgid "Rustmail, its makers, and its community."
 msgstr "Rustmail, sus creadores y su comunidad."
 
-#: ui/dialogs/settings-dialog.slint:2417 ui/views/onboarding-view.slint:126
+#: ui/dialogs/settings-dialog.slint:2434 ui/views/onboarding-view.slint:126
 msgid "Rustmail logo"
 msgstr "Logotipo de Rustmail"
 
-#: ui/dialogs/settings-dialog.slint:2437
+#: ui/dialogs/settings-dialog.slint:2454
 msgid "A native mail client for a calm, private inbox."
 msgstr ""
 "Un cliente de correo nativo para una bandeja de entrada tranquila y privada."
 
-#: ui/dialogs/settings-dialog.slint:2449
+#: ui/dialogs/settings-dialog.slint:2466
 msgid "Version {}"
 msgstr "Versión {}"
 
-#: ui/dialogs/settings-dialog.slint:2460
+#: ui/dialogs/settings-dialog.slint:2477
 msgid "Credits"
 msgstr "Créditos"
 
-#: ui/dialogs/settings-dialog.slint:2460
+#: ui/dialogs/settings-dialog.slint:2477
 msgid ""
 "A modified version of Flectar Mail, copyright © Flectar and contributors. "
 "Changes by Rustmail contributors."
@@ -6510,42 +6535,42 @@ msgstr ""
 "Una versión modificada de Flectar Mail, copyright © Flectar y colaboradores. "
 "Cambios de los colaboradores de Rustmail."
 
-#: ui/dialogs/settings-dialog.slint:2471
+#: ui/dialogs/settings-dialog.slint:2488
 msgid "Source code of this version"
 msgstr "Código fuente de esta versión"
 
-#: ui/dialogs/settings-dialog.slint:2481
+#: ui/dialogs/settings-dialog.slint:2498
 msgid "Flectar Mail"
 msgstr "Flectar Mail"
 
-#: ui/dialogs/settings-dialog.slint:2482
+#: ui/dialogs/settings-dialog.slint:2499
 msgid "Original project, © Flectar and contributors"
 msgstr "Proyecto original, © Flectar y colaboradores"
 
-#: ui/dialogs/settings-dialog.slint:2491
+#: ui/dialogs/settings-dialog.slint:2508
 msgid "Open-source contributors"
 msgstr "Colaboradores de código abierto"
 
-#: ui/dialogs/settings-dialog.slint:2492
+#: ui/dialogs/settings-dialog.slint:2509
 msgid "Meet the people who have contributed on GitHub"
 msgstr "Conoce a las personas que han contribuido en GitHub"
 
-#: ui/dialogs/settings-dialog.slint:2505
+#: ui/dialogs/settings-dialog.slint:2522
 msgid "License"
 msgstr "Licencia"
 
-#: ui/dialogs/settings-dialog.slint:2505
+#: ui/dialogs/settings-dialog.slint:2522
 msgid "AGPL-3.0-only."
 msgstr "Solo AGPL-3.0."
 
-#: ui/dialogs/settings-dialog.slint:2505
+#: ui/dialogs/settings-dialog.slint:2522
 msgid ""
 "Rustmail is released under the GNU Affero General Public License v3.0 only."
 msgstr ""
 "Rustmail se publica únicamente bajo la GNU Affero General Public License "
 "v3.0."
 
-#: ui/dialogs/settings-dialog.slint:2511
+#: ui/dialogs/settings-dialog.slint:2528
 msgid ""
 "This program comes with ABSOLUTELY NO WARRANTY. Third-party components "
 "retain their own licenses and notices."
@@ -6553,23 +6578,23 @@ msgstr ""
 "Este programa se ofrece SIN NINGUNA GARANTÍA. Los componentes de terceros "
 "conservan sus propias licencias y avisos."
 
-#: ui/dialogs/settings-dialog.slint:2540
+#: ui/dialogs/settings-dialog.slint:2557
 msgid "Settings sections"
 msgstr "Secciones de ajustes"
 
-#: ui/dialogs/settings-dialog.slint:2551
+#: ui/dialogs/settings-dialog.slint:2568
 msgid "Close settings"
 msgstr "Cerrar ajustes"
 
-#: ui/dialogs/settings-dialog.slint:2573
+#: ui/dialogs/settings-dialog.slint:2590
 msgid "Close settings sections"
 msgstr "Cerrar secciones de ajustes"
 
-#: ui/dialogs/settings-dialog.slint:2672
+#: ui/dialogs/settings-dialog.slint:2689
 msgid "Discover new calendars."
 msgstr "Descubre calendarios nuevos."
 
-#: ui/dialogs/settings-dialog.slint:2672
+#: ui/dialogs/settings-dialog.slint:2689
 msgid ""
 "Works with iCloud, Fastmail, Nextcloud, and standards-compliant CalDAV "
 "servers."
@@ -6577,133 +6602,133 @@ msgstr ""
 "Funciona con iCloud, Fastmail, Nextcloud y servidores CalDAV compatibles con "
 "los estándares."
 
-#: ui/dialogs/settings-dialog.slint:2697
+#: ui/dialogs/settings-dialog.slint:2714
 msgid "Server address"
 msgstr "Dirección del servidor"
 
-#: ui/dialogs/settings-dialog.slint:2699
+#: ui/dialogs/settings-dialog.slint:2716
 msgid "https://calendar.example.com/"
 msgstr "https://calendario.ejemplo.com/"
 
-#: ui/dialogs/settings-dialog.slint:2715
+#: ui/dialogs/settings-dialog.slint:2732
 msgid "New app password · Optional"
 msgstr "Nueva contraseña de aplicación · Opcional"
 
-#: ui/dialogs/settings-dialog.slint:2717
+#: ui/dialogs/settings-dialog.slint:2734
 msgid "Leave blank to keep the current password"
 msgstr "Déjalo en blanco para conservar la contraseña actual"
 
-#: ui/dialogs/settings-dialog.slint:2717
+#: ui/dialogs/settings-dialog.slint:2734
 msgid "Stored securely in your system keyring"
 msgstr "Guardada de forma segura en el llavero del sistema"
 
-#: ui/dialogs/settings-dialog.slint:2735 ui/dialogs/settings-dialog.slint:2863
+#: ui/dialogs/settings-dialog.slint:2752 ui/dialogs/settings-dialog.slint:2880
 msgid "Connecting…"
 msgstr "Conectando…"
 
-#: ui/dialogs/settings-dialog.slint:2753
+#: ui/dialogs/settings-dialog.slint:2770
 msgid "Edit mail account"
 msgstr "Editar cuenta de correo"
 
-#: ui/dialogs/settings-dialog.slint:2753 ui/dialogs/settings-dialog.slint:2801
+#: ui/dialogs/settings-dialog.slint:2770 ui/dialogs/settings-dialog.slint:2818
 msgid "Connect a mail account"
 msgstr "Conectar una cuenta de correo"
 
-#: ui/dialogs/settings-dialog.slint:2801
+#: ui/dialogs/settings-dialog.slint:2818
 msgid "Edit {}"
 msgstr "Editar {}"
 
-#: ui/dialogs/settings-dialog.slint:2802
+#: ui/dialogs/settings-dialog.slint:2819
 msgid "Uses JMAP for mail sync and sending, with automatic discovery."
 msgstr "Usa JMAP para sincronizar y enviar correo, con detección automática."
 
-#: ui/dialogs/settings-dialog.slint:2802
+#: ui/dialogs/settings-dialog.slint:2819
 msgid ""
 "Reads mail stored on this computer. An SMTP server is only needed to send."
 msgstr ""
 "Lee el correo almacenado en este equipo. Solo se necesita un servidor SMTP "
 "para enviar."
 
-#: ui/dialogs/settings-dialog.slint:2802
+#: ui/dialogs/settings-dialog.slint:2819
 msgid "Uses separate IMAP and SMTP servers for mail sync and sending."
 msgstr "Usa servidores IMAP y SMTP separados para sincronizar y enviar correo."
 
-#: ui/dialogs/settings-dialog.slint:2863
+#: ui/dialogs/settings-dialog.slint:2880
 msgid "Save account"
 msgstr "Guardar cuenta"
 
-#: ui/dialogs/settings-dialog.slint:2863 ui/views/onboarding-view.slint:317
+#: ui/dialogs/settings-dialog.slint:2880 ui/views/onboarding-view.slint:317
 msgid "Connect account"
 msgstr "Conectar cuenta"
 
-#: ui/dialogs/settings-dialog.slint:2884 ui/dialogs/settings-dialog.slint:2937
+#: ui/dialogs/settings-dialog.slint:2901 ui/dialogs/settings-dialog.slint:2954
 msgid "Create profile"
 msgstr "Crear perfil"
 
-#: ui/dialogs/settings-dialog.slint:2938
+#: ui/dialogs/settings-dialog.slint:2955
 msgid "A local group for account colors and mail-list identification."
 msgstr ""
 "Un grupo local para los colores de las cuentas y su identificación en la "
 "lista de correo."
 
-#: ui/dialogs/settings-dialog.slint:2944
+#: ui/dialogs/settings-dialog.slint:2961
 msgid "Profile name"
 msgstr "Nombre del perfil"
 
-#: ui/dialogs/settings-dialog.slint:2946
+#: ui/dialogs/settings-dialog.slint:2963
 msgid "Personal or Work"
 msgstr "Personal o Trabajo"
 
-#: ui/dialogs/settings-dialog.slint:2950 ui/views/mail-reading-pane.slint:2189
+#: ui/dialogs/settings-dialog.slint:2967 ui/views/mail-reading-pane.slint:2189
 msgid "Color"
 msgstr "Color"
 
-#: ui/dialogs/settings-dialog.slint:2959
+#: ui/dialogs/settings-dialog.slint:2976
 msgid "Profile color {}"
 msgstr "Color de perfil {}"
 
-#: ui/dialogs/settings-dialog.slint:2968 ui/dialogs/settings-dialog.slint:3075
+#: ui/dialogs/settings-dialog.slint:2985 ui/dialogs/settings-dialog.slint:3092
 msgid "Custom color…"
 msgstr "Color personalizado…"
 
-#: ui/dialogs/settings-dialog.slint:2988
+#: ui/dialogs/settings-dialog.slint:3005
 msgid "Save profile"
 msgstr "Guardar perfil"
 
-#: ui/dialogs/settings-dialog.slint:2996
+#: ui/dialogs/settings-dialog.slint:3013
 msgid "Could not save this profile. Check the name and try again."
 msgstr ""
 "No se pudo guardar este perfil. Comprueba el nombre e inténtalo de nuevo."
 
-#: ui/dialogs/settings-dialog.slint:3014
+#: ui/dialogs/settings-dialog.slint:3031
 msgid "Choose a profile for {}"
 msgstr "Elegir un perfil para {}"
 
-#: ui/dialogs/settings-dialog.slint:3034
+#: ui/dialogs/settings-dialog.slint:3051
 msgid "Choose profile"
 msgstr "Elegir perfil"
 
-#: ui/dialogs/settings-dialog.slint:3051
+#: ui/dialogs/settings-dialog.slint:3068
 msgid "No profile · Account color"
 msgstr "Sin perfil · Color de la cuenta"
 
-#: ui/dialogs/settings-dialog.slint:3054
+#: ui/dialogs/settings-dialog.slint:3071
 msgid "Generated color"
 msgstr "Color generado"
 
-#: ui/dialogs/settings-dialog.slint:3069
+#: ui/dialogs/settings-dialog.slint:3086
 msgid "Account color {}"
 msgstr "Color de cuenta {}"
 
-#: ui/dialogs/settings-dialog.slint:3089
+#: ui/dialogs/settings-dialog.slint:3106
 msgid "Use custom color"
 msgstr "Usar color personalizado"
 
-#: ui/dialogs/settings-dialog.slint:3103
+#: ui/dialogs/settings-dialog.slint:3120
 msgid "Delete all local data?"
 msgstr "¿Eliminar todos los datos locales?"
 
-#: ui/dialogs/settings-dialog.slint:3104
+#: ui/dialogs/settings-dialog.slint:3121
 msgid ""
 "This removes every account, downloaded message, calendar, contact, "
 "preference, and credential stored by Rustmail on this device."
@@ -6712,42 +6737,42 @@ msgstr ""
 "contactos, preferencias y credenciales que Rustmail almacena en este "
 "dispositivo."
 
-#: ui/dialogs/settings-dialog.slint:3105
+#: ui/dialogs/settings-dialog.slint:3122
 msgid ""
 "Mail and events on Gmail, Outlook, and IMAP servers will not be deleted."
 msgstr ""
 "No se eliminarán el correo ni los eventos de Gmail, Outlook o los servidores "
 "IMAP."
 
-#: ui/dialogs/settings-dialog.slint:3107
+#: ui/dialogs/settings-dialog.slint:3124
 msgid "Keep my data"
 msgstr "Conservar mis datos"
 
-#: ui/dialogs/settings-dialog.slint:3121
+#: ui/dialogs/settings-dialog.slint:3138
 msgid "Remove account?"
 msgstr "¿Eliminar cuenta?"
 
-#: ui/dialogs/settings-dialog.slint:3123
+#: ui/dialogs/settings-dialog.slint:3140
 msgid "Remove this account and its downloaded mail from this device."
 msgstr "Elimina esta cuenta y su correo descargado de este dispositivo."
 
-#: ui/dialogs/settings-dialog.slint:3124
+#: ui/dialogs/settings-dialog.slint:3141
 msgid "Messages on the mail server will not be deleted."
 msgstr "Los mensajes del servidor de correo no se eliminarán."
 
-#: ui/dialogs/settings-dialog.slint:3125
+#: ui/dialogs/settings-dialog.slint:3142
 msgid "Remove account"
 msgstr "Eliminar cuenta"
 
-#: ui/dialogs/settings-dialog.slint:3126
+#: ui/dialogs/settings-dialog.slint:3143
 msgid "Keep account"
 msgstr "Conservar cuenta"
 
-#: ui/dialogs/settings-dialog.slint:3140
+#: ui/dialogs/settings-dialog.slint:3157
 msgid "Delete profile?"
 msgstr "¿Eliminar el perfil?"
 
-#: ui/dialogs/settings-dialog.slint:3142
+#: ui/dialogs/settings-dialog.slint:3159
 msgid ""
 "Accounts assigned to this profile will return to their individual or "
 "generated account colors."
@@ -6755,16 +6780,16 @@ msgstr ""
 "Las cuentas asignadas a este perfil volverán a sus colores de cuenta "
 "individuales o generados."
 
-#: ui/dialogs/settings-dialog.slint:3143
+#: ui/dialogs/settings-dialog.slint:3160
 msgid "Accounts and provider data are not changed."
 msgstr "Las cuentas y los datos del proveedor no se modifican."
 
-#: ui/dialogs/settings-dialog.slint:3145
+#: ui/dialogs/settings-dialog.slint:3162
 msgid "Keep profile"
 msgstr "Conservar perfil"
 
-#: ui/dialogs/task-from-mail-dialog.slint:114 ui/views/tasks-view.slint:2089
-#: ui/views/tasks-view.slint:2412
+#: ui/dialogs/task-from-mail-dialog.slint:114 ui/views/tasks-view.slint:2244
+#: ui/views/tasks-view.slint:2567
 msgid "Task title"
 msgstr "Título de la tarea"
 
@@ -6797,11 +6822,11 @@ msgstr "Fecha límite"
 msgid "Tomorrow"
 msgstr "Mañana"
 
-#: ui/dialogs/task-from-mail-dialog.slint:184 ui/views/tasks-view.slint:2753
+#: ui/dialogs/task-from-mail-dialog.slint:184 ui/views/tasks-view.slint:2908
 msgid "In a week"
 msgstr "En una semana"
 
-#: ui/dialogs/task-from-mail-dialog.slint:185 ui/views/tasks-view.slint:2754
+#: ui/dialogs/task-from-mail-dialog.slint:185 ui/views/tasks-view.slint:2909
 msgid "No date"
 msgstr "Sin fecha"
 
@@ -6809,7 +6834,7 @@ msgstr "Sin fecha"
 msgid "Quick date"
 msgstr "Fecha rápida"
 
-#: ui/dialogs/task-from-mail-dialog.slint:193 ui/views/tasks-view.slint:2693
+#: ui/dialogs/task-from-mail-dialog.slint:193 ui/views/tasks-view.slint:2848
 msgid "Project"
 msgstr "Proyecto"
 
@@ -6817,7 +6842,7 @@ msgstr "Proyecto"
 msgid "Choose a project"
 msgstr "Elegir proyecto"
 
-#: ui/dialogs/task-from-mail-dialog.slint:200 ui/views/tasks-view.slint:2694
+#: ui/dialogs/task-from-mail-dialog.slint:200 ui/views/tasks-view.slint:2058
 msgid "Context"
 msgstr "Contexto"
 
@@ -6829,7 +6854,7 @@ msgstr "Sin contexto"
 msgid "Set context"
 msgstr "Establecer contexto"
 
-#: ui/dialogs/task-from-mail-dialog.slint:208 ui/views/tasks-view.slint:2680
+#: ui/dialogs/task-from-mail-dialog.slint:208 ui/views/tasks-view.slint:2835
 msgid "No labels"
 msgstr "Sin etiquetas"
 
@@ -7766,7 +7791,7 @@ msgid "Show original colors"
 msgstr "Mostrar los colores originales"
 
 #: ui/views/mail-reading-pane.slint:547 ui/views/mail-reading-pane.slint:566
-#: ui/views/tasks-view.slint:2430
+#: ui/views/tasks-view.slint:2585
 msgid "Manage labels"
 msgstr "Administrar etiquetas"
 
@@ -7794,7 +7819,7 @@ msgstr "Conversación siguiente"
 msgid "Archive message"
 msgstr "Archivar mensaje"
 
-#: ui/views/mail-reading-pane.slint:1035 ui/views/tasks-view.slint:2469
+#: ui/views/mail-reading-pane.slint:1035 ui/views/tasks-view.slint:2624
 msgid "Search labels"
 msgstr "Buscar etiquetas"
 
@@ -7807,15 +7832,15 @@ msgid "Smart category"
 msgstr "Categoría inteligente"
 
 #: ui/views/mail-reading-pane.slint:1132 ui/views/mail-reading-pane.slint:2174
-#: ui/views/tasks-view.slint:2588
+#: ui/views/tasks-view.slint:2743
 msgid "Edit label"
 msgstr "Editar etiqueta"
 
-#: ui/views/mail-reading-pane.slint:1149 ui/views/tasks-view.slint:2553
+#: ui/views/mail-reading-pane.slint:1149 ui/views/tasks-view.slint:2708
 msgid "No matching labels"
 msgstr "No hay etiquetas que coincidan"
 
-#: ui/views/mail-reading-pane.slint:1161 ui/views/tasks-view.slint:2563
+#: ui/views/mail-reading-pane.slint:1161 ui/views/tasks-view.slint:2718
 msgid "Create label…"
 msgstr "Crear etiqueta…"
 
@@ -8071,7 +8096,7 @@ msgstr "Ordenar por prioridad"
 msgid "Sort by title"
 msgstr "Ordenar por título"
 
-#: ui/views/tasks-view.slint:306 ui/views/tasks-view.slint:1454
+#: ui/views/tasks-view.slint:306 ui/views/tasks-view.slint:1456
 msgid "Overdue"
 msgstr "Vencida"
 
@@ -8091,7 +8116,7 @@ msgstr "Sin fecha de vencimiento"
 msgid "No label"
 msgstr "Sin etiqueta"
 
-#: ui/views/tasks-view.slint:326 ui/views/tasks-view.slint:2911
+#: ui/views/tasks-view.slint:326 ui/views/tasks-view.slint:3066
 msgid "Me"
 msgstr "Yo"
 
@@ -8099,15 +8124,15 @@ msgstr "Yo"
 msgid "Find or add people…"
 msgstr "Buscar o añadir personas…"
 
-#: ui/views/tasks-view.slint:326 ui/views/tasks-view.slint:2695
+#: ui/views/tasks-view.slint:326 ui/views/tasks-view.slint:2850
 msgid "Unassigned"
 msgstr "Sin asignar"
 
-#: ui/views/tasks-view.slint:330 ui/views/tasks-view.slint:1670
+#: ui/views/tasks-view.slint:330 ui/views/tasks-view.slint:1672
 msgid "High priority"
 msgstr "Prioridad alta"
 
-#: ui/views/tasks-view.slint:330 ui/views/tasks-view.slint:1747
+#: ui/views/tasks-view.slint:330 ui/views/tasks-view.slint:1749
 msgid "Delete task"
 msgstr "Eliminar tarea"
 
@@ -8175,589 +8200,593 @@ msgstr "Movida a En espera: correo enviado"
 msgid "Moved back to Next actions: a reply arrived"
 msgstr "Vuelta a Próximas acciones: llegó una respuesta"
 
-#: ui/views/tasks-view.slint:481
+#: ui/views/tasks-view.slint:483
 msgid "Upcoming"
 msgstr "Próximas"
 
-#: ui/views/tasks-view.slint:483 ui/views/tasks-view.slint:1873
+#: ui/views/tasks-view.slint:485 ui/views/tasks-view.slint:1875
 msgid "From email"
 msgstr "Del correo"
 
-#: ui/views/tasks-view.slint:484
+#: ui/views/tasks-view.slint:486
 msgid "Someday / Maybe"
 msgstr "Algún día / Quizá"
 
-#: ui/views/tasks-view.slint:704
+#: ui/views/tasks-view.slint:706
 msgid "{} without dates"
 msgstr "{} sin fechas"
 
-#: ui/views/tasks-view.slint:705
+#: ui/views/tasks-view.slint:707
 msgid "{} more tasks not shown"
 msgstr "{} tareas más sin mostrar"
 
-#: ui/views/tasks-view.slint:713
+#: ui/views/tasks-view.slint:715
 msgid "Day"
 msgstr "Día"
 
-#: ui/views/tasks-view.slint:729
+#: ui/views/tasks-view.slint:731
 msgid "Calendar events"
 msgstr "Eventos del calendario"
 
-#: ui/views/tasks-view.slint:747
+#: ui/views/tasks-view.slint:749
 msgid "Calendars shown"
 msgstr "Calendarios mostrados"
 
-#: ui/views/tasks-view.slint:753
+#: ui/views/tasks-view.slint:755
 msgid "Dependencies"
 msgstr "Dependencias"
 
-#: ui/views/tasks-view.slint:774
+#: ui/views/tasks-view.slint:776
 msgid "Previous week"
 msgstr "Semana anterior"
 
-#: ui/views/tasks-view.slint:781
+#: ui/views/tasks-view.slint:783
 msgid "Next week"
 msgstr "Semana siguiente"
 
-#: ui/views/tasks-view.slint:798
+#: ui/views/tasks-view.slint:800
 msgid "TASK"
 msgstr "TAREA"
 
-#: ui/views/tasks-view.slint:799
+#: ui/views/tasks-view.slint:801
 msgid "START"
 msgstr "INICIO"
 
-#: ui/views/tasks-view.slint:800
+#: ui/views/tasks-view.slint:802
 msgid "DUE"
 msgstr "VENCE"
 
-#: ui/views/tasks-view.slint:801
+#: ui/views/tasks-view.slint:803
 msgid "LINKS"
 msgstr "ENLACES"
 
-#: ui/views/tasks-view.slint:831
+#: ui/views/tasks-view.slint:833
 msgid "CALENDAR EVENTS (+{} more)"
 msgstr "EVENTOS DEL CALENDARIO (+{} más)"
 
-#: ui/views/tasks-view.slint:831
+#: ui/views/tasks-view.slint:833
 msgid "CALENDAR EVENTS"
 msgstr "EVENTOS DEL CALENDARIO"
 
-#: ui/views/tasks-view.slint:1110 ui/views/tasks-view.slint:1342
+#: ui/views/tasks-view.slint:1112 ui/views/tasks-view.slint:1344
 msgid "{} days late"
 msgstr "{} días de retraso"
 
-#: ui/views/tasks-view.slint:1119 ui/views/tasks-view.slint:1479
-#: ui/views/tasks-view.slint:1814
+#: ui/views/tasks-view.slint:1121 ui/views/tasks-view.slint:1481
+#: ui/views/tasks-view.slint:1816
 msgid "No reply · {}d"
 msgstr "Sin respuesta · {}d"
 
-#: ui/views/tasks-view.slint:1341
+#: ui/views/tasks-view.slint:1343
 msgid "Waiting · no reply {} days"
 msgstr "En espera · sin respuesta hace {} días"
 
-#: ui/views/tasks-view.slint:1358
+#: ui/views/tasks-view.slint:1360
 msgid "{} days"
 msgstr "{} días"
 
-#: ui/views/tasks-view.slint:1384 ui/views/tasks-view.slint:1776
+#: ui/views/tasks-view.slint:1386 ui/views/tasks-view.slint:1778
 msgid "Sent"
 msgstr "Enviado"
 
-#: ui/views/tasks-view.slint:1384 ui/views/tasks-view.slint:1777
+#: ui/views/tasks-view.slint:1386 ui/views/tasks-view.slint:1779
 msgid "Event"
 msgstr "Evento"
 
-#: ui/views/tasks-view.slint:1384
+#: ui/views/tasks-view.slint:1386
 msgid "Received"
 msgstr "Recibido"
 
-#: ui/views/tasks-view.slint:1399
+#: ui/views/tasks-view.slint:1401
 msgid "Open on board"
 msgstr "Abrir en el tablero"
 
-#: ui/views/tasks-view.slint:1407
+#: ui/views/tasks-view.slint:1409
 msgid "Email from task"
 msgstr "Correo desde la tarea"
 
-#: ui/views/tasks-view.slint:1420
+#: ui/views/tasks-view.slint:1422
 msgid "No task has a start or due date yet."
 msgstr "Ninguna tarea tiene fecha de inicio o de vencimiento todavía."
 
-#: ui/views/tasks-view.slint:1444
+#: ui/views/tasks-view.slint:1446
 msgid "Done portion"
 msgstr "Parte completada"
 
-#: ui/views/tasks-view.slint:1449
+#: ui/views/tasks-view.slint:1451
 msgid "Milestone"
 msgstr "Hito"
 
-#: ui/views/tasks-view.slint:1459 ui/views/tasks-view.slint:3101
+#: ui/views/tasks-view.slint:1461 ui/views/tasks-view.slint:3256
 msgid "Depends on"
 msgstr "Depende de"
 
-#: ui/views/tasks-view.slint:1464
+#: ui/views/tasks-view.slint:1466
 msgid "Waiting on a reply"
 msgstr "Esperando respuesta"
 
-#: ui/views/tasks-view.slint:1469
+#: ui/views/tasks-view.slint:1471
 msgid "Received email"
 msgstr "Correo recibido"
 
-#: ui/views/tasks-view.slint:1470
+#: ui/views/tasks-view.slint:1472
 msgid "Sent email"
 msgstr "Correo enviado"
 
-#: ui/views/tasks-view.slint:1471 ui/views/tasks-view.slint:3186
+#: ui/views/tasks-view.slint:1473 ui/views/tasks-view.slint:3341
 msgid "Calendar event"
 msgstr "Evento del calendario"
 
-#: ui/views/tasks-view.slint:1485
+#: ui/views/tasks-view.slint:1487
 msgid "Drag a bar to reschedule · drag its edge to change the due date"
 msgstr ""
 "Arrastra una barra para reprogramar · arrastra su borde para cambiar el "
 "vencimiento"
 
-#: ui/views/tasks-view.slint:1507
+#: ui/views/tasks-view.slint:1509
 msgid "New task"
 msgstr "Nueva tarea"
 
-#: ui/views/tasks-view.slint:1518 ui/views/tasks-view.slint:1519
+#: ui/views/tasks-view.slint:1520 ui/views/tasks-view.slint:1521
 msgid "Find list, project or context"
 msgstr "Buscar lista, proyecto o contexto"
 
-#: ui/views/tasks-view.slint:1529
+#: ui/views/tasks-view.slint:1531
 msgid "FOCUS"
 msgstr "ENFOQUE"
 
-#: ui/views/tasks-view.slint:1541
+#: ui/views/tasks-view.slint:1543
 msgid "PROJECTS"
 msgstr "PROYECTOS"
 
-#: ui/views/tasks-view.slint:1552 ui/views/tasks-view.slint:1553
-#: ui/views/tasks-view.slint:3526
+#: ui/views/tasks-view.slint:1554 ui/views/tasks-view.slint:1555
+#: ui/views/tasks-view.slint:3682
 msgid "Project name"
 msgstr "Nombre del proyecto"
 
-#: ui/views/tasks-view.slint:1557
+#: ui/views/tasks-view.slint:1559
 msgid "New project"
 msgstr "Nuevo proyecto"
 
-#: ui/views/tasks-view.slint:1562
+#: ui/views/tasks-view.slint:1564
 msgid "CONTEXTS"
 msgstr "CONTEXTOS"
 
-#: ui/views/tasks-view.slint:1572 ui/views/tasks-view.slint:1573
+#: ui/views/tasks-view.slint:1574 ui/views/tasks-view.slint:1575
 msgid "Context name"
 msgstr "Nombre del contexto"
 
-#: ui/views/tasks-view.slint:1577
+#: ui/views/tasks-view.slint:1579
 msgid "New context"
 msgstr "Nuevo contexto"
 
-#: ui/views/tasks-view.slint:1669
+#: ui/views/tasks-view.slint:1671
 msgid "Due {}"
 msgstr "Vence {}"
 
-#: ui/views/tasks-view.slint:1672 ui/views/tasks-view.slint:1860
+#: ui/views/tasks-view.slint:1674 ui/views/tasks-view.slint:1862
 msgid "{}/{} done"
 msgstr "{}/{} hechas"
 
-#: ui/views/tasks-view.slint:1673 ui/views/tasks-view.slint:1865
+#: ui/views/tasks-view.slint:1675 ui/views/tasks-view.slint:1867
 msgid "{} linked"
 msgstr "{} vinculadas"
 
-#: ui/views/tasks-view.slint:1721
+#: ui/views/tasks-view.slint:1723
 msgid "Reopen task"
 msgstr "Reabrir tarea"
 
-#: ui/views/tasks-view.slint:1721
+#: ui/views/tasks-view.slint:1723
 msgid "Complete task"
 msgstr "Completar tarea"
 
-#: ui/views/tasks-view.slint:1740 ui/views/tasks-view.slint:2359
+#: ui/views/tasks-view.slint:1742 ui/views/tasks-view.slint:2514
 msgid "Move to column"
 msgstr "Mover a columna"
 
-#: ui/views/tasks-view.slint:1828 ui/views/tasks-view.slint:3143
+#: ui/views/tasks-view.slint:1830 ui/views/tasks-view.slint:3298
 msgid "Follow up {}"
 msgstr "Seguimiento {}"
 
-#: ui/views/tasks-view.slint:1834
+#: ui/views/tasks-view.slint:1836
 msgid "Quick capture"
 msgstr "Captura rápida"
 
-#: ui/views/tasks-view.slint:1879
+#: ui/views/tasks-view.slint:1881 ui/views/tasks-view.slint:1994
 msgid "High"
 msgstr "Alta"
 
-#: ui/views/tasks-view.slint:1945
-msgid "Rename column"
-msgstr "Renombrar columna"
-
-#: ui/views/tasks-view.slint:1946
-msgid "Set task limit"
-msgstr "Fijar límite de tareas"
-
-#: ui/views/tasks-view.slint:1947
-msgid "Move left"
-msgstr "Mover a la izquierda"
-
-#: ui/views/tasks-view.slint:1948
-msgid "Move right"
-msgstr "Mover a la derecha"
-
-#: ui/views/tasks-view.slint:1949 ui/views/tasks-view.slint:3496
-msgid "Colour: Grey"
-msgstr "Color: gris"
-
-#: ui/views/tasks-view.slint:1950 ui/views/tasks-view.slint:3497
-msgid "Colour: Blue"
-msgstr "Color: azul"
-
-#: ui/views/tasks-view.slint:1951 ui/views/tasks-view.slint:3498
-msgid "Colour: Green"
-msgstr "Color: verde"
-
-#: ui/views/tasks-view.slint:1952 ui/views/tasks-view.slint:3499
-msgid "Colour: Orange"
-msgstr "Color: naranja"
-
-#: ui/views/tasks-view.slint:1953 ui/views/tasks-view.slint:3500
-msgid "Colour: Red"
-msgstr "Color: rojo"
-
-#: ui/views/tasks-view.slint:1954 ui/views/tasks-view.slint:3501
-msgid "Custom colour…"
-msgstr "Color personalizado…"
-
-#: ui/views/tasks-view.slint:1955
-msgid "Icon: Inbox"
-msgstr "Icono: bandeja"
-
-#: ui/views/tasks-view.slint:1956
-msgid "Icon: Star"
-msgstr "Icono: estrella"
-
-#: ui/views/tasks-view.slint:1957
-msgid "Icon: Clock"
-msgstr "Icono: reloj"
-
-#: ui/views/tasks-view.slint:1958
-msgid "Icon: Calendar"
-msgstr "Icono: calendario"
-
-#: ui/views/tasks-view.slint:1959
-msgid "Icon: Check"
-msgstr "Icono: marca"
-
-#: ui/views/tasks-view.slint:1960
-msgid "Icon: Archive"
-msgstr "Icono: archivo"
-
-#: ui/views/tasks-view.slint:1961
-msgid "Icon: Mail"
-msgstr "Icono: correo"
-
-#: ui/views/tasks-view.slint:1962
-msgid "Icon: Alert"
-msgstr "Icono: alerta"
-
-#: ui/views/tasks-view.slint:1963
-msgid "Icon: People"
-msgstr "Icono: personas"
-
-#: ui/views/tasks-view.slint:1964
-msgid "Icon: Tasks"
-msgstr "Icono: tareas"
-
-#: ui/views/tasks-view.slint:1965
-msgid "Delete column"
-msgstr "Eliminar columna"
-
-#: ui/views/tasks-view.slint:2046 ui/views/tasks-view.slint:2155
-msgid "Add task"
-msgstr "Añadir tarea"
-
-#: ui/views/tasks-view.slint:2055
-msgid "Column options"
-msgstr "Opciones de columna"
-
-#: ui/views/tasks-view.slint:2069
-msgid "Collapse column"
-msgstr "Contraer columna"
-
-#: ui/views/tasks-view.slint:2075 ui/views/tasks-view.slint:2076
-#: ui/views/tasks-view.slint:3531 ui/views/tasks-view.slint:3644
-msgid "Column name"
-msgstr "Nombre de la columna"
-
-#: ui/views/tasks-view.slint:2075 ui/views/tasks-view.slint:2076
-#: ui/views/tasks-view.slint:3536
-msgid "Colour as #rrggbb"
-msgstr "Color como #rrggbb"
-
-#: ui/views/tasks-view.slint:2075 ui/views/tasks-view.slint:2076
-msgid "Task limit (empty = none)"
-msgstr "Límite de tareas (vacío = ninguno)"
-
-#: ui/views/tasks-view.slint:2240 ui/views/tasks-view.slint:3252
-msgid "Follow up"
-msgstr "Dar seguimiento"
-
-#: ui/views/tasks-view.slint:2241
-msgid "If there is no reply by {}"
-msgstr "Si no hay respuesta antes del {}"
-
-#: ui/views/tasks-view.slint:2250
-msgid "Reply expected"
-msgstr "Respuesta esperada"
-
-#: ui/views/tasks-view.slint:2251
-msgid "The task moves back when it arrives"
-msgstr "La tarea vuelve cuando llegue"
-
-#: ui/views/tasks-view.slint:2251 ui/views/tasks-view.slint:3129
-msgid "Awaiting reply · {}d"
-msgstr "Esperando respuesta · {} d"
-
-#: ui/views/tasks-view.slint:2337 ui/views/tasks-view.slint:2345
-msgid "Show on timeline"
-msgstr "Mostrar en la línea de tiempo"
-
-#: ui/views/tasks-view.slint:2374
-msgid "Back to the side panel"
-msgstr "Volver al panel lateral"
-
-#: ui/views/tasks-view.slint:2374
-msgid "Open as a page"
-msgstr "Abrir como página"
-
-#: ui/views/tasks-view.slint:2690
-msgid "Status"
-msgstr "Estado"
-
-#: ui/views/tasks-view.slint:2691 ui/views/tasks-view.slint:3584
-msgid "Due"
-msgstr "Vence"
-
-#: ui/views/tasks-view.slint:2692
-msgid "Start"
-msgstr "Inicio"
-
-#: ui/views/tasks-view.slint:2695 ui/views/tasks-view.slint:2901
-msgid "Assignee"
-msgstr "Responsable"
-
-#: ui/views/tasks-view.slint:2696
-msgid "Progress"
-msgstr "Progreso"
-
-#: ui/views/tasks-view.slint:2755
-msgid "Pick a date"
-msgstr "Elegir una fecha"
-
-#: ui/views/tasks-view.slint:2761
-msgid "Automatic (from the checklist)"
-msgstr "Automático (según la lista)"
-
-#: ui/views/tasks-view.slint:2887
-msgid "ASSIGNEE"
-msgstr "RESPONSABLE"
-
-#: ui/views/tasks-view.slint:2900
-msgid "Name or email, empty to clear"
-msgstr "Nombre o correo; vacío para quitar"
-
-#: ui/views/tasks-view.slint:2939 ui/views/tasks-view.slint:2940
-msgid "Add another person"
-msgstr "Añadir otra persona"
-
-#: ui/views/tasks-view.slint:2985 ui/views/tasks-view.slint:2992
-msgid "Add a description"
-msgstr "Añadir una descripción"
-
-#: ui/views/tasks-view.slint:3014
-msgid "CHECKLIST"
-msgstr "LISTA DE TAREAS"
-
-#: ui/views/tasks-view.slint:3018 ui/views/tasks-view.slint:3050
-msgid "Add checklist item"
-msgstr "Añadir elemento a la lista"
-
-#: ui/views/tasks-view.slint:3030
-msgid "Uncheck item"
-msgstr "Desmarcar elemento"
-
-#: ui/views/tasks-view.slint:3030
-msgid "Check item"
-msgstr "Marcar elemento"
-
-#: ui/views/tasks-view.slint:3045
-msgid "Remove item"
-msgstr "Quitar elemento"
-
-#: ui/views/tasks-view.slint:3058
-msgid "LINKED ITEMS"
-msgstr "ELEMENTOS VINCULADOS"
-
-#: ui/views/tasks-view.slint:3062
-msgid "Add a link"
-msgstr "Añadir un vínculo"
-
-#: ui/views/tasks-view.slint:3100 ui/views/tasks-view.slint:3185
-msgid "Blocks"
-msgstr "Bloquea"
-
-#: ui/views/tasks-view.slint:3106
-msgid "Open"
-msgstr "Abierta"
-
-#: ui/views/tasks-view.slint:3112
-msgid "Not found"
-msgstr "No encontrado"
-
-#: ui/views/tasks-view.slint:3169
-msgid "Blocks task (title)"
-msgstr "Bloquea la tarea (título)"
-
-#: ui/views/tasks-view.slint:3170
-msgid "Calendar event (title)"
-msgstr "Evento del calendario (título)"
-
-#: ui/views/tasks-view.slint:3171
-msgid "Mail (subject)"
-msgstr "Correo (asunto)"
-
-#: ui/views/tasks-view.slint:3172
-msgid "Depends on task (title)"
-msgstr "Depende de la tarea (título)"
-
-#: ui/views/tasks-view.slint:3173
-msgid "Link a task, event or mail"
-msgstr "Vincular una tarea, un evento o un correo"
-
-#: ui/views/tasks-view.slint:3190
-msgid "Link type"
-msgstr "Tipo de vínculo"
-
-#: ui/views/tasks-view.slint:3194
-msgid "LINK TRAIL"
-msgstr "HISTORIAL DE VÍNCULOS"
-
-#: ui/views/tasks-view.slint:3194
-msgid "ACTIVITY"
-msgstr "ACTIVIDAD"
-
-#: ui/views/tasks-view.slint:3252
-msgid "Reply from task"
-msgstr "Responder desde la tarea"
-
-#: ui/views/tasks-view.slint:3252
-msgid "Email"
-msgstr "Correo"
-
-#: ui/views/tasks-view.slint:3270
-msgid "Move back when a reply arrives"
-msgstr "Volver al llegar una respuesta"
-
-#: ui/views/tasks-view.slint:3278
-msgid "Reopen"
-msgstr "Reabrir"
-
-#: ui/views/tasks-view.slint:3278
-msgid "Complete"
-msgstr "Completar"
-
-#: ui/views/tasks-view.slint:3347
-msgid "Lists"
-msgstr "Listas"
-
-#: ui/views/tasks-view.slint:3364
-msgid "{} tasks"
-msgstr "{} tareas"
-
-#: ui/views/tasks-view.slint:3374 ui/views/tasks-view.slint:3375
-msgid "Search tasks and linked mail"
-msgstr "Buscar tareas y correo vinculado"
-
-#: ui/views/tasks-view.slint:3404
-msgid "Remove filter"
-msgstr "Quitar filtro"
-
-#: ui/views/tasks-view.slint:3412
-msgid "Board"
-msgstr "Tablero"
-
-#: ui/views/tasks-view.slint:3419
-msgid "List"
-msgstr "Lista"
-
-#: ui/views/tasks-view.slint:3426
-msgid "Timeline"
-msgstr "Cronograma"
-
-#: ui/views/tasks-view.slint:3436
-msgid "Show completed tasks"
-msgstr "Mostrar las tareas completadas"
-
-#: ui/views/tasks-view.slint:3437
-msgid "Compact cards"
-msgstr "Tarjetas compactas"
-
-#: ui/views/tasks-view.slint:3438
-msgid "Collapse empty columns"
-msgstr "Contraer las columnas vacías"
-
-#: ui/views/tasks-view.slint:3442
-msgid "Display"
-msgstr "Vista"
-
-#: ui/views/tasks-view.slint:3465 ui/views/tasks-view.slint:3475
-msgid "Group"
-msgstr "Agrupar"
-
-#: ui/views/tasks-view.slint:3493
-msgid "Rename project"
-msgstr "Renombrar proyecto"
-
-#: ui/views/tasks-view.slint:3494 ui/views/tasks-view.slint:3648
-msgid "Add column"
-msgstr "Añadir columna"
-
-#: ui/views/tasks-view.slint:3495
-msgid "Delete project"
-msgstr "Eliminar proyecto"
-
-#: ui/views/tasks-view.slint:3505
-msgid "Project options"
-msgstr "Opciones del proyecto"
-
-#: ui/views/tasks-view.slint:3516
-msgid "GTD workflow"
-msgstr "Método GTD"
-
-#: ui/views/tasks-view.slint:3547
-msgid "Delete this project and its tasks?"
-msgstr "¿Eliminar este proyecto y sus tareas?"
-
-#: ui/views/tasks-view.slint:3575
-msgid "No tasks"
-msgstr "Sin tareas"
-
-#: ui/views/tasks-view.slint:3583
-msgid "Title"
-msgstr "Título"
-
-#: ui/views/tasks-view.slint:3585
-msgid "Priority"
-msgstr "Prioridad"
-
-#: ui/views/tasks-view.slint:3601
+#: ui/views/tasks-view.slint:2036 ui/views/tasks-view.slint:3757
 msgid "Sort by {}"
 msgstr "Ordenar por {}"
 
-#: ui/views/tasks-view.slint:3610
+#: ui/views/tasks-view.slint:2054 ui/views/tasks-view.slint:3739
+msgid "Title"
+msgstr "Título"
+
+#: ui/views/tasks-view.slint:2055 ui/views/tasks-view.slint:2845
+msgid "Status"
+msgstr "Estado"
+
+#: ui/views/tasks-view.slint:2056 ui/views/tasks-view.slint:2846
+msgid "Due"
+msgstr "Vence"
+
+#: ui/views/tasks-view.slint:2057 ui/views/tasks-view.slint:3741
+msgid "Priority"
+msgstr "Prioridad"
+
+#: ui/views/tasks-view.slint:2059 ui/views/tasks-view.slint:2850
+msgid "Assignee"
+msgstr "Responsable"
+
+#: ui/views/tasks-view.slint:2100
+msgid "Rename column"
+msgstr "Renombrar columna"
+
+#: ui/views/tasks-view.slint:2101
+msgid "Set task limit"
+msgstr "Fijar límite de tareas"
+
+#: ui/views/tasks-view.slint:2102
+msgid "Move left"
+msgstr "Mover a la izquierda"
+
+#: ui/views/tasks-view.slint:2103
+msgid "Move right"
+msgstr "Mover a la derecha"
+
+#: ui/views/tasks-view.slint:2104 ui/views/tasks-view.slint:3652
+msgid "Colour: Grey"
+msgstr "Color: gris"
+
+#: ui/views/tasks-view.slint:2105 ui/views/tasks-view.slint:3653
+msgid "Colour: Blue"
+msgstr "Color: azul"
+
+#: ui/views/tasks-view.slint:2106 ui/views/tasks-view.slint:3654
+msgid "Colour: Green"
+msgstr "Color: verde"
+
+#: ui/views/tasks-view.slint:2107 ui/views/tasks-view.slint:3655
+msgid "Colour: Orange"
+msgstr "Color: naranja"
+
+#: ui/views/tasks-view.slint:2108 ui/views/tasks-view.slint:3656
+msgid "Colour: Red"
+msgstr "Color: rojo"
+
+#: ui/views/tasks-view.slint:2109 ui/views/tasks-view.slint:3657
+msgid "Custom colour…"
+msgstr "Color personalizado…"
+
+#: ui/views/tasks-view.slint:2110
+msgid "Icon: Inbox"
+msgstr "Icono: bandeja"
+
+#: ui/views/tasks-view.slint:2111
+msgid "Icon: Star"
+msgstr "Icono: estrella"
+
+#: ui/views/tasks-view.slint:2112
+msgid "Icon: Clock"
+msgstr "Icono: reloj"
+
+#: ui/views/tasks-view.slint:2113
+msgid "Icon: Calendar"
+msgstr "Icono: calendario"
+
+#: ui/views/tasks-view.slint:2114
+msgid "Icon: Check"
+msgstr "Icono: marca"
+
+#: ui/views/tasks-view.slint:2115
+msgid "Icon: Archive"
+msgstr "Icono: archivo"
+
+#: ui/views/tasks-view.slint:2116
+msgid "Icon: Mail"
+msgstr "Icono: correo"
+
+#: ui/views/tasks-view.slint:2117
+msgid "Icon: Alert"
+msgstr "Icono: alerta"
+
+#: ui/views/tasks-view.slint:2118
+msgid "Icon: People"
+msgstr "Icono: personas"
+
+#: ui/views/tasks-view.slint:2119
+msgid "Icon: Tasks"
+msgstr "Icono: tareas"
+
+#: ui/views/tasks-view.slint:2120
+msgid "Delete column"
+msgstr "Eliminar columna"
+
+#: ui/views/tasks-view.slint:2201 ui/views/tasks-view.slint:2310
+msgid "Add task"
+msgstr "Añadir tarea"
+
+#: ui/views/tasks-view.slint:2210
+msgid "Column options"
+msgstr "Opciones de columna"
+
+#: ui/views/tasks-view.slint:2224
+msgid "Collapse column"
+msgstr "Contraer columna"
+
+#: ui/views/tasks-view.slint:2230 ui/views/tasks-view.slint:2231
+#: ui/views/tasks-view.slint:3687 ui/views/tasks-view.slint:3803
+msgid "Column name"
+msgstr "Nombre de la columna"
+
+#: ui/views/tasks-view.slint:2230 ui/views/tasks-view.slint:2231
+#: ui/views/tasks-view.slint:3692
+msgid "Colour as #rrggbb"
+msgstr "Color como #rrggbb"
+
+#: ui/views/tasks-view.slint:2230 ui/views/tasks-view.slint:2231
+msgid "Task limit (empty = none)"
+msgstr "Límite de tareas (vacío = ninguno)"
+
+#: ui/views/tasks-view.slint:2395 ui/views/tasks-view.slint:3407
+msgid "Follow up"
+msgstr "Dar seguimiento"
+
+#: ui/views/tasks-view.slint:2396
+msgid "If there is no reply by {}"
+msgstr "Si no hay respuesta antes del {}"
+
+#: ui/views/tasks-view.slint:2405
+msgid "Reply expected"
+msgstr "Respuesta esperada"
+
+#: ui/views/tasks-view.slint:2406
+msgid "The task moves back when it arrives"
+msgstr "La tarea vuelve cuando llegue"
+
+#: ui/views/tasks-view.slint:2406 ui/views/tasks-view.slint:3284
+msgid "Awaiting reply · {}d"
+msgstr "Esperando respuesta · {} d"
+
+#: ui/views/tasks-view.slint:2492 ui/views/tasks-view.slint:2500
+msgid "Show on timeline"
+msgstr "Mostrar en la línea de tiempo"
+
+#: ui/views/tasks-view.slint:2529
+msgid "Back to the side panel"
+msgstr "Volver al panel lateral"
+
+#: ui/views/tasks-view.slint:2529
+msgid "Open as a page"
+msgstr "Abrir como página"
+
+#: ui/views/tasks-view.slint:2847
+msgid "Start"
+msgstr "Inicio"
+
+#: ui/views/tasks-view.slint:2851
+msgid "Progress"
+msgstr "Progreso"
+
+#: ui/views/tasks-view.slint:2910
+msgid "Pick a date"
+msgstr "Elegir una fecha"
+
+#: ui/views/tasks-view.slint:2916
+msgid "Automatic (from the checklist)"
+msgstr "Automático (según la lista)"
+
+#: ui/views/tasks-view.slint:3042
+msgid "ASSIGNEE"
+msgstr "RESPONSABLE"
+
+#: ui/views/tasks-view.slint:3055
+msgid "Name or email, empty to clear"
+msgstr "Nombre o correo; vacío para quitar"
+
+#: ui/views/tasks-view.slint:3094 ui/views/tasks-view.slint:3095
+msgid "Add another person"
+msgstr "Añadir otra persona"
+
+#: ui/views/tasks-view.slint:3140 ui/views/tasks-view.slint:3147
+msgid "Add a description"
+msgstr "Añadir una descripción"
+
+#: ui/views/tasks-view.slint:3169
+msgid "CHECKLIST"
+msgstr "LISTA DE TAREAS"
+
+#: ui/views/tasks-view.slint:3173 ui/views/tasks-view.slint:3205
+msgid "Add checklist item"
+msgstr "Añadir elemento a la lista"
+
+#: ui/views/tasks-view.slint:3185
+msgid "Uncheck item"
+msgstr "Desmarcar elemento"
+
+#: ui/views/tasks-view.slint:3185
+msgid "Check item"
+msgstr "Marcar elemento"
+
+#: ui/views/tasks-view.slint:3200
+msgid "Remove item"
+msgstr "Quitar elemento"
+
+#: ui/views/tasks-view.slint:3213
+msgid "LINKED ITEMS"
+msgstr "ELEMENTOS VINCULADOS"
+
+#: ui/views/tasks-view.slint:3217
+msgid "Add a link"
+msgstr "Añadir un vínculo"
+
+#: ui/views/tasks-view.slint:3255 ui/views/tasks-view.slint:3340
+msgid "Blocks"
+msgstr "Bloquea"
+
+#: ui/views/tasks-view.slint:3261
+msgid "Open"
+msgstr "Abierta"
+
+#: ui/views/tasks-view.slint:3267
+msgid "Not found"
+msgstr "No encontrado"
+
+#: ui/views/tasks-view.slint:3324
+msgid "Blocks task (title)"
+msgstr "Bloquea la tarea (título)"
+
+#: ui/views/tasks-view.slint:3325
+msgid "Calendar event (title)"
+msgstr "Evento del calendario (título)"
+
+#: ui/views/tasks-view.slint:3326
+msgid "Mail (subject)"
+msgstr "Correo (asunto)"
+
+#: ui/views/tasks-view.slint:3327
+msgid "Depends on task (title)"
+msgstr "Depende de la tarea (título)"
+
+#: ui/views/tasks-view.slint:3328
+msgid "Link a task, event or mail"
+msgstr "Vincular una tarea, un evento o un correo"
+
+#: ui/views/tasks-view.slint:3345
+msgid "Link type"
+msgstr "Tipo de vínculo"
+
+#: ui/views/tasks-view.slint:3349
+msgid "LINK TRAIL"
+msgstr "HISTORIAL DE VÍNCULOS"
+
+#: ui/views/tasks-view.slint:3349
+msgid "ACTIVITY"
+msgstr "ACTIVIDAD"
+
+#: ui/views/tasks-view.slint:3407
+msgid "Reply from task"
+msgstr "Responder desde la tarea"
+
+#: ui/views/tasks-view.slint:3407
+msgid "Email"
+msgstr "Correo"
+
+#: ui/views/tasks-view.slint:3425
+msgid "Move back when a reply arrives"
+msgstr "Volver al llegar una respuesta"
+
+#: ui/views/tasks-view.slint:3433
+msgid "Reopen"
+msgstr "Reabrir"
+
+#: ui/views/tasks-view.slint:3433
+msgid "Complete"
+msgstr "Completar"
+
+#: ui/views/tasks-view.slint:3502
+msgid "Lists"
+msgstr "Listas"
+
+#: ui/views/tasks-view.slint:3519
+msgid "{} tasks"
+msgstr "{} tareas"
+
+#: ui/views/tasks-view.slint:3529 ui/views/tasks-view.slint:3530
+msgid "Search tasks and linked mail"
+msgstr "Buscar tareas y correo vinculado"
+
+#: ui/views/tasks-view.slint:3559
+msgid "Remove filter"
+msgstr "Quitar filtro"
+
+#: ui/views/tasks-view.slint:3567
+msgid "Board"
+msgstr "Tablero"
+
+#: ui/views/tasks-view.slint:3574
+msgid "List"
+msgstr "Lista"
+
+#: ui/views/tasks-view.slint:3581
+msgid "Timeline"
+msgstr "Cronograma"
+
+#: ui/views/tasks-view.slint:3591
+msgid "Show completed tasks"
+msgstr "Mostrar las tareas completadas"
+
+#: ui/views/tasks-view.slint:3592
+msgid "Compact cards"
+msgstr "Tarjetas compactas"
+
+#: ui/views/tasks-view.slint:3593
+msgid "Show lists as a table"
+msgstr "Mostrar las listas como tabla"
+
+#: ui/views/tasks-view.slint:3594
+msgid "Collapse empty columns"
+msgstr "Contraer las columnas vacías"
+
+#: ui/views/tasks-view.slint:3598
+msgid "Display"
+msgstr "Vista"
+
+#: ui/views/tasks-view.slint:3621 ui/views/tasks-view.slint:3631
+msgid "Group"
+msgstr "Agrupar"
+
+#: ui/views/tasks-view.slint:3649
+msgid "Rename project"
+msgstr "Renombrar proyecto"
+
+#: ui/views/tasks-view.slint:3650 ui/views/tasks-view.slint:3807
+msgid "Add column"
+msgstr "Añadir columna"
+
+#: ui/views/tasks-view.slint:3651
+msgid "Delete project"
+msgstr "Eliminar proyecto"
+
+#: ui/views/tasks-view.slint:3661
+msgid "Project options"
+msgstr "Opciones del proyecto"
+
+#: ui/views/tasks-view.slint:3672
+msgid "GTD workflow"
+msgstr "Método GTD"
+
+#: ui/views/tasks-view.slint:3703
+msgid "Delete this project and its tasks?"
+msgstr "¿Eliminar este proyecto y sus tareas?"
+
+#: ui/views/tasks-view.slint:3731
+msgid "No tasks"
+msgstr "Sin tareas"
+
+#: ui/views/tasks-view.slint:3769
 msgid "Task board"
 msgstr "Tablero de tareas"
 

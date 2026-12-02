@@ -606,6 +606,8 @@ fn reset(app: &AppWindow) {
     app.global::<TaskReplyUi>().set_title("".into());
     app.global::<TaskReplyUi>().set_due_today(false);
     let tasks = app.global::<TasksUi>();
+    tasks.set_table_view(false);
+    tasks.set_group_menu(model(Vec::new()));
     tasks.set_detail_open(false);
     tasks.set_detail_expanded(false);
     tasks.set_navigation_open(false);
@@ -1253,6 +1255,22 @@ fn states() -> Vec<State> {
             tasks.set_selection("focus:today".into());
             tasks.set_title("".into());
             tasks.set_list_mode(true);
+            app.set_active_view("tasks".into());
+        }),
+        state("tasks table", |app| {
+            tasks_fixture(app, false);
+            let tasks = app.global::<TasksUi>();
+            tasks.set_selection("focus:today".into());
+            tasks.set_title("".into());
+            tasks.set_list_mode(true);
+            tasks.set_table_view(true);
+            tasks.set_group_menu(model(vec![ActionMenuEntry {
+                id: "sort:due".into(),
+                title: "Sort by due date".into(),
+                icon: Default::default(),
+                disabled: false,
+                destructive: false,
+            }]));
             app.set_active_view("tasks".into());
         }),
         state("tasks empty board", |app| {

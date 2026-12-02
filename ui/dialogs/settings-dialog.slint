@@ -565,6 +565,12 @@ export component SettingsDialog inherits Rectangle {
         @tr("Ctrl+Shift+T"),
         @tr("Off"),
     ];
+    private property <[string]> task-wip-options: [
+        @tr("No limit"),
+        @tr("3 tasks"),
+        @tr("5 tasks"),
+        @tr("10 tasks"),
+    ];
     private property <[string]> task-columns-options: [
         @tr("All columns"),
         @tr("Simple (no Scheduled or Someday)"),
@@ -1258,6 +1264,17 @@ export component SettingsDialog inherits Rectangle {
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
                                         selected(index, value) => { TaskSettingsUi.save-columns(index); }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Task limit for Next actions");
+                                        description: @tr("A new project warns when Next actions holds more open tasks than this. Existing projects keep their limits.");
+                                        choices: root.task-wip-options;
+                                        selected-index: TaskSettingsUi.wip-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { TaskSettingsUi.save-wip(index); }
                                     }
                                 }
                             }

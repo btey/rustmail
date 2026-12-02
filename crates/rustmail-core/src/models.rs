@@ -2048,6 +2048,9 @@ pub struct Settings {
     /// Display menu: cards show only the title and the due date.
     #[serde(default)]
     pub task_compact_cards: bool,
+    /// Display menu: a flat list shows as a table instead of cards.
+    #[serde(default)]
+    pub task_table_view: bool,
     /// Calendars left out of the Tasks timeline's events lane (row ids; 0 is
     /// the local calendar).
     #[serde(default)]
@@ -2064,6 +2067,10 @@ pub struct Settings {
     /// Columns a new project starts with: "full" or "simple" (empty = full).
     #[serde(default)]
     pub task_project_columns: String,
+    /// Task limit given to the Next actions column of a project created in the
+    /// Tasks view: 0 = none, otherwise 3, 5 or 10.
+    #[serde(default)]
+    pub task_default_wip_limit: i64,
     /// Key that opens "New task from email" with Ctrl+Shift: "" = K, "t", or
     /// "off".
     #[serde(default)]
@@ -2414,11 +2421,13 @@ impl Default for Settings {
             task_archive_on_create: false,
             task_hide_completed: false,
             task_compact_cards: false,
+            task_table_view: false,
             task_timeline_hidden_calendars: Vec::new(),
             task_default_project: String::new(),
             task_default_context: String::new(),
             task_default_status: String::new(),
             task_project_columns: String::new(),
+            task_default_wip_limit: 0,
             task_shortcut: String::new(),
             load_remote_images: false,
             mark_read_on_open: true,

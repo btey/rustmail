@@ -75,9 +75,29 @@ impl Core {
     /// Create a project with the starting columns the user chose in the Tasks
     /// settings (`Settings.task_project_columns`).
     pub async fn task_project_create_default(&self, name: String) -> Result<TaskProject> {
-        let columns = ColumnSet::from_setting(&self.get_settings().await?.task_project_columns);
-        self.task_project_create_with(name, String::new(), columns)
-            .await
+        let settings = self.get_settings().await?;
+        let columns = ColumnSet::from_setting(&settings.task_project_columns);
+        let project = self
+            .task_project_create_with(name, String::new(), columns)
+            .await?;
+        // The task limit chosen in the Tasks settings goes on Next actions.
+        if matches!(settings.task_default_wip_limit, 3 | 5 | 10)
+            && let Some(next) = self
+                .task_columns(project.id)
+                .await?
+                .into_iter()
+                .find(|c| c.kind == ColumnKind::Next)
+        {
+            self.task_column_update(
+                next.id,
+                ColumnPatch {
+                    wip_limit: Some(Some(settings.task_default_wip_limit)),
+                    ..ColumnPatch::default()
+                },
+            )
+            .await?;
+        }
+        Ok(project)
     }
 
     /// A task's email was sent (Phase 9): link it, move the task, set the

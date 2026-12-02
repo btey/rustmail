@@ -976,10 +976,12 @@ impl CoreMailSource {
         &self,
         hide_completed: bool,
         compact_cards: bool,
+        table_view: bool,
     ) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.task_hide_completed = hide_completed;
         settings.task_compact_cards = compact_cards;
+        settings.task_table_view = table_view;
         self.core
             .set_settings(settings)
             .await
@@ -1004,8 +1006,13 @@ impl CoreMailSource {
         context: String,
         status: String,
         columns: String,
+        wip_limit: i64,
     ) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
+        settings.task_default_wip_limit = match wip_limit {
+            3 | 5 | 10 => wip_limit,
+            _ => 0,
+        };
         settings.task_project_columns = match columns.as_str() {
             "simple" => columns,
             _ => "full".into(),
