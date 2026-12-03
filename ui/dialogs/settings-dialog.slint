@@ -1291,6 +1291,37 @@ export component SettingsDialog inherits Rectangle {
                                         description-color: root.faint-text;
                                         selected(index, value) => { TaskSettingsUi.save-calendar(index); }
                                     }
+                                    if TaskSettingsUi.sync-available : Rectangle { height: 1px; background: root.border-subtle; }
+                                    if TaskSettingsUi.sync-available : SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Task list on a CalDAV server");
+                                        description: @tr("Keeps a project in step with a task list on your server.");
+                                        choices: TaskSettingsUi.sync-choices;
+                                        selected-index: TaskSettingsUi.sync-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { TaskSettingsUi.save-sync(index); }
+                                    }
+                                    if TaskSettingsUi.sync-available : HorizontalBox {
+                                        padding: 0px;
+                                        spacing: 12px;
+                                        height: max(36px, sync-status-text.preferred-height);
+                                        Button {
+                                            height: 36px;
+                                            text: @tr("Find task lists");
+                                            enabled: !TaskSettingsUi.sync-busy;
+                                            width: max(130px, self.content-width + 28px);
+                                            clicked => { TaskSettingsUi.find-sync-lists(); }
+                                        }
+                                        sync-status-text := Text {
+                                            horizontal-stretch: 1;
+                                            text: TaskSettingsUi.sync-status;
+                                            color: root.faint-text;
+                                            font-size: TypeScale.caption;
+                                            wrap: word-wrap;
+                                            vertical-alignment: center;
+                                        }
+                                    }
                                 }
                             }
 

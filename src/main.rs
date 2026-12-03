@@ -4763,6 +4763,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         } else if view == "tasks" {
             app.global::<TasksUi>()
                 .invoke_command("load".into(), "".into(), "".into());
+            // Read the CalDAV task lists now (a no-op without a task sync).
+            if let Some(core) = product_state.borrow().core.as_ref().map(|c| c.file_core()) {
+                product_runtime.spawn(async move { core.task_sync_now().await });
+            }
         } else if view == "files" {
             app.global::<FilesUi>()
                 .invoke_command("load".into(), "".into(), "".into());

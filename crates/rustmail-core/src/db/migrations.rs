@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/024_exchange.sql"),
     include_str!("migrations/025_contact_extras.sql"),
     include_str!("migrations/026_contact_revision.sql"),
+    include_str!("migrations/027_task_caldav_sync.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -165,6 +166,7 @@ mod tests {
             "split_rules",
             "sync_failures",
             "task_activity",
+            "task_caldav_sync",
             "task_changes",
             "task_checklist_items",
             "task_co_assignees",

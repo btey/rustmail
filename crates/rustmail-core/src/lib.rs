@@ -721,6 +721,10 @@ impl Core {
             let c = core.clone();
             tokio::spawn(async move { c.task_follow_up_loop().await });
         }
+        {
+            let c = core.clone();
+            tokio::spawn(async move { c.task_sync_loop().await });
+        }
 
         Ok(core)
     }

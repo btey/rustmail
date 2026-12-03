@@ -19,11 +19,16 @@
 //! - mail links are `X-RUSTMAIL-MAIL:<Message-ID>` lines (the link survives on
 //!   another device because it names the message, not a row).
 //!
-//! Times are UTC. Reading accepts `…Z`, floating `YYYYMMDDTHHMMSS` (taken as
-//! UTC) and `VALUE=DATE` (UTC midnight); a `TZID` is ignored, so a due time
-//! written in another zone can be off by that zone's offset.
+//! Times are written in UTC. Reading accepts `…Z`, floating `YYYYMMDDTHHMMSS`
+//! (taken as UTC) and `VALUE=DATE` (UTC midnight). A time with a `TZID` is
+//! converted from that zone: first with the object's own `VTIMEZONE`, then
+//! with the built-in zone table (Windows and IANA names, daylight saving for
+//! the common zones). A zone known to neither is read as UTC, which can be off
+//! by that zone's offset; the conversion cannot tell a time that does not
+//! exist (the hour skipped in spring) from a real one and takes it as written.
 
 use super::{ColumnKind, Task};
+use crate::calendar::ZoneTable;
 use crate::error::{CoreError, Result};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 
@@ -46,6 +51,14 @@ pub struct VTodo {
     /// The column kind from `X-RUSTMAIL-COLUMN`, or the one `STATUS` implies.
     pub column: Option<ColumnKind>,
     pub last_modified: Option<i64>,
+    /// The object carried at least one `X-RUSTMAIL-*` line, so the server keeps
+    /// our extra properties and the checklist it shows is complete. A copy
+    /// without any (written by another program, or stripped by the server)
+    /// must not empty the local checklist.
+    pub has_extensions: bool,
+    /// The object repeats (`RRULE` or `RDATE`). A task here cannot repeat, and
+    /// writing it back would drop the rule, so the sync leaves it alone.
+    pub repeats: bool,
 }
 
 impl VTodo {
@@ -72,6 +85,8 @@ impl VTodo {
             mail_ids: mail_ids.to_vec(),
             column: Some(column),
             last_modified: Some(task.updated_at),
+            has_extensions: true,
+            repeats: false,
         }
     }
 }
@@ -243,7 +258,16 @@ pub fn render(todo: &VTodo, product: &str) -> String {
     out
 }
 
-fn parse_time(params: &str, value: &str) -> Option<i64> {
+fn tzid_of(params: &str) -> Option<&str> {
+    params.split(';').find_map(|part| {
+        let (key, value) = part.split_once('=')?;
+        key.trim()
+            .eq_ignore_ascii_case("TZID")
+            .then(|| value.trim().trim_matches('"'))
+    })
+}
+
+fn parse_time(params: &str, value: &str, zones: &ZoneTable) -> Option<i64> {
     let value = value.trim();
     if params.to_ascii_uppercase().contains("VALUE=DATE") && !value.contains('T') {
         let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
@@ -254,6 +278,10 @@ fn parse_time(params: &str, value: &str) -> Option<i64> {
         return Some(DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc).timestamp_millis());
     }
     if let Ok(naive) = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S") {
+        // A zone the object or the built-in table knows; otherwise UTC.
+        if let Some(ms) = tzid_of(params).and_then(|zone| zones.to_utc_ms(value, zone)) {
+            return Some(ms);
+        }
         return Some(naive.and_utc().timestamp_millis());
     }
     let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
@@ -293,6 +321,7 @@ pub fn parse(text: &str) -> Result<VTodo> {
     if text.len() > 4 * 1024 * 1024 {
         return Err(CoreError::Other("the task file is too large".into()));
     }
+    let zones = ZoneTable::from_ics(text);
     let mut todo = VTodo::default();
     let mut inside = false;
     let mut depth = 0usize;
@@ -325,15 +354,18 @@ pub fn parse(text: &str) -> Result<VTodo> {
         };
         let (name, params) = head.split_once(';').unwrap_or((head, ""));
         let name = name.to_ascii_uppercase();
+        if name.starts_with("X-RUSTMAIL-") {
+            todo.has_extensions = true;
+        }
         let cap = |text: String| -> String { text.chars().take(MAX_TEXT).collect() };
         match name.as_str() {
             "UID" => todo.uid = unescape(value).trim().to_owned(),
             "SUMMARY" => todo.summary = cap(unescape(value)),
             "DESCRIPTION" => todo.description = cap(unescape(value)),
-            "DTSTART" => todo.start = parse_time(params, value),
-            "DUE" => todo.due = parse_time(params, value),
-            "COMPLETED" => todo.completed = parse_time(params, value),
-            "LAST-MODIFIED" => todo.last_modified = parse_time(params, value),
+            "DTSTART" => todo.start = parse_time(params, value, &zones),
+            "DUE" => todo.due = parse_time(params, value, &zones),
+            "COMPLETED" => todo.completed = parse_time(params, value, &zones),
+            "LAST-MODIFIED" => todo.last_modified = parse_time(params, value, &zones),
             "PRIORITY" => {
                 todo.priority = priority_in(value.trim().parse::<i64>().unwrap_or(0));
             }
@@ -348,6 +380,7 @@ pub fn parse(text: &str) -> Result<VTodo> {
                     }
                 }
             }
+            "RRULE" | "RDATE" => todo.repeats = true,
             "X-RUSTMAIL-COLUMN" => todo.column = ColumnKind::parse(value.trim()),
             "X-RUSTMAIL-CHECKLIST" if todo.checklist.len() < MAX_ITEMS => {
                 let value = unescape(value);
@@ -500,6 +533,9 @@ mod tests {
         assert_eq!(todo.completed, Some(1_704_363_300_000));
         // The alarm's TRIGGER is not read as a task property.
         assert_eq!(todo.summary, "Call");
+        // Nothing of ours came back, so a checklist must not be wiped by it.
+        assert!(!todo.has_extensions);
+        assert!(!todo.repeats);
     }
 
     #[test]
@@ -544,5 +580,80 @@ mod tests {
         assert_eq!(resolve(Some(10), None, Some(20), true), Winner::Remote);
         // No time known for the delete: the delete wins.
         assert_eq!(resolve(Some(30), None, None, true), Winner::Remote);
+    }
+
+    fn due_of(lines: &str) -> Option<i64> {
+        let text = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:z\r\n{lines}\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+        );
+        parse(&text).unwrap().due
+    }
+
+    fn utc(text: &str) -> i64 {
+        NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S")
+            .unwrap()
+            .and_utc()
+            .timestamp_millis()
+    }
+
+    #[test]
+    fn a_time_in_a_named_zone_is_converted_from_that_zone() {
+        // Madrid is UTC+1 in winter and UTC+2 in summer.
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20260115T120000"),
+            Some(utc("2026-01-15T11:00:00"))
+        );
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20260715T120000"),
+            Some(utc("2026-07-15T10:00:00"))
+        );
+        // A Windows name and a quoted value mean the same.
+        assert_eq!(
+            due_of("DUE;TZID=\"Romance Standard Time\":20260715T120000"),
+            Some(utc("2026-07-15T10:00:00"))
+        );
+        // A UTC time ignores any zone written beside it.
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20260715T120000Z"),
+            Some(utc("2026-07-15T12:00:00"))
+        );
+    }
+
+    #[test]
+    fn the_hours_around_the_spring_change_use_the_right_offset() {
+        // Summer time began on Sunday 2026-03-29 at 01:00 UTC.
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20260328T235900"),
+            Some(utc("2026-03-28T22:59:00"))
+        );
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20260329T030000"),
+            Some(utc("2026-03-29T01:00:00"))
+        );
+        // The day before the autumn change (2026-10-25) is still +2, the day
+        // after it is +1.
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20261024T120000"),
+            Some(utc("2026-10-24T10:00:00"))
+        );
+        assert_eq!(
+            due_of("DUE;TZID=Europe/Madrid:20261026T120000"),
+            Some(utc("2026-10-26T11:00:00"))
+        );
+    }
+
+    #[test]
+    fn the_objects_own_vtimezone_wins_and_an_unknown_zone_reads_as_utc() {
+        let text = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:Office\r\nBEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0300\r\nTZOFFSETTO:+0300\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VTODO\r\nUID:z\r\nDUE;TZID=Office:20260610T090000\r\nDTSTART;TZID=Nowhere/Land:20260610T090000\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        let todo = parse(text).unwrap();
+        assert_eq!(todo.due, Some(utc("2026-06-10T06:00:00")));
+        // A zone nobody knows is taken as UTC (documented limit).
+        assert_eq!(todo.start, Some(utc("2026-06-10T09:00:00")));
+    }
+
+    #[test]
+    fn a_repeating_task_is_marked_as_repeating() {
+        let text = "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:r\r\nSUMMARY:Water plants\r\nRRULE:FREQ=WEEKLY\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        assert!(parse(text).unwrap().repeats);
     }
 }

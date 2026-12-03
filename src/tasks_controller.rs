@@ -2457,6 +2457,7 @@ pub(crate) fn refresh_task_setting_choices(
     let Some(core) = state.borrow().core.as_ref().map(|c| c.file_core()) else {
         return;
     };
+    crate::settings_controller::refresh_task_sync(app, core.clone(), runtime);
     let weak = app.as_weak();
     runtime.spawn(async move {
         let loaded = async {

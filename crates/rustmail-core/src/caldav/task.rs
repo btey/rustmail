@@ -271,7 +271,25 @@ async fn run_cycle(
             .await?
             .unwrap_or_default();
         match transport_for(db, mail_db, tokens, credential_store.clone(), account_id).await? {
-            Some(transport) => sync_account(db, bus, &transport, account_id, &self_email).await,
+            Some(transport) => {
+                let calendars = sync_account(db, bus, &transport, account_id, &self_email).await;
+                // The optional task sync shares the connection but never fails
+                // the calendar: its own outcome is kept in `last_error` of the
+                // task sync row. A server that is unreachable or refuses the
+                // sign-in is not asked a second time.
+                let blocked =
+                    matches!(&calendars, Err(CoreError::Offline | CoreError::NeedsReauth));
+                if cfg.kind == "generic"
+                    && !blocked
+                    && let Err(error) = crate::tasks::caldav_sync::sync_account_tasks(
+                        mail_db, bus, &transport, account_id,
+                    )
+                    .await
+                {
+                    tracing::warn!("task sync for account {account_id} failed: {error}");
+                }
+                calendars
+            }
             None => return Ok(()),
         }
     };

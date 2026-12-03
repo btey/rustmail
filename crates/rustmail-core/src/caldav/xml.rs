@@ -26,6 +26,8 @@ pub struct DavItem {
     pub calendar_home_set: Option<String>,
     pub is_calendar: bool,
     pub supports_vevent: bool,
+    /// The collection accepts tasks (`<comp name="VTODO"/>`).
+    pub supports_vtodo: bool,
     /// whether a supported-calendar-component-set was present at all (absent
     /// means the server didn't say; treat as VEVENT-capable)
     pub saw_component_set: bool,
@@ -46,6 +48,23 @@ fn local_name(value: &str) -> std::borrow::Cow<'_, str> {
         std::borrow::Cow::Owned(name.to_ascii_lowercase())
     } else {
         std::borrow::Cow::Borrowed(name)
+    }
+}
+
+/// `<C:comp name="VEVENT"/>` or `<C:comp name="VTODO"></C:comp>` inside a
+/// supported-calendar-component-set.
+fn note_component(item: Option<&mut DavItem>, element: &quick_xml::events::BytesStart<'_>) {
+    let Some(item) = item else { return };
+    for attr in element.attributes().flatten() {
+        if local_name(attr.key.as_ref()) != "name" {
+            continue;
+        }
+        if attr.value.eq_ignore_ascii_case("VEVENT") {
+            item.supports_vevent = true;
+        }
+        if attr.value.eq_ignore_ascii_case("VTODO") {
+            item.supports_vtodo = true;
+        }
     }
 }
 
@@ -103,6 +122,7 @@ pub fn parse_multistatus(body: &str) -> Result<Multistatus> {
                             item.saw_component_set = true;
                         }
                     }
+                    "comp" => note_component(cur.as_mut(), &e),
                     _ => {}
                 }
                 path.push(name.into_owned());
@@ -117,18 +137,7 @@ pub fn parse_multistatus(body: &str) -> Result<Multistatus> {
                             item.is_calendar = true;
                         }
                     }
-                    "comp" => {
-                        // <C:comp name="VEVENT"/>
-                        if let Some(item) = cur.as_mut() {
-                            for attr in e.attributes().flatten() {
-                                if local_name(attr.key.as_ref()) == "name"
-                                    && attr.value.eq_ignore_ascii_case("VEVENT")
-                                {
-                                    item.supports_vevent = true;
-                                }
-                            }
-                        }
-                    }
+                    "comp" => note_component(cur.as_mut(), &e),
                     _ => {}
                 }
             }
@@ -257,6 +266,13 @@ impl DavItem {
     pub fn is_vevent_calendar(&self) -> bool {
         self.is_calendar && (self.supports_vevent || !self.saw_component_set)
     }
+
+    /// A collection the server says holds tasks. A server that does not list
+    /// its component set is not guessed at: writing a task into an event
+    /// calendar is refused by most servers.
+    pub fn is_vtodo_calendar(&self) -> bool {
+        self.is_calendar && self.supports_vtodo
+    }
 }
 
 pub fn propfind_principal() -> String {
@@ -305,6 +321,17 @@ pub fn report_calendar_query() -> String {
 <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
 <d:prop><d:getetag/></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter>
+</c:calendar-query>"#
+        .into()
+}
+
+/// Lists every VTODO resource in a collection (etags only), the task
+/// counterpart of [`report_calendar_query`].
+pub fn report_task_query() -> String {
+    r#"<?xml version="1.0" encoding="utf-8"?>
+<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+<d:prop><d:getetag/></d:prop>
+<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter>
 </c:calendar-query>"#
         .into()
 }
@@ -487,6 +514,10 @@ END:VCALENDAR</c:calendar-data>
         let tasks = &ms.items[2];
         assert!(tasks.is_calendar);
         assert!(!tasks.supports_vevent); // VTODO-only collection filtered out
+        // The same listing tells a task list from an event calendar.
+        assert!(tasks.supports_vtodo && tasks.is_vtodo_calendar());
+        assert!(cal.supports_vtodo && cal.is_vtodo_calendar());
+        assert!(!home.is_vtodo_calendar());
         assert!(cal.is_vevent_calendar());
         assert!(!tasks.is_vevent_calendar());
         assert!(!home.is_vevent_calendar());
@@ -524,6 +555,7 @@ END:VCALENDAR</c:calendar-data>
             propfind_ctag(),
             report_sync_collection("tok&<>"),
             report_calendar_query(),
+            report_task_query(),
             report_multiget(&["/a b.ics".into(), "/c&d.ics".into()]),
         ] {
             let mut reader = Reader::from_str(&body);

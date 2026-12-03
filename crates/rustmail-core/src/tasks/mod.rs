@@ -1,7 +1,7 @@
 //! Local-first task engine (GTD kanban). Tasks live in the mail database,
 //! behind the [`TaskStore`] trait so callers never touch SQL.
 //!
-//! # Sync readiness (nothing syncs today)
+//! # Sync readiness (the CalDAV task sync in `caldav_sync.rs` is optional and off by default)
 //! Every synced entity has a stable `uid`, UTC millisecond `created_at` /
 //! `updated_at`, a `deleted_at` tombstone, and `sync_state` / `remote_id` /
 //! `etag` columns. All mutations go through one change path that stamps
@@ -23,11 +23,14 @@
 //! assignee display-name snapshot, and mail/event links.
 
 mod api;
+mod caldav_api;
+pub mod caldav_sync;
 pub mod position;
 mod store;
 pub mod transfer;
 pub mod vtodo;
 
+pub use caldav_api::{TaskListChoice, TaskSyncInfo};
 pub use store::SqliteTaskStore;
 
 use crate::error::Result;

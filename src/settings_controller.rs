@@ -19,11 +19,221 @@ fn apply_account_presentation_settings(
     refresh_rows_only(app, state, runtime);
 }
 
+/// The key of a choice in the CalDAV task list row: `<account>|<url>|<name>`.
+fn task_sync_key(account_id: i64, list: &rustmail_core::tasks::TaskListChoice) -> String {
+    format!("{account_id}|{}|{}", list.url, list.name)
+}
+
+fn parse_task_sync_key(key: &str) -> Option<(i64, rustmail_core::tasks::TaskListChoice)> {
+    let mut parts = key.splitn(3, '|');
+    let account_id = parts.next()?.parse().ok()?;
+    let url = parts.next()?.to_owned();
+    let name = parts.next()?.to_owned();
+    (!url.is_empty()).then_some((
+        account_id,
+        rustmail_core::tasks::TaskListChoice { url, name },
+    ))
+}
+
+fn clock_text(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .unwrap_or_default()
+}
+
+/// Fill the CalDAV task list row of the Tasks settings: the lists the
+/// accounts sync now, then the lists a search found, and a status line (the
+/// given message, else how the current sync is doing).
+fn show_task_sync(
+    app: &AppWindow,
+    accounts: &[rustmail_core::tasks::TaskSyncInfo],
+    found: &[(rustmail_core::tasks::TaskSyncInfo, rustmail_core::tasks::TaskListChoice)],
+    status: Option<UiMessage>,
+) {
+    let ui = app.global::<TaskSettingsUi>();
+    ui.set_sync_available(!accounts.is_empty());
+    let mut labels = vec![translated(app, &UiMessage::plain("Not synced")).to_string()];
+    let mut keys = vec![String::new()];
+    let mut selected = 0usize;
+    let mut add = |account: &rustmail_core::tasks::TaskSyncInfo,
+                   list: rustmail_core::tasks::TaskListChoice,
+                   current: bool| {
+        let key = task_sync_key(account.account_id, &list);
+        if keys.contains(&key) {
+            return;
+        }
+        if current && selected == 0 {
+            selected = labels.len();
+        }
+        labels.push(format!("{} · {}", account.email, list.name));
+        keys.push(key);
+    };
+    for account in accounts
+        .iter()
+        .filter(|account| account.enabled && !account.collection_url.is_empty())
+    {
+        let list = rustmail_core::tasks::TaskListChoice {
+            url: account.collection_url.clone(),
+            name: account.collection_name.clone(),
+        };
+        add(account, list, true);
+    }
+    for (account, list) in found {
+        add(account, list.clone(), false);
+    }
+    let model = |items: Vec<String>| {
+        slint::ModelRc::new(slint::VecModel::from(
+            items
+                .into_iter()
+                .map(slint::SharedString::from)
+                .collect::<Vec<_>>(),
+        ))
+    };
+    ui.set_sync_choices(model(labels));
+    ui.set_sync_keys(model(keys));
+    ui.set_sync_index(i32::try_from(selected).unwrap_or(0));
+    let message = status.or_else(|| {
+        accounts
+            .iter()
+            .find(|account| account.enabled)
+            .map(|account| match (&account.last_error, account.last_synced_at) {
+                (Some(error), _) => UiMessage::detail("Task sync problem: {}", error),
+                (None, Some(at)) => UiMessage::detail("Tasks last synced at {}", clock_text(at)),
+                (None, None) => UiMessage::plain("Waiting for the first task sync…"),
+            })
+    });
+    ui.set_sync_status(message.map(|m| translated(app, &m)).unwrap_or_default());
+}
+
+/// Load the CalDAV accounts and what they sync into the Tasks settings.
+pub(crate) fn refresh_task_sync(
+    app: &AppWindow,
+    core: std::sync::Arc<rustmail_core::Core>,
+    runtime: &tokio::runtime::Handle,
+) {
+    let weak = app.as_weak();
+    runtime.spawn(async move {
+        let accounts = core.task_sync_accounts().await.unwrap_or_default();
+        let _ = weak.upgrade_in_event_loop(move |app| show_task_sync(&app, &accounts, &[], None));
+    });
+}
+
+fn register_task_sync_callbacks(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &Rc<tokio::runtime::Runtime>,
+) {
+    // "Find task lists": ask each CalDAV account's server what it offers.
+    let app_weak = app.as_weak();
+    let state_for_find = Rc::clone(state);
+    let runtime_for_find = Rc::clone(runtime);
+    app.global::<TaskSettingsUi>().on_find_sync_lists(move || {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_find.borrow().core.as_ref().map(|c| c.file_core()) else {
+            return;
+        };
+        let ui = app.global::<TaskSettingsUi>();
+        if ui.get_sync_busy() {
+            return;
+        }
+        ui.set_sync_busy(true);
+        ui.set_sync_status(translated(&app, &UiMessage::plain("Looking for task lists…")));
+        let weak = app.as_weak();
+        runtime_for_find.spawn(async move {
+            let accounts = core.task_sync_accounts().await;
+            let mut found = Vec::new();
+            let mut failure: Option<String> = None;
+            if let Ok(accounts) = &accounts {
+                for account in accounts {
+                    match core.task_sync_lists(account.account_id).await {
+                        Ok(lists) => {
+                            found.extend(lists.into_iter().map(|list| (account.clone(), list)));
+                        }
+                        Err(error) => {
+                            failure.get_or_insert(error.to_string());
+                        }
+                    }
+                }
+            }
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.global::<TaskSettingsUi>().set_sync_busy(false);
+                let status = match failure {
+                    Some(error) if found.is_empty() => {
+                        UiMessage::detail("Could not look for task lists: {}", error)
+                    }
+                    _ if found.is_empty() => {
+                        UiMessage::plain("No task lists were found on the server.")
+                    }
+                    _ => UiMessage::detail(
+                        "Task lists found on the server: {}. Choose one above.",
+                        found.len(),
+                    ),
+                };
+                show_task_sync(&app, &accounts.unwrap_or_default(), &found, Some(status));
+            });
+        });
+    });
+
+    // A choice in the row: sync that list, or stop syncing.
+    let app_weak = app.as_weak();
+    let state_for_save = Rc::clone(state);
+    let runtime_for_save = Rc::clone(runtime);
+    app.global::<TaskSettingsUi>().on_save_sync(move |index| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_save.borrow().core.as_ref().map(|c| c.file_core()) else {
+            return;
+        };
+        let ui = app.global::<TaskSettingsUi>();
+        let key = usize::try_from(index)
+            .ok()
+            .and_then(|i| slint::Model::row_data(&ui.get_sync_keys(), i))
+            .unwrap_or_default()
+            .to_string();
+        ui.set_sync_index(index.max(0));
+        let chosen = parse_task_sync_key(&key);
+        let weak = app.as_weak();
+        runtime_for_save.spawn(async move {
+            let result: Result<UiMessage, rustmail_core::error::CoreError> = async {
+                // One list at a time: choosing another account's list (or
+                // "Not synced") stops the others.
+                for account in core.task_sync_accounts().await?.iter().filter(|account| {
+                    account.enabled
+                        && !matches!(&chosen, Some((id, _)) if *id == account.account_id)
+                }) {
+                    core.task_sync_set(account.account_id, None).await?;
+                }
+                Ok(match chosen {
+                    Some((account_id, list)) => {
+                        let name = list.name.clone();
+                        core.task_sync_set(account_id, Some(list)).await?;
+                        UiMessage::detail("Tasks of “{}” now sync with the server.", name)
+                    }
+                    None => UiMessage::plain("Task sync turned off. Your tasks stay here."),
+                })
+            }
+            .await;
+            let accounts = core.task_sync_accounts().await.unwrap_or_default();
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let status = result.unwrap_or_else(|error| {
+                    UiMessage::detail("Could not change the task sync: {}", error)
+                });
+                show_task_sync(&app, &accounts, &[], Some(status));
+            });
+        });
+    });
+}
+
 pub(super) fn register_settings_preference_callbacks(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
     runtime: &Rc<tokio::runtime::Runtime>,
 ) {
+    register_task_sync_callbacks(app, state, runtime);
+
     let app_weak = app.as_weak();
     let state_for_notifications = Rc::clone(state);
     let runtime_for_notifications = Rc::clone(runtime);

@@ -375,6 +375,35 @@ fn resolve_dt(
     parse_dt(v)
 }
 
+/// The time zones an iCalendar object defines for itself (its VTIMEZONE
+/// blocks), for readers other than [`parse_ics`] (the task reader).
+pub(crate) struct ZoneTable(HashMap<String, Vec<TzObservance>>);
+
+impl ZoneTable {
+    pub(crate) fn from_ics(text: &str) -> Self {
+        if !text.contains("VTIMEZONE") {
+            return Self(HashMap::new());
+        }
+        Self(parse_vtimezones(&unfold(text)))
+    }
+
+    /// The UTC instant (ms) of a wall-clock `value` (`YYYYMMDDTHHMMSS`) written
+    /// in zone `tzid`: the object's own VTIMEZONE first, then the built-in
+    /// zone table (Windows and IANA names, `exchange::zones`). `None` when the
+    /// zone is unknown to both; the caller decides what to do then.
+    pub(crate) fn to_utc_ms(&self, value: &str, tzid: &str) -> Option<i64> {
+        let tzid = tzid.trim().trim_matches('"');
+        let naive = NaiveDateTime::parse_from_str(value.trim(), "%Y%m%dT%H%M%S").ok()?;
+        if let Some(obs) = self.0.get(tzid)
+            && let Some(offset) = offset_for(obs, naive)
+        {
+            let as_utc = Utc.from_utc_datetime(&naive).timestamp_millis();
+            return Some(as_utc - i64::from(offset) * 1000);
+        }
+        crate::exchange::zones::local_to_utc_ms(naive, tzid)
+    }
+}
+
 fn unescape(v: &str) -> String {
     let mut out = String::with_capacity(v.len());
     let mut chars = v.chars();

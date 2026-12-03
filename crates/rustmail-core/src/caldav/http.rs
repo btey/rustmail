@@ -126,6 +126,16 @@ impl HttpTransport {
     }
 }
 
+/// A calendar object (a `PUT`) is `text/calendar`; every other body this
+/// client sends is a WebDAV XML request.
+fn content_type_of(body: &str) -> &'static str {
+    if body.trim_start().starts_with("BEGIN:VCALENDAR") {
+        "text/calendar; charset=utf-8"
+    } else {
+        "application/xml; charset=utf-8"
+    }
+}
+
 #[async_trait::async_trait]
 impl Transport for HttpTransport {
     async fn request(
@@ -156,9 +166,7 @@ impl Transport for HttpTransport {
             req = req.header(*k, *v);
         }
         if let Some(b) = body {
-            req = req
-                .header("Content-Type", "application/xml; charset=utf-8")
-                .body(b);
+            req = req.header("Content-Type", content_type_of(&b)).body(b);
         }
         let resp = req.send().await.map_err(|e| {
             if e.is_connect() || e.is_timeout() {
@@ -239,6 +247,18 @@ impl Transport for MockTransport {
 #[cfg(test)]
 mod url_tests {
     use super::*;
+
+    #[test]
+    fn calendar_objects_are_sent_as_text_calendar() {
+        assert_eq!(
+            content_type_of("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"),
+            "text/calendar; charset=utf-8"
+        );
+        assert_eq!(
+            content_type_of("<?xml version=\"1.0\"?><d:propfind/>"),
+            "application/xml; charset=utf-8"
+        );
+    }
 
     #[test]
     fn dav_credentials_require_a_safe_url() {

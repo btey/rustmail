@@ -27,6 +27,15 @@ export global TaskSettingsUi {
     in-out property <[string]> calendar-keys: [];
     in-out property <string> calendar: "";
     in-out property <int> calendar-index: 0;
+    // The task list on a CalDAV server the tasks sync with. Entry 0 is "not
+    // synced"; `sync-keys` holds `<account>|<url>|<name>` per entry. The row
+    // only shows when an account has a CalDAV connection.
+    in-out property <bool> sync-available: false;
+    in-out property <[string]> sync-choices: [];
+    in-out property <[string]> sync-keys: [];
+    in-out property <int> sync-index: 0;
+    in-out property <string> sync-status: "";
+    in-out property <bool> sync-busy: false;
     // Ctrl+Shift+<key> opens "New task from email"; empty = off. 0 K, 1 T, 2 off.
     in-out property <int> shortcut-index: 0;
     in-out property <string> shortcut-key: "k";
@@ -37,6 +46,8 @@ export global TaskSettingsUi {
     callback save-columns(int);
     callback save-wip(int);
     callback save-calendar(int);
+    callback save-sync(int);
+    callback find-sync-lists();
     callback save-follow-up(int);
     callback save-archive(bool);
     callback save-project(int);

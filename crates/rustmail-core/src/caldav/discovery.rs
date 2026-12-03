@@ -84,27 +84,9 @@ fn response_excerpt(body: &str) -> String {
     crate::http_body::single_line_excerpt(body, MAX_CHARS)
 }
 
-/// Full discovery from `base_url`. Connection test = this succeeding with at
-/// least one usable collection.
-pub async fn discover(t: &dyn Transport, base_url: &str) -> Result<Discovery> {
-    super::http::validated_dav_url(base_url)?;
-    // Shortcut: the URL is itself a calendar collection.
-    if let Ok(ms) = propfind(t, base_url, "0", xml::propfind_collections()).await
-        && let Some(item) = ms.items.first()
-        && item.is_vevent_calendar()
-    {
-        return Ok(Discovery {
-            principal_url: None,
-            home_set_url: base_url.to_string(),
-            calendars: vec![DiscoveredCalendar {
-                url: base_url.to_string(),
-                display_name: item.displayname.clone(),
-                color: item.color.clone(),
-            }],
-        });
-    }
-
-    // Find the principal: the given URL first, then /.well-known/caldav.
+/// The principal and the calendar home set of a server: the given URL first,
+/// then `/.well-known/caldav`, then principal -> calendar-home-set.
+async fn locate_home(t: &dyn Transport, base_url: &str) -> Result<(String, String)> {
     let mut principal: Option<String> = None;
     for candidate in [
         base_url.to_string(),
@@ -137,6 +119,67 @@ pub async fn discover(t: &dyn Transport, base_url: &str) -> Result<Discovery> {
         .find_map(|i| i.calendar_home_set.clone())
         .ok_or_else(|| err("no calendar-home-set on principal"))?;
     let home = resolve(&principal, &home)?;
+
+    Ok((principal, home))
+}
+
+/// A collection that holds tasks (VTODO), as listed in a calendar home set.
+#[derive(Debug, Clone)]
+pub struct DiscoveredTaskList {
+    /// Absolute collection URL.
+    pub url: String,
+    pub display_name: Option<String>,
+}
+
+/// The task collections of a CalDAV account. `home_set` is the calendar home
+/// set a connected account already stored; without it the usual discovery
+/// chain finds one from `base_url`.
+pub async fn discover_task_lists(
+    t: &dyn Transport,
+    base_url: &str,
+    home_set: Option<&str>,
+) -> Result<Vec<DiscoveredTaskList>> {
+    super::http::validated_dav_url(base_url)?;
+    let home = match home_set.filter(|home| !home.is_empty()) {
+        Some(home) => resolve(base_url, home)?,
+        None => locate_home(t, base_url).await?.1,
+    };
+    let ms = propfind(t, &home, "1", xml::propfind_collections()).await?;
+    let mut lists = Vec::new();
+    for item in ms
+        .items
+        .iter()
+        .filter(|i| i.is_vtodo_calendar() && !i.href.is_empty())
+    {
+        lists.push(DiscoveredTaskList {
+            url: resolve(&home, &item.href)?,
+            display_name: item.displayname.clone(),
+        });
+    }
+    Ok(lists)
+}
+
+/// Full discovery from `base_url`. Connection test = this succeeding with at
+/// least one usable collection.
+pub async fn discover(t: &dyn Transport, base_url: &str) -> Result<Discovery> {
+    super::http::validated_dav_url(base_url)?;
+    // Shortcut: the URL is itself a calendar collection.
+    if let Ok(ms) = propfind(t, base_url, "0", xml::propfind_collections()).await
+        && let Some(item) = ms.items.first()
+        && item.is_vevent_calendar()
+    {
+        return Ok(Discovery {
+            principal_url: None,
+            home_set_url: base_url.to_string(),
+            calendars: vec![DiscoveredCalendar {
+                url: base_url.to_string(),
+                display_name: item.displayname.clone(),
+                color: item.color.clone(),
+            }],
+        });
+    }
+
+    let (principal, home) = locate_home(t, base_url).await?;
 
     // Home set -> collections.
     let ms = propfind(t, &home, "1", xml::propfind_collections()).await?;
@@ -224,6 +267,32 @@ mod tests {
         assert_eq!(d.calendars.len(), 1);
         assert_eq!(d.calendars[0].url, "https://dav.example.com/cal/me/work/");
         assert_eq!(d.calendars[0].display_name.as_deref(), Some("Work"));
+    }
+
+    #[tokio::test]
+    async fn task_lists_are_the_collections_that_accept_tasks() {
+        let listing = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/cal/me/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/cal/me/work/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/cal/me/tasks/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Shopping</d:displayname><c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/cal/me/plain/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>No component list</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#;
+        // The stored home set is used as it is: one request.
+        let t = MockTransport::new(vec![ms(listing)]);
+        let lists = discover_task_lists(&t, "https://dav.example.com/", Some("/cal/me/"))
+            .await
+            .unwrap();
+        assert_eq!(t.seen.lock().unwrap().len(), 1);
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].url, "https://dav.example.com/cal/me/tasks/");
+        assert_eq!(lists[0].display_name.as_deref(), Some("Shopping"));
+
+        // Without a stored home set the usual chain finds it first.
+        let t = MockTransport::new(vec![
+            ms(NOT_A_CALENDAR),
+            ms(PRINCIPAL),
+            ms(HOME),
+            ms(listing),
+        ]);
+        let lists = discover_task_lists(&t, "https://dav.example.com/", None)
+            .await
+            .unwrap();
+        assert_eq!(lists.len(), 1);
     }
 
     #[tokio::test]

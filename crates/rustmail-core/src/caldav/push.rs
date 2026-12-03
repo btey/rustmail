@@ -268,7 +268,7 @@ async fn resolve_conflict(
     Ok(())
 }
 
-fn sanitize_uid(uid: &str) -> String {
+pub(crate) fn sanitize_uid(uid: &str) -> String {
     uid.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '@' {

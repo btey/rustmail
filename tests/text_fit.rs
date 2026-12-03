@@ -1666,6 +1666,30 @@ fn states() -> Vec<State> {
             app.set_settings_tab("General".into());
             app.set_settings_open(true);
         }),
+        state("settings tasks caldav task list", |app| {
+            let ui = app.global::<TaskSettingsUi>();
+            let names = |names: &[&str]| {
+                ModelRc::new(VecModel::from(
+                    names
+                        .iter()
+                        .map(|name| slint::SharedString::from(*name))
+                        .collect::<Vec<_>>(),
+                ))
+            };
+            ui.set_sync_available(true);
+            ui.set_sync_choices(names(&[
+                "Not synced",
+                "jamie.rivera@operations.example.org · Operations and Maintenance Team Tasks",
+            ]));
+            ui.set_sync_keys(names(&["", "1|https://dav.example.org/tasks/|Team"]));
+            ui.set_sync_index(1);
+            ui.set_sync_status(
+                "Task sync problem: 3 task(s) could not be synced; first: Prepare the quarterly planning notes: PUT https://dav.example.org/tasks/x.ics: HTTP 403"
+                    .into(),
+            );
+            app.set_settings_tab("General".into());
+            app.set_settings_open(true);
+        }),
         state("settings custom theme", |app| {
             app.global::<AppTheme>().set_preset("custom".into());
             app.set_settings_tab("General".into());
