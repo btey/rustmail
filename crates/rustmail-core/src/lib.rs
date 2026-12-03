@@ -2996,8 +2996,12 @@ impl Core {
         Ok(())
     }
 
-    /// Whether a flagged message with a follow-up due date becomes a task
-    /// (from the next sync on; flags already cached are not revisited).
+    /// Whether a flagged message with a follow-up due date becomes a task.
+    /// Turning it on also makes the next sync read every folder again (the
+    /// saved delta links are dropped; messages already stored are matched by
+    /// their Graph id, nothing is downloaded twice), so messages flagged
+    /// before the switch was on get their task too, within the account's mail
+    /// history window.
     pub async fn set_exchange_flag_reminders(&self, account_id: i64, on: bool) -> Result<()> {
         let settings = self
             .db
@@ -3010,7 +3014,14 @@ impl Core {
                         "this account is not a Microsoft 365 account".into(),
                     ));
                 }
+                let was = config.settings.connection.exchange.flag_reminders;
                 config.settings.connection.exchange.flag_reminders = on;
+                if on && !was {
+                    tx.execute(
+                        "UPDATE exchange_folders SET delta_link = NULL WHERE account_id = ?1",
+                        rusqlite::params![account_id],
+                    )?;
+                }
                 repo::accounts::set_settings(&tx, account_id, &config.settings)?;
                 tx.commit()?;
                 Ok(config.settings)

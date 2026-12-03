@@ -125,6 +125,8 @@ pub struct LocalBackupReport {
     /// Saved contacts (the address book) and drafts of the account saved with it.
     pub contacts: usize,
     pub drafts: usize,
+    /// Events of the local calendar (the ones that belong to no account).
+    pub events: usize,
 }
 
 const BACKUP_FORMAT: &str = "rustmail-local-backup";
@@ -139,6 +141,7 @@ const BACKUP_EXTRAS_FILE: &str = "rustmail-local-extras.json";
 const BACKUP_DRAFTS_DIR: &str = "rustmail-local-drafts";
 const MAX_EXTRA_CONTACTS: i64 = 20_000;
 const MAX_EXTRA_DRAFTS: i64 = 500;
+const MAX_EXTRA_EVENTS: i64 = 20_000;
 const MAX_DRAFT_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_DRAFT_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 const BACKUP_MAIL_DIR: &str = "mail";
@@ -180,6 +183,28 @@ struct BackupDraft {
     attachments: Vec<BackupDraftFile>,
 }
 
+/// An event made on this device that belongs to no account (it has no
+/// attendees, because inviting needs a mail account).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupEvent {
+    summary: String,
+    #[serde(default)]
+    location: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    join_url: Option<String>,
+    starts_at: i64,
+    ends_at: i64,
+    #[serde(default)]
+    all_day: bool,
+    #[serde(default)]
+    rrule: Option<String>,
+    #[serde(default)]
+    reminder_minutes: Option<i64>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BackupExtras {
@@ -187,6 +212,10 @@ struct BackupExtras {
     contacts: Vec<BackupContact>,
     #[serde(default)]
     drafts: Vec<BackupDraft>,
+    /// The events of the local calendar (no account). They belong to the
+    /// profile rather than to the account, so every local backup carries them.
+    #[serde(default)]
+    events: Vec<BackupEvent>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -841,8 +870,12 @@ impl Core {
             };
 
         let (extras, draft_files) = self.collect_backup_extras(account_id).await?;
-        let (contact_count, draft_count) = (extras.contacts.len(), extras.drafts.len());
-        let extras_json = if contact_count + draft_count > 0 {
+        let (contact_count, draft_count, event_count) = (
+            extras.contacts.len(),
+            extras.drafts.len(),
+            extras.events.len(),
+        );
+        let extras_json = if contact_count + draft_count + event_count > 0 {
             Some(serde_json::to_vec_pretty(&extras)?)
         } else {
             None
@@ -924,6 +957,7 @@ impl Core {
             tasks: task_count,
             contacts: contact_count,
             drafts: draft_count,
+            events: event_count,
         })
     }
 
@@ -1024,6 +1058,37 @@ impl Core {
                 attachments,
             });
         }
+        extras.events = self
+            .calendar_db
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT summary, location, description, join_url, starts_at, ends_at,
+                            all_day, rrule, reminder_minutes
+                     FROM calendar_events
+                     WHERE account_id = 0 AND calendar_id IS NULL AND is_local = 1
+                       AND deleted = 0 AND summary IS NOT NULL
+                     ORDER BY starts_at, id LIMIT ?1",
+                )?;
+                let rows = statement
+                    .query_map(params![MAX_EXTRA_EVENTS], |row| {
+                        let starts_at: i64 = row.get(4)?;
+                        let ends_at: Option<i64> = row.get(5)?;
+                        Ok(BackupEvent {
+                            summary: row.get(0)?,
+                            location: row.get(1)?,
+                            description: row.get(2)?,
+                            join_url: row.get(3)?,
+                            starts_at,
+                            ends_at: ends_at.unwrap_or(starts_at + 1_800_000),
+                            all_day: row.get::<_, i64>(6)? != 0,
+                            rrule: row.get(7)?,
+                            reminder_minutes: row.get(8)?,
+                        })
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .await?;
         Ok((extras, files))
     }
 
@@ -1079,6 +1144,59 @@ impl Core {
                     let saved = repo::contacts::save_record(conn, &record, now)?;
                     if let Some(photo) = photo {
                         repo::contacts::set_photo(conn, saved.id, Some(&photo))?;
+                    }
+                    Ok(())
+                })
+                .await;
+        }
+        for event in extras.events.into_iter().take(MAX_EXTRA_EVENTS as usize) {
+            // Damaged values are skipped; an event that is already in the
+            // local calendar (same title and times) is kept as it is.
+            if event.summary.trim().is_empty() || event.ends_at <= event.starts_at {
+                continue;
+            }
+            let reminder = event
+                .reminder_minutes
+                .filter(|minutes| (0..=40_320).contains(minutes));
+            let rrule = event
+                .rrule
+                .as_deref()
+                .map(|text| text.trim().trim_start_matches("RRULE:").to_owned())
+                .filter(|text| !text.is_empty() && text.len() <= 500);
+            let uid = format!("{}-{}@rustmail", now_ms(), crate::mime::rand_token());
+            let _ = self
+                .calendar_db
+                .write(move |conn| {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM calendar_events
+                         WHERE account_id = 0 AND calendar_id IS NULL AND deleted = 0
+                           AND summary = ?1 AND starts_at = ?2 AND ends_at = ?3)",
+                        params![event.summary.trim(), event.starts_at, event.ends_at],
+                        |row| row.get(0),
+                    )?;
+                    if exists {
+                        return Ok(());
+                    }
+                    let id = repo::calendar::insert_local(
+                        conn,
+                        0,
+                        None,
+                        &uid,
+                        event.summary.trim(),
+                        event.location.as_deref(),
+                        event.description.as_deref(),
+                        event.join_url.as_deref(),
+                        "",
+                        &[],
+                        event.starts_at,
+                        event.ends_at,
+                        event.all_day,
+                    )?;
+                    if reminder.is_some() {
+                        repo::calendar::set_reminder(conn, id, reminder)?;
+                    }
+                    if rrule.is_some() {
+                        repo::calendar::set_rrule(conn, id, rrule.as_deref())?;
                     }
                     Ok(())
                 })

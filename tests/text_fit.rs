@@ -32,9 +32,9 @@ use rustmail::{
     LocalizedMessage, MailAttachment, MailAttachments, MailLabelRow, MailListEntry, MailProfileRow,
     MailboxRow, MotionSettings, NewsGroupChoice, ScheduledRow, ScheduledUi, SendUndoUi, SidebarRow,
     SidebarRowKind, StorageUsageRow, TaskCardRow, TaskChipEntry, TaskChipRow, TaskChips,
-    TaskColumnRow, TaskComposeUi, TaskDetailRow, TaskFromMail, TaskNavRow, TaskReplyUi, TasksUi,
-    ThreadMessageRow, TimelineBarRow, TimelineDayRow, TimelineEdgeRow, TimelineEventRow,
-    TimelineLinkRow, TimelinePinRow,
+    TaskColumnRow, TaskComposeUi, TaskDetailRow, TaskFromMail, TaskNavRow, TaskReplyUi,
+    TaskSettingsUi, TasksUi, ThreadMessageRow, TimelineBarRow, TimelineDayRow, TimelineEdgeRow,
+    TimelineEventRow, TimelineLinkRow, TimelinePinRow,
 };
 use slint::platform::{
     Platform, WindowAdapter,
@@ -1621,6 +1621,26 @@ fn states() -> Vec<State> {
             app.set_settings_open(true);
             app.set_custom_oauth_open(true);
             app.set_sign_in_proxy("socks5://proxy.internal.example.org:1080".into());
+        }),
+        state("settings tasks calendar for blocked time", |app| {
+            let ui = app.global::<TaskSettingsUi>();
+            let names = |names: &[&str]| {
+                ModelRc::new(VecModel::from(
+                    names
+                        .iter()
+                        .map(|name| slint::SharedString::from(*name))
+                        .collect::<Vec<_>>(),
+                ))
+            };
+            ui.set_calendar_choices(names(&[
+                "Local calendar",
+                "Operations and Maintenance Team Shared Calendar (Contoso Limited)",
+            ]));
+            ui.set_calendar_keys(names(&["", "3:7"]));
+            ui.set_calendar("3:7".into());
+            ui.set_calendar_index(1);
+            app.set_settings_tab("General".into());
+            app.set_settings_open(true);
         }),
         state("settings custom theme", |app| {
             app.global::<AppTheme>().set_preset("custom".into());

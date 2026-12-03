@@ -1038,8 +1038,18 @@ impl CoreMailSource {
         status: String,
         columns: String,
         wip_limit: i64,
+        calendar: String,
     ) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
+        // `<account id>:<calendar id>`, or empty for the local calendar.
+        settings.task_default_calendar = match calendar.split_once(':') {
+            Some((account, id))
+                if account.parse::<i64>().is_ok() && id.parse::<i64>().is_ok() =>
+            {
+                calendar
+            }
+            _ => String::new(),
+        };
         settings.task_default_wip_limit = match wip_limit {
             3 | 5 | 10 => wip_limit,
             _ => 0,

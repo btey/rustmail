@@ -166,7 +166,7 @@ pub(super) fn register_settings_preference_callbacks(
     }
 
     // Defaults of "New task from email": project, context and starting list.
-    for kind in ["project", "context", "status", "columns", "wip"] {
+    for kind in ["project", "context", "status", "columns", "wip", "calendar"] {
         let app_weak = app.as_weak();
         let state_for_defaults = Rc::clone(state);
         let runtime_for_defaults = Rc::clone(runtime);
@@ -194,6 +194,15 @@ pub(super) fn register_settings_preference_callbacks(
                 }
                 "columns" => ui.set_columns_index(index.clamp(0, 1)),
                 "wip" => ui.set_wip_index(index.clamp(0, 3)),
+                "calendar" => {
+                    let key = usize::try_from(index)
+                        .ok()
+                        .filter(|i| *i > 0)
+                        .and_then(|i| slint::Model::row_data(&ui.get_calendar_keys(), i))
+                        .unwrap_or_default();
+                    ui.set_calendar(key);
+                    ui.set_calendar_index(index.max(0));
+                }
                 _ => ui.set_status_index(index.clamp(0, 3)),
             }
             let Some(core) = state_for_defaults.borrow().core.clone() else {
@@ -207,6 +216,7 @@ pub(super) fn register_settings_preference_callbacks(
                 status.to_owned(),
                 if ui.get_columns_index() == 1 { "simple" } else { "full" }.to_owned(),
                 [0, 3, 5, 10][usize::try_from(ui.get_wip_index().clamp(0, 3)).unwrap_or(0)],
+                ui.get_calendar().to_string(),
             )) {
                 Ok(()) => app.set_sync_status(UiMessage::plain("Task settings saved.")),
                 Err(error) => app.set_sync_status(UiMessage::detail(
@@ -221,6 +231,7 @@ pub(super) fn register_settings_preference_callbacks(
             "context" => ui.on_save_context(save),
             "columns" => ui.on_save_columns(save),
             "wip" => ui.on_save_wip(save),
+            "calendar" => ui.on_save_calendar(save),
             _ => ui.on_save_status(save),
         }
     }

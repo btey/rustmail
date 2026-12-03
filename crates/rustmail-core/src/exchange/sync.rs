@@ -863,7 +863,7 @@ pub(crate) async fn search_on_server(
             .iter()
             .filter(|plan| matches!(plan, Plan::New(_)))
             .count();
-        changed.extend(apply(ctx, config, &folder, plans).await?);
+        changed.extend(apply(ctx, config, &folder, plans, false).await?);
     }
     if !changed.is_empty() {
         ctx.bus.emit(CoreEvent::MailUpdated {
@@ -883,6 +883,21 @@ async fn sync_folder(
 ) -> Result<bool> {
     let account_id = config.id;
     let mut link = saved_link(ctx, account_id, &folder.graph_id).await?;
+    // New mail raises a notification (and the reply tracker for tasks) only in
+    // a folder that already held mail when this read began: the first read of
+    // a folder is a catch-up, not an arrival.
+    let notify = {
+        let folder_id = folder.folder_id;
+        ctx.db
+            .read(move |conn| {
+                Ok(conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM messages WHERE folder_id = ?1)",
+                    params![folder_id],
+                    |row| row.get::<_, bool>(0),
+                )?)
+            })
+            .await?
+    };
     let mut restarted = false;
     let mut changed: HashSet<i64> = HashSet::new();
     let mut more = false;
@@ -919,7 +934,7 @@ async fn sync_folder(
             DeltaResult::Page(page) => page,
         };
         let plans = prepare(ctx, config, client, folder, &page.items, budget).await?;
-        changed.extend(apply(ctx, config, folder, plans).await?);
+        changed.extend(apply(ctx, config, folder, plans, notify).await?);
         let resume = page.next_link.clone().or(page.delta_link.clone());
         save_link(ctx, account_id, &folder.graph_id, resume).await?;
         match page.next_link {
@@ -1355,6 +1370,7 @@ async fn apply(
     config: &AccountConfig,
     folder: &FolderMap,
     plans: Vec<Plan>,
+    notify: bool,
 ) -> Result<HashSet<i64>> {
     if plans.is_empty() {
         return Ok(HashSet::new());
@@ -1365,12 +1381,15 @@ async fn apply(
     let cache_dir = ctx.paths.mail_dir(account_id);
     let remind = config.settings.connection.exchange.flag_reminders;
     let clear_completes = config.settings.connection.exchange.flag_clear_completes;
-    let (threads, reminders, settled) = ctx
+    let (threads, reminders, settled, fresh) = ctx
         .db
         .write(move |conn| {
             let tx = conn.transaction()?;
             std::fs::create_dir_all(&cache_dir)?;
             let mut threads: HashSet<i64> = HashSet::new();
+            // Conversations with a new, unread, human message in the inbox.
+            let mut fresh: Vec<i64> = Vec::new();
+            let mut enqueued: HashSet<i64> = HashSet::new();
             // Flagged messages with a due date: (thread, due, subject).
             let mut reminders: Vec<(i64, i64)> = Vec::new();
             // Threads whose flag changed: (thread, completed, due now).
@@ -1488,6 +1507,8 @@ async fn apply(
                                 }),
                             None => None,
                         };
+                        // A message we sent ourselves is adopted, not an arrival.
+                        let adoptable_was_none = adoptable.is_none();
                         let (local_id, thread_id) = if let Some(existing) = adoptable {
                             repo::messages::set_uid_and_folder(&tx, existing.id, folder_id, None)?;
                             repo::messages::set_flags(&tx, existing.id, message.is_read, message.flagged)?;
@@ -1519,14 +1540,48 @@ async fn apply(
                             if let Some(due) = reminder_due(remind, message, now) {
                                 reminders.push((thread_id, due));
                             }
+                            // Same rules as IMAP and Gmail: unread, recent and
+                            // incoming, in the inbox of a folder already known.
+                            if notify
+                                && role == Some(roles::INBOX)
+                                && adoptable_was_none
+                                && crate::sync::engine::arrival_eligible(
+                                    Some(0),
+                                    0,
+                                    message.is_read,
+                                    false,
+                                    message.received_ms.unwrap_or(0),
+                                    now,
+                                )
+                                && enqueued.insert(thread_id)
+                            {
+                                repo::notifications::enqueue(&tx, local_id)?;
+                                let from_email = parsed
+                                    .headers
+                                    .from
+                                    .as_ref()
+                                    .map_or("", |from| from.email.as_str());
+                                if crate::sync::engine::chime_worthy(
+                                    parsed.headers.is_automated,
+                                    from_email,
+                                ) {
+                                    fresh.push(thread_id);
+                                }
+                            }
                         }
                     }
                 }
             }
             tx.commit()?;
-            Ok((threads, reminders, settled))
+            Ok((threads, reminders, settled, fresh))
         })
         .await?;
+    if !fresh.is_empty() {
+        ctx.bus.emit(CoreEvent::MailNew {
+            account_id,
+            thread_ids: fresh,
+        });
+    }
     if !settled.is_empty() {
         settle_reminder_tasks(ctx, settled).await;
     }

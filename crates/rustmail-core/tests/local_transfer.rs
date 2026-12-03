@@ -1138,3 +1138,101 @@ async fn the_address_book_and_drafts_travel_with_a_local_backup() {
     assert_eq!(after.len(), 1);
     assert_eq!(after[0].1, "already here");
 }
+
+#[tokio::test]
+async fn events_of_the_local_calendar_travel_with_a_local_backup() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("Maildir");
+    make_maildir(&root);
+    let core = start(temp.path(), "profile").await;
+    let account = core
+        .add_account_password(args("home@example.org", &root, LocalFormat::Maildir))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+
+    // One plain event, one weekly series with a reminder (both belong to no
+    // account), and one event of an account that must stay out.
+    let start_ms = 1_800_000_000_000_i64;
+    let mut plain_event = rustmail_core::models::CreateEventArgs {
+        account_id: 0,
+        calendar_id: None,
+        summary: "Dentist".into(),
+        description: Some("bring the card".into()),
+        location: Some("Main street".into()),
+        join_url: None,
+        starts_at: start_ms,
+        ends_at: start_ms + 3_600_000,
+        all_day: false,
+        attendees: Vec::new(),
+    };
+    core.create_event(plain_event.clone()).await.unwrap();
+    plain_event.summary = "Stand-up".into();
+    plain_event.starts_at = start_ms + 86_400_000;
+    plain_event.ends_at = start_ms + 86_400_000 + 900_000;
+    let series = core.create_event(plain_event).await.unwrap();
+    core.set_event_recurrence(series.id, Some("FREQ=WEEKLY;BYDAY=MO".into()))
+        .await
+        .unwrap();
+    core.set_event_reminder(series.id, Some(15)).await.unwrap();
+
+    let backup = temp.path().join("backup");
+    let report = core
+        .backup_local_account(account.id, backup.clone())
+        .await
+        .unwrap();
+    assert_eq!(report.events, 2, "{report:?}");
+
+    let other = start(temp.path(), "other-profile").await;
+    other
+        .restore_local_account(backup.clone(), temp.path().join("restored"))
+        .await
+        .unwrap();
+    let window = (start_ms - 86_400_000, start_ms + 40 * 86_400_000);
+    let events = other.list_events(window.0, window.1).await.unwrap();
+    let dentist: Vec<_> = events
+        .iter()
+        .filter(|e| e.summary.as_deref() == Some("Dentist"))
+        .collect();
+    assert_eq!(dentist.len(), 1, "{events:?}");
+    assert_eq!(dentist[0].location.as_deref(), Some("Main street"));
+    assert_eq!(dentist[0].description.as_deref(), Some("bring the card"));
+    assert_eq!(dentist[0].ends_at, Some(start_ms + 3_600_000));
+    let standups: Vec<_> = events
+        .iter()
+        .filter(|e| e.summary.as_deref() == Some("Stand-up"))
+        .collect();
+    assert!(standups.len() > 1, "the series repeats: {events:?}");
+    assert_eq!(standups[0].reminder_minutes, Some(15));
+    assert!(standups[0].rrule.is_some());
+
+    // Restoring into a profile that already has the event does not double it.
+    let third = start(temp.path(), "third-profile").await;
+    third
+        .create_event(rustmail_core::models::CreateEventArgs {
+            account_id: 0,
+            calendar_id: None,
+            summary: "Dentist".into(),
+            description: None,
+            location: None,
+            join_url: None,
+            starts_at: start_ms,
+            ends_at: start_ms + 3_600_000,
+            all_day: false,
+            attendees: Vec::new(),
+        })
+        .await
+        .unwrap();
+    third
+        .restore_local_account(backup, temp.path().join("restored3"))
+        .await
+        .unwrap();
+    let events = third.list_events(window.0, window.1).await.unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| e.summary.as_deref() == Some("Dentist"))
+            .count(),
+        1
+    );
+}

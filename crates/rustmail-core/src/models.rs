@@ -2071,6 +2071,11 @@ pub struct Settings {
     /// Tasks view: 0 = none, otherwise 3, 5 or 10.
     #[serde(default)]
     pub task_default_wip_limit: i64,
+    /// Calendar the "Block time in Calendar" choice of "New task from email"
+    /// starts with, as `<account id>:<calendar id>`; empty = the local calendar
+    /// (also used when that calendar is gone, disabled or read-only).
+    #[serde(default)]
+    pub task_default_calendar: String,
     /// Key that opens "New task from email" with Ctrl+Shift: "" = K, "t", or
     /// "off".
     #[serde(default)]
@@ -2428,6 +2433,7 @@ impl Default for Settings {
             task_default_status: String::new(),
             task_project_columns: String::new(),
             task_default_wip_limit: 0,
+            task_default_calendar: String::new(),
             task_shortcut: String::new(),
             load_remote_images: false,
             mark_read_on_open: true,

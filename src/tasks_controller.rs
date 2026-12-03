@@ -75,6 +75,21 @@ enum Sort {
     PriorityReversed,
     Title,
     TitleReversed,
+    /// Column order of the board (Inbox first), by the project's columns.
+    Status,
+    StatusReversed,
+    Context,
+    ContextReversed,
+    Assignee,
+    AssigneeReversed,
+}
+
+/// What the orders by status, context and assignee need beyond the task.
+struct SortKeys<'a> {
+    /// Position of each column of the project (a list of several projects has
+    /// none, so those tasks keep their order).
+    column_order: &'a HashMap<i64, usize>,
+    contexts: &'a HashMap<i64, String>,
 }
 
 impl Sort {
@@ -86,6 +101,12 @@ impl Sort {
             "priority-reversed" => Self::PriorityReversed,
             "title" => Self::Title,
             "title-reversed" => Self::TitleReversed,
+            "status" => Self::Status,
+            "status-reversed" => Self::StatusReversed,
+            "context" => Self::Context,
+            "context-reversed" => Self::ContextReversed,
+            "assignee" => Self::Assignee,
+            "assignee-reversed" => Self::AssigneeReversed,
             _ => Self::Manual,
         }
     }
@@ -99,6 +120,12 @@ impl Sort {
             Self::PriorityReversed => "priority-reversed",
             Self::Title => "title",
             Self::TitleReversed => "title-reversed",
+            Self::Status => "status",
+            Self::StatusReversed => "status-reversed",
+            Self::Context => "context",
+            Self::ContextReversed => "context-reversed",
+            Self::Assignee => "assignee",
+            Self::AssigneeReversed => "assignee-reversed",
         }
     }
 
@@ -112,6 +139,12 @@ impl Sort {
             Self::PriorityReversed => Self::Priority,
             Self::Title => Self::TitleReversed,
             Self::TitleReversed => Self::Title,
+            Self::Status => Self::StatusReversed,
+            Self::StatusReversed => Self::Status,
+            Self::Context => Self::ContextReversed,
+            Self::ContextReversed => Self::Context,
+            Self::Assignee => Self::AssigneeReversed,
+            Self::AssigneeReversed => Self::Assignee,
         }
     }
 
@@ -121,6 +154,9 @@ impl Sort {
             Self::DueReversed => Self::Due,
             Self::PriorityReversed => Self::Priority,
             Self::TitleReversed => Self::Title,
+            Self::StatusReversed => Self::Status,
+            Self::ContextReversed => Self::Context,
+            Self::AssigneeReversed => Self::Assignee,
             other => other,
         }
     }
@@ -139,7 +175,16 @@ impl Sort {
     /// undated tasks last (latest first when reversed, still undated last),
     /// priority runs from high to low (low to high when reversed), titles
     /// ignore case and run A to Z (Z to A when reversed).
-    fn apply(self, tasks: &mut [Task]) {
+    fn apply(self, tasks: &mut [Task], keys: &SortKeys<'_>) {
+        // A task without a value (no context, no assignee, a column of another
+        // project) always comes last, whichever way the order runs.
+        let status = |t: &Task| keys.column_order.get(&t.column_id).copied();
+        let context = |t: &Task| {
+            t.context_id
+                .and_then(|id| keys.contexts.get(&id))
+                .map(|name| name.to_lowercase())
+        };
+        let assignee = |t: &Task| assignee_of(t).map(|(_, name)| name.to_lowercase());
         match self {
             Self::Manual => {}
             Self::Due => tasks.sort_by_key(|t| (t.due_at.is_none(), t.due_at)),
@@ -151,6 +196,18 @@ impl Sort {
             Self::Title => tasks.sort_by_key(|t| t.title.to_lowercase()),
             Self::TitleReversed => {
                 tasks.sort_by_key(|t| std::cmp::Reverse(t.title.to_lowercase()))
+            }
+            Self::Status => tasks.sort_by_key(|t| (status(t).is_none(), status(t))),
+            Self::StatusReversed => {
+                tasks.sort_by_key(|t| (status(t).is_none(), std::cmp::Reverse(status(t))))
+            }
+            Self::Context => tasks.sort_by_key(|t| (context(t).is_none(), context(t))),
+            Self::ContextReversed => {
+                tasks.sort_by_key(|t| (context(t).is_none(), std::cmp::Reverse(context(t))))
+            }
+            Self::Assignee => tasks.sort_by_key(|t| (assignee(t).is_none(), assignee(t))),
+            Self::AssigneeReversed => {
+                tasks.sort_by_key(|t| (assignee(t).is_none(), std::cmp::Reverse(assignee(t))))
             }
         }
     }
@@ -1144,15 +1201,17 @@ async fn load(
     } else if !tasks.is_empty() || kind != "project" {
         // Focus, context and search views are one flat list, optionally
         // split into sections.
-        let column_names: HashMap<i64, String> = match (kind == "project", project_id) {
-            (true, Some(p)) => core
-                .task_columns(p)
-                .await?
-                .into_iter()
-                .map(|c| (c.id, c.name))
-                .collect(),
-            _ => HashMap::new(),
-        };
+        let (column_names, column_order): (HashMap<i64, String>, HashMap<i64, usize>) =
+            match (kind == "project", project_id) {
+                (true, Some(p)) => {
+                    let columns = core.task_columns(p).await?;
+                    (
+                        columns.iter().map(|c| (c.id, c.name.clone())).collect(),
+                        columns.iter().enumerate().map(|(i, c)| (c.id, i)).collect(),
+                    )
+                }
+                _ => (HashMap::new(), HashMap::new()),
+            };
         let project_names: HashMap<i64, String> =
             projects.iter().map(|p| (p.id, p.name.clone())).collect();
         let mut options = vec![Group::None];
@@ -1196,7 +1255,10 @@ async fn load(
                 }),
             )
             .collect();
-        sort.apply(&mut tasks);
+        sort.apply(
+            &mut tasks,
+            &SortKeys { column_order: &column_order, contexts: &context_map },
+        );
         let cards: Vec<(&Task, CardSnap)> = tasks
             .iter()
             .map(|t| {
@@ -2224,7 +2286,7 @@ fn board_step(columns: &[Vec<i64>], cursor: i64, key: &str) -> Option<i64> {
 fn board_key(app: &AppWindow, ctx: &Rc<Ctx>, key: &str) {
     let ui = app.global::<TasksUi>();
     let rows: Vec<_> = ui.get_columns().iter().collect();
-    let columns: Vec<Vec<i64>> = rows
+    let mut columns: Vec<Vec<i64>> = rows
         .iter()
         .map(|c| {
             if c.collapsed {
@@ -2234,6 +2296,11 @@ fn board_key(app: &AppWindow, ctx: &Rc<Ctx>, key: &str) {
             }
         })
         .collect();
+    // The table is one list: Up and Down run through its groups in order.
+    let table = ui.get_table_view() && ui.get_group_menu().row_count() > 0 && !ui.get_timeline_mode();
+    if table {
+        columns = vec![columns.into_iter().flatten().collect()];
+    }
     let cursor = i64::from(ui.get_cursor());
     match key {
         "open" | "toggle" => {
@@ -2272,6 +2339,7 @@ pub(crate) fn apply_task_defaults(app: &AppWindow, settings: &rustmail_core::mod
             .unwrap_or(0) as i32,
     );
     ui.set_columns_index(i32::from(settings.task_project_columns == "simple"));
+    ui.set_calendar(settings.task_default_calendar.clone().into());
     ui.set_wip_index(match settings.task_default_wip_limit {
         3 => 1,
         5 => 2,
@@ -2323,6 +2391,13 @@ fn set_choice_indexes(ui: &TaskSettingsUi<'_>) {
     };
     ui.set_project_index(index_of(ui.get_project_choices(), ui.get_project()));
     ui.set_context_index(index_of(ui.get_context_choices(), ui.get_context()));
+    let keys = ui.get_calendar_keys();
+    let wanted = ui.get_calendar();
+    ui.set_calendar_index(
+        (1..keys.row_count())
+            .find(|i| keys.row_data(*i).as_ref() == Some(&wanted))
+            .unwrap_or(0) as i32,
+    );
 }
 
 /// Fill the project and context choices of the Tasks settings from the task
@@ -2342,11 +2417,12 @@ pub(crate) fn refresh_task_setting_choices(
             Ok::<_, rustmail_core::error::CoreError>((
                 core.task_projects().await?,
                 core.task_contexts().await?,
+                core.list_calendars(None).await.unwrap_or_default(),
             ))
         }
         .await;
         let _ = weak.upgrade_in_event_loop(move |app| {
-            let Ok((projects, contexts)) = loaded else { return };
+            let Ok((projects, contexts, calendars)) = loaded else { return };
             let list = |first: &str, names: Vec<String>| {
                 ModelRc::new(VecModel::from(
                     std::iter::once(first.to_owned())
@@ -2363,6 +2439,25 @@ pub(crate) fn refresh_task_setting_choices(
             ui.set_context_choices(list(
                 "No context",
                 contexts.into_iter().map(|c| c.name).collect(),
+            ));
+            let writable: Vec<_> = calendars
+                .iter()
+                .filter(|c| c.enabled && !c.read_only)
+                .collect();
+            let local_name = app.global::<TasksUi>().invoke_calendar_title("local".into());
+            ui.set_calendar_choices(list(
+                local_name.as_str(),
+                writable
+                    .iter()
+                    .map(|c| c.display_name.clone().unwrap_or_else(|| c.url.clone()))
+                    .collect(),
+            ));
+            ui.set_calendar_keys(list(
+                "",
+                writable
+                    .iter()
+                    .map(|c| format!("{}:{}", c.account_id, c.id))
+                    .collect(),
             ));
             set_choice_indexes(&ui);
         });
@@ -2549,8 +2644,17 @@ fn open_from_mail(ctx: &Rc<Ctx>, row_id: i32) {
                     c.display_name.clone().unwrap_or_else(|| c.url.clone()),
                 )
             }));
-            dialog.set_calendar_id("local".into());
-            dialog.set_calendar_name("Local calendar".into());
+            // The calendar chosen in Settings > Tasks, when it is still there
+            // (enabled and writable); the local calendar otherwise.
+            let wanted_calendar = defaults.get_calendar();
+            let default_calendar = calendar_entries
+                .iter()
+                .find(|e| !wanted_calendar.is_empty() && e.id == wanted_calendar)
+                .map_or(("local".to_owned(), "Local calendar".to_owned()), |e| {
+                    (e.id.to_string(), e.title.to_string())
+                });
+            dialog.set_calendar_id(default_calendar.0.into());
+            dialog.set_calendar_name(default_calendar.1.into());
             dialog.set_calendar_menu(ModelRc::new(VecModel::from(calendar_entries)));
             dialog.set_label_names("".into());
             dialog.set_label_menu(ModelRc::new(VecModel::from(
@@ -3789,6 +3893,63 @@ mod tests {
         // Focus lists have no board to switch to.
         let snap = load(&core, "focus:inbox", "", None, (None, None, true, Group::None, Sort::Manual, Extra::default())).await.unwrap();
         assert!(!snap.can_switch_view && !snap.list_mode);
+    }
+
+    #[tokio::test]
+    async fn the_flat_list_sorts_by_status_context_and_assignee_with_blanks_last() {
+        let (_tmp, core, sel) = board().await;
+        let snap = load(&core, &sel, "", None, (None, None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
+        let inbox = snap.columns[0].id;
+        let next = snap.columns[1].id;
+        for title in ["one", "two", "three"] {
+            run(&core, &sel, "add-task", &inbox.to_string(), title).await.unwrap();
+        }
+        let snap = load(&core, &sel, "", None, (None, None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
+        let id_of = |t: &str| snap.columns[0].cards.iter().find(|c| c.title == t).unwrap().id;
+        // "two" moves to the second column; "one" gets a context, "two" a later one.
+        run(&core, &sel, "card-menu", &id_of("two").to_string(), &format!("move:{next}")).await.unwrap();
+        let alpha = core.task_context_create("alpha".into()).await.unwrap().id;
+        let zulu = core.task_context_create("Zulu".into()).await.unwrap().id;
+        run(&core, &sel, "detail-context", &id_of("two").to_string(), &format!("ctx:{alpha}")).await.unwrap();
+        run(&core, &sel, "detail-context", &id_of("one").to_string(), &format!("ctx:{zulu}")).await.unwrap();
+        run(&core, &sel, "detail-assignee", &id_of("three").to_string(), "bob@example.org").await.unwrap();
+        run(&core, &sel, "detail-assignee", &id_of("one").to_string(), "alice@example.org").await.unwrap();
+
+        let order = |sort: Sort| {
+            let core = &core;
+            let sel = &sel;
+            async move {
+                let snap = load(core, sel, "", None, (None, None, true, Group::None, sort, Extra::default()))
+                    .await
+                    .unwrap();
+                snap.columns[0].cards.iter().map(|c| c.title.clone()).collect::<Vec<_>>()
+            }
+        };
+        // Inbox before Next actions, and the order flips.
+        assert_eq!(order(Sort::Status).await, ["one", "three", "two"]);
+        assert_eq!(order(Sort::StatusReversed).await, ["two", "one", "three"]);
+        // Context names ignore case; no context comes last either way.
+        assert_eq!(order(Sort::Context).await, ["two", "one", "three"]);
+        assert_eq!(order(Sort::ContextReversed).await, ["one", "two", "three"]);
+        // Assignees by name (the address when there is no name).
+        assert_eq!(order(Sort::Assignee).await, ["one", "three", "two"]);
+        assert_eq!(order(Sort::AssigneeReversed).await, ["three", "one", "two"]);
+        assert!(Sort::Status.chosen("status") == Sort::StatusReversed);
+        assert!(Sort::AssigneeReversed.chosen("assignee") == Sort::Assignee);
+        assert!(Sort::Context.chosen("due") == Sort::Due);
+    }
+
+    #[test]
+    fn up_and_down_run_through_the_groups_of_a_table() {
+        // The table flattens its groups into one list for the cursor.
+        let groups = vec![vec![1, 2], vec![3], vec![4, 5]];
+        let flat = vec![groups.into_iter().flatten().collect::<Vec<i64>>()];
+        assert_eq!(board_step(&flat, 2, "down"), Some(3));
+        assert_eq!(board_step(&flat, 3, "down"), Some(4));
+        assert_eq!(board_step(&flat, 4, "up"), Some(3));
+        assert_eq!(board_step(&flat, 5, "down"), Some(5));
+        assert_eq!(board_step(&flat, 99, "down"), Some(1));
+        assert_eq!(board_step(&flat, 3, "end"), Some(5));
     }
 
     #[tokio::test]

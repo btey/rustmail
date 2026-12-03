@@ -21,6 +21,12 @@ export global TaskSettingsUi {
     in-out property <int> columns-index: 0;
     // Task limit of Next actions in a new project: 0 none, 1 three, 2 five, 3 ten.
     in-out property <int> wip-index: 0;
+    // Calendar "Block time in Calendar" starts with: entry 0 is the local
+    // calendar; `calendar-keys` holds `<account>:<calendar>` per entry.
+    in-out property <[string]> calendar-choices: [];
+    in-out property <[string]> calendar-keys: [];
+    in-out property <string> calendar: "";
+    in-out property <int> calendar-index: 0;
     // Ctrl+Shift+<key> opens "New task from email"; empty = off. 0 K, 1 T, 2 off.
     in-out property <int> shortcut-index: 0;
     in-out property <string> shortcut-key: "k";
@@ -30,6 +36,7 @@ export global TaskSettingsUi {
     callback save-shortcut(int);
     callback save-columns(int);
     callback save-wip(int);
+    callback save-calendar(int);
     callback save-follow-up(int);
     callback save-archive(bool);
     callback save-project(int);

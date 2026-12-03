@@ -69,6 +69,7 @@ mod tests {
         s.task_default_status = "waiting".into();
         s.task_project_columns = "simple".into();
         s.task_default_wip_limit = 5;
+        s.task_default_calendar = "3:7".into();
         s.task_shortcut = "t".into();
         s.notifications_enabled = false;
         s.monochrome_sidebar_icons = true;
@@ -130,6 +131,7 @@ mod tests {
         assert_eq!(back.task_default_status, "waiting");
         assert_eq!(back.task_project_columns, "simple");
         assert_eq!(back.task_default_wip_limit, 5);
+        assert_eq!(back.task_default_calendar, "3:7");
         assert_eq!(back.task_shortcut, "t");
         assert!(!back.notifications_enabled);
         assert!(back.monochrome_sidebar_icons);
@@ -174,6 +176,7 @@ mod tests {
         assert!(!s.task_archive_on_create);
         assert!(!s.task_hide_completed && !s.task_compact_cards && !s.task_table_view);
         assert_eq!(s.task_default_wip_limit, 0);
+        assert!(s.task_default_calendar.is_empty());
         assert!(s.task_default_project.is_empty());
         assert!(s.task_default_context.is_empty());
         assert!(s.task_default_status.is_empty());

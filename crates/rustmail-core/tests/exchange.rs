@@ -100,8 +100,14 @@ fn message_json(m: &Msg) -> String {
         .find_map(|l| l.strip_prefix("X-Test-Flag-Due: "))
         .map(|due| format!(r#","dueDateTime":{{"dateTime":"{due}","timeZone":"UTC"}}"#))
         .unwrap_or_default();
+    // `X-Test-Received: <ISO UTC>` sets the time the server says it arrived.
+    let received = m
+        .raw
+        .lines()
+        .find_map(|l| l.strip_prefix("X-Test-Received: "))
+        .unwrap_or("2026-01-01T10:00:00Z");
     format!(
-        r#"{{"id":"{}","subject":"{}","isRead":{},"isDraft":false,"flag":{{"flagStatus":"{}"{due}}},"categories":[{}],"receivedDateTime":"2026-01-01T10:00:00Z","hasAttachments":false,"parentFolderId":"{}"}}"#,
+        r#"{{"id":"{}","subject":"{}","isRead":{},"isDraft":false,"flag":{{"flagStatus":"{}"{due}}},"categories":[{}],"receivedDateTime":"{received}","hasAttachments":false,"parentFolderId":"{}"}}"#,
         m.id,
         subject,
         m.read,
@@ -4603,4 +4609,277 @@ async fn contacts_that_cannot_be_read_are_shown_while_mail_still_syncs() {
     // Once they can be read again the error is gone.
     shared.lock().unwrap().contact_delta_status = 0;
     core.sync_now(Some(account.id)).await.unwrap();
+}
+
+#[tokio::test]
+async fn turning_flag_tasks_on_also_covers_mail_flagged_before() {
+    let due = (chrono::Utc::now() + chrono::Duration::days(3))
+        .format("%Y-%m-%dT%H:%M:%S.0000000")
+        .to_string();
+    let raw = mail("Flagged earlier", "a@example.org").replacen(
+        "Subject:",
+        &format!("X-Test-Flag-Due: {due}\r\nSubject:"),
+        1,
+    );
+    let flagged = Msg {
+        id: "F1".into(),
+        folder: "inbox",
+        read: false,
+        flagged: true,
+        categories: "",
+        raw,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let shared: Shared = Arc::new(Mutex::new(State {
+        messages: vec![flagged],
+        ..State::default()
+    }));
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    // The switch is off while the flagged mail is first cached.
+    let account = add_with(&core, settings(&base)).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(core.task_threads(None).await.unwrap().is_empty());
+    // A second sync changes nothing: flags already cached are not seen again.
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(core.task_threads(None).await.unwrap().is_empty());
+
+    // Switching it on reads the folders again, with no change on the server.
+    core.set_exchange_flag_reminders(account.id, true)
+        .await
+        .unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    let tasks = core.task_threads(None).await.unwrap();
+    assert_eq!(tasks.len(), 1, "{tasks:?}");
+    assert_eq!(tasks[0].title, "Flagged earlier");
+
+    // Switching it on again, or off, does not read everything again or make a
+    // second task.
+    core.set_exchange_flag_reminders(account.id, true)
+        .await
+        .unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert_eq!(core.task_threads(None).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn send_and_link_from_a_task_works_over_microsoft_365() {
+    use rustmail_core::tasks::{AfterSend, ColumnKind, NewTask};
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+
+    core.tasks_open().await.unwrap();
+    let project = core.task_projects().await.unwrap()[0].id;
+    let task = core
+        .task_create(NewTask {
+            project_id: project,
+            title: "Ask about the invoice".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let draft = core
+        .save_draft(SaveDraftArgs {
+            draft_id: None,
+            account_id: account.id,
+            from: None,
+            to: vec![Address {
+                name: None,
+                email: "to@example.com".into(),
+            }],
+            cc: vec![],
+            bcc: vec![],
+            subject: "Invoice question".into(),
+            body_text: "Could you check the invoice?".into(),
+            body_html: None,
+            mode: "new".into(),
+            in_reply_to_message_id: None,
+            attachments: vec![],
+        })
+        .await
+        .unwrap();
+    let queued = core
+        .task_send_and_link(
+            QueueSendArgs {
+                draft_id: draft,
+                send_at: None,
+            },
+            task.id,
+            AfterSend::Waiting,
+            Some(3),
+            None,
+        )
+        .await
+        .unwrap();
+    core.wait_for_send(queued.action_id).await.unwrap();
+    assert!(!seen(&shared, "sendMail").is_empty());
+
+    // The background waiter links the sent mail and moves the task.
+    wait_until("the sent mail to be linked to the task", async || {
+        core.task_links(task.id)
+            .await
+            .unwrap()
+            .iter()
+            .any(|l| l.link.kind == rustmail_core::tasks::LinkKind::MailSent)
+    })
+    .await;
+    let columns = core.task_columns(project).await.unwrap();
+    let waiting = columns
+        .iter()
+        .find(|c| c.kind == ColumnKind::Waiting)
+        .unwrap()
+        .id;
+    let after = core.task_get(task.id).await.unwrap();
+    assert_eq!(after.column_id, waiting);
+    assert!(after.follow_up_at.is_some());
+}
+
+#[tokio::test]
+async fn a_reply_over_microsoft_365_moves_the_waiting_task_back() {
+    use rustmail_core::tasks::{ColumnKind, TaskDraft, TaskPatch};
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    core.tasks_open().await.unwrap();
+
+    // A task waiting for an answer to the mail "One".
+    let thread_id: i64 = core
+        .db
+        .read(|conn| {
+            Ok(conn.query_row(
+                "SELECT thread_id FROM messages WHERE subject = 'One' LIMIT 1",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    let task = core
+        .task_create_from_thread(
+            thread_id,
+            TaskDraft {
+                title: None,
+                project_id: None,
+                status: ColumnKind::Waiting,
+                due_at: None,
+                context_id: None,
+                label_ids: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+    core.task_update(
+        task.id,
+        TaskPatch {
+            move_back_on_reply: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let project = core.task_projects().await.unwrap()[0].id;
+    let columns = core.task_columns(project).await.unwrap();
+    let kind_of = |column_id: i64| columns.iter().find(|c| c.id == column_id).unwrap().kind;
+    assert_eq!(
+        kind_of(core.task_get(task.id).await.unwrap().column_id),
+        ColumnKind::Waiting
+    );
+
+    // The answer arrives in the inbox, in the same conversation, dated a
+    // minute ahead so it counts as newer than the task's link.
+    let date = (chrono::Utc::now() + chrono::Duration::seconds(60)).to_rfc2822();
+    let received = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let reply = Msg {
+        id: "R1".into(),
+        folder: "inbox",
+        read: false,
+        flagged: false,
+        categories: "",
+        raw: format!(
+            "X-Test-Received: {received}\r\nFrom: a@example.org\r\nTo: me@example.org\r\nSubject: Re: One\r\nMessage-ID: <reply-one@example.org>\r\nIn-Reply-To: <One@example.org>\r\nReferences: <One@example.org>\r\nDate: {date}\r\n\r\nHere is the answer.\r\n"
+        ),
+    };
+    {
+        let mut state = shared.lock().unwrap();
+        state.messages.push(reply.clone());
+        state.pending.push(("inbox", message_json(&reply)));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    wait_until("the task to return to Next actions", async || {
+        kind_of(core.task_get(task.id).await.unwrap().column_id) == ColumnKind::Next
+    })
+    .await;
+    let activity = core.task_activity(task.id).await.unwrap();
+    assert!(
+        activity
+            .iter()
+            .any(|entry| entry.text.contains("Reply received")),
+        "{activity:?}"
+    );
+}
+
+#[tokio::test]
+async fn new_mail_over_microsoft_365_raises_one_notification_but_catch_up_stays_silent() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    // The first read of every folder is a catch-up: nothing is announced, even
+    // for unread mail.
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(core.due_notifications(10).await.unwrap().is_empty());
+
+    // Three arrivals: a person's unread mail, mail already read elsewhere, and
+    // mail in the Sent folder. Only the first is announced.
+    let received = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let with_time = |subject: &str, from: &str| {
+        mail(subject, from).replacen("From:", &format!("X-Test-Received: {received}\r\nFrom:"), 1)
+    };
+    let arrivals = vec![
+        Msg {
+            id: "N1".into(),
+            folder: "inbox",
+            read: false,
+            flagged: false,
+            categories: "",
+            raw: with_time("Fresh news", "carol@example.org"),
+        },
+        Msg {
+            id: "N2".into(),
+            folder: "inbox",
+            read: true,
+            flagged: false,
+            categories: "",
+            raw: with_time("Read on the phone", "dave@example.org"),
+        },
+        Msg {
+            id: "N3".into(),
+            folder: "sent",
+            read: false,
+            flagged: false,
+            categories: "",
+            raw: with_time("Sent from elsewhere", "me@example.org"),
+        },
+    ];
+    {
+        let mut state = shared.lock().unwrap();
+        for message in arrivals {
+            state.pending.push((message.folder, message_json(&message)));
+            state.messages.push(message);
+        }
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    let due = core.due_notifications(10).await.unwrap();
+    assert_eq!(due.len(), 1, "{due:?}");
+    // A second sync with nothing new announces nothing more.
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert_eq!(core.due_notifications(10).await.unwrap().len(), 1);
 }

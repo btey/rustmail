@@ -322,6 +322,15 @@ export global TasksUi {
     // The name of the fixed Assignee picker entries ("me" and "none").
     pure callback calendar-title(string) -> string;
     calendar-title(id) => { return @tr("Local calendar"); }
+    // What a screen reader says about a timeline bar besides its title.
+    pure public function bar-description(bar: TimelineBarRow) -> string {
+        return (bar.start-text != "" ? @tr("Starts {}", bar.start-text) + ". " : "")
+            + (bar.due-text != "" ? @tr("Due {}", bar.due-text) + ". " : "")
+            + (bar.progress > 0 ? @tr("{}% done", bar.progress) + ". " : "")
+            + (bar.late-days > 0 ? @tr("Overdue by {} days", bar.late-days) + ". " : "")
+            + (bar.no-reply-days >= 0 ? @tr("No reply · {}d", bar.no-reply-days) + ". " : "")
+            + (bar.done ? @tr("Done") + "." : "");
+    }
     pure callback assignee-title(string) -> string;
     assignee-title(id) => { return id == "me" ? @tr("Me") : id == "find" ? @tr("Find or add people…") : @tr("Unassigned"); }
     // The drawer header's menu: the card menu's moves, then these entries.
@@ -893,6 +902,7 @@ component TasksTimeline inherits Rectangle {
                 TouchArea {
                     accessible-role: button;
                     accessible-label: lrow.bar.title;
+                    accessible-description: TasksUi.bar-description(lrow.bar);
                     mouse-cursor: pointer;
                     // A sideways wheel or touchpad swipe over the grid moves the chart.
                     scroll-event(event) => {
@@ -1171,6 +1181,7 @@ component TasksTimeline inherits Rectangle {
                 body-touch := TouchArea {
                     accessible-role: button;
                     accessible-label: cell.bar.title;
+                    accessible-description: TasksUi.bar-description(cell.bar);
                     enabled: !cell.bar.group;
                     mouse-cursor: pointer;
                     pointer-event(event) => {
@@ -1941,7 +1952,10 @@ component TaskTableRow inherits Rectangle {
     in property <TaskCardRow> card;
     // The wide columns drop out on a narrow window so the title keeps its room.
     in property <bool> wide: true;
+    // The keyboard cursor is on this row.
+    in property <bool> cursor: false;
     callback open();
+    callback toggle-done();
     height: 34px;
     accessible-role: list-item;
     accessible-label: root.card.title;
@@ -1953,17 +1967,31 @@ component TaskTableRow inherits Rectangle {
     Rectangle {
         background: row-touch.has-hover ? AppTheme.selected-row : transparent;
         border-radius: 6px;
+        border-width: root.cursor ? 2px : 0px;
+        border-color: AppTheme.accent;
     }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 8px;
-        Text {
+        Rectangle {
             width: 16px;
-            text: root.card.done ? "✓" : "○";
-            color: root.card.done ? AppTheme.accent : AppTheme.secondary;
-            font-size: TypeScale.secondary;
-            vertical-alignment: center;
+            accessible-role: checkbox;
+            accessible-label: root.card.done ? @tr("Reopen task") : @tr("Complete task");
+            accessible-checked: root.card.done;
+            accessible-action-default => { root.toggle-done(); }
+            Text {
+                width: parent.width;
+                y: (parent.height - self.height) / 2;
+                text: root.card.done ? "✓" : "○";
+                color: root.card.done ? AppTheme.accent : AppTheme.secondary;
+                font-size: TypeScale.secondary;
+                horizontal-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggle-done(); }
+            }
         }
         Text {
             horizontal-stretch: 1;
@@ -2039,10 +2067,24 @@ component TaskTableHead inherits Rectangle {
     }
 }
 
-// The flat list as a table with a header: Title, Due and Priority order the
-// list (a second click reverses it); the other columns only show the cell.
+// The flat list as a table with a header: every column heading orders the
+// list (a second click reverses it). The arrow keys move a cursor over the
+// rows, Return opens a task and Space completes or reopens it.
 component TaskTable inherits Rectangle {
     private property <bool> wide: root.width >= 640px;
+    table-focus := FocusScope {
+      accessible-role: list;
+      accessible-label: @tr("Task table");
+      changed has-focus => { TasksUi.board-focused = self.has-focus; }
+      key-pressed(event) => {
+        if event.text == Key.UpArrow { TasksUi.command("board-key", "up", ""); return accept; }
+        if event.text == Key.DownArrow { TasksUi.command("board-key", "down", ""); return accept; }
+        if event.text == Key.Home { TasksUi.command("board-key", "home", ""); return accept; }
+        if event.text == Key.End { TasksUi.command("board-key", "end", ""); return accept; }
+        if event.text == Key.Return { TasksUi.command("board-key", "open", ""); return accept; }
+        if event.text == " " { TasksUi.command("board-key", "toggle", ""); return accept; }
+        return reject;
+      }
     VerticalLayout {
         spacing: 4px;
         HorizontalLayout {
@@ -2052,11 +2094,11 @@ component TaskTable inherits Rectangle {
             spacing: 8px;
             Rectangle { width: 16px; }
             TaskTableHead { horizontal-stretch: 1; token: "title"; text: @tr("Title"); sortable: true; }
-            if root.wide : TaskTableHead { width: 110px; token: "status"; text: @tr("Status"); sortable: false; }
+            if root.wide : TaskTableHead { width: 110px; token: "status"; text: @tr("Status"); sortable: true; }
             TaskTableHead { width: 86px; token: "due"; text: @tr("Due"); sortable: true; }
             TaskTableHead { width: 64px; token: "priority"; text: @tr("Priority"); sortable: true; }
-            if root.wide : TaskTableHead { width: 110px; token: "context"; text: @tr("Context"); sortable: false; }
-            if root.wide : TaskTableHead { width: 100px; token: "assignee"; text: @tr("Assignee"); sortable: false; }
+            if root.wide : TaskTableHead { width: 110px; token: "context"; text: @tr("Context"); sortable: true; }
+            if root.wide : TaskTableHead { width: 100px; token: "assignee"; text: @tr("Assignee"); sortable: true; }
         }
         ScrollView {
             vertical-stretch: 1;
@@ -2080,11 +2122,14 @@ component TaskTable inherits Rectangle {
                     for card in group.cards : TaskTableRow {
                         card: card;
                         wide: root.wide;
-                        open => { TasksUi.command("open", "" + card.id, ""); }
+                        cursor: TasksUi.board-focused && TasksUi.cursor == card.id;
+                        open => { TasksUi.cursor = card.id; table-focus.focus(); TasksUi.command("open", "" + card.id, ""); }
+                        toggle-done => { TasksUi.command(card.done ? "reopen" : "complete", "" + card.id, ""); }
                     }
                 }
             }
         }
+    }
     }
 }
 

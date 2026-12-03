@@ -1280,6 +1280,17 @@ export component SettingsDialog inherits Rectangle {
                                         description-color: root.faint-text;
                                         selected(index, value) => { TaskSettingsUi.save-wip(index); }
                                     }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Calendar for blocked time");
+                                        description: @tr("The calendar “Block time in Calendar” starts with when you make a task from email.");
+                                        choices: TaskSettingsUi.calendar-choices;
+                                        selected-index: TaskSettingsUi.calendar-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { TaskSettingsUi.save-calendar(index); }
+                                    }
                                 }
                             }
 
