@@ -305,8 +305,48 @@ Protocol decision (signed off by the user: "implement as much as possible in one
 
 Open questions to settle first: (1) the app registration for Rustmail (a multi-tenant public client with the delegated Graph permissions above, so enterprise admins can approve it once; until then the client ID setting is required), (2) whether to require the user's own client ID for tenants that block third-party apps, and what the setup form says when sign-in fails with "needs admin approval", (3) the size and age limits of the offline store and how it shows in Settings > Data, (4) whether Exchange on-premises (EWS only) is out of scope: yes unless asked, since EWS is the protocol being retired.
 
-## Gaps worth closing (recorded 2026-12-02, after round 31)
+## Gaps worth closing (recorded 2026-12-02, refreshed 2026-12-03 after round 36)
 Gathered from the limits recorded in the phases and rounds above. Only gaps with pending **code** that would complete a feature that already exists are listed; each is a candidate for a round. Verification gaps (nothing seen on screen, nothing run against a real server) are in the last group. Counting the open `- [ ]` lines and the `partial` table rows elsewhere in this file, about 12 and 33 remain; this section is the shortlist of what is worth doing, not a replacement for them.
+
+### Pending code gaps at a glance (the list to follow; tick a line when it is done and say which round did it)
+Detail and limits for each are in the groups A to F below and in the round entries. Numbers are stable: do not renumber, add new gaps at the end of their group.
+
+*Mail and local storage*
+- [ ] G1. Local mail keeps a second cached copy of every message (readers of `raw_path` must resolve the file through the folder format first).
+- [ ] G2. `.claws_mark` for Maildir and mbox is unchecked (no Claws source offline).
+- [ ] G3. The move-undo bar is not offered for a drop on a sidebar folder.
+
+*News (NNTP)*
+- [ ] G4. Composer: Newsgroups field, cancel/supersede, private reply for `Followup-To: poster`.
+- [ ] G5. Group browser: more than 300 rows, keyboard navigation.
+- [ ] G6. Subscriptions screen for an existing news account.
+- [ ] G7. `.newsrc` import and export keep no read ranges.
+
+*Tasks*
+- [ ] G8. Table: edit status, context, assignee and priority cells in place; remember column widths.
+- [ ] G9. CalDAV task sync rewrites the whole server object (loses `VALARM`, location, URL, parent links); repeating tasks (`RRULE`) are skipped.
+- [ ] G10. Contexts, assignees, dependencies and follow-ups do not sync over CalDAV.
+- [ ] G11. A CalDAV list cannot be mapped into an existing project; only one list at a time.
+- [ ] G12. No task sync for Google or Microsoft 365.
+- [ ] G13. Microsoft 365 flags without a due date, or with one in the past, make no task.
+
+*Exchange Online*
+- [ ] G14. Send idempotency is opt-in only (default `sendMail` cannot tell a lost answer from a lost request).
+- [ ] G15. No push notifications (needs a public endpoint); polling stays.
+
+*Network and security*
+- [ ] G16. Sign-in proxy per account; JMAP through a proxy; AI, files, WebDAV, link previews and unsubscribe traffic still go direct.
+- [ ] G17. IMAP CRAM-MD5 / DIGEST-MD5.
+- [ ] G18. Phase 4 privacy: inline PGP with attachments or HTML-only bodies, more than the first armored block, automatic decrypt on open.
+
+*Large feature*
+- [ ] G19. Phase 13, Exchange ActiveSync (about 10 rounds, not started).
+
+*Not code, but the biggest risk (group F)*
+- [ ] V1. Nearly every UI since round 17 never seen on screen.
+- [ ] V2. Nothing run against a real Microsoft 365 tenant, CalDAV server, JMAP, POP3 or news server.
+- [ ] V3. Native-speaker review of de, es, fr, tr.
+- [ ] V4. CI: macOS lint and the macOS Apple silicon package are often cancelled because GitHub has no arm64 runner free (round 36's package build: every platform passed except Apple silicon, cancelled three times before any step ran; re-run it later).
 
 **A. Mail between accounts and local storage (rounds 28 to 33)**
 - [x] "Copy to / Move to local folder…" in a message's menu in the mail list (round 32), in the reading pane's More menu and for the checked messages in the bulk menu (round 33; the same popup, `LocalFolderPickerUi.bulk` / `open-requested`).
@@ -327,7 +367,7 @@ Gathered from the limits recorded in the phases and rounds above. Only gaps with
 - [x] Default calendar for blocked time (round 34: Settings > General > Tasks > "Calendar for blocked time"; the calendar choice in the task dialog already existed).
 - [x] Table view: round 35 added inline editing (double-click the title or the due date, or press F2 on the cursor row for the title and Shift+F2 for the due date; Return saves, Escape or leaving the field cancels, an empty title changes nothing, a due date is `YYYY-MM-DD`, empty clears it; commands `rename` and `detail-due`, test `a_title_and_a_due_date_typed_into_the_table_are_saved`) and resizable columns (drag the handle at the right edge of the Status, Due, Priority, Context or Assignee heading; between 48 and 280 px; not remembered after the app closes; the title column takes what is left). Not done: editing the status, context, assignee or priority cells in place (use the drawer), and a text_fit state for the narrow table. Round 34 added sorting by status, context and assignee (the headings; a blank always comes last), the done toggle in the first cell and keyboard navigation (Up, Down, Home, End, Return opens, Space completes or reopens; a cursor row with an accent border; the focused row is not scrolled into view).
 - [x] Accessibility: the board already had keyboard navigation (Phase 11) and the table now has it too; screen-reader descriptions of the timeline bars (dates, progress, days late, days without a reply) added in round 34. Limits: not tried with a real screen reader; round 35 added keyboard navigation of the timeline bars (the timeline takes focus when it opens; Up, Down, Home and End select a task bar and skip group rows, the chart scrolls to it, Return opens the task, Escape clears the selection, Left and Right still move its dates; test `timeline_keys_walk_over_the_task_bars_and_skip_group_rows`); not tried on screen or with a real screen reader.
-- [x] Optional task sync through CalDAV VTODO (Phase 11): done in round 36 for generic CalDAV servers (see the Round 36 entry). **Still open:** a run against a real server (Nextcloud, Radicale, Baikal, Fastmail, iCloud), contexts/assignees/dependencies/follow-ups do not sync, repeating tasks are not imported, a UI that picks more than one list at a time.
+- [x] Optional task sync through CalDAV VTODO (Phase 11): done in round 36 for generic CalDAV servers (see the Round 36 entry). **Still open (G9 to G12):** a run against a real server (Nextcloud, Radicale, Baikal, Fastmail, iCloud); editing a task here rewrites the whole server object and drops `VALARM` reminders, location and URL; repeating tasks are not imported; contexts/assignees/dependencies/follow-ups do not sync; a UI that picks more than one list at a time.
 - [x] A mail that was flagged before "Flag reminders" was turned on is now revisited (round 34): turning the switch on drops the saved delta links so the next sync reads every folder again (messages already stored are matched by their Graph id, nothing is downloaded twice), and flagged mail with a future due date gets its task. Limits: the re-read follows the account's mail history window; flags without a due date or with a due date in the past still make no task; a cleared flag finishes its task only with the "Clearing a flag finishes its task" switch.
 
 **D. Exchange Online (Phase 12)**
@@ -344,7 +384,7 @@ Gathered from the limits recorded in the phases and rounds above. Only gaps with
 - [ ] Nearly every UI built since round 17 has never been seen on screen (use the `run-app` skill with a throwaway profile).
 - [ ] No Microsoft 365 tenant, JMAP, POP3, news, Dovecot, mutt, nmh or Claws run beyond fixtures and fake servers.
 - [ ] Native-speaker review of the de, es, fr and tr strings written by the agent.
-- [ ] macOS lint is cancelled on many CI runs because of runner capacity (not a code failure).
+- [ ] macOS lint is cancelled on many CI runs, and the macOS Apple silicon package of the round 36 build was cancelled three times, because of runner capacity (not a code failure; the other platform packages and the quality gate passed on `d6d4b95`).
 
 ## Other pending items
 - [x] RustRover's isolated-profile run configuration allows up to eight parallel Cargo build jobs; the repository default remains one for memory-constrained builds. No build speedup benchmark.
