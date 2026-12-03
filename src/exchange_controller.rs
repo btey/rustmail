@@ -301,6 +301,7 @@ pub(super) fn begin(
         let (past_days, future_days) = (days(ui.get_calendar_past()), days(ui.get_calendar_future()));
         let flag_reminders = ui.get_flag_reminders();
         let flag_clear_completes = ui.get_flag_clear_completes();
+        let send_through_draft = ui.get_send_through_draft();
         let limit_kb = days(ui.get_message_limit()).saturating_mul(1024);
         let body_days = days(ui.get_body_days());
         if unchanged {
@@ -336,6 +337,13 @@ pub(super) fn begin(
                     .await
                 {
                     tracing::warn!("could not save the flag clear switch: {error}");
+                }
+                if let Err(error) = core
+                    .file_core()
+                    .set_exchange_send_through_draft(account_id, send_through_draft)
+                    .await
+                {
+                    tracing::warn!("could not save the send switch: {error}");
                 }
                 if let Err(error) = core
                     .file_core()
@@ -542,6 +550,7 @@ pub(super) fn register(
                 ui.set_calendar_future(days(settings.calendar_future_days).into());
                 ui.set_flag_reminders(settings.flag_reminders);
                 ui.set_flag_clear_completes(settings.flag_clear_completes);
+                ui.set_send_through_draft(settings.send_through_draft);
                 ui.set_message_limit(days(settings.message_limit_kb.div_ceil(1024)).into());
                 ui.set_body_days(days(settings.body_days).into());
                 ui.set_force_sign_in(force);

@@ -1273,6 +1273,30 @@ fn states() -> Vec<State> {
             }]));
             app.set_active_view("tasks".into());
         }),
+        state("tasks table editing a due date", |app| {
+            tasks_fixture(app, false);
+            let tasks = app.global::<TasksUi>();
+            tasks.set_selection("focus:today".into());
+            tasks.set_title("".into());
+            tasks.set_list_mode(true);
+            tasks.set_table_view(true);
+            let first = tasks
+                .get_columns()
+                .row_data(0)
+                .and_then(|column| column.cards.row_data(0))
+                .map(|card| card.id)
+                .unwrap_or(-1);
+            tasks.set_table_edit_field("due".into());
+            tasks.set_table_edit_id(first);
+            tasks.set_group_menu(model(vec![ActionMenuEntry {
+                id: "sort:due".into(),
+                title: "Sort by due date".into(),
+                icon: Default::default(),
+                disabled: false,
+                destructive: false,
+            }]));
+            app.set_active_view("tasks".into());
+        }),
         state("tasks empty board", |app| {
             tasks_fixture(app, false);
             let tasks = app.global::<TasksUi>();

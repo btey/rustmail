@@ -9,8 +9,8 @@
 //! Tombstones are purged by [`TaskStore::purge_tombstones`] after a retention
 //! period. The user-visible `task_activity` history is separate.
 //!
-//! # Conflict policy (decided, not implemented)
-//! Per-field last-writer-wins by `updated_at`; a delete loses to a later edit
+//! # Conflict policy (decided; the whole-task form is in [`vtodo::resolve`])
+//! Last writer wins by `updated_at` / `LAST-MODIFIED`; a delete loses to a later edit
 //! of the same entity.
 //!
 //! # iCalendar VTODO mapping
@@ -26,6 +26,7 @@ mod api;
 pub mod position;
 mod store;
 pub mod transfer;
+pub mod vtodo;
 
 pub use store::SqliteTaskStore;
 

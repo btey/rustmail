@@ -1305,6 +1305,108 @@ impl GraphMail {
         Err(status_error(raw.status, &raw.body))
     }
 
+    /// The id of a draft in Drafts with this `Message-ID` header, if one is
+    /// there (a draft an earlier, interrupted attempt created).
+    pub async fn find_draft(&self, internet_message_id: &str) -> Result<Option<String>> {
+        let id = internet_message_id.trim();
+        if id.is_empty() || id.len() > 998 || id.chars().any(char::is_control) {
+            return Ok(None);
+        }
+        let mut url = self.endpoint(&["mailFolders", "drafts", "messages"]);
+        url.query_pairs_mut()
+            .append_pair(
+                "$filter",
+                &format!("internetMessageId eq '{}'", id.replace('\'', "''")),
+            )
+            .append_pair("$select", "id")
+            .append_pair("$top", "1");
+        let value = self.json(reqwest::Method::GET, url, None, &[]).await?;
+        Ok(value["value"]
+            .as_array()
+            .and_then(|items| items.first())
+            .and_then(|item| item["id"].as_str())
+            .map(str::to_owned))
+    }
+
+    /// Whether a draft is still a draft: `Some(true)` it is still in Drafts,
+    /// `Some(false)` Microsoft 365 took it (it left Drafts), `None` it no
+    /// longer exists under that id.
+    pub async fn draft_is_still_draft(&self, draft_id: &str) -> Result<Option<bool>> {
+        let mut url = self.endpoint(&["messages", draft_id]);
+        url.query_pairs_mut().append_pair("$select", "isDraft");
+        match self.json(reqwest::Method::GET, url, None, &[]).await {
+            Ok(value) => Ok(Some(value["isDraft"].as_bool().unwrap_or(true))),
+            Err(CoreError::NotFound(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Send a message through a server draft. The draft is created (or the
+    /// one an interrupted attempt left is reused), then sent. When the answer
+    /// to the send is lost, the draft says what happened: it has left Drafts
+    /// (sent), or it is still there after a few looks (not sent: the send is
+    /// repeated once, and a draft can be sent only once). Anything else stays
+    /// `SendUncertain` and is never repeated.
+    pub async fn send_via_draft(
+        &self,
+        raw_message: &[u8],
+        internet_message_id: Option<&str>,
+    ) -> Result<()> {
+        if raw_message.len() > MAX_SIMPLE_MIME_BYTES {
+            return Err(CoreError::Other(
+                "the message is too large to send through a draft in one request".into(),
+            ));
+        }
+        let existing = match internet_message_id {
+            Some(id) => self.find_draft(id).await.unwrap_or(None),
+            None => None,
+        };
+        let draft_id = match existing {
+            Some(id) => id,
+            None => self.create_draft_mime(raw_message).await?,
+        };
+        let mut resent = false;
+        loop {
+            let error = match self.send_draft(&draft_id).await {
+                Ok(()) => return Ok(()),
+                Err(CoreError::SendUncertain(note)) => note,
+                Err(other) => return Err(other),
+            };
+            // Look a few times: the send is processed after it is accepted.
+            let wait = Duration::from_secs(2).min(self.retry_cap);
+            let mut state = None;
+            for look in 0..3 {
+                if look > 0 {
+                    tokio::time::sleep(wait).await;
+                }
+                state = Some(self.draft_is_still_draft(&draft_id).await?);
+                if state != Some(Some(true)) {
+                    break;
+                }
+            }
+            match state.flatten() {
+                // Left Drafts: Microsoft 365 took it.
+                Some(false) => return Ok(()),
+                // Still a draft after every look: nothing was sent.
+                Some(true) if !resent => {
+                    resent = true;
+                    continue;
+                }
+                Some(true) => {
+                    return Err(CoreError::SendUncertain(format!(
+                        "{error}; the message is still in Drafts after a second try, so it was not sent"
+                    )));
+                }
+                // The id is gone: sent and moved, or deleted by someone.
+                None => {
+                    return Err(CoreError::SendUncertain(format!(
+                        "{error}; the draft no longer exists, check Sent Items"
+                    )));
+                }
+            }
+        }
+    }
+
     /// The contact folders of the mailbox (the default "Contacts" included).
     pub async fn contact_folders(&self) -> Result<Vec<(String, String)>> {
         let mut out = Vec::new();
@@ -2838,6 +2940,138 @@ mod tests {
         assert!(client.sent_copy_exists("<it's@example.org>").await.unwrap());
         assert!(!client.sent_copy_exists("").await.unwrap());
         assert_eq!(server.requests().len(), 1);
+    }
+
+    /// A fake server for a draft send: `send_replies` are the answers to
+    /// successive sends, `state_replies` the answers to the draft lookups.
+    async fn draft_server(
+        existing: Option<&'static str>,
+        send_replies: Vec<u16>,
+        still_draft: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        gone: bool,
+    ) -> FakeServer {
+        let sends = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        FakeServer::start(move |request| {
+            use std::sync::atomic::Ordering;
+            match (request.method.as_str(), request.path.as_str()) {
+                ("GET", "/graph/v1.0/me/mailFolders/drafts/messages") => match existing {
+                    Some(id) => Reply::json(200, &format!(r#"{{"value":[{{"id":"{id}"}}]}}"#)),
+                    None => Reply::json(200, r#"{"value":[]}"#),
+                },
+                ("POST", "/graph/v1.0/me/messages") => Reply::json(201, r#"{"id":"D1"}"#),
+                ("POST", "/graph/v1.0/me/messages/D1/send") => {
+                    let n = sends.fetch_add(1, Ordering::SeqCst);
+                    let status = send_replies.get(n).copied().unwrap_or(202);
+                    // The send that is accepted takes the draft out of Drafts.
+                    if status == 202 || status == 504 && n + 1 >= send_replies.len() {
+                        still_draft.store(false, Ordering::SeqCst);
+                    }
+                    Reply::empty(status)
+                }
+                ("GET", "/graph/v1.0/me/messages/D1") => {
+                    if gone {
+                        Reply::json(
+                            404,
+                            r#"{"error":{"code":"ErrorItemNotFound","message":"x"}}"#,
+                        )
+                    } else {
+                        let flag = still_draft.load(Ordering::SeqCst);
+                        Reply::json(200, &format!(r#"{{"isDraft":{flag}}}"#))
+                    }
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        })
+        .await
+    }
+
+    fn count(server: &FakeServer, suffix: &str) -> usize {
+        server
+            .requests()
+            .iter()
+            .filter(|r| r.method == "POST" && r.path.ends_with(suffix))
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_lost_answer_is_settled_by_the_draft_having_left_drafts() {
+        use std::sync::{Arc, atomic::AtomicBool};
+        // The send is processed, only its answer is lost (504, draft gone
+        // from Drafts): the message counts as sent and is not sent again.
+        let server = draft_server(None, vec![504], Arc::new(AtomicBool::new(true)), false).await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        client
+            .send_via_draft(b"From: a@b.c\r\nMessage-ID: <x@y>\r\n\r\nhi", Some("<x@y>"))
+            .await
+            .unwrap();
+        assert_eq!(count(&server, "/messages"), 1, "one draft is created");
+        assert_eq!(count(&server, "/send"), 1, "and sent once");
+    }
+
+    #[tokio::test]
+    async fn a_draft_that_is_still_a_draft_is_sent_once_more_and_only_once() {
+        use std::sync::{Arc, atomic::AtomicBool};
+        // The first send never took effect (the draft stays in Drafts after
+        // every look): the second send goes out and that is the end.
+        let flag = Arc::new(AtomicBool::new(true));
+        let server = draft_server(None, vec![504, 202], flag, false).await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        client
+            .send_via_draft(b"From: a@b.c\r\n\r\nhi", None)
+            .await
+            .unwrap();
+        assert_eq!(count(&server, "/send"), 2);
+        assert_eq!(count(&server, "/messages"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_draft_that_stays_in_drafts_after_a_second_try_is_reported_not_sent() {
+        use std::sync::{Arc, atomic::AtomicBool};
+        let server = draft_server(
+            None,
+            vec![504, 504, 504],
+            Arc::new(AtomicBool::new(true)),
+            false,
+        )
+        .await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        let error = client
+            .send_via_draft(b"From: a@b.c\r\n\r\nhi", None)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, CoreError::SendUncertain(note) if note.contains("still in Drafts")),
+            "{error}"
+        );
+        assert_eq!(count(&server, "/send"), 2, "a draft is sent at most twice");
+    }
+
+    #[tokio::test]
+    async fn a_vanished_draft_stays_uncertain_and_an_old_draft_is_reused() {
+        use std::sync::{Arc, atomic::AtomicBool};
+        let server = draft_server(None, vec![504], Arc::new(AtomicBool::new(true)), true).await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        let error = client
+            .send_via_draft(b"From: a@b.c\r\n\r\nhi", None)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CoreError::SendUncertain(_)), "{error}");
+        assert_eq!(count(&server, "/send"), 1);
+        // A draft an interrupted attempt left is reused, not created again.
+        let server = draft_server(
+            Some("D1"),
+            vec![202],
+            Arc::new(AtomicBool::new(true)),
+            false,
+        )
+        .await;
+        let client = client_for(&server, "");
+        client
+            .send_via_draft(b"From: a@b.c\r\nMessage-ID: <x@y>\r\n\r\nhi", Some("<x@y>"))
+            .await
+            .unwrap();
+        assert_eq!(count(&server, "/messages"), 0);
+        assert_eq!(count(&server, "/send"), 1);
     }
 
     #[tokio::test]

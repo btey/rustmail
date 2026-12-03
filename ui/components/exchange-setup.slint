@@ -41,6 +41,7 @@ export global ExchangeSetupUi {
     // ("" = no limit).
     in-out property <bool> flag-reminders: false;
     in-out property <bool> flag-clear-completes: false;
+    in-out property <bool> send-through-draft: false;
     in-out property <string> message-limit;
     in-out property <string> body-days;
     // "" (nothing running), "paste", "device" or "browser".
@@ -324,6 +325,16 @@ export component ExchangeSetupFields inherits VerticalBox {
         title-color: root.label-color;
         description-color: root.body-text;
         toggled(value) => { ExchangeSetupUi.flag-clear-completes = value; }
+    }
+    if ExchangeSetupUi.edit-account-id != 0 : SettingsSwitchRow {
+        enabled: root.enabled;
+        compact: true;
+        title: @tr("Send through a draft");
+        description: @tr("A lost answer while sending is then settled by the draft, so a message is neither lost nor sent twice. Slower; off by default.");
+        checked: ExchangeSetupUi.send-through-draft;
+        title-color: root.label-color;
+        description-color: root.body-text;
+        toggled(value) => { ExchangeSetupUi.send-through-draft = value; }
     }
     if ExchangeSetupUi.edit-account-id != 0 : FormField {
         enabled: root.enabled;

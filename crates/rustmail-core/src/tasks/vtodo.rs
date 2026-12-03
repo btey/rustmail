@@ -1,0 +1,548 @@
+//! iCalendar `VTODO` text for tasks (RFC 5545), in both directions, and the
+//! rule that settles a task changed on both sides.
+//!
+//! This is the mapping half of the optional CalDAV task sync (Phase 11). It
+//! touches no network and no database: [`VTodo::from_task`] builds the value,
+//! [`render`] writes it, [`parse`] reads a server's copy, [`resolve`] says
+//! which side wins. Nothing calls them from a sync loop yet (see ROADMAP).
+//!
+//! Mapping (see also the table in `tasks/mod.rs`):
+//! - title `SUMMARY`, description `DESCRIPTION`, start `DTSTART`, due `DUE`,
+//!   completion time `COMPLETED`, labels `CATEGORIES`, percentage
+//!   `PERCENT-COMPLETE`, `LAST-MODIFIED` from `updated_at`.
+//! - priority 3/2/1/0 (high to none) is `PRIORITY` 1/5/9/0; reading takes
+//!   1 to 4 as high, 5 as medium, 6 to 9 as low.
+//! - `STATUS` follows the column (Done is COMPLETED, Next and Waiting are
+//!   IN-PROCESS, the rest NEEDS-ACTION); the exact column kind is also kept in
+//!   `X-RUSTMAIL-COLUMN`, which wins when read back.
+//! - the checklist is one `X-RUSTMAIL-CHECKLIST:[x] text` line per item.
+//! - mail links are `X-RUSTMAIL-MAIL:<Message-ID>` lines (the link survives on
+//!   another device because it names the message, not a row).
+//!
+//! Times are UTC. Reading accepts `…Z`, floating `YYYYMMDDTHHMMSS` (taken as
+//! UTC) and `VALUE=DATE` (UTC midnight); a `TZID` is ignored, so a due time
+//! written in another zone can be off by that zone's offset.
+
+use super::{ColumnKind, Task};
+use crate::error::{CoreError, Result};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
+
+/// A task as iCalendar sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VTodo {
+    pub uid: String,
+    pub summary: String,
+    pub description: String,
+    pub start: Option<i64>,
+    pub due: Option<i64>,
+    pub completed: Option<i64>,
+    /// 0 none .. 3 highest, as in [`Task::priority`].
+    pub priority: i64,
+    pub percent: Option<i64>,
+    pub categories: Vec<String>,
+    /// `(done, text)` per checklist item.
+    pub checklist: Vec<(bool, String)>,
+    pub mail_ids: Vec<String>,
+    /// The column kind from `X-RUSTMAIL-COLUMN`, or the one `STATUS` implies.
+    pub column: Option<ColumnKind>,
+    pub last_modified: Option<i64>,
+}
+
+impl VTodo {
+    /// The VTODO of a task. `labels` are label names, `checklist` the items
+    /// in order, `mail_ids` the `Message-ID`s of its mail links.
+    pub fn from_task(
+        task: &Task,
+        column: ColumnKind,
+        labels: &[String],
+        checklist: &[(bool, String)],
+        mail_ids: &[String],
+    ) -> Self {
+        Self {
+            uid: task.uid.clone(),
+            summary: task.title.clone(),
+            description: task.description.clone(),
+            start: task.start_at,
+            due: task.due_at,
+            completed: task.completed_at,
+            priority: task.priority.clamp(0, 3),
+            percent: task.percent,
+            categories: labels.to_vec(),
+            checklist: checklist.to_vec(),
+            mail_ids: mail_ids.to_vec(),
+            column: Some(column),
+            last_modified: Some(task.updated_at),
+        }
+    }
+}
+
+fn status_of(column: Option<ColumnKind>, completed: bool) -> &'static str {
+    match column {
+        Some(ColumnKind::Done) => "COMPLETED",
+        Some(ColumnKind::Next | ColumnKind::Waiting) => "IN-PROCESS",
+        _ if completed => "COMPLETED",
+        _ => "NEEDS-ACTION",
+    }
+}
+
+fn column_of_status(status: &str) -> Option<ColumnKind> {
+    match status.to_ascii_uppercase().as_str() {
+        "COMPLETED" | "CANCELLED" => Some(ColumnKind::Done),
+        "IN-PROCESS" => Some(ColumnKind::Next),
+        "NEEDS-ACTION" => Some(ColumnKind::Inbox),
+        _ => None,
+    }
+}
+
+fn priority_out(priority: i64) -> u8 {
+    match priority {
+        3.. => 1,
+        2 => 5,
+        1 => 9,
+        _ => 0,
+    }
+}
+
+fn priority_in(value: i64) -> i64 {
+    match value {
+        1..=4 => 3,
+        5 => 2,
+        6..=9 => 1,
+        _ => 0,
+    }
+}
+
+fn stamp(ms: i64) -> String {
+    Utc.timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_default()
+        .format("%Y%m%dT%H%M%SZ")
+        .to_string()
+}
+
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            ';' => out.push_str("\\;"),
+            ',' => out.push_str("\\,"),
+            '\n' => out.push_str("\\n"),
+            '\r' => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('n' | 'N') => out.push('\n'),
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// Fold a line to 75 octets (RFC 5545 3.1), never inside a character.
+fn fold(line: &str) -> String {
+    let mut out = String::with_capacity(line.len() + line.len() / 70 * 3);
+    let mut width = 0;
+    for ch in line.chars() {
+        let size = ch.len_utf8();
+        if width + size > 75 {
+            out.push_str("\r\n ");
+            width = 1;
+        }
+        out.push(ch);
+        width += size;
+    }
+    out
+}
+
+fn unfold(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for raw in text.split('\n') {
+        let raw = raw.strip_suffix('\r').unwrap_or(raw);
+        if let Some(rest) = raw.strip_prefix([' ', '\t'])
+            && let Some(last) = lines.last_mut()
+        {
+            last.push_str(rest);
+        } else {
+            lines.push(raw.to_owned());
+        }
+    }
+    lines
+}
+
+/// The calendar text of one task, ready for a `PUT`.
+pub fn render(todo: &VTodo, product: &str) -> String {
+    let mut lines = vec![
+        "BEGIN:VCALENDAR".to_owned(),
+        "VERSION:2.0".to_owned(),
+        format!("PRODID:{}", escape(product)),
+        "BEGIN:VTODO".to_owned(),
+        format!("UID:{}", escape(&todo.uid)),
+        format!("DTSTAMP:{}", stamp(todo.last_modified.unwrap_or_default())),
+        format!("SUMMARY:{}", escape(&todo.summary)),
+    ];
+    if !todo.description.is_empty() {
+        lines.push(format!("DESCRIPTION:{}", escape(&todo.description)));
+    }
+    if let Some(ms) = todo.start {
+        lines.push(format!("DTSTART:{}", stamp(ms)));
+    }
+    if let Some(ms) = todo.due {
+        lines.push(format!("DUE:{}", stamp(ms)));
+    }
+    if let Some(ms) = todo.completed {
+        lines.push(format!("COMPLETED:{}", stamp(ms)));
+    }
+    if todo.priority > 0 {
+        lines.push(format!("PRIORITY:{}", priority_out(todo.priority)));
+    }
+    if let Some(percent) = todo.percent {
+        lines.push(format!("PERCENT-COMPLETE:{}", percent.clamp(0, 100)));
+    }
+    lines.push(format!(
+        "STATUS:{}",
+        status_of(todo.column, todo.completed.is_some())
+    ));
+    if !todo.categories.is_empty() {
+        let names: Vec<String> = todo.categories.iter().map(|name| escape(name)).collect();
+        lines.push(format!("CATEGORIES:{}", names.join(",")));
+    }
+    if let Some(ms) = todo.last_modified {
+        lines.push(format!("LAST-MODIFIED:{}", stamp(ms)));
+    }
+    if let Some(column) = todo.column {
+        lines.push(format!("X-RUSTMAIL-COLUMN:{}", column.as_str()));
+    }
+    for (done, text) in &todo.checklist {
+        let mark = if *done { "x" } else { " " };
+        lines.push(format!("X-RUSTMAIL-CHECKLIST:[{mark}] {}", escape(text)));
+    }
+    for id in &todo.mail_ids {
+        lines.push(format!("X-RUSTMAIL-MAIL:{}", escape(id)));
+    }
+    lines.push("END:VTODO".to_owned());
+    lines.push("END:VCALENDAR".to_owned());
+    let mut out = String::new();
+    for line in lines {
+        out.push_str(&fold(&line));
+        out.push_str("\r\n");
+    }
+    out
+}
+
+fn parse_time(params: &str, value: &str) -> Option<i64> {
+    let value = value.trim();
+    if params.to_ascii_uppercase().contains("VALUE=DATE") && !value.contains('T') {
+        let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
+        return Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis());
+    }
+    if let Some(utc) = value.strip_suffix('Z') {
+        let naive = NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok()?;
+        return Some(DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc).timestamp_millis());
+    }
+    if let Ok(naive) = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S") {
+        return Some(naive.and_utc().timestamp_millis());
+    }
+    let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
+    Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis())
+}
+
+fn split_categories(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => {
+                current.push('\\');
+                if let Some(next) = chars.next() {
+                    current.push(next);
+                }
+            }
+            ',' => out.push(std::mem::take(&mut current)),
+            other => current.push(other),
+        }
+    }
+    out.push(current);
+    out.into_iter()
+        .map(|name| unescape(&name).trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+const MAX_TEXT: usize = 64 * 1024;
+const MAX_ITEMS: usize = 500;
+
+/// Read the first VTODO of a calendar object. Properties this app does not
+/// know are skipped; a calendar with no VTODO or no UID is refused. Sub-
+/// components (alarms) are ignored.
+pub fn parse(text: &str) -> Result<VTodo> {
+    if text.len() > 4 * 1024 * 1024 {
+        return Err(CoreError::Other("the task file is too large".into()));
+    }
+    let mut todo = VTodo::default();
+    let mut inside = false;
+    let mut depth = 0usize;
+    let mut found = false;
+    let mut status_column = None;
+    for line in unfold(text) {
+        let upper = line.to_ascii_uppercase();
+        if upper == "BEGIN:VTODO" && !found {
+            inside = true;
+            found = true;
+            continue;
+        }
+        if inside && upper.starts_with("BEGIN:") {
+            depth += 1;
+            continue;
+        }
+        if inside && upper == "END:VTODO" && depth == 0 {
+            inside = false;
+            continue;
+        }
+        if inside && upper.starts_with("END:") {
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        if !inside || depth > 0 {
+            continue;
+        }
+        let Some((head, value)) = line.split_once(':') else {
+            continue;
+        };
+        let (name, params) = head.split_once(';').unwrap_or((head, ""));
+        let name = name.to_ascii_uppercase();
+        let cap = |text: String| -> String { text.chars().take(MAX_TEXT).collect() };
+        match name.as_str() {
+            "UID" => todo.uid = unescape(value).trim().to_owned(),
+            "SUMMARY" => todo.summary = cap(unescape(value)),
+            "DESCRIPTION" => todo.description = cap(unescape(value)),
+            "DTSTART" => todo.start = parse_time(params, value),
+            "DUE" => todo.due = parse_time(params, value),
+            "COMPLETED" => todo.completed = parse_time(params, value),
+            "LAST-MODIFIED" => todo.last_modified = parse_time(params, value),
+            "PRIORITY" => {
+                todo.priority = priority_in(value.trim().parse::<i64>().unwrap_or(0));
+            }
+            "PERCENT-COMPLETE" => {
+                todo.percent = value.trim().parse::<i64>().ok().map(|p| p.clamp(0, 100));
+            }
+            "STATUS" => status_column = column_of_status(value.trim()),
+            "CATEGORIES" => {
+                for name in split_categories(value) {
+                    if todo.categories.len() < MAX_ITEMS && !todo.categories.contains(&name) {
+                        todo.categories.push(name);
+                    }
+                }
+            }
+            "X-RUSTMAIL-COLUMN" => todo.column = ColumnKind::parse(value.trim()),
+            "X-RUSTMAIL-CHECKLIST" if todo.checklist.len() < MAX_ITEMS => {
+                let value = unescape(value);
+                let (done, rest) = if let Some(rest) = value.strip_prefix("[x] ") {
+                    (true, rest)
+                } else if let Some(rest) = value.strip_prefix("[ ] ") {
+                    (false, rest)
+                } else {
+                    (false, value.as_str())
+                };
+                todo.checklist.push((done, cap(rest.to_owned())));
+            }
+            "X-RUSTMAIL-MAIL" if todo.mail_ids.len() < MAX_ITEMS => {
+                let id = unescape(value).trim().to_owned();
+                if !id.is_empty() {
+                    todo.mail_ids.push(id);
+                }
+            }
+            _ => {}
+        }
+    }
+    if !found {
+        return Err(CoreError::Other("the calendar object has no task".into()));
+    }
+    if todo.uid.is_empty() {
+        return Err(CoreError::Other("the task has no UID".into()));
+    }
+    if todo.column.is_none() {
+        todo.column = status_column;
+    }
+    Ok(todo)
+}
+
+/// Which copy of a task changed on both sides is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Winner {
+    Local,
+    Remote,
+}
+
+/// The conflict policy (decided in `tasks/mod.rs`, applied here as the
+/// whole-task form of it): the copy changed last wins, a tie goes to the local
+/// copy so the next push makes the two equal, and an edit beats a delete that
+/// came before it. `None` means the copy is gone on that side.
+pub fn resolve(
+    local_updated_at: Option<i64>,
+    local_deleted_at: Option<i64>,
+    remote_last_modified: Option<i64>,
+    remote_deleted: bool,
+) -> Winner {
+    let local = local_deleted_at.or(local_updated_at).unwrap_or(0);
+    // A server copy with no LAST-MODIFIED is older than any local change.
+    let remote = if remote_deleted {
+        i64::MAX
+    } else {
+        remote_last_modified.unwrap_or(0)
+    };
+    if remote_deleted {
+        // The delete happened at an unknown time; the local edit wins only if
+        // the caller knows of an edit that is newer than the last sync, which
+        // it expresses by passing the delete's time as `remote_last_modified`.
+        return match remote_last_modified {
+            Some(deleted_at)
+                if local_deleted_at.is_none() && local_updated_at.unwrap_or(0) > deleted_at =>
+            {
+                Winner::Local
+            }
+            _ => Winner::Remote,
+        };
+    }
+    if remote > local {
+        Winner::Remote
+    } else {
+        Winner::Local
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tasks::TaskSource;
+
+    fn task() -> Task {
+        Task {
+            id: 1,
+            uid: "u-1".into(),
+            project_id: 1,
+            column_id: 2,
+            title: "Buy; milk, bread".into(),
+            description: "Line one\nLine two \\ done".into(),
+            due_at: Some(1_700_000_000_000),
+            start_at: Some(1_699_000_000_000),
+            priority: 3,
+            context_id: None,
+            assignee_email: None,
+            assignee_name: None,
+            position: "a".into(),
+            completed_at: None,
+            source: TaskSource::Manual,
+            created_at: 1,
+            updated_at: 1_700_000_100_000,
+            label_ids: vec![],
+            checklist_total: 0,
+            checklist_done: 0,
+            link_count: 0,
+            move_back_on_reply: false,
+            follow_up_at: None,
+            quick_capture: false,
+            percent: Some(40),
+        }
+    }
+
+    #[test]
+    fn a_task_survives_the_trip_through_calendar_text() {
+        let todo = VTodo::from_task(
+            &task(),
+            ColumnKind::Next,
+            &["Home, urgent".to_owned(), "Errands".to_owned()],
+            &[(true, "Milk".to_owned()), (false, "Bread; rye".to_owned())],
+            &["<abc@example.org>".to_owned()],
+        );
+        let text = render(&todo, "-//Rustmail//Tasks//EN");
+        assert!(text.contains("STATUS:IN-PROCESS"), "{text}");
+        assert!(text.contains("PRIORITY:1"), "{text}");
+        assert!(text.contains("DUE:20231114T221320Z"), "{text}");
+        assert!(text.lines().all(|line| line.len() <= 75), "{text}");
+        let back = parse(&text).unwrap();
+        assert_eq!(back, todo);
+    }
+
+    #[test]
+    fn long_lines_fold_and_unfold_without_breaking_a_character() {
+        let mut t = task();
+        t.title = "é".repeat(120);
+        let todo = VTodo::from_task(&t, ColumnKind::Inbox, &[], &[], &[]);
+        let text = render(&todo, "x");
+        assert!(text.contains("\r\n "), "folded");
+        assert_eq!(parse(&text).unwrap().summary, t.title);
+    }
+
+    #[test]
+    fn a_server_task_without_our_extensions_maps_by_status_and_priority() {
+        let text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:srv-9\r\nSUMMARY:Call\r\nDUE;VALUE=DATE:20240105\r\nPRIORITY:7\r\nSTATUS:COMPLETED\r\nCOMPLETED:20240104T101500Z\r\nCATEGORIES:Work,Phone\r\nBEGIN:VALARM\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        let todo = parse(text).unwrap();
+        assert_eq!(todo.uid, "srv-9");
+        assert_eq!(todo.priority, 1);
+        assert_eq!(todo.column, Some(ColumnKind::Done));
+        assert_eq!(todo.categories, ["Work", "Phone"]);
+        assert_eq!(todo.due, Some(1_704_412_800_000));
+        assert_eq!(todo.completed, Some(1_704_363_300_000));
+        // The alarm's TRIGGER is not read as a task property.
+        assert_eq!(todo.summary, "Call");
+    }
+
+    #[test]
+    fn priorities_map_both_ways() {
+        for (ours, theirs) in [(3, 1), (2, 5), (1, 9)] {
+            assert_eq!(priority_out(ours), theirs);
+            assert_eq!(priority_in(i64::from(theirs)), ours);
+        }
+        assert_eq!(priority_out(0), 0);
+        assert_eq!(priority_in(0), 0);
+        assert_eq!(priority_in(4), 3);
+    }
+
+    #[test]
+    fn a_calendar_without_a_task_or_uid_is_refused() {
+        assert!(
+            parse("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\nEND:VCALENDAR")
+                .is_err()
+        );
+        assert!(
+            parse("BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nSUMMARY:x\r\nEND:VTODO\r\nEND:VCALENDAR")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn the_copy_changed_last_wins_and_a_tie_goes_to_the_local_copy() {
+        assert_eq!(resolve(Some(10), None, Some(20), false), Winner::Remote);
+        assert_eq!(resolve(Some(30), None, Some(20), false), Winner::Local);
+        assert_eq!(resolve(Some(20), None, Some(20), false), Winner::Local);
+        // A server copy with no LAST-MODIFIED never beats a local change.
+        assert_eq!(resolve(Some(1), None, None, false), Winner::Local);
+        // A local delete is a change made at its own time.
+        assert_eq!(resolve(Some(10), Some(40), Some(30), false), Winner::Local);
+        assert_eq!(resolve(Some(10), Some(25), Some(30), false), Winner::Remote);
+    }
+
+    #[test]
+    fn an_edit_made_after_a_server_delete_beats_the_delete() {
+        // The server deleted the task at 20; a local edit at 30 keeps it.
+        assert_eq!(resolve(Some(30), None, Some(20), true), Winner::Local);
+        assert_eq!(resolve(Some(10), None, Some(20), true), Winner::Remote);
+        // No time known for the delete: the delete wins.
+        assert_eq!(resolve(Some(30), None, None, true), Winner::Remote);
+    }
+}

@@ -202,6 +202,9 @@ pub struct ExchangeSettings {
     /// A flag that was cleared in another program (not marked complete) also
     /// finishes the task that was made from it.
     pub flag_clear_completes: bool,
+    /// Send through a server draft instead of `sendMail`: a lost answer is then
+    /// settled by asking the draft whether it was sent (round 35).
+    pub send_through_draft: bool,
 }
 
 /// The proxy URL can carry the proxy login, so `Debug` shows only where it
@@ -238,6 +241,7 @@ impl std::fmt::Debug for ExchangeSettings {
             .field("body_days", &self.body_days)
             .field("flag_reminders", &self.flag_reminders)
             .field("flag_clear_completes", &self.flag_clear_completes)
+            .field("send_through_draft", &self.send_through_draft)
             .finish()
     }
 }
@@ -264,6 +268,7 @@ impl Default for ExchangeSettings {
             body_days: 0,
             flag_reminders: false,
             flag_clear_completes: false,
+            send_through_draft: false,
         }
     }
 }

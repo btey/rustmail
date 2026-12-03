@@ -1870,6 +1870,12 @@ pub(crate) fn register(
             }
             return;
         }
+        if action == "timeline-key" {
+            if let Some(app) = command.weak.upgrade() {
+                timeline_key(&app, a.as_str());
+            }
+            return;
+        }
         if action == "display" {
             if let Some(app) = command.weak.upgrade() {
                 let ui = app.global::<TasksUi>();
@@ -2278,6 +2284,47 @@ fn board_step(columns: &[Vec<i64>], cursor: i64, key: &str) -> Option<i64> {
             })
         }
         _ => Some(cursor),
+    }
+}
+
+/// The bar a timeline key lands on: `bars` are `(task id, is a group row)`
+/// in row order, `current` the selected row (-1 = none). Group rows are
+/// skipped; at either end the selection stays; with nothing selected any
+/// key lands on the first bar. `None` when the timeline has no task bar.
+fn timeline_step(bars: &[(i64, bool)], current: i32, key: &str) -> Option<usize> {
+    let tasks: Vec<usize> = bars
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, group))| !group)
+        .map(|(index, _)| index)
+        .collect();
+    let first = *tasks.first()?;
+    let Some(at) = usize::try_from(current)
+        .ok()
+        .and_then(|row| tasks.iter().position(|index| *index == row))
+    else {
+        return Some(first);
+    };
+    Some(match key {
+        "up" => tasks[at.saturating_sub(1)],
+        "down" => tasks[(at + 1).min(tasks.len() - 1)],
+        "home" => first,
+        "end" => *tasks.last()?,
+        _ => tasks[at],
+    })
+}
+
+/// A key pressed on the focused timeline: move the selected bar.
+fn timeline_key(app: &AppWindow, key: &str) {
+    let ui = app.global::<TasksUi>();
+    let bars: Vec<(i64, bool)> = ui
+        .get_timeline_bars()
+        .iter()
+        .map(|bar| (i64::from(bar.id), bar.group))
+        .collect();
+    if let Some(next) = timeline_step(&bars, ui.get_timeline_selected_index(), key) {
+        ui.set_timeline_selected(i32::try_from(bars[next].0).unwrap_or(-1));
+        ui.set_timeline_selected_index(i32::try_from(next).unwrap_or(-1));
     }
 }
 
@@ -3768,6 +3815,21 @@ async fn mutate(
             .await
             .map_err(err)?;
         }
+        // A title typed into a table cell; an empty one changes nothing.
+        "rename" => {
+            let title = b.trim();
+            if !title.is_empty() {
+                core.task_update(
+                    id.ok_or("bad task")?,
+                    TaskPatch {
+                        title: Some(title.to_owned()),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .map_err(err)?;
+            }
+        }
         "save-detail" => {
             let due = parse_due(args.get(3).map_or("", String::as_str))?;
             core.task_update(
@@ -4346,6 +4408,48 @@ mod tests {
         core.tasks_open().await.unwrap();
         let project = core.task_projects().await.unwrap()[0].id;
         (tmp, core, format!("project:{project}"))
+    }
+
+    #[test]
+    fn timeline_keys_walk_over_the_task_bars_and_skip_group_rows() {
+        // Row 0 and row 3 are group headings; the tasks are rows 1, 2 and 4.
+        let bars = [(0, true), (11, false), (12, false), (0, true), (14, false)];
+        assert_eq!(timeline_step(&bars, -1, "down"), Some(1));
+        assert_eq!(timeline_step(&bars, 1, "down"), Some(2));
+        assert_eq!(timeline_step(&bars, 2, "down"), Some(4));
+        assert_eq!(timeline_step(&bars, 4, "down"), Some(4));
+        assert_eq!(timeline_step(&bars, 4, "up"), Some(2));
+        assert_eq!(timeline_step(&bars, 1, "up"), Some(1));
+        assert_eq!(timeline_step(&bars, 2, "home"), Some(1));
+        assert_eq!(timeline_step(&bars, 1, "end"), Some(4));
+        // A selection that is gone (or a group row) falls back to the first bar.
+        assert_eq!(timeline_step(&bars, 3, "down"), Some(1));
+        assert_eq!(timeline_step(&[(0, true)], -1, "down"), None);
+        assert_eq!(timeline_step(&[], 0, "up"), None);
+    }
+
+    #[tokio::test]
+    async fn a_title_and_a_due_date_typed_into_the_table_are_saved() {
+        let (_tmp, core, sel) = board().await;
+        let snap = load(&core, &sel, "", None, (None, None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
+        let inbox = snap.columns[0].id.to_string();
+        run(&core, &sel, "add-task", &inbox, "draft").await.unwrap();
+        let snap = load(&core, &sel, "", None, (None, None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
+        let id = snap.columns[0].cards.iter().find(|c| c.title == "draft").unwrap().id.to_string();
+        run(&core, &sel, "rename", &id, "  Final report  ").await.unwrap();
+        // An empty title changes nothing.
+        run(&core, &sel, "rename", &id, "   ").await.unwrap();
+        run(&core, &sel, "detail-due", &id, "2026-12-24").await.unwrap();
+        let task = core.task_get(id.parse().unwrap()).await.unwrap();
+        assert_eq!(task.title, "Final report");
+        assert!(task.due_at.is_some());
+        // A bad date is refused and the old one stays.
+        assert!(run(&core, &sel, "detail-due", &id, "Christmas").await.is_err());
+        let task = core.task_get(id.parse().unwrap()).await.unwrap();
+        assert!(task.due_at.is_some());
+        // "none" clears it.
+        run(&core, &sel, "detail-due", &id, "none").await.unwrap();
+        assert!(core.task_get(id.parse().unwrap()).await.unwrap().due_at.is_none());
     }
 
     async fn run(core: &Core, sel: &str, action: &str, a: &str, b: &str) -> Result<(), String> {

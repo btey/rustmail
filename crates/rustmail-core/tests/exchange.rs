@@ -1765,6 +1765,81 @@ async fn a_sent_message_goes_through_send_mail_and_keeps_no_imap_copy() {
 }
 
 #[tokio::test]
+async fn with_the_draft_switch_on_a_message_is_created_as_a_draft_and_sent_from_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    core.set_exchange_send_through_draft(account.id, true)
+        .await
+        .unwrap();
+    let saved = core
+        .list_account_configs()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|c| c.id == account.id)
+        .unwrap()
+        .settings
+        .connection
+        .exchange;
+    assert!(saved.send_through_draft, "the setting is stored");
+    let draft = core
+        .save_draft(SaveDraftArgs {
+            draft_id: None,
+            account_id: account.id,
+            from: None,
+            to: vec![Address {
+                name: None,
+                email: "to@example.com".into(),
+            }],
+            cc: vec![],
+            bcc: vec![],
+            subject: "Through a draft".into(),
+            body_text: "hello".into(),
+            body_html: None,
+            mode: "new".into(),
+            in_reply_to_message_id: None,
+            attachments: vec![],
+        })
+        .await
+        .unwrap();
+    let queued = core
+        .queue_send(QueueSendArgs {
+            draft_id: draft,
+            send_at: None,
+        })
+        .await
+        .unwrap();
+    core.wait_for_send(queued.action_id).await.unwrap();
+    // A draft was created from the MIME and sent; sendMail was not used.
+    assert!(!log_has(&shared, "POST /graph/v1.0/me/sendMail"));
+    assert!(
+        log_has(&shared, "/messages/D"),
+        "the draft is sent by its id"
+    );
+    assert!(log_has(&shared, "/send"));
+    let created = shared
+        .lock()
+        .unwrap()
+        .log
+        .iter()
+        .find(|(l, _)| l.starts_with("POST /graph/v1.0/me/messages") && !l.contains("/send"))
+        .map(|(_, body)| body.clone())
+        .expect("a draft was created");
+    use base64::Engine;
+    let raw = String::from_utf8(
+        base64::engine::general_purpose::STANDARD
+            .decode(created.trim())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(raw.contains("Subject: Through a draft"), "{raw}");
+}
+
+#[tokio::test]
 async fn a_sign_in_that_graph_rejects_creates_no_account() {
     let temp = tempfile::tempdir().unwrap();
     let shared: Shared = Arc::default();

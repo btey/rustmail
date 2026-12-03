@@ -246,8 +246,24 @@ pub(crate) async fn send_raw(
     draft_id: i64,
     raw: &[u8],
 ) -> Result<()> {
+    // The send dispatcher keeps the account as it was when it started, so a
+    // setting changed since (the draft switch, the offline switch, the proxy)
+    // is read again from the database for every send.
+    let account_id = config.id;
+    let current = ctx
+        .db
+        .read(move |conn| crate::db::repo::accounts::get_config(conn, account_id))
+        .await
+        .ok()
+        .flatten();
+    let config = current.as_ref().unwrap_or(config);
     let sent = if raw.len() > client::MAX_SIMPLE_MIME_BYTES {
         draft::send_large(ctx, config, draft_id).await
+    } else if config.settings.connection.exchange.send_through_draft {
+        let message_id = header_value(raw, "message-id");
+        graph_for(ctx, config)?
+            .send_via_draft(raw, message_id.as_deref())
+            .await
     } else {
         graph_for(ctx, config)?.send_mime(raw).await
     };
