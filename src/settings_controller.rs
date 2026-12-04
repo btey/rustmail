@@ -20,18 +20,36 @@ fn apply_account_presentation_settings(
 }
 
 /// The key of a choice in the CalDAV task list row: `<account>|<url>|<name>`.
-fn task_sync_key(account_id: i64, list: &rustmail_core::tasks::TaskListChoice) -> String {
-    format!("{account_id}|{}|{}", list.url, list.name)
+/// A choice that maps the list into an existing project ends in `|<project id>`.
+fn task_sync_key(
+    account_id: i64,
+    list: &rustmail_core::tasks::TaskListChoice,
+    project: Option<i64>,
+) -> String {
+    match project {
+        Some(project) => format!("{account_id}|{}|{}|{project}", list.url, list.name),
+        None => format!("{account_id}|{}|{}", list.url, list.name),
+    }
 }
 
-fn parse_task_sync_key(key: &str) -> Option<(i64, rustmail_core::tasks::TaskListChoice)> {
+type TaskSyncChoice = (i64, rustmail_core::tasks::TaskListChoice, Option<i64>);
+
+fn parse_task_sync_key(key: &str) -> Option<TaskSyncChoice> {
     let mut parts = key.splitn(3, '|');
     let account_id = parts.next()?.parse().ok()?;
     let url = parts.next()?.to_owned();
-    let name = parts.next()?.to_owned();
+    let rest = parts.next()?;
+    // The name may hold `|`; a project id is the digits after the last one.
+    let (name, project) = match rest.rsplit_once('|') {
+        Some((name, id)) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
+            (name.to_owned(), id.parse().ok())
+        }
+        _ => (rest.to_owned(), None),
+    };
     (!url.is_empty()).then_some((
         account_id,
         rustmail_core::tasks::TaskListChoice { url, name },
+        project,
     ))
 }
 
@@ -48,6 +66,7 @@ fn show_task_sync(
     app: &AppWindow,
     accounts: &[rustmail_core::tasks::TaskSyncInfo],
     found: &[(rustmail_core::tasks::TaskSyncInfo, rustmail_core::tasks::TaskListChoice)],
+    projects: &[(i64, String)],
     status: Option<UiMessage>,
 ) {
     let ui = app.global::<TaskSettingsUi>();
@@ -57,15 +76,21 @@ fn show_task_sync(
     let mut selected = 0usize;
     let mut add = |account: &rustmail_core::tasks::TaskSyncInfo,
                    list: rustmail_core::tasks::TaskListChoice,
+                   project: Option<(i64, &str)>,
                    current: bool| {
-        let key = task_sync_key(account.account_id, &list);
+        let key = task_sync_key(account.account_id, &list, project.map(|(id, _)| id));
         if keys.contains(&key) {
             return;
         }
         if current && selected == 0 {
             selected = labels.len();
         }
-        labels.push(format!("{} · {}", account.email, list.name));
+        match project {
+            Some((_, project_name)) => {
+                labels.push(format!("{} · {} → {}", account.email, list.name, project_name));
+            }
+            None => labels.push(format!("{} · {}", account.email, list.name)),
+        }
         keys.push(key);
     };
     for account in accounts
@@ -76,10 +101,14 @@ fn show_task_sync(
             url: account.collection_url.clone(),
             name: account.collection_name.clone(),
         };
-        add(account, list, true);
+        add(account, list, None, true);
     }
     for (account, list) in found {
-        add(account, list.clone(), false);
+        add(account, list.clone(), None, false);
+        // Or fill a project that already exists with this list (a few offered).
+        for (id, name) in projects.iter().take(8) {
+            add(account, list.clone(), Some((*id, name.as_str())), false);
+        }
     }
     let model = |items: Vec<String>| {
         slint::ModelRc::new(slint::VecModel::from(
@@ -114,7 +143,7 @@ pub(crate) fn refresh_task_sync(
     let weak = app.as_weak();
     runtime.spawn(async move {
         let accounts = core.task_sync_accounts().await.unwrap_or_default();
-        let _ = weak.upgrade_in_event_loop(move |app| show_task_sync(&app, &accounts, &[], None));
+        let _ = weak.upgrade_in_event_loop(move |app| show_task_sync(&app, &accounts, &[], &[], None));
     });
 }
 
@@ -143,6 +172,7 @@ fn register_task_sync_callbacks(
         let weak = app.as_weak();
         runtime_for_find.spawn(async move {
             let accounts = core.task_sync_accounts().await;
+            let projects = core.task_sync_projects().await.unwrap_or_default();
             let mut found = Vec::new();
             let mut failure: Option<String> = None;
             if let Ok(accounts) = &accounts {
@@ -171,7 +201,13 @@ fn register_task_sync_callbacks(
                         found.len(),
                     ),
                 };
-                show_task_sync(&app, &accounts.unwrap_or_default(), &found, Some(status));
+                show_task_sync(
+                    &app,
+                    &accounts.unwrap_or_default(),
+                    &found,
+                    &projects,
+                    Some(status),
+                );
             });
         });
     });
@@ -202,14 +238,15 @@ fn register_task_sync_callbacks(
                 // "Not synced") stops the others.
                 for account in core.task_sync_accounts().await?.iter().filter(|account| {
                     account.enabled
-                        && !matches!(&chosen, Some((id, _)) if *id == account.account_id)
+                        && !matches!(&chosen, Some((id, ..)) if *id == account.account_id)
                 }) {
                     core.task_sync_set(account.account_id, None).await?;
                 }
                 Ok(match chosen {
-                    Some((account_id, list)) => {
+                    Some((account_id, list, project)) => {
                         let name = list.name.clone();
-                        core.task_sync_set(account_id, Some(list)).await?;
+                        core.task_sync_set_in_project(account_id, Some(list), project)
+                            .await?;
                         UiMessage::detail("Tasks of “{}” now sync with the server.", name)
                     }
                     None => UiMessage::plain("Task sync turned off. Your tasks stay here."),
@@ -221,7 +258,7 @@ fn register_task_sync_callbacks(
                 let status = result.unwrap_or_else(|error| {
                     UiMessage::detail("Could not change the task sync: {}", error)
                 });
-                show_task_sync(&app, &accounts, &[], Some(status));
+                show_task_sync(&app, &accounts, &[], &[], Some(status));
             });
         });
     });

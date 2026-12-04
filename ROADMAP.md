@@ -312,9 +312,9 @@ Gathered from the limits recorded in the phases and rounds above. Only gaps with
 Detail and limits for each are in the groups A to F below and in the round entries. Numbers are stable: do not renumber, add new gaps at the end of their group.
 
 *Mail and local storage*
-- [ ] G1. Local mail keeps a second cached copy of every message (readers of `raw_path` must resolve the file through the folder format first).
-- [ ] G2. `.claws_mark` for Maildir and mbox is unchecked (no Claws source offline).
-- [ ] G3. The move-undo bar is not offered for a drop on a sidebar folder.
+- [ ] G1. Not attempted in round 37 (looked at in rounds 33 and 34; touches every reader of `raw_path`). Local mail keeps a second cached copy of every message (readers of `raw_path` must resolve the file through the folder format first).
+- [ ] G2. Not attempted in round 37 (cannot be checked offline). `.claws_mark` for Maildir and mbox is unchecked (no Claws source offline).
+- [x] G3. Round 37: the move-undo bar is now offered for a drop on another account's sidebar folder (cross-account moves only; a same-account drop has no bar). No test of the hand-off itself; not seen on screen.
 
 *News (NNTP)*
 - [ ] G4. Composer: Newsgroups field, cancel/supersede, private reply for `Followup-To: poster`.
@@ -323,12 +323,12 @@ Detail and limits for each are in the groups A to F below and in the round entri
 - [ ] G7. `.newsrc` import and export keep no read ranges.
 
 *Tasks*
-- [ ] G8. Table: edit status, context, assignee and priority cells in place; remember column widths.
-- [ ] G9. CalDAV task sync rewrites the whole server object (loses `VALARM`, location, URL, parent links); repeating tasks (`RRULE`) are skipped.
-- [ ] G10. Contexts, assignees, dependencies and follow-ups do not sync over CalDAV.
-- [ ] G11. A CalDAV list cannot be mapped into an existing project; only one list at a time.
-- [ ] G12. No task sync for Google or Microsoft 365.
-- [ ] G13. Microsoft 365 flags without a due date, or with one in the past, make no task.
+- [x] G8. Round 37: double-click a Status/Priority/Context/Assignee cell (or S/P/C/A on the cursor row) opens a menu; column widths are saved (`Settings.task_table_widths`). Limits: not seen on screen; status menu lists only the open project's columns; widths not in settings export/import; assignee "Find" opens the drawer.
+- [x] G9. Round 37: the server's VTODO is kept (migration 028 `tasks.remote_ical`) and our fields are merged into it, so `VALARM`, location, URL and other properties survive; repeating tasks are imported as one task keeping their `RRULE`. Limits: completing a repeating task ends the series on the server; only the first VTODO of a file is read; a copy over 256 KiB is replaced, not merged; never run against a real server.
+- [x] G10. Round 37: context, assignee, follow-up and dependencies sync through `X-RUSTMAIL-*` and `RELATED-TO` lines; a missing line never clears local data. Limits: removal on the server is not applied here; co-assignees do not sync; no cycle check on pulled dependencies.
+- [ ] G11. Partly done in round 37: a list can be mapped into an existing project (`Core::task_sync_set_in_project`, up to 8 projects offered). Still open: only one list per account (primary key is `account_id`).
+- [ ] G12. No task sync for Google or Microsoft 365. Not attempted in round 37 (new provider APIs that cannot be tested here).
+- [x] G13. Round 37: with Flag reminders on, a flag with no due date makes a task without a date and a past one an overdue task (old flagged mail can create many tasks). Fake Graph server only.
 
 *Exchange Online*
 - [ ] G14. Send idempotency is opt-in only (default `sendMail` cannot tell a lost answer from a lost request).

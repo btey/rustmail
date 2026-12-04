@@ -2051,6 +2051,10 @@ pub struct Settings {
     /// Display menu: a flat list shows as a table instead of cards.
     #[serde(default)]
     pub task_table_view: bool,
+    /// Widths in pixels of the task table's status, due, priority, context
+    /// and assignee columns; empty (or not five values) = the defaults.
+    #[serde(default)]
+    pub task_table_widths: Vec<i32>,
     /// Calendars left out of the Tasks timeline's events lane (row ids; 0 is
     /// the local calendar).
     #[serde(default)]
@@ -2427,6 +2431,7 @@ impl Default for Settings {
             task_hide_completed: false,
             task_compact_cards: false,
             task_table_view: false,
+            task_table_widths: Vec::new(),
             task_timeline_hidden_calendars: Vec::new(),
             task_default_project: String::new(),
             task_default_context: String::new(),

@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-03 05:27+0000\n"
+"POT-Creation-Date: 2026-12-03 13:06+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -2225,7 +2225,7 @@ msgstr "Ajouter l’adresse d’expéditeur"
 #: ui/components/filter-rules.slint:375 ui/dialogs/folder-dialog.slint:128
 #: ui/dialogs/settings-dialog.slint:2164 ui/dialogs/settings-dialog.slint:2931
 #: ui/dialogs/settings-dialog.slint:3166 ui/views/contacts-view.slint:592
-#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:2999
+#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -2318,7 +2318,7 @@ msgstr "Enregistrer la signature"
 
 #: ui/components/account-mail-preferences.slint:209
 #: ui/components/filter-rules.slint:262 ui/views/contacts-view.slint:596
-#: ui/views/tasks-view.slint:3004
+#: ui/views/tasks-view.slint:3097
 msgid "Delete"
 msgstr "Supprimer"
 
@@ -2521,7 +2521,7 @@ msgstr "Exporter le message déchiffré"
 #: ui/components/account-mail-preferences.slint:296
 #: ui/dialogs/settings-dialog.slint:2746 ui/dialogs/settings-dialog.slint:3012
 #: ui/views/files-view.slint:519 ui/views/files-view.slint:685
-#: ui/views/tasks-view.slint:2757 ui/window-chrome.slint:211
+#: ui/views/tasks-view.slint:2850 ui/window-chrome.slint:211
 msgid "Close"
 msgstr "Fermer"
 
@@ -2853,7 +2853,7 @@ msgstr "Les filtres n’affectent que cet agenda."
 
 #: ui/components/calendar-agenda.slint:212 ui/components/calendar.slint:612
 #: ui/dialogs/task-from-mail-dialog.slint:182 ui/views/tasks-view.slint:307
-#: ui/views/tasks-view.slint:495 ui/views/tasks-view.slint:1085
+#: ui/views/tasks-view.slint:503 ui/views/tasks-view.slint:1093
 msgid "Today"
 msgstr "Aujourd’hui"
 
@@ -3028,7 +3028,7 @@ msgstr "Période précédente"
 msgid "Next period"
 msgstr "Période suivante"
 
-#: ui/components/calendar.slint:609 ui/views/tasks-view.slint:756
+#: ui/components/calendar.slint:609 ui/views/tasks-view.slint:764
 msgid "Week"
 msgstr "Semaine"
 
@@ -3158,7 +3158,7 @@ msgid "After sending, move task to"
 msgstr "Après l’envoi, déplacer la tâche vers"
 
 #: ui/components/composer-actions.slint:355
-#: ui/dialogs/settings-dialog.slint:564 ui/views/tasks-view.slint:497
+#: ui/dialogs/settings-dialog.slint:564 ui/views/tasks-view.slint:505
 msgid "Waiting for"
 msgstr "En attente de"
 
@@ -3167,8 +3167,8 @@ msgid "Stay in place"
 msgstr "Ne pas déplacer"
 
 #: ui/components/composer-actions.slint:355 ui/views/tasks-view.slint:332
-#: ui/views/tasks-view.slint:1711 ui/views/tasks-view.slint:3386
-#: ui/views/tasks-view.slint:3430 ui/views/tasks-view.slint:3475
+#: ui/views/tasks-view.slint:1719 ui/views/tasks-view.slint:3479
+#: ui/views/tasks-view.slint:3523 ui/views/tasks-view.slint:3568
 msgid "Done"
 msgstr "Terminé"
 
@@ -3228,7 +3228,7 @@ msgstr "HH:MM"
 msgid "Send time"
 msgstr "Heure d’envoi"
 
-#: ui/components/composer-actions.slint:505 ui/views/tasks-view.slint:3633
+#: ui/components/composer-actions.slint:505 ui/views/tasks-view.slint:3726
 msgid "Schedule"
 msgstr "Planifier"
 
@@ -3300,7 +3300,7 @@ msgstr "Le texte sélectionné ouvrira cette adresse."
 msgid "https://example.com"
 msgstr "https://exemple.fr"
 
-#: ui/components/composer-actions.slint:729 ui/views/tasks-view.slint:3527
+#: ui/components/composer-actions.slint:729 ui/views/tasks-view.slint:3620
 msgid "Remove link"
 msgstr "Retirer le lien"
 
@@ -4042,7 +4042,7 @@ msgid "Create task"
 msgstr "Créer une tâche"
 
 #: ui/components/filter-rules.slint:170 ui/components/sidebar.slint:239
-#: ui/views/tasks-view.slint:494
+#: ui/views/tasks-view.slint:502
 msgid "Inbox"
 msgstr "Boîte de réception"
 
@@ -4063,7 +4063,7 @@ msgid "Folder name, for example Receipts"
 msgstr "Nom du dossier, par exemple Reçus"
 
 #: ui/components/filter-rules.slint:199 ui/views/mail-reading-pane.slint:2185
-#: ui/views/tasks-view.slint:2969
+#: ui/views/tasks-view.slint:3062
 msgid "Label name"
 msgstr "Nom du libellé"
 
@@ -4161,7 +4161,7 @@ msgstr "Arrêter : ignorer les filtres suivants quand celui-ci correspond"
 msgid "Save changes"
 msgstr "Enregistrer les modifications"
 
-#: ui/components/filter-rules.slint:369 ui/views/tasks-view.slint:3855
+#: ui/components/filter-rules.slint:369 ui/views/tasks-view.slint:3948
 msgid "Add filter"
 msgstr "Ajouter un filtre"
 
@@ -4201,7 +4201,7 @@ msgstr "Chiffrement POP3"
 msgid "IMAP encryption"
 msgstr "Chiffrement IMAP"
 
-#: ui/components/mail-security-fields.slint:46 ui/views/tasks-view.slint:3065
+#: ui/components/mail-security-fields.slint:46 ui/views/tasks-view.slint:3158
 msgid "Automatic"
 msgstr "Automatique"
 
@@ -4545,7 +4545,7 @@ msgid "Important"
 msgstr "Important"
 
 #: ui/components/sidebar.slint:386 ui/components/sidebar.slint:541
-#: ui/views/tasks-view.slint:2828
+#: ui/views/tasks-view.slint:2921
 msgid "Labels"
 msgstr "Libellés"
 
@@ -4586,7 +4586,7 @@ msgstr "Afficher aujourd'hui"
 msgid "Tasks due: {}"
 msgstr "Tâches à faire : {}"
 
-#: ui/components/task-reply.slint:20 ui/views/tasks-view.slint:1882
+#: ui/components/task-reply.slint:20 ui/views/tasks-view.slint:1890
 msgid "Reply received"
 msgstr "Réponse reçue"
 
@@ -4751,7 +4751,7 @@ msgid "Revert"
 msgstr "Rétablir"
 
 #: ui/components/theme-editor.slint:773 ui/views/files-view.slint:621
-#: ui/views/tasks-view.slint:2987
+#: ui/views/tasks-view.slint:3080
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -4822,7 +4822,7 @@ msgid "thunderbird -file %f"
 msgstr "thunderbird -file %f"
 
 #: ui/components/workspace-navigation.slint:104
-#: ui/dialogs/settings-dialog.slint:2446 ui/views/tasks-view.slint:3466
+#: ui/dialogs/settings-dialog.slint:2446 ui/views/tasks-view.slint:3559
 msgid "Mail"
 msgstr "Courrier"
 
@@ -4952,7 +4952,7 @@ msgstr "RÉCURRENCE"
 msgid "ATTENDEES"
 msgstr "PARTICIPANTS"
 
-#: ui/dialogs/calendar-details-dialog.slint:192 ui/views/tasks-view.slint:3343
+#: ui/dialogs/calendar-details-dialog.slint:192 ui/views/tasks-view.slint:3436
 msgid "DESCRIPTION"
 msgstr "DESCRIPTION"
 
@@ -6962,8 +6962,8 @@ msgstr "Les comptes et les données des fournisseurs ne sont pas modifiés."
 msgid "Keep profile"
 msgstr "Garder le profil"
 
-#: ui/dialogs/task-from-mail-dialog.slint:114 ui/views/tasks-view.slint:2072
-#: ui/views/tasks-view.slint:2459
+#: ui/dialogs/task-from-mail-dialog.slint:114 ui/views/tasks-view.slint:2128
+#: ui/views/tasks-view.slint:2552
 msgid "Task title"
 msgstr "Titre de la tâche"
 
@@ -6997,11 +6997,11 @@ msgstr "Échéance"
 msgid "Tomorrow"
 msgstr "Demain"
 
-#: ui/dialogs/task-from-mail-dialog.slint:184 ui/views/tasks-view.slint:3122
+#: ui/dialogs/task-from-mail-dialog.slint:184 ui/views/tasks-view.slint:3215
 msgid "In a week"
 msgstr "Dans une semaine"
 
-#: ui/dialogs/task-from-mail-dialog.slint:185 ui/views/tasks-view.slint:3123
+#: ui/dialogs/task-from-mail-dialog.slint:185 ui/views/tasks-view.slint:3216
 msgid "No date"
 msgstr "Aucune date"
 
@@ -7009,7 +7009,7 @@ msgstr "Aucune date"
 msgid "Quick date"
 msgstr "Date rapide"
 
-#: ui/dialogs/task-from-mail-dialog.slint:193 ui/views/tasks-view.slint:3062
+#: ui/dialogs/task-from-mail-dialog.slint:193 ui/views/tasks-view.slint:3155
 msgid "Project"
 msgstr "Projet"
 
@@ -7017,7 +7017,8 @@ msgstr "Projet"
 msgid "Choose a project"
 msgstr "Choisir un projet"
 
-#: ui/dialogs/task-from-mail-dialog.slint:200 ui/views/tasks-view.slint:2260
+#: ui/dialogs/task-from-mail-dialog.slint:200 ui/views/tasks-view.slint:2229
+#: ui/views/tasks-view.slint:3156
 msgid "Context"
 msgstr "Contexte"
 
@@ -7029,7 +7030,7 @@ msgstr "Aucun contexte"
 msgid "Set context"
 msgstr "Définir le contexte"
 
-#: ui/dialogs/task-from-mail-dialog.slint:208 ui/views/tasks-view.slint:3049
+#: ui/dialogs/task-from-mail-dialog.slint:208 ui/views/tasks-view.slint:3142
 msgid "No labels"
 msgstr "Aucune étiquette"
 
@@ -7990,7 +7991,7 @@ msgid "Show original colors"
 msgstr "Afficher les couleurs d’origine"
 
 #: ui/views/mail-reading-pane.slint:547 ui/views/mail-reading-pane.slint:568
-#: ui/views/tasks-view.slint:2799
+#: ui/views/tasks-view.slint:2892
 msgid "Manage labels"
 msgstr "Gérer les libellés"
 
@@ -8018,7 +8019,7 @@ msgstr "Conversation suivante"
 msgid "Archive message"
 msgstr "Archiver le message"
 
-#: ui/views/mail-reading-pane.slint:1039 ui/views/tasks-view.slint:2838
+#: ui/views/mail-reading-pane.slint:1039 ui/views/tasks-view.slint:2931
 msgid "Search labels"
 msgstr "Rechercher des libellés"
 
@@ -8031,15 +8032,15 @@ msgid "Smart category"
 msgstr "Catégorie intelligente"
 
 #: ui/views/mail-reading-pane.slint:1136 ui/views/mail-reading-pane.slint:2178
-#: ui/views/tasks-view.slint:2957
+#: ui/views/tasks-view.slint:3050
 msgid "Edit label"
 msgstr "Modifier le libellé"
 
-#: ui/views/mail-reading-pane.slint:1153 ui/views/tasks-view.slint:2922
+#: ui/views/mail-reading-pane.slint:1153 ui/views/tasks-view.slint:3015
 msgid "No matching labels"
 msgstr "Aucun libellé correspondant"
 
-#: ui/views/mail-reading-pane.slint:1165 ui/views/tasks-view.slint:2932
+#: ui/views/mail-reading-pane.slint:1165 ui/views/tasks-view.slint:3025
 msgid "Create label…"
 msgstr "Créer un libellé…"
 
@@ -8298,7 +8299,7 @@ msgstr "Trier par priorité"
 msgid "Sort by title"
 msgstr "Trier par titre"
 
-#: ui/views/tasks-view.slint:306 ui/views/tasks-view.slint:1498
+#: ui/views/tasks-view.slint:306 ui/views/tasks-view.slint:1506
 msgid "Overdue"
 msgstr "En retard"
 
@@ -8322,7 +8323,7 @@ msgstr "Sans étiquette"
 msgid "Starts {}"
 msgstr "Début {}"
 
-#: ui/views/tasks-view.slint:328 ui/views/tasks-view.slint:1713
+#: ui/views/tasks-view.slint:328 ui/views/tasks-view.slint:1721
 msgid "Due {}"
 msgstr "Échéance {}"
 
@@ -8334,12 +8335,12 @@ msgstr "{} % terminé"
 msgid "Overdue by {} days"
 msgstr "En retard de {} j"
 
-#: ui/views/tasks-view.slint:331 ui/views/tasks-view.slint:1162
-#: ui/views/tasks-view.slint:1715
+#: ui/views/tasks-view.slint:331 ui/views/tasks-view.slint:1170
+#: ui/views/tasks-view.slint:1723
 msgid "No reply · {}d"
 msgstr "Sans réponse · {} j"
 
-#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3280
+#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3373
 msgid "Me"
 msgstr "Moi"
 
@@ -8347,15 +8348,15 @@ msgstr "Moi"
 msgid "Find or add people…"
 msgstr "Trouver ou ajouter des personnes…"
 
-#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3064
+#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3157
 msgid "Unassigned"
 msgstr "Non assignée"
 
-#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1714
+#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1722
 msgid "High priority"
 msgstr "Priorité haute"
 
-#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1791
+#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1799
 msgid "Delete task"
 msgstr "Supprimer la tâche"
 
@@ -8423,591 +8424,596 @@ msgstr "Déplacée vers En attente de : e-mail envoyé"
 msgid "Moved back to Next actions: a reply arrived"
 msgstr "Retour à Prochaines actions : une réponse est arrivée"
 
-#: ui/views/tasks-view.slint:496
+#: ui/views/tasks-view.slint:504
 msgid "Upcoming"
 msgstr "À venir"
 
-#: ui/views/tasks-view.slint:498 ui/views/tasks-view.slint:1917
+#: ui/views/tasks-view.slint:506 ui/views/tasks-view.slint:1925
 msgid "From email"
 msgstr "Depuis un e-mail"
 
-#: ui/views/tasks-view.slint:499
+#: ui/views/tasks-view.slint:507
 msgid "Someday / Maybe"
 msgstr "Un jour / Peut-être"
 
-#: ui/views/tasks-view.slint:746
+#: ui/views/tasks-view.slint:754
 msgid "{} without dates"
 msgstr "{} sans dates"
 
-#: ui/views/tasks-view.slint:747
+#: ui/views/tasks-view.slint:755
 msgid "{} more tasks not shown"
 msgstr "{} tâches de plus non affichées"
 
-#: ui/views/tasks-view.slint:755
+#: ui/views/tasks-view.slint:763
 msgid "Day"
 msgstr "Jour"
 
-#: ui/views/tasks-view.slint:771
+#: ui/views/tasks-view.slint:779
 msgid "Calendar events"
 msgstr "Événements"
 
-#: ui/views/tasks-view.slint:789
+#: ui/views/tasks-view.slint:797
 msgid "Calendars shown"
 msgstr "Agendas affichés"
 
-#: ui/views/tasks-view.slint:795
+#: ui/views/tasks-view.slint:803
 msgid "Dependencies"
 msgstr "Dépendances"
 
-#: ui/views/tasks-view.slint:816
+#: ui/views/tasks-view.slint:824
 msgid "Previous week"
 msgstr "Semaine précédente"
 
-#: ui/views/tasks-view.slint:823
+#: ui/views/tasks-view.slint:831
 msgid "Next week"
 msgstr "Semaine suivante"
 
-#: ui/views/tasks-view.slint:840
+#: ui/views/tasks-view.slint:848
 msgid "TASK"
 msgstr "TÂCHE"
 
-#: ui/views/tasks-view.slint:841
+#: ui/views/tasks-view.slint:849
 msgid "START"
 msgstr "DÉBUT"
 
-#: ui/views/tasks-view.slint:842
+#: ui/views/tasks-view.slint:850
 msgid "DUE"
 msgstr "ÉCHÉANCE"
 
-#: ui/views/tasks-view.slint:843
+#: ui/views/tasks-view.slint:851
 msgid "LINKS"
 msgstr "LIENS"
 
-#: ui/views/tasks-view.slint:873
+#: ui/views/tasks-view.slint:881
 msgid "CALENDAR EVENTS (+{} more)"
 msgstr "ÉVÉNEMENTS DU CALENDRIER (+{} de plus)"
 
-#: ui/views/tasks-view.slint:873
+#: ui/views/tasks-view.slint:881
 msgid "CALENDAR EVENTS"
 msgstr "ÉVÉNEMENTS DU CALENDRIER"
 
-#: ui/views/tasks-view.slint:1153 ui/views/tasks-view.slint:1386
+#: ui/views/tasks-view.slint:1161 ui/views/tasks-view.slint:1394
 msgid "{} days late"
 msgstr "{} jours de retard"
 
-#: ui/views/tasks-view.slint:1385
+#: ui/views/tasks-view.slint:1393
 msgid "Waiting · no reply {} days"
 msgstr "En attente · sans réponse depuis {} jours"
 
-#: ui/views/tasks-view.slint:1402
+#: ui/views/tasks-view.slint:1410
 msgid "{} days"
 msgstr "{} jours"
 
-#: ui/views/tasks-view.slint:1428 ui/views/tasks-view.slint:1820
+#: ui/views/tasks-view.slint:1436 ui/views/tasks-view.slint:1828
 msgid "Sent"
 msgstr "Envoyé"
 
-#: ui/views/tasks-view.slint:1428 ui/views/tasks-view.slint:1821
+#: ui/views/tasks-view.slint:1436 ui/views/tasks-view.slint:1829
 msgid "Event"
 msgstr "Événement"
 
-#: ui/views/tasks-view.slint:1428
+#: ui/views/tasks-view.slint:1436
 msgid "Received"
 msgstr "Reçu"
 
-#: ui/views/tasks-view.slint:1443
+#: ui/views/tasks-view.slint:1451
 msgid "Open on board"
 msgstr "Ouvrir sur le tableau"
 
-#: ui/views/tasks-view.slint:1451
+#: ui/views/tasks-view.slint:1459
 msgid "Email from task"
 msgstr "Courriel depuis la tâche"
 
-#: ui/views/tasks-view.slint:1464
+#: ui/views/tasks-view.slint:1472
 msgid "No task has a start or due date yet."
 msgstr "Aucune tâche n’a encore de date de début ou d’échéance."
 
-#: ui/views/tasks-view.slint:1488
+#: ui/views/tasks-view.slint:1496
 msgid "Done portion"
 msgstr "Partie terminée"
 
-#: ui/views/tasks-view.slint:1493
+#: ui/views/tasks-view.slint:1501
 msgid "Milestone"
 msgstr "Jalon"
 
-#: ui/views/tasks-view.slint:1503 ui/views/tasks-view.slint:3470
+#: ui/views/tasks-view.slint:1511 ui/views/tasks-view.slint:3563
 msgid "Depends on"
 msgstr "Dépend de"
 
-#: ui/views/tasks-view.slint:1508
+#: ui/views/tasks-view.slint:1516
 msgid "Waiting on a reply"
 msgstr "En attente de réponse"
 
-#: ui/views/tasks-view.slint:1513
+#: ui/views/tasks-view.slint:1521
 msgid "Received email"
 msgstr "Courriel reçu"
 
-#: ui/views/tasks-view.slint:1514
+#: ui/views/tasks-view.slint:1522
 msgid "Sent email"
 msgstr "Courriel envoyé"
 
-#: ui/views/tasks-view.slint:1515 ui/views/tasks-view.slint:3555
+#: ui/views/tasks-view.slint:1523 ui/views/tasks-view.slint:3648
 msgid "Calendar event"
 msgstr "Événement du calendrier"
 
-#: ui/views/tasks-view.slint:1529
+#: ui/views/tasks-view.slint:1537
 msgid "Drag a bar to reschedule · drag its edge to change the due date"
 msgstr ""
 "Faites glisser une barre pour replanifier · son bord pour changer l’échéance"
 
-#: ui/views/tasks-view.slint:1551
+#: ui/views/tasks-view.slint:1559
 msgid "New task"
 msgstr "Nouvelle tâche"
 
-#: ui/views/tasks-view.slint:1562 ui/views/tasks-view.slint:1563
+#: ui/views/tasks-view.slint:1570 ui/views/tasks-view.slint:1571
 msgid "Find list, project or context"
 msgstr "Chercher une liste, un projet ou un contexte"
 
-#: ui/views/tasks-view.slint:1573
+#: ui/views/tasks-view.slint:1581
 msgid "FOCUS"
 msgstr "FOCUS"
 
-#: ui/views/tasks-view.slint:1585
+#: ui/views/tasks-view.slint:1593
 msgid "PROJECTS"
 msgstr "PROJETS"
 
-#: ui/views/tasks-view.slint:1596 ui/views/tasks-view.slint:1597
-#: ui/views/tasks-view.slint:3896
+#: ui/views/tasks-view.slint:1604 ui/views/tasks-view.slint:1605
+#: ui/views/tasks-view.slint:3989
 msgid "Project name"
 msgstr "Nom du projet"
 
-#: ui/views/tasks-view.slint:1601
+#: ui/views/tasks-view.slint:1609
 msgid "New project"
 msgstr "Nouveau projet"
 
-#: ui/views/tasks-view.slint:1606
+#: ui/views/tasks-view.slint:1614
 msgid "CONTEXTS"
 msgstr "CONTEXTES"
 
-#: ui/views/tasks-view.slint:1616 ui/views/tasks-view.slint:1617
+#: ui/views/tasks-view.slint:1624 ui/views/tasks-view.slint:1625
 msgid "Context name"
 msgstr "Nom du contexte"
 
-#: ui/views/tasks-view.slint:1621
+#: ui/views/tasks-view.slint:1629
 msgid "New context"
 msgstr "Nouveau contexte"
 
-#: ui/views/tasks-view.slint:1716 ui/views/tasks-view.slint:1904
+#: ui/views/tasks-view.slint:1724 ui/views/tasks-view.slint:1912
 msgid "{}/{} done"
 msgstr "{}/{} faits"
 
-#: ui/views/tasks-view.slint:1717 ui/views/tasks-view.slint:1909
+#: ui/views/tasks-view.slint:1725 ui/views/tasks-view.slint:1917
 msgid "{} linked"
 msgstr "{} liés"
 
-#: ui/views/tasks-view.slint:1765 ui/views/tasks-view.slint:2022
+#: ui/views/tasks-view.slint:1773 ui/views/tasks-view.slint:2078
 msgid "Reopen task"
 msgstr "Rouvrir la tâche"
 
-#: ui/views/tasks-view.slint:1765 ui/views/tasks-view.slint:2022
+#: ui/views/tasks-view.slint:1773 ui/views/tasks-view.slint:2078
 msgid "Complete task"
 msgstr "Terminer la tâche"
 
-#: ui/views/tasks-view.slint:1784 ui/views/tasks-view.slint:2728
+#: ui/views/tasks-view.slint:1792 ui/views/tasks-view.slint:2821
 msgid "Move to column"
 msgstr "Déplacer vers la colonne"
 
-#: ui/views/tasks-view.slint:1872 ui/views/tasks-view.slint:3512
+#: ui/views/tasks-view.slint:1880 ui/views/tasks-view.slint:3605
 msgid "Follow up {}"
 msgstr "Relance {}"
 
-#: ui/views/tasks-view.slint:1878
+#: ui/views/tasks-view.slint:1886
 msgid "Quick capture"
 msgstr "Saisie rapide"
 
-#: ui/views/tasks-view.slint:1923 ui/views/tasks-view.slint:2151
+#: ui/views/tasks-view.slint:1931 ui/views/tasks-view.slint:2209
 msgid "High"
 msgstr "Haute"
 
-#: ui/views/tasks-view.slint:2131
-msgid "Due date, year-month-day"
-msgstr "Échéance, année-mois-jour"
-
-#: ui/views/tasks-view.slint:2198 ui/views/tasks-view.slint:3971
-msgid "Sort by {}"
-msgstr "Trier par {}"
-
-#: ui/views/tasks-view.slint:2232
-msgid "Task table"
-msgstr "Tableau de tâches"
-
-#: ui/views/tasks-view.slint:2256 ui/views/tasks-view.slint:3953
-msgid "Title"
-msgstr "Titre"
-
-#: ui/views/tasks-view.slint:2257 ui/views/tasks-view.slint:3059
+#: ui/views/tasks-view.slint:2149 ui/views/tasks-view.slint:2350
 msgid "Status"
 msgstr "Statut"
 
-#: ui/views/tasks-view.slint:2258 ui/views/tasks-view.slint:3060
-msgid "Due"
-msgstr "Échéance"
+#: ui/views/tasks-view.slint:2189
+msgid "Due date, year-month-day"
+msgstr "Échéance, année-mois-jour"
 
-#: ui/views/tasks-view.slint:2259 ui/views/tasks-view.slint:3955
+#: ui/views/tasks-view.slint:2210 ui/views/tasks-view.slint:2352
 msgid "Priority"
 msgstr "Priorité"
 
-#: ui/views/tasks-view.slint:2261 ui/views/tasks-view.slint:3064
+#: ui/views/tasks-view.slint:2214
+msgid "Normal"
+msgstr "Normale"
+
+#: ui/views/tasks-view.slint:2239 ui/views/tasks-view.slint:2354
+#: ui/views/tasks-view.slint:3363
 msgid "Assignee"
 msgstr "Assigné à"
 
-#: ui/views/tasks-view.slint:2314
+#: ui/views/tasks-view.slint:2280 ui/views/tasks-view.slint:4064
+msgid "Sort by {}"
+msgstr "Trier par {}"
+
+#: ui/views/tasks-view.slint:2317
+msgid "Task table"
+msgstr "Tableau de tâches"
+
+#: ui/views/tasks-view.slint:2349 ui/views/tasks-view.slint:4046
+msgid "Title"
+msgstr "Titre"
+
+#: ui/views/tasks-view.slint:2351 ui/views/tasks-view.slint:3153
+msgid "Due"
+msgstr "Échéance"
+
+#: ui/views/tasks-view.slint:2407
 msgid "Rename column"
 msgstr "Renommer la colonne"
 
-#: ui/views/tasks-view.slint:2315
+#: ui/views/tasks-view.slint:2408
 msgid "Set task limit"
 msgstr "Définir la limite de tâches"
 
-#: ui/views/tasks-view.slint:2316
+#: ui/views/tasks-view.slint:2409
 msgid "Move left"
 msgstr "Vers la gauche"
 
-#: ui/views/tasks-view.slint:2317
+#: ui/views/tasks-view.slint:2410
 msgid "Move right"
 msgstr "Vers la droite"
 
-#: ui/views/tasks-view.slint:2318 ui/views/tasks-view.slint:3866
+#: ui/views/tasks-view.slint:2411 ui/views/tasks-view.slint:3959
 msgid "Colour: Grey"
 msgstr "Couleur : gris"
 
-#: ui/views/tasks-view.slint:2319 ui/views/tasks-view.slint:3867
+#: ui/views/tasks-view.slint:2412 ui/views/tasks-view.slint:3960
 msgid "Colour: Blue"
 msgstr "Couleur : bleu"
 
-#: ui/views/tasks-view.slint:2320 ui/views/tasks-view.slint:3868
+#: ui/views/tasks-view.slint:2413 ui/views/tasks-view.slint:3961
 msgid "Colour: Green"
 msgstr "Couleur : vert"
 
-#: ui/views/tasks-view.slint:2321 ui/views/tasks-view.slint:3869
+#: ui/views/tasks-view.slint:2414 ui/views/tasks-view.slint:3962
 msgid "Colour: Orange"
 msgstr "Couleur : orange"
 
-#: ui/views/tasks-view.slint:2322 ui/views/tasks-view.slint:3870
+#: ui/views/tasks-view.slint:2415 ui/views/tasks-view.slint:3963
 msgid "Colour: Red"
 msgstr "Couleur : rouge"
 
-#: ui/views/tasks-view.slint:2323 ui/views/tasks-view.slint:3871
+#: ui/views/tasks-view.slint:2416 ui/views/tasks-view.slint:3964
 msgid "Custom colour…"
 msgstr "Couleur personnalisée…"
 
-#: ui/views/tasks-view.slint:2324
+#: ui/views/tasks-view.slint:2417
 msgid "Icon: Inbox"
 msgstr "Icône : boîte de réception"
 
-#: ui/views/tasks-view.slint:2325
+#: ui/views/tasks-view.slint:2418
 msgid "Icon: Star"
 msgstr "Icône : étoile"
 
-#: ui/views/tasks-view.slint:2326
+#: ui/views/tasks-view.slint:2419
 msgid "Icon: Clock"
 msgstr "Icône : horloge"
 
-#: ui/views/tasks-view.slint:2327
+#: ui/views/tasks-view.slint:2420
 msgid "Icon: Calendar"
 msgstr "Icône : calendrier"
 
-#: ui/views/tasks-view.slint:2328
+#: ui/views/tasks-view.slint:2421
 msgid "Icon: Check"
 msgstr "Icône : coche"
 
-#: ui/views/tasks-view.slint:2329
+#: ui/views/tasks-view.slint:2422
 msgid "Icon: Archive"
 msgstr "Icône : archive"
 
-#: ui/views/tasks-view.slint:2330
+#: ui/views/tasks-view.slint:2423
 msgid "Icon: Mail"
 msgstr "Icône : courrier"
 
-#: ui/views/tasks-view.slint:2331
+#: ui/views/tasks-view.slint:2424
 msgid "Icon: Alert"
 msgstr "Icône : alerte"
 
-#: ui/views/tasks-view.slint:2332
+#: ui/views/tasks-view.slint:2425
 msgid "Icon: People"
 msgstr "Icône : personnes"
 
-#: ui/views/tasks-view.slint:2333
+#: ui/views/tasks-view.slint:2426
 msgid "Icon: Tasks"
 msgstr "Icône : tâches"
 
-#: ui/views/tasks-view.slint:2334
+#: ui/views/tasks-view.slint:2427
 msgid "Delete column"
 msgstr "Supprimer la colonne"
 
-#: ui/views/tasks-view.slint:2415 ui/views/tasks-view.slint:2524
+#: ui/views/tasks-view.slint:2508 ui/views/tasks-view.slint:2617
 msgid "Add task"
 msgstr "Ajouter une tâche"
 
-#: ui/views/tasks-view.slint:2424
+#: ui/views/tasks-view.slint:2517
 msgid "Column options"
 msgstr "Options de la colonne"
 
-#: ui/views/tasks-view.slint:2438
+#: ui/views/tasks-view.slint:2531
 msgid "Collapse column"
 msgstr "Réduire la colonne"
 
-#: ui/views/tasks-view.slint:2444 ui/views/tasks-view.slint:2445
-#: ui/views/tasks-view.slint:3901 ui/views/tasks-view.slint:4017
+#: ui/views/tasks-view.slint:2537 ui/views/tasks-view.slint:2538
+#: ui/views/tasks-view.slint:3994 ui/views/tasks-view.slint:4110
 msgid "Column name"
 msgstr "Nom de la colonne"
 
-#: ui/views/tasks-view.slint:2444 ui/views/tasks-view.slint:2445
-#: ui/views/tasks-view.slint:3906
+#: ui/views/tasks-view.slint:2537 ui/views/tasks-view.slint:2538
+#: ui/views/tasks-view.slint:3999
 msgid "Colour as #rrggbb"
 msgstr "Couleur au format #rrggbb"
 
-#: ui/views/tasks-view.slint:2444 ui/views/tasks-view.slint:2445
+#: ui/views/tasks-view.slint:2537 ui/views/tasks-view.slint:2538
 msgid "Task limit (empty = none)"
 msgstr "Limite de tâches (vide = aucune)"
 
-#: ui/views/tasks-view.slint:2609 ui/views/tasks-view.slint:3621
+#: ui/views/tasks-view.slint:2702 ui/views/tasks-view.slint:3714
 msgid "Follow up"
 msgstr "Relancer"
 
-#: ui/views/tasks-view.slint:2610
+#: ui/views/tasks-view.slint:2703
 msgid "If there is no reply by {}"
 msgstr "Sans réponse avant le {}"
 
-#: ui/views/tasks-view.slint:2619
+#: ui/views/tasks-view.slint:2712
 msgid "Reply expected"
 msgstr "Réponse attendue"
 
-#: ui/views/tasks-view.slint:2620
+#: ui/views/tasks-view.slint:2713
 msgid "The task moves back when it arrives"
 msgstr "La tâche revient dès son arrivée"
 
-#: ui/views/tasks-view.slint:2620 ui/views/tasks-view.slint:3498
+#: ui/views/tasks-view.slint:2713 ui/views/tasks-view.slint:3591
 msgid "Awaiting reply · {}d"
 msgstr "En attente · {} j"
 
-#: ui/views/tasks-view.slint:2706 ui/views/tasks-view.slint:2714
+#: ui/views/tasks-view.slint:2799 ui/views/tasks-view.slint:2807
 msgid "Show on timeline"
 msgstr "Afficher sur la frise"
 
-#: ui/views/tasks-view.slint:2743
+#: ui/views/tasks-view.slint:2836
 msgid "Back to the side panel"
 msgstr "Revenir au panneau latéral"
 
-#: ui/views/tasks-view.slint:2743
+#: ui/views/tasks-view.slint:2836
 msgid "Open as a page"
 msgstr "Ouvrir en tant que page"
 
-#: ui/views/tasks-view.slint:3061
+#: ui/views/tasks-view.slint:3154
 msgid "Start"
 msgstr "Début"
 
-#: ui/views/tasks-view.slint:3065
+#: ui/views/tasks-view.slint:3158
 msgid "Progress"
 msgstr "Avancement"
 
-#: ui/views/tasks-view.slint:3124
+#: ui/views/tasks-view.slint:3217
 msgid "Pick a date"
 msgstr "Choisir une date"
 
-#: ui/views/tasks-view.slint:3130
+#: ui/views/tasks-view.slint:3223
 msgid "Automatic (from the checklist)"
 msgstr "Automatique (selon la liste)"
 
-#: ui/views/tasks-view.slint:3256
+#: ui/views/tasks-view.slint:3349
 msgid "ASSIGNEE"
 msgstr "ASSIGNÉ À"
 
-#: ui/views/tasks-view.slint:3269
+#: ui/views/tasks-view.slint:3362
 msgid "Name or email, empty to clear"
 msgstr "Nom ou e-mail, vide pour effacer"
 
-#: ui/views/tasks-view.slint:3308 ui/views/tasks-view.slint:3309
+#: ui/views/tasks-view.slint:3401 ui/views/tasks-view.slint:3402
 msgid "Add another person"
 msgstr "Ajouter une autre personne"
 
-#: ui/views/tasks-view.slint:3354 ui/views/tasks-view.slint:3361
+#: ui/views/tasks-view.slint:3447 ui/views/tasks-view.slint:3454
 msgid "Add a description"
 msgstr "Ajouter une description"
 
-#: ui/views/tasks-view.slint:3383
+#: ui/views/tasks-view.slint:3476
 msgid "CHECKLIST"
 msgstr "LISTE DE CONTRÔLE"
 
-#: ui/views/tasks-view.slint:3387 ui/views/tasks-view.slint:3419
+#: ui/views/tasks-view.slint:3480 ui/views/tasks-view.slint:3512
 msgid "Add checklist item"
 msgstr "Ajouter un élément"
 
-#: ui/views/tasks-view.slint:3399
+#: ui/views/tasks-view.slint:3492
 msgid "Uncheck item"
 msgstr "Décocher l’élément"
 
-#: ui/views/tasks-view.slint:3399
+#: ui/views/tasks-view.slint:3492
 msgid "Check item"
 msgstr "Cocher l’élément"
 
-#: ui/views/tasks-view.slint:3414
+#: ui/views/tasks-view.slint:3507
 msgid "Remove item"
 msgstr "Retirer l’élément"
 
-#: ui/views/tasks-view.slint:3427
+#: ui/views/tasks-view.slint:3520
 msgid "LINKED ITEMS"
 msgstr "ÉLÉMENTS LIÉS"
 
-#: ui/views/tasks-view.slint:3431
+#: ui/views/tasks-view.slint:3524
 msgid "Add a link"
 msgstr "Ajouter un lien"
 
-#: ui/views/tasks-view.slint:3469 ui/views/tasks-view.slint:3554
+#: ui/views/tasks-view.slint:3562 ui/views/tasks-view.slint:3647
 msgid "Blocks"
 msgstr "Bloque"
 
-#: ui/views/tasks-view.slint:3475
+#: ui/views/tasks-view.slint:3568
 msgid "Open"
 msgstr "Ouvrir"
 
-#: ui/views/tasks-view.slint:3481
+#: ui/views/tasks-view.slint:3574
 msgid "Not found"
 msgstr "Introuvable"
 
-#: ui/views/tasks-view.slint:3538
+#: ui/views/tasks-view.slint:3631
 msgid "Blocks task (title)"
 msgstr "Bloque la tâche (titre)"
 
-#: ui/views/tasks-view.slint:3539
+#: ui/views/tasks-view.slint:3632
 msgid "Calendar event (title)"
 msgstr "Événement du calendrier (titre)"
 
-#: ui/views/tasks-view.slint:3540
+#: ui/views/tasks-view.slint:3633
 msgid "Mail (subject)"
 msgstr "E-mail (objet)"
 
-#: ui/views/tasks-view.slint:3541
+#: ui/views/tasks-view.slint:3634
 msgid "Depends on task (title)"
 msgstr "Dépend de la tâche (titre)"
 
-#: ui/views/tasks-view.slint:3542
+#: ui/views/tasks-view.slint:3635
 msgid "Link a task, event or mail"
 msgstr "Lier une tâche, un événement ou un e-mail"
 
-#: ui/views/tasks-view.slint:3559
+#: ui/views/tasks-view.slint:3652
 msgid "Link type"
 msgstr "Type de lien"
 
-#: ui/views/tasks-view.slint:3563
+#: ui/views/tasks-view.slint:3656
 msgid "LINK TRAIL"
 msgstr "HISTORIQUE DES LIENS"
 
-#: ui/views/tasks-view.slint:3563
+#: ui/views/tasks-view.slint:3656
 msgid "ACTIVITY"
 msgstr "ACTIVITÉ"
 
-#: ui/views/tasks-view.slint:3621
+#: ui/views/tasks-view.slint:3714
 msgid "Reply from task"
 msgstr "Répondre depuis la tâche"
 
-#: ui/views/tasks-view.slint:3621
+#: ui/views/tasks-view.slint:3714
 msgid "Email"
 msgstr "E-mail"
 
-#: ui/views/tasks-view.slint:3639
+#: ui/views/tasks-view.slint:3732
 msgid "Move back when a reply arrives"
 msgstr "Revenir quand une réponse arrive"
 
-#: ui/views/tasks-view.slint:3647
+#: ui/views/tasks-view.slint:3740
 msgid "Reopen"
 msgstr "Rouvrir"
 
-#: ui/views/tasks-view.slint:3647
+#: ui/views/tasks-view.slint:3740
 msgid "Complete"
 msgstr "Terminer"
 
-#: ui/views/tasks-view.slint:3716
+#: ui/views/tasks-view.slint:3809
 msgid "Lists"
 msgstr "Listes"
 
-#: ui/views/tasks-view.slint:3733
+#: ui/views/tasks-view.slint:3826
 msgid "{} tasks"
 msgstr "{} tâches"
 
-#: ui/views/tasks-view.slint:3743 ui/views/tasks-view.slint:3744
+#: ui/views/tasks-view.slint:3836 ui/views/tasks-view.slint:3837
 msgid "Search tasks and linked mail"
 msgstr "Chercher des tâches et des e-mails liés"
 
-#: ui/views/tasks-view.slint:3773
+#: ui/views/tasks-view.slint:3866
 msgid "Remove filter"
 msgstr "Retirer le filtre"
 
-#: ui/views/tasks-view.slint:3781
+#: ui/views/tasks-view.slint:3874
 msgid "Board"
 msgstr "Tableau"
 
-#: ui/views/tasks-view.slint:3788
+#: ui/views/tasks-view.slint:3881
 msgid "List"
 msgstr "Liste"
 
-#: ui/views/tasks-view.slint:3795
+#: ui/views/tasks-view.slint:3888
 msgid "Timeline"
 msgstr "Chronologie"
 
-#: ui/views/tasks-view.slint:3805
+#: ui/views/tasks-view.slint:3898
 msgid "Show completed tasks"
 msgstr "Afficher les tâches terminées"
 
-#: ui/views/tasks-view.slint:3806
+#: ui/views/tasks-view.slint:3899
 msgid "Compact cards"
 msgstr "Cartes compactes"
 
-#: ui/views/tasks-view.slint:3807
+#: ui/views/tasks-view.slint:3900
 msgid "Show lists as a table"
 msgstr "Afficher les listes sous forme de tableau"
 
-#: ui/views/tasks-view.slint:3808
+#: ui/views/tasks-view.slint:3901
 msgid "Collapse empty columns"
 msgstr "Réduire les colonnes vides"
 
-#: ui/views/tasks-view.slint:3812
+#: ui/views/tasks-view.slint:3905
 msgid "Display"
 msgstr "Affichage"
 
-#: ui/views/tasks-view.slint:3835 ui/views/tasks-view.slint:3845
+#: ui/views/tasks-view.slint:3928 ui/views/tasks-view.slint:3938
 msgid "Group"
 msgstr "Groupe"
 
-#: ui/views/tasks-view.slint:3863
+#: ui/views/tasks-view.slint:3956
 msgid "Rename project"
 msgstr "Renommer le projet"
 
-#: ui/views/tasks-view.slint:3864 ui/views/tasks-view.slint:4021
+#: ui/views/tasks-view.slint:3957 ui/views/tasks-view.slint:4114
 msgid "Add column"
 msgstr "Ajouter une colonne"
 
-#: ui/views/tasks-view.slint:3865
+#: ui/views/tasks-view.slint:3958
 msgid "Delete project"
 msgstr "Supprimer le projet"
 
-#: ui/views/tasks-view.slint:3875
+#: ui/views/tasks-view.slint:3968
 msgid "Project options"
 msgstr "Options du projet"
 
-#: ui/views/tasks-view.slint:3886
+#: ui/views/tasks-view.slint:3979
 msgid "GTD workflow"
 msgstr "Méthode GTD"
 
-#: ui/views/tasks-view.slint:3917
+#: ui/views/tasks-view.slint:4010
 msgid "Delete this project and its tasks?"
 msgstr "Supprimer ce projet et ses tâches ?"
 
-#: ui/views/tasks-view.slint:3945
+#: ui/views/tasks-view.slint:4038
 msgid "No tasks"
 msgstr "Aucune tâche"
 
-#: ui/views/tasks-view.slint:3983
+#: ui/views/tasks-view.slint:4076
 msgid "Task board"
 msgstr "Tableau des tâches"
 

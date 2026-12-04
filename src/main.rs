@@ -579,6 +579,8 @@ struct InboxState {
     mailboxes: Vec<MailboxEntry>,
     unified_mailboxes: Vec<MailboxEntry>,
     mail_work: Option<mail_work::MailWork>,
+    /// What "Undo" on the move bar needs (set by menus and by sidebar drops).
+    move_undo: Arc<std::sync::Mutex<Option<rustmail_core::MoveUndo>>>,
     collapsed_folder_ids: HashSet<i64>,
     collapsed_sidebar_sections: HashSet<String>,
     initialized_sidebar_accounts: HashSet<i64>,
@@ -1112,6 +1114,7 @@ impl InboxState {
             mailboxes: Vec::new(),
             unified_mailboxes: Vec::new(),
             mail_work: None,
+            move_undo: Arc::new(std::sync::Mutex::new(None)),
             collapsed_folder_ids: HashSet::new(),
             collapsed_sidebar_sections: HashSet::from([
                 "categories".into(),
@@ -5645,8 +5648,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             });
         });
         // What "Undo" after a move to another account's folder needs.
-        let move_undo_slot: Arc<std::sync::Mutex<Option<rustmail_core::MoveUndo>>> =
-            Arc::new(std::sync::Mutex::new(None));
+        let move_undo_slot = Arc::clone(&state.borrow().move_undo);
         {
             let app_weak_undo = app.as_weak();
             let state_for_undo = Rc::clone(&state);

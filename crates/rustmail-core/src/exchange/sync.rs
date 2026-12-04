@@ -1391,7 +1391,7 @@ async fn apply(
             let mut fresh: Vec<i64> = Vec::new();
             let mut enqueued: HashSet<i64> = HashSet::new();
             // Flagged messages with a due date: (thread, due, subject).
-            let mut reminders: Vec<(i64, i64)> = Vec::new();
+            let mut reminders: Vec<(i64, Option<i64>)> = Vec::new();
             // Threads whose flag changed: (thread, completed, due now).
             let mut settled: Vec<(i64, bool, Option<i64>)> = Vec::new();
             let now = now_ms();
@@ -1468,7 +1468,7 @@ async fn apply(
                         {
                             repo::threads::recompute(&tx, thread_id)?;
                             threads.insert(thread_id);
-                            if let Some(due) = reminder_due(remind, message, now) {
+                            if let Some(due) = reminder_due(remind, message) {
                                 reminders.push((thread_id, due));
                             }
                             let cleared = clear_completes && was_flagged && !message.flagged;
@@ -1537,7 +1537,7 @@ async fn apply(
                         if thread_id != 0 {
                             repo::threads::recompute(&tx, thread_id)?;
                             threads.insert(thread_id);
-                            if let Some(due) = reminder_due(remind, message, now) {
+                            if let Some(due) = reminder_due(remind, message) {
                                 reminders.push((thread_id, due));
                             }
                             // Same rules as IMAP and Gmail: unread, recent and
@@ -1591,53 +1591,54 @@ async fn apply(
     Ok(threads)
 }
 
-/// The due time of a flag that should become a task: the account asked for
-/// reminders, the message is flagged, and the due date is not in the past
-/// (mail that was flagged long ago is not turned into a pile of overdue tasks).
-fn reminder_due(remind: bool, message: &GraphMessage, now: i64) -> Option<i64> {
+/// Whether a flag should become a task, and with which due date: the account
+/// asked for reminders and the message is flagged. `Some(None)` is a flag with
+/// no due date (a task without one); a due date in the past is kept, so the
+/// task shows as overdue.
+fn reminder_due(remind: bool, message: &GraphMessage) -> Option<Option<i64>> {
     if !remind || !message.flagged {
         return None;
     }
-    message.flag_due_ms.filter(|due| *due >= now)
+    Some(message.flag_due_ms)
 }
 
 /// One task per conversation (an existing one is left alone), due when the
 /// flag says. A failure only means no task this time.
-async fn make_reminder_tasks(ctx: &SyncCtx, reminders: Vec<(i64, i64)>) {
+async fn make_reminder_tasks(ctx: &SyncCtx, reminders: Vec<(i64, Option<i64>)>) {
     use crate::tasks::{ColumnKind, SqliteTaskStore, TaskDraft, TaskStore};
-    let made = ctx
-        .db
-        .write(move |conn| {
-            let mut made = 0;
-            // The tasks module seeds its first project when it is first used.
-            SqliteTaskStore::new(conn).ensure_default_project()?;
-            for (thread_id, due) in reminders {
-                let mut store = SqliteTaskStore::new(conn);
-                if !store.threads_with_tasks(Some(&[thread_id]))?.is_empty() {
-                    continue;
-                }
-                let created = store.create_from_thread(
-                    thread_id,
-                    TaskDraft {
-                        title: None,
-                        project_id: None,
-                        status: ColumnKind::Next,
-                        due_at: Some(due),
-                        context_id: None,
-                        label_ids: Vec::new(),
-                    },
-                )?;
-                // Remember where the task came from and which due date the
-                // flag had, so a later change of the flag can follow it.
-                conn.execute(
+    let made =
+        ctx.db
+            .write(move |conn| {
+                let mut made = 0;
+                // The tasks module seeds its first project when it is first used.
+                SqliteTaskStore::new(conn).ensure_default_project()?;
+                for (thread_id, due) in reminders {
+                    let mut store = SqliteTaskStore::new(conn);
+                    if !store.threads_with_tasks(Some(&[thread_id]))?.is_empty() {
+                        continue;
+                    }
+                    let created = store.create_from_thread(
+                        thread_id,
+                        TaskDraft {
+                            title: None,
+                            project_id: None,
+                            status: ColumnKind::Next,
+                            due_at: due,
+                            context_id: None,
+                            label_ids: Vec::new(),
+                        },
+                    )?;
+                    // Remember where the task came from and which due date the
+                    // flag had, so a later change of the flag can follow it.
+                    conn.execute(
                     "INSERT INTO task_activity (task_id, kind, text, at) VALUES (?1, ?2, ?3, ?4)",
-                    params![created.id, FLAG_MARKER, due.to_string(), now_ms()],
+                    params![created.id, FLAG_MARKER, due.unwrap_or(0).to_string(), now_ms()],
                 )?;
-                made += 1;
-            }
-            Ok(made)
-        })
-        .await;
+                    made += 1;
+                }
+                Ok(made)
+            })
+            .await;
     match made {
         Ok(made) if made > 0 => ctx.bus.emit(CoreEvent::TasksChanged),
         Ok(_) => {}
@@ -1646,7 +1647,7 @@ async fn make_reminder_tasks(ctx: &SyncCtx, reminders: Vec<(i64, i64)>) {
 }
 
 /// Task activity kind that marks a task made from a follow-up flag; its text
-/// is the flag's due time (UTC ms) the task last followed.
+/// is the flag's due time (UTC ms, 0 for none) the task last followed.
 const FLAG_MARKER: &str = "flag_reminder";
 
 /// A flag marked complete finishes the task that was made from it; a flag that

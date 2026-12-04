@@ -1003,6 +1003,17 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Remember the widths of the task table's columns (status, due,
+    /// priority, context, assignee), in pixels.
+    pub async fn set_task_table_widths(&self, widths: Vec<i32>) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.task_table_widths = widths;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_task_display(
         &self,
         hide_completed: bool,
@@ -1263,16 +1274,15 @@ impl CoreMailSource {
 
     /// Copy, or move when the preference says so, a conversation into a folder
     /// of a Local folders account. Anything that was not copied is an error,
-    /// so the list restores the row and says why.
+    /// so the list restores the row and says why. A finished move returns
+    /// what `undo_move` needs.
     pub async fn copy_thread_to_folder(
         &self,
         thread_id: i64,
         target_folder_id: i64,
-    ) -> Result<(), String> {
+    ) -> Result<Option<rustmail_core::MoveUndo>, String> {
         let moves = self.load_settings().await?.cross_account_drop_moves;
-        self.copy_thread(thread_id, target_folder_id, moves)
-            .await
-            .map(|_| ())
+        self.copy_thread(thread_id, target_folder_id, moves).await
     }
 
     /// Copy or move a conversation into a folder of a Local folders account;

@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-03 05:27+0000\n"
+"POT-Creation-Date: 2026-12-03 13:06+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -2178,7 +2178,7 @@ msgstr "Gönderen adresi ekle"
 #: ui/components/filter-rules.slint:375 ui/dialogs/folder-dialog.slint:128
 #: ui/dialogs/settings-dialog.slint:2164 ui/dialogs/settings-dialog.slint:2931
 #: ui/dialogs/settings-dialog.slint:3166 ui/views/contacts-view.slint:592
-#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:2999
+#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
 msgid "Cancel"
 msgstr "İptal"
 
@@ -2271,7 +2271,7 @@ msgstr "İmzayı kaydet"
 
 #: ui/components/account-mail-preferences.slint:209
 #: ui/components/filter-rules.slint:262 ui/views/contacts-view.slint:596
-#: ui/views/tasks-view.slint:3004
+#: ui/views/tasks-view.slint:3097
 msgid "Delete"
 msgstr "Sil"
 
@@ -2474,7 +2474,7 @@ msgstr "Şifresi çözülmüş iletiyi dışa aktar"
 #: ui/components/account-mail-preferences.slint:296
 #: ui/dialogs/settings-dialog.slint:2746 ui/dialogs/settings-dialog.slint:3012
 #: ui/views/files-view.slint:519 ui/views/files-view.slint:685
-#: ui/views/tasks-view.slint:2757 ui/window-chrome.slint:211
+#: ui/views/tasks-view.slint:2850 ui/window-chrome.slint:211
 msgid "Close"
 msgstr "Kapat"
 
@@ -2803,7 +2803,7 @@ msgstr "Filtreler yalnızca bu ajandayı etkiler."
 
 #: ui/components/calendar-agenda.slint:212 ui/components/calendar.slint:612
 #: ui/dialogs/task-from-mail-dialog.slint:182 ui/views/tasks-view.slint:307
-#: ui/views/tasks-view.slint:495 ui/views/tasks-view.slint:1085
+#: ui/views/tasks-view.slint:503 ui/views/tasks-view.slint:1093
 msgid "Today"
 msgstr "Bugün"
 
@@ -2977,7 +2977,7 @@ msgstr "Önceki dönem"
 msgid "Next period"
 msgstr "Sonraki dönem"
 
-#: ui/components/calendar.slint:609 ui/views/tasks-view.slint:756
+#: ui/components/calendar.slint:609 ui/views/tasks-view.slint:764
 msgid "Week"
 msgstr "Hafta"
 
@@ -3106,7 +3106,7 @@ msgid "After sending, move task to"
 msgstr "Gönderdikten sonra görevi şuraya taşı"
 
 #: ui/components/composer-actions.slint:355
-#: ui/dialogs/settings-dialog.slint:564 ui/views/tasks-view.slint:497
+#: ui/dialogs/settings-dialog.slint:564 ui/views/tasks-view.slint:505
 msgid "Waiting for"
 msgstr "Yanıt bekleniyor"
 
@@ -3115,8 +3115,8 @@ msgid "Stay in place"
 msgstr "Yerinde bırak"
 
 #: ui/components/composer-actions.slint:355 ui/views/tasks-view.slint:332
-#: ui/views/tasks-view.slint:1711 ui/views/tasks-view.slint:3386
-#: ui/views/tasks-view.slint:3430 ui/views/tasks-view.slint:3475
+#: ui/views/tasks-view.slint:1719 ui/views/tasks-view.slint:3479
+#: ui/views/tasks-view.slint:3523 ui/views/tasks-view.slint:3568
 msgid "Done"
 msgstr "Bitti"
 
@@ -3176,7 +3176,7 @@ msgstr "SS:DD"
 msgid "Send time"
 msgstr "Gönderim saati"
 
-#: ui/components/composer-actions.slint:505 ui/views/tasks-view.slint:3633
+#: ui/components/composer-actions.slint:505 ui/views/tasks-view.slint:3726
 msgid "Schedule"
 msgstr "Planla"
 
@@ -3248,7 +3248,7 @@ msgstr "Seçili metin bu adresi açacak."
 msgid "https://example.com"
 msgstr "https://ornek.com"
 
-#: ui/components/composer-actions.slint:729 ui/views/tasks-view.slint:3527
+#: ui/components/composer-actions.slint:729 ui/views/tasks-view.slint:3620
 msgid "Remove link"
 msgstr "Bağlantıyı kaldır"
 
@@ -3986,7 +3986,7 @@ msgid "Create task"
 msgstr "Görev oluştur"
 
 #: ui/components/filter-rules.slint:170 ui/components/sidebar.slint:239
-#: ui/views/tasks-view.slint:494
+#: ui/views/tasks-view.slint:502
 msgid "Inbox"
 msgstr "Gelen Kutusu"
 
@@ -4007,7 +4007,7 @@ msgid "Folder name, for example Receipts"
 msgstr "Klasör adı, örn. Makbuzlar"
 
 #: ui/components/filter-rules.slint:199 ui/views/mail-reading-pane.slint:2185
-#: ui/views/tasks-view.slint:2969
+#: ui/views/tasks-view.slint:3062
 msgid "Label name"
 msgstr "Etiket adı"
 
@@ -4103,7 +4103,7 @@ msgstr "Dur: bu eşleşirse aşağıdaki süzgeçleri atla"
 msgid "Save changes"
 msgstr "Değişiklikleri kaydet"
 
-#: ui/components/filter-rules.slint:369 ui/views/tasks-view.slint:3855
+#: ui/components/filter-rules.slint:369 ui/views/tasks-view.slint:3948
 msgid "Add filter"
 msgstr "Filtre ekle"
 
@@ -4143,7 +4143,7 @@ msgstr "POP3 şifrelemesi"
 msgid "IMAP encryption"
 msgstr "IMAP şifrelemesi"
 
-#: ui/components/mail-security-fields.slint:46 ui/views/tasks-view.slint:3065
+#: ui/components/mail-security-fields.slint:46 ui/views/tasks-view.slint:3158
 msgid "Automatic"
 msgstr "Otomatik"
 
@@ -4481,7 +4481,7 @@ msgid "Important"
 msgstr "Önemli"
 
 #: ui/components/sidebar.slint:386 ui/components/sidebar.slint:541
-#: ui/views/tasks-view.slint:2828
+#: ui/views/tasks-view.slint:2921
 msgid "Labels"
 msgstr "Etiketler"
 
@@ -4522,7 +4522,7 @@ msgstr "Bugünü göster"
 msgid "Tasks due: {}"
 msgstr "Bekleyen görevler: {}"
 
-#: ui/components/task-reply.slint:20 ui/views/tasks-view.slint:1882
+#: ui/components/task-reply.slint:20 ui/views/tasks-view.slint:1890
 msgid "Reply received"
 msgstr "Yanıt alındı"
 
@@ -4687,7 +4687,7 @@ msgid "Revert"
 msgstr "Eski haline dön"
 
 #: ui/components/theme-editor.slint:773 ui/views/files-view.slint:621
-#: ui/views/tasks-view.slint:2987
+#: ui/views/tasks-view.slint:3080
 msgid "Save"
 msgstr "Kaydet"
 
@@ -4757,7 +4757,7 @@ msgid "thunderbird -file %f"
 msgstr "thunderbird -file %f"
 
 #: ui/components/workspace-navigation.slint:104
-#: ui/dialogs/settings-dialog.slint:2446 ui/views/tasks-view.slint:3466
+#: ui/dialogs/settings-dialog.slint:2446 ui/views/tasks-view.slint:3559
 msgid "Mail"
 msgstr "E-posta"
 
@@ -4887,7 +4887,7 @@ msgstr "TEKRAR"
 msgid "ATTENDEES"
 msgstr "KATILIMCILAR"
 
-#: ui/dialogs/calendar-details-dialog.slint:192 ui/views/tasks-view.slint:3343
+#: ui/dialogs/calendar-details-dialog.slint:192 ui/views/tasks-view.slint:3436
 msgid "DESCRIPTION"
 msgstr "AÇIKLAMA"
 
@@ -6877,8 +6877,8 @@ msgstr "Hesaplar ve sağlayıcı verileri değiştirilmez."
 msgid "Keep profile"
 msgstr "Profili koru"
 
-#: ui/dialogs/task-from-mail-dialog.slint:114 ui/views/tasks-view.slint:2072
-#: ui/views/tasks-view.slint:2459
+#: ui/dialogs/task-from-mail-dialog.slint:114 ui/views/tasks-view.slint:2128
+#: ui/views/tasks-view.slint:2552
 msgid "Task title"
 msgstr "Görev başlığı"
 
@@ -6910,11 +6910,11 @@ msgstr "Bitiş tarihi"
 msgid "Tomorrow"
 msgstr "Yarın"
 
-#: ui/dialogs/task-from-mail-dialog.slint:184 ui/views/tasks-view.slint:3122
+#: ui/dialogs/task-from-mail-dialog.slint:184 ui/views/tasks-view.slint:3215
 msgid "In a week"
 msgstr "Bir hafta sonra"
 
-#: ui/dialogs/task-from-mail-dialog.slint:185 ui/views/tasks-view.slint:3123
+#: ui/dialogs/task-from-mail-dialog.slint:185 ui/views/tasks-view.slint:3216
 msgid "No date"
 msgstr "Tarih yok"
 
@@ -6922,7 +6922,7 @@ msgstr "Tarih yok"
 msgid "Quick date"
 msgstr "Hızlı tarih"
 
-#: ui/dialogs/task-from-mail-dialog.slint:193 ui/views/tasks-view.slint:3062
+#: ui/dialogs/task-from-mail-dialog.slint:193 ui/views/tasks-view.slint:3155
 msgid "Project"
 msgstr "Proje"
 
@@ -6930,7 +6930,8 @@ msgstr "Proje"
 msgid "Choose a project"
 msgstr "Proje seçin"
 
-#: ui/dialogs/task-from-mail-dialog.slint:200 ui/views/tasks-view.slint:2260
+#: ui/dialogs/task-from-mail-dialog.slint:200 ui/views/tasks-view.slint:2229
+#: ui/views/tasks-view.slint:3156
 msgid "Context"
 msgstr "Bağlam"
 
@@ -6942,7 +6943,7 @@ msgstr "Bağlam yok"
 msgid "Set context"
 msgstr "Bağlam ata"
 
-#: ui/dialogs/task-from-mail-dialog.slint:208 ui/views/tasks-view.slint:3049
+#: ui/dialogs/task-from-mail-dialog.slint:208 ui/views/tasks-view.slint:3142
 msgid "No labels"
 msgstr "Etiket yok"
 
@@ -7897,7 +7898,7 @@ msgid "Show original colors"
 msgstr "Özgün renkleri göster"
 
 #: ui/views/mail-reading-pane.slint:547 ui/views/mail-reading-pane.slint:568
-#: ui/views/tasks-view.slint:2799
+#: ui/views/tasks-view.slint:2892
 msgid "Manage labels"
 msgstr "Etiketleri yönet"
 
@@ -7925,7 +7926,7 @@ msgstr "Sonraki konuşma"
 msgid "Archive message"
 msgstr "İletiyi arşivle"
 
-#: ui/views/mail-reading-pane.slint:1039 ui/views/tasks-view.slint:2838
+#: ui/views/mail-reading-pane.slint:1039 ui/views/tasks-view.slint:2931
 msgid "Search labels"
 msgstr "Etiketlerde ara"
 
@@ -7938,15 +7939,15 @@ msgid "Smart category"
 msgstr "Akıllı kategori"
 
 #: ui/views/mail-reading-pane.slint:1136 ui/views/mail-reading-pane.slint:2178
-#: ui/views/tasks-view.slint:2957
+#: ui/views/tasks-view.slint:3050
 msgid "Edit label"
 msgstr "Etiketi düzenle"
 
-#: ui/views/mail-reading-pane.slint:1153 ui/views/tasks-view.slint:2922
+#: ui/views/mail-reading-pane.slint:1153 ui/views/tasks-view.slint:3015
 msgid "No matching labels"
 msgstr "Eşleşen etiket yok"
 
-#: ui/views/mail-reading-pane.slint:1165 ui/views/tasks-view.slint:2932
+#: ui/views/mail-reading-pane.slint:1165 ui/views/tasks-view.slint:3025
 msgid "Create label…"
 msgstr "Etiket oluştur…"
 
@@ -8200,7 +8201,7 @@ msgstr "Önceliğe göre sırala"
 msgid "Sort by title"
 msgstr "Başlığa göre sırala"
 
-#: ui/views/tasks-view.slint:306 ui/views/tasks-view.slint:1498
+#: ui/views/tasks-view.slint:306 ui/views/tasks-view.slint:1506
 msgid "Overdue"
 msgstr "Gecikmiş"
 
@@ -8224,7 +8225,7 @@ msgstr "Etiket yok"
 msgid "Starts {}"
 msgstr "Başlangıç {}"
 
-#: ui/views/tasks-view.slint:328 ui/views/tasks-view.slint:1713
+#: ui/views/tasks-view.slint:328 ui/views/tasks-view.slint:1721
 msgid "Due {}"
 msgstr "Son tarih {}"
 
@@ -8236,12 +8237,12 @@ msgstr "%{} tamamlandı"
 msgid "Overdue by {} days"
 msgstr "{} gün gecikmiş"
 
-#: ui/views/tasks-view.slint:331 ui/views/tasks-view.slint:1162
-#: ui/views/tasks-view.slint:1715
+#: ui/views/tasks-view.slint:331 ui/views/tasks-view.slint:1170
+#: ui/views/tasks-view.slint:1723
 msgid "No reply · {}d"
 msgstr "Yanıt yok · {} g"
 
-#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3280
+#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3373
 msgid "Me"
 msgstr "Ben"
 
@@ -8249,15 +8250,15 @@ msgstr "Ben"
 msgid "Find or add people…"
 msgstr "Kişi bul veya ekle…"
 
-#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3064
+#: ui/views/tasks-view.slint:335 ui/views/tasks-view.slint:3157
 msgid "Unassigned"
 msgstr "Atanmamış"
 
-#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1714
+#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1722
 msgid "High priority"
 msgstr "Yüksek öncelik"
 
-#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1791
+#: ui/views/tasks-view.slint:339 ui/views/tasks-view.slint:1799
 msgid "Delete task"
 msgstr "Görevi sil"
 
@@ -8325,590 +8326,595 @@ msgstr "Yanıt bekleniyor'a taşındı: e-posta gönderildi"
 msgid "Moved back to Next actions: a reply arrived"
 msgstr "Sonraki eylemler'e geri taşındı: yanıt geldi"
 
-#: ui/views/tasks-view.slint:496
+#: ui/views/tasks-view.slint:504
 msgid "Upcoming"
 msgstr "Yaklaşan"
 
-#: ui/views/tasks-view.slint:498 ui/views/tasks-view.slint:1917
+#: ui/views/tasks-view.slint:506 ui/views/tasks-view.slint:1925
 msgid "From email"
 msgstr "E-postadan"
 
-#: ui/views/tasks-view.slint:499
+#: ui/views/tasks-view.slint:507
 msgid "Someday / Maybe"
 msgstr "Belki bir gün"
 
-#: ui/views/tasks-view.slint:746
+#: ui/views/tasks-view.slint:754
 msgid "{} without dates"
 msgstr "{} tarihsiz"
 
-#: ui/views/tasks-view.slint:747
+#: ui/views/tasks-view.slint:755
 msgid "{} more tasks not shown"
 msgstr "{} görev daha gösterilmiyor"
 
-#: ui/views/tasks-view.slint:755
+#: ui/views/tasks-view.slint:763
 msgid "Day"
 msgstr "Gün"
 
-#: ui/views/tasks-view.slint:771
+#: ui/views/tasks-view.slint:779
 msgid "Calendar events"
 msgstr "Takvim etkinlikleri"
 
-#: ui/views/tasks-view.slint:789
+#: ui/views/tasks-view.slint:797
 msgid "Calendars shown"
 msgstr "Gösterilen takvimler"
 
-#: ui/views/tasks-view.slint:795
+#: ui/views/tasks-view.slint:803
 msgid "Dependencies"
 msgstr "Bağımlılıklar"
 
-#: ui/views/tasks-view.slint:816
+#: ui/views/tasks-view.slint:824
 msgid "Previous week"
 msgstr "Önceki hafta"
 
-#: ui/views/tasks-view.slint:823
+#: ui/views/tasks-view.slint:831
 msgid "Next week"
 msgstr "Sonraki hafta"
 
-#: ui/views/tasks-view.slint:840
+#: ui/views/tasks-view.slint:848
 msgid "TASK"
 msgstr "GÖREV"
 
-#: ui/views/tasks-view.slint:841
+#: ui/views/tasks-view.slint:849
 msgid "START"
 msgstr "BAŞL."
 
-#: ui/views/tasks-view.slint:842
+#: ui/views/tasks-view.slint:850
 msgid "DUE"
 msgstr "BİTİŞ"
 
-#: ui/views/tasks-view.slint:843
+#: ui/views/tasks-view.slint:851
 msgid "LINKS"
 msgstr "BAĞ."
 
-#: ui/views/tasks-view.slint:873
+#: ui/views/tasks-view.slint:881
 msgid "CALENDAR EVENTS (+{} more)"
 msgstr "TAKVİM ETKİNLİKLERİ (+{} daha)"
 
-#: ui/views/tasks-view.slint:873
+#: ui/views/tasks-view.slint:881
 msgid "CALENDAR EVENTS"
 msgstr "TAKVİM ETKİNLİKLERİ"
 
-#: ui/views/tasks-view.slint:1153 ui/views/tasks-view.slint:1386
+#: ui/views/tasks-view.slint:1161 ui/views/tasks-view.slint:1394
 msgid "{} days late"
 msgstr "{} gün gecikti"
 
-#: ui/views/tasks-view.slint:1385
+#: ui/views/tasks-view.slint:1393
 msgid "Waiting · no reply {} days"
 msgstr "Bekliyor · {} gündür yanıt yok"
 
-#: ui/views/tasks-view.slint:1402
+#: ui/views/tasks-view.slint:1410
 msgid "{} days"
 msgstr "{} gün"
 
-#: ui/views/tasks-view.slint:1428 ui/views/tasks-view.slint:1820
+#: ui/views/tasks-view.slint:1436 ui/views/tasks-view.slint:1828
 msgid "Sent"
 msgstr "Gönderildi"
 
-#: ui/views/tasks-view.slint:1428 ui/views/tasks-view.slint:1821
+#: ui/views/tasks-view.slint:1436 ui/views/tasks-view.slint:1829
 msgid "Event"
 msgstr "Etkinlik"
 
-#: ui/views/tasks-view.slint:1428
+#: ui/views/tasks-view.slint:1436
 msgid "Received"
 msgstr "Alındı"
 
-#: ui/views/tasks-view.slint:1443
+#: ui/views/tasks-view.slint:1451
 msgid "Open on board"
 msgstr "Panoda aç"
 
-#: ui/views/tasks-view.slint:1451
+#: ui/views/tasks-view.slint:1459
 msgid "Email from task"
 msgstr "Görevden e-posta"
 
-#: ui/views/tasks-view.slint:1464
+#: ui/views/tasks-view.slint:1472
 msgid "No task has a start or due date yet."
 msgstr "Henüz hiçbir görevin başlangıç veya bitiş tarihi yok."
 
-#: ui/views/tasks-view.slint:1488
+#: ui/views/tasks-view.slint:1496
 msgid "Done portion"
 msgstr "Tamamlanan kısım"
 
-#: ui/views/tasks-view.slint:1493
+#: ui/views/tasks-view.slint:1501
 msgid "Milestone"
 msgstr "Kilometre taşı"
 
-#: ui/views/tasks-view.slint:1503 ui/views/tasks-view.slint:3470
+#: ui/views/tasks-view.slint:1511 ui/views/tasks-view.slint:3563
 msgid "Depends on"
 msgstr "Şuna bağlı"
 
-#: ui/views/tasks-view.slint:1508
+#: ui/views/tasks-view.slint:1516
 msgid "Waiting on a reply"
 msgstr "Yanıt bekleniyor"
 
-#: ui/views/tasks-view.slint:1513
+#: ui/views/tasks-view.slint:1521
 msgid "Received email"
 msgstr "Alınan e-posta"
 
-#: ui/views/tasks-view.slint:1514
+#: ui/views/tasks-view.slint:1522
 msgid "Sent email"
 msgstr "Gönderilen e-posta"
 
-#: ui/views/tasks-view.slint:1515 ui/views/tasks-view.slint:3555
+#: ui/views/tasks-view.slint:1523 ui/views/tasks-view.slint:3648
 msgid "Calendar event"
 msgstr "Takvim etkinliği"
 
-#: ui/views/tasks-view.slint:1529
+#: ui/views/tasks-view.slint:1537
 msgid "Drag a bar to reschedule · drag its edge to change the due date"
 msgstr "Yeniden planlamak için çubuğu, bitiş tarihi için kenarını sürükleyin"
 
-#: ui/views/tasks-view.slint:1551
+#: ui/views/tasks-view.slint:1559
 msgid "New task"
 msgstr "Yeni görev"
 
-#: ui/views/tasks-view.slint:1562 ui/views/tasks-view.slint:1563
+#: ui/views/tasks-view.slint:1570 ui/views/tasks-view.slint:1571
 msgid "Find list, project or context"
 msgstr "Liste, proje veya bağlam bul"
 
-#: ui/views/tasks-view.slint:1573
+#: ui/views/tasks-view.slint:1581
 msgid "FOCUS"
 msgstr "ODAK"
 
-#: ui/views/tasks-view.slint:1585
+#: ui/views/tasks-view.slint:1593
 msgid "PROJECTS"
 msgstr "PROJELER"
 
-#: ui/views/tasks-view.slint:1596 ui/views/tasks-view.slint:1597
-#: ui/views/tasks-view.slint:3896
+#: ui/views/tasks-view.slint:1604 ui/views/tasks-view.slint:1605
+#: ui/views/tasks-view.slint:3989
 msgid "Project name"
 msgstr "Proje adı"
 
-#: ui/views/tasks-view.slint:1601
+#: ui/views/tasks-view.slint:1609
 msgid "New project"
 msgstr "Yeni proje"
 
-#: ui/views/tasks-view.slint:1606
+#: ui/views/tasks-view.slint:1614
 msgid "CONTEXTS"
 msgstr "BAĞLAMLAR"
 
-#: ui/views/tasks-view.slint:1616 ui/views/tasks-view.slint:1617
+#: ui/views/tasks-view.slint:1624 ui/views/tasks-view.slint:1625
 msgid "Context name"
 msgstr "Bağlam adı"
 
-#: ui/views/tasks-view.slint:1621
+#: ui/views/tasks-view.slint:1629
 msgid "New context"
 msgstr "Yeni bağlam"
 
-#: ui/views/tasks-view.slint:1716 ui/views/tasks-view.slint:1904
+#: ui/views/tasks-view.slint:1724 ui/views/tasks-view.slint:1912
 msgid "{}/{} done"
 msgstr "{}/{} bitti"
 
-#: ui/views/tasks-view.slint:1717 ui/views/tasks-view.slint:1909
+#: ui/views/tasks-view.slint:1725 ui/views/tasks-view.slint:1917
 msgid "{} linked"
 msgstr "{} bağlantılı"
 
-#: ui/views/tasks-view.slint:1765 ui/views/tasks-view.slint:2022
+#: ui/views/tasks-view.slint:1773 ui/views/tasks-view.slint:2078
 msgid "Reopen task"
 msgstr "Görevi yeniden aç"
 
-#: ui/views/tasks-view.slint:1765 ui/views/tasks-view.slint:2022
+#: ui/views/tasks-view.slint:1773 ui/views/tasks-view.slint:2078
 msgid "Complete task"
 msgstr "Görevi tamamla"
 
-#: ui/views/tasks-view.slint:1784 ui/views/tasks-view.slint:2728
+#: ui/views/tasks-view.slint:1792 ui/views/tasks-view.slint:2821
 msgid "Move to column"
 msgstr "Sütuna taşı"
 
-#: ui/views/tasks-view.slint:1872 ui/views/tasks-view.slint:3512
+#: ui/views/tasks-view.slint:1880 ui/views/tasks-view.slint:3605
 msgid "Follow up {}"
 msgstr "Takip {}"
 
-#: ui/views/tasks-view.slint:1878
+#: ui/views/tasks-view.slint:1886
 msgid "Quick capture"
 msgstr "Hızlı not"
 
-#: ui/views/tasks-view.slint:1923 ui/views/tasks-view.slint:2151
+#: ui/views/tasks-view.slint:1931 ui/views/tasks-view.slint:2209
 msgid "High"
 msgstr "Yüksek"
 
-#: ui/views/tasks-view.slint:2131
-msgid "Due date, year-month-day"
-msgstr "Son tarih, yıl-ay-gün"
-
-#: ui/views/tasks-view.slint:2198 ui/views/tasks-view.slint:3971
-msgid "Sort by {}"
-msgstr "{} ölçütüne göre sırala"
-
-#: ui/views/tasks-view.slint:2232
-msgid "Task table"
-msgstr "Görev tablosu"
-
-#: ui/views/tasks-view.slint:2256 ui/views/tasks-view.slint:3953
-msgid "Title"
-msgstr "Başlık"
-
-#: ui/views/tasks-view.slint:2257 ui/views/tasks-view.slint:3059
+#: ui/views/tasks-view.slint:2149 ui/views/tasks-view.slint:2350
 msgid "Status"
 msgstr "Durum"
 
-#: ui/views/tasks-view.slint:2258 ui/views/tasks-view.slint:3060
-msgid "Due"
-msgstr "Bitiş"
+#: ui/views/tasks-view.slint:2189
+msgid "Due date, year-month-day"
+msgstr "Son tarih, yıl-ay-gün"
 
-#: ui/views/tasks-view.slint:2259 ui/views/tasks-view.slint:3955
+#: ui/views/tasks-view.slint:2210 ui/views/tasks-view.slint:2352
 msgid "Priority"
 msgstr "Öncelik"
 
-#: ui/views/tasks-view.slint:2261 ui/views/tasks-view.slint:3064
+#: ui/views/tasks-view.slint:2214
+msgid "Normal"
+msgstr "Normal"
+
+#: ui/views/tasks-view.slint:2239 ui/views/tasks-view.slint:2354
+#: ui/views/tasks-view.slint:3363
 msgid "Assignee"
 msgstr "Atanan"
 
-#: ui/views/tasks-view.slint:2314
+#: ui/views/tasks-view.slint:2280 ui/views/tasks-view.slint:4064
+msgid "Sort by {}"
+msgstr "{} ölçütüne göre sırala"
+
+#: ui/views/tasks-view.slint:2317
+msgid "Task table"
+msgstr "Görev tablosu"
+
+#: ui/views/tasks-view.slint:2349 ui/views/tasks-view.slint:4046
+msgid "Title"
+msgstr "Başlık"
+
+#: ui/views/tasks-view.slint:2351 ui/views/tasks-view.slint:3153
+msgid "Due"
+msgstr "Bitiş"
+
+#: ui/views/tasks-view.slint:2407
 msgid "Rename column"
 msgstr "Sütunu yeniden adlandır"
 
-#: ui/views/tasks-view.slint:2315
+#: ui/views/tasks-view.slint:2408
 msgid "Set task limit"
 msgstr "Görev sınırını ayarla"
 
-#: ui/views/tasks-view.slint:2316
+#: ui/views/tasks-view.slint:2409
 msgid "Move left"
 msgstr "Sola taşı"
 
-#: ui/views/tasks-view.slint:2317
+#: ui/views/tasks-view.slint:2410
 msgid "Move right"
 msgstr "Sağa taşı"
 
-#: ui/views/tasks-view.slint:2318 ui/views/tasks-view.slint:3866
+#: ui/views/tasks-view.slint:2411 ui/views/tasks-view.slint:3959
 msgid "Colour: Grey"
 msgstr "Renk: Gri"
 
-#: ui/views/tasks-view.slint:2319 ui/views/tasks-view.slint:3867
+#: ui/views/tasks-view.slint:2412 ui/views/tasks-view.slint:3960
 msgid "Colour: Blue"
 msgstr "Renk: Mavi"
 
-#: ui/views/tasks-view.slint:2320 ui/views/tasks-view.slint:3868
+#: ui/views/tasks-view.slint:2413 ui/views/tasks-view.slint:3961
 msgid "Colour: Green"
 msgstr "Renk: Yeşil"
 
-#: ui/views/tasks-view.slint:2321 ui/views/tasks-view.slint:3869
+#: ui/views/tasks-view.slint:2414 ui/views/tasks-view.slint:3962
 msgid "Colour: Orange"
 msgstr "Renk: Turuncu"
 
-#: ui/views/tasks-view.slint:2322 ui/views/tasks-view.slint:3870
+#: ui/views/tasks-view.slint:2415 ui/views/tasks-view.slint:3963
 msgid "Colour: Red"
 msgstr "Renk: Kırmızı"
 
-#: ui/views/tasks-view.slint:2323 ui/views/tasks-view.slint:3871
+#: ui/views/tasks-view.slint:2416 ui/views/tasks-view.slint:3964
 msgid "Custom colour…"
 msgstr "Özel renk…"
 
-#: ui/views/tasks-view.slint:2324
+#: ui/views/tasks-view.slint:2417
 msgid "Icon: Inbox"
 msgstr "Simge: Gelen kutusu"
 
-#: ui/views/tasks-view.slint:2325
+#: ui/views/tasks-view.slint:2418
 msgid "Icon: Star"
 msgstr "Simge: Yıldız"
 
-#: ui/views/tasks-view.slint:2326
+#: ui/views/tasks-view.slint:2419
 msgid "Icon: Clock"
 msgstr "Simge: Saat"
 
-#: ui/views/tasks-view.slint:2327
+#: ui/views/tasks-view.slint:2420
 msgid "Icon: Calendar"
 msgstr "Simge: Takvim"
 
-#: ui/views/tasks-view.slint:2328
+#: ui/views/tasks-view.slint:2421
 msgid "Icon: Check"
 msgstr "Simge: Onay"
 
-#: ui/views/tasks-view.slint:2329
+#: ui/views/tasks-view.slint:2422
 msgid "Icon: Archive"
 msgstr "Simge: Arşiv"
 
-#: ui/views/tasks-view.slint:2330
+#: ui/views/tasks-view.slint:2423
 msgid "Icon: Mail"
 msgstr "Simge: E-posta"
 
-#: ui/views/tasks-view.slint:2331
+#: ui/views/tasks-view.slint:2424
 msgid "Icon: Alert"
 msgstr "Simge: Uyarı"
 
-#: ui/views/tasks-view.slint:2332
+#: ui/views/tasks-view.slint:2425
 msgid "Icon: People"
 msgstr "Simge: Kişiler"
 
-#: ui/views/tasks-view.slint:2333
+#: ui/views/tasks-view.slint:2426
 msgid "Icon: Tasks"
 msgstr "Simge: Görevler"
 
-#: ui/views/tasks-view.slint:2334
+#: ui/views/tasks-view.slint:2427
 msgid "Delete column"
 msgstr "Sütunu sil"
 
-#: ui/views/tasks-view.slint:2415 ui/views/tasks-view.slint:2524
+#: ui/views/tasks-view.slint:2508 ui/views/tasks-view.slint:2617
 msgid "Add task"
 msgstr "Görev ekle"
 
-#: ui/views/tasks-view.slint:2424
+#: ui/views/tasks-view.slint:2517
 msgid "Column options"
 msgstr "Sütun seçenekleri"
 
-#: ui/views/tasks-view.slint:2438
+#: ui/views/tasks-view.slint:2531
 msgid "Collapse column"
 msgstr "Sütunu daralt"
 
-#: ui/views/tasks-view.slint:2444 ui/views/tasks-view.slint:2445
-#: ui/views/tasks-view.slint:3901 ui/views/tasks-view.slint:4017
+#: ui/views/tasks-view.slint:2537 ui/views/tasks-view.slint:2538
+#: ui/views/tasks-view.slint:3994 ui/views/tasks-view.slint:4110
 msgid "Column name"
 msgstr "Sütun adı"
 
-#: ui/views/tasks-view.slint:2444 ui/views/tasks-view.slint:2445
-#: ui/views/tasks-view.slint:3906
+#: ui/views/tasks-view.slint:2537 ui/views/tasks-view.slint:2538
+#: ui/views/tasks-view.slint:3999
 msgid "Colour as #rrggbb"
 msgstr "Renk, #rrggbb olarak"
 
-#: ui/views/tasks-view.slint:2444 ui/views/tasks-view.slint:2445
+#: ui/views/tasks-view.slint:2537 ui/views/tasks-view.slint:2538
 msgid "Task limit (empty = none)"
 msgstr "Görev sınırı (boş = yok)"
 
-#: ui/views/tasks-view.slint:2609 ui/views/tasks-view.slint:3621
+#: ui/views/tasks-view.slint:2702 ui/views/tasks-view.slint:3714
 msgid "Follow up"
 msgstr "Takip et"
 
-#: ui/views/tasks-view.slint:2610
+#: ui/views/tasks-view.slint:2703
 msgid "If there is no reply by {}"
 msgstr "{} tarihine kadar yanıt gelmezse"
 
-#: ui/views/tasks-view.slint:2619
+#: ui/views/tasks-view.slint:2712
 msgid "Reply expected"
 msgstr "Yanıt bekleniyor"
 
-#: ui/views/tasks-view.slint:2620
+#: ui/views/tasks-view.slint:2713
 msgid "The task moves back when it arrives"
 msgstr "Yanıt gelince görev geri döner"
 
-#: ui/views/tasks-view.slint:2620 ui/views/tasks-view.slint:3498
+#: ui/views/tasks-view.slint:2713 ui/views/tasks-view.slint:3591
 msgid "Awaiting reply · {}d"
 msgstr "Yanıt bekleniyor · {} g"
 
-#: ui/views/tasks-view.slint:2706 ui/views/tasks-view.slint:2714
+#: ui/views/tasks-view.slint:2799 ui/views/tasks-view.slint:2807
 msgid "Show on timeline"
 msgstr "Zaman çizelgesinde göster"
 
-#: ui/views/tasks-view.slint:2743
+#: ui/views/tasks-view.slint:2836
 msgid "Back to the side panel"
 msgstr "Yan panele dön"
 
-#: ui/views/tasks-view.slint:2743
+#: ui/views/tasks-view.slint:2836
 msgid "Open as a page"
 msgstr "Sayfa olarak aç"
 
-#: ui/views/tasks-view.slint:3061
+#: ui/views/tasks-view.slint:3154
 msgid "Start"
 msgstr "Başlangıç"
 
-#: ui/views/tasks-view.slint:3065
+#: ui/views/tasks-view.slint:3158
 msgid "Progress"
 msgstr "İlerleme"
 
-#: ui/views/tasks-view.slint:3124
+#: ui/views/tasks-view.slint:3217
 msgid "Pick a date"
 msgstr "Tarih seç"
 
-#: ui/views/tasks-view.slint:3130
+#: ui/views/tasks-view.slint:3223
 msgid "Automatic (from the checklist)"
 msgstr "Otomatik (kontrol listesinden)"
 
-#: ui/views/tasks-view.slint:3256
+#: ui/views/tasks-view.slint:3349
 msgid "ASSIGNEE"
 msgstr "ATANAN"
 
-#: ui/views/tasks-view.slint:3269
+#: ui/views/tasks-view.slint:3362
 msgid "Name or email, empty to clear"
 msgstr "Ad veya e-posta, silmek için boş bırak"
 
-#: ui/views/tasks-view.slint:3308 ui/views/tasks-view.slint:3309
+#: ui/views/tasks-view.slint:3401 ui/views/tasks-view.slint:3402
 msgid "Add another person"
 msgstr "Başka bir kişi ekle"
 
-#: ui/views/tasks-view.slint:3354 ui/views/tasks-view.slint:3361
+#: ui/views/tasks-view.slint:3447 ui/views/tasks-view.slint:3454
 msgid "Add a description"
 msgstr "Açıklama ekle"
 
-#: ui/views/tasks-view.slint:3383
+#: ui/views/tasks-view.slint:3476
 msgid "CHECKLIST"
 msgstr "KONTROL LİSTESİ"
 
-#: ui/views/tasks-view.slint:3387 ui/views/tasks-view.slint:3419
+#: ui/views/tasks-view.slint:3480 ui/views/tasks-view.slint:3512
 msgid "Add checklist item"
 msgstr "Kontrol listesi öğesi ekle"
 
-#: ui/views/tasks-view.slint:3399
+#: ui/views/tasks-view.slint:3492
 msgid "Uncheck item"
 msgstr "Öğenin işaretini kaldır"
 
-#: ui/views/tasks-view.slint:3399
+#: ui/views/tasks-view.slint:3492
 msgid "Check item"
 msgstr "Öğeyi işaretle"
 
-#: ui/views/tasks-view.slint:3414
+#: ui/views/tasks-view.slint:3507
 msgid "Remove item"
 msgstr "Öğeyi kaldır"
 
-#: ui/views/tasks-view.slint:3427
+#: ui/views/tasks-view.slint:3520
 msgid "LINKED ITEMS"
 msgstr "BAĞLANTILI ÖĞELER"
 
-#: ui/views/tasks-view.slint:3431
+#: ui/views/tasks-view.slint:3524
 msgid "Add a link"
 msgstr "Bağlantı ekle"
 
-#: ui/views/tasks-view.slint:3469 ui/views/tasks-view.slint:3554
+#: ui/views/tasks-view.slint:3562 ui/views/tasks-view.slint:3647
 msgid "Blocks"
 msgstr "Engelliyor"
 
-#: ui/views/tasks-view.slint:3475
+#: ui/views/tasks-view.slint:3568
 msgid "Open"
 msgstr "Aç"
 
-#: ui/views/tasks-view.slint:3481
+#: ui/views/tasks-view.slint:3574
 msgid "Not found"
 msgstr "Bulunamadı"
 
-#: ui/views/tasks-view.slint:3538
+#: ui/views/tasks-view.slint:3631
 msgid "Blocks task (title)"
 msgstr "Engellediği görev (başlık)"
 
-#: ui/views/tasks-view.slint:3539
+#: ui/views/tasks-view.slint:3632
 msgid "Calendar event (title)"
 msgstr "Takvim etkinliği (başlık)"
 
-#: ui/views/tasks-view.slint:3540
+#: ui/views/tasks-view.slint:3633
 msgid "Mail (subject)"
 msgstr "E-posta (konu)"
 
-#: ui/views/tasks-view.slint:3541
+#: ui/views/tasks-view.slint:3634
 msgid "Depends on task (title)"
 msgstr "Bağlı olduğu görev (başlık)"
 
-#: ui/views/tasks-view.slint:3542
+#: ui/views/tasks-view.slint:3635
 msgid "Link a task, event or mail"
 msgstr "Görev, etkinlik veya e-posta bağla"
 
-#: ui/views/tasks-view.slint:3559
+#: ui/views/tasks-view.slint:3652
 msgid "Link type"
 msgstr "Bağlantı türü"
 
-#: ui/views/tasks-view.slint:3563
+#: ui/views/tasks-view.slint:3656
 msgid "LINK TRAIL"
 msgstr "BAĞLANTI GEÇMİŞİ"
 
-#: ui/views/tasks-view.slint:3563
+#: ui/views/tasks-view.slint:3656
 msgid "ACTIVITY"
 msgstr "ETKİNLİK GEÇMİŞİ"
 
-#: ui/views/tasks-view.slint:3621
+#: ui/views/tasks-view.slint:3714
 msgid "Reply from task"
 msgstr "Görevden yanıtla"
 
-#: ui/views/tasks-view.slint:3621
+#: ui/views/tasks-view.slint:3714
 msgid "Email"
 msgstr "E-posta"
 
-#: ui/views/tasks-view.slint:3639
+#: ui/views/tasks-view.slint:3732
 msgid "Move back when a reply arrives"
 msgstr "Yanıt gelince geri taşı"
 
-#: ui/views/tasks-view.slint:3647
+#: ui/views/tasks-view.slint:3740
 msgid "Reopen"
 msgstr "Yeniden aç"
 
-#: ui/views/tasks-view.slint:3647
+#: ui/views/tasks-view.slint:3740
 msgid "Complete"
 msgstr "Tamamla"
 
-#: ui/views/tasks-view.slint:3716
+#: ui/views/tasks-view.slint:3809
 msgid "Lists"
 msgstr "Listeler"
 
-#: ui/views/tasks-view.slint:3733
+#: ui/views/tasks-view.slint:3826
 msgid "{} tasks"
 msgstr "{} görev"
 
-#: ui/views/tasks-view.slint:3743 ui/views/tasks-view.slint:3744
+#: ui/views/tasks-view.slint:3836 ui/views/tasks-view.slint:3837
 msgid "Search tasks and linked mail"
 msgstr "Görevlerde ve bağlantılı e-postalarda ara"
 
-#: ui/views/tasks-view.slint:3773
+#: ui/views/tasks-view.slint:3866
 msgid "Remove filter"
 msgstr "Filtreyi kaldır"
 
-#: ui/views/tasks-view.slint:3781
+#: ui/views/tasks-view.slint:3874
 msgid "Board"
 msgstr "Pano"
 
-#: ui/views/tasks-view.slint:3788
+#: ui/views/tasks-view.slint:3881
 msgid "List"
 msgstr "Liste"
 
-#: ui/views/tasks-view.slint:3795
+#: ui/views/tasks-view.slint:3888
 msgid "Timeline"
 msgstr "Zaman çizelgesi"
 
-#: ui/views/tasks-view.slint:3805
+#: ui/views/tasks-view.slint:3898
 msgid "Show completed tasks"
 msgstr "Tamamlanan görevleri göster"
 
-#: ui/views/tasks-view.slint:3806
+#: ui/views/tasks-view.slint:3899
 msgid "Compact cards"
 msgstr "Kompakt kartlar"
 
-#: ui/views/tasks-view.slint:3807
+#: ui/views/tasks-view.slint:3900
 msgid "Show lists as a table"
 msgstr "Listeleri tablo olarak göster"
 
-#: ui/views/tasks-view.slint:3808
+#: ui/views/tasks-view.slint:3901
 msgid "Collapse empty columns"
 msgstr "Boş sütunları daralt"
 
-#: ui/views/tasks-view.slint:3812
+#: ui/views/tasks-view.slint:3905
 msgid "Display"
 msgstr "Görünüm"
 
-#: ui/views/tasks-view.slint:3835 ui/views/tasks-view.slint:3845
+#: ui/views/tasks-view.slint:3928 ui/views/tasks-view.slint:3938
 msgid "Group"
 msgstr "Grup"
 
-#: ui/views/tasks-view.slint:3863
+#: ui/views/tasks-view.slint:3956
 msgid "Rename project"
 msgstr "Projeyi yeniden adlandır"
 
-#: ui/views/tasks-view.slint:3864 ui/views/tasks-view.slint:4021
+#: ui/views/tasks-view.slint:3957 ui/views/tasks-view.slint:4114
 msgid "Add column"
 msgstr "Sütun ekle"
 
-#: ui/views/tasks-view.slint:3865
+#: ui/views/tasks-view.slint:3958
 msgid "Delete project"
 msgstr "Projeyi sil"
 
-#: ui/views/tasks-view.slint:3875
+#: ui/views/tasks-view.slint:3968
 msgid "Project options"
 msgstr "Proje seçenekleri"
 
-#: ui/views/tasks-view.slint:3886
+#: ui/views/tasks-view.slint:3979
 msgid "GTD workflow"
 msgstr "GTD iş akışı"
 
-#: ui/views/tasks-view.slint:3917
+#: ui/views/tasks-view.slint:4010
 msgid "Delete this project and its tasks?"
 msgstr "Bu proje ve görevleri silinsin mi?"
 
-#: ui/views/tasks-view.slint:3945
+#: ui/views/tasks-view.slint:4038
 msgid "No tasks"
 msgstr "Görev yok"
 
-#: ui/views/tasks-view.slint:3983
+#: ui/views/tasks-view.slint:4076
 msgid "Task board"
 msgstr "Görev panosu"
 

@@ -30,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/025_contact_extras.sql"),
     include_str!("migrations/026_contact_revision.sql"),
     include_str!("migrations/027_task_caldav_sync.sql"),
+    include_str!("migrations/028_task_remote_ical.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -937,13 +938,13 @@ mod tests {
     #[test]
     fn newer_profiles_are_rejected_without_mutation() {
         let mut conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "user_version", 28).unwrap();
+        conn.pragma_update(None, "user_version", 29).unwrap();
         let error = run(&mut conn).unwrap_err().to_string();
         assert!(error.contains("requires a newer application"));
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            28
+            29
         );
         assert!(application_tables(&conn).is_empty());
     }

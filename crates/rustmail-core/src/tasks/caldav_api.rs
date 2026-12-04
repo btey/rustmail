@@ -27,6 +27,7 @@ pub struct TaskSyncInfo {
     pub enabled: bool,
     pub collection_name: String,
     pub collection_url: String,
+    pub project_id: Option<i64>,
     pub last_synced_at: Option<i64>,
     pub last_error: Option<String>,
 }
@@ -38,6 +39,7 @@ fn info(email: String, state: TaskSyncState) -> TaskSyncInfo {
         enabled: state.enabled,
         collection_name: state.collection_name,
         collection_url: state.collection_url,
+        project_id: state.project_id,
         last_synced_at: state.last_synced_at,
         last_error: state.last_error,
     }
@@ -134,6 +136,19 @@ impl Core {
         account_id: i64,
         list: Option<TaskListChoice>,
     ) -> Result<TaskSyncInfo> {
+        self.task_sync_set_in_project(account_id, list, None).await
+    }
+
+    /// Like [`Self::task_sync_set`], but with `project_id` the list is mapped
+    /// into that existing project instead of a new one: its tasks that are not
+    /// on the server yet are sent, the server's tasks arrive in it. A project
+    /// serves one list of one account.
+    pub async fn task_sync_set_in_project(
+        &self,
+        account_id: i64,
+        list: Option<TaskListChoice>,
+        project_id: Option<i64>,
+    ) -> Result<TaskSyncInfo> {
         let config = self
             .calendar_db
             .read(move |conn| repo::caldav::get_config(conn, account_id))
@@ -161,6 +176,7 @@ impl Core {
                     conn,
                     account_id,
                     list.as_ref().map(|l| (l.url.as_str(), l.name.as_str())),
+                    project_id,
                     columns,
                 )
             })
@@ -173,6 +189,26 @@ impl Core {
         self.bus.emit(CoreEvent::TasksChanged);
         self.nudge_cal(Some(account_id)).await;
         Ok(info(email, state))
+    }
+
+    /// The projects a task list could be mapped into: live projects that no
+    /// account syncs with yet, as `(id, name)`.
+    pub async fn task_sync_projects(&self) -> Result<Vec<(i64, String)>> {
+        self.db
+            .read(|conn| {
+                let mut stmt = conn.prepare(
+                    "SELECT id, name FROM task_projects
+                     WHERE deleted_at IS NULL
+                       AND id NOT IN (SELECT project_id FROM task_caldav_sync
+                                      WHERE project_id IS NOT NULL)
+                     ORDER BY position, id",
+                )?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(rows)
+            })
+            .await
     }
 
     /// Read the task lists now (the Tasks view was opened, or the user asked).

@@ -47,27 +47,33 @@ impl Operation {
             _ => false,
         }
     }
-    async fn perform(&self, core: &CoreMailSource, thread: i64) -> Result<(), String> {
-        match self {
+    async fn perform(
+        &self,
+        core: &CoreMailSource,
+        thread: i64,
+    ) -> Result<Option<rustmail_core::MoveUndo>, String> {
+        if let Self::Drop(MailDropDestination::CopyTo(id)) = self {
+            return core.copy_thread_to_folder(thread, *id).await;
+        }
+        let done = match self {
             Self::Action(a) => core.perform_message_action(thread, a).await,
-            Self::EmptyTrash(account_id) => core.empty_trash(*account_id).await,
-            Self::Label(id, add) => core.perform_label_action(thread, *id, *add).await,
             Self::Drop(MailDropDestination::Action(a)) => {
                 core.perform_message_action(thread, a).await
             }
+            Self::EmptyTrash(account_id) => core.empty_trash(*account_id).await,
+            Self::Label(id, add) => core.perform_label_action(thread, *id, *add).await,
             Self::Drop(MailDropDestination::Folder(id)) => {
                 core.move_thread_to_folder(thread, *id).await
             }
-            Self::Drop(MailDropDestination::CopyTo(id)) => {
-                core.copy_thread_to_folder(thread, *id).await
-            }
+            Self::Drop(MailDropDestination::CopyTo(_)) => Ok(()),
             Self::Drop(MailDropDestination::Label(id)) => {
                 core.perform_label_action(thread, *id, true).await
             }
             Self::Drop(MailDropDestination::Route(tab)) => {
                 core.route_thread_to_tab(thread, tab.clone()).await
             }
-        }
+        };
+        done.map(|()| None)
     }
 }
 struct ActionRequest {
@@ -82,6 +88,8 @@ struct ActionResult {
     moved: Vec<i32>,
     error: Option<String>,
     deletion_queued: bool,
+    /// The undo of a drop that moved mail to another account's folder.
+    undo: Option<rustmail_core::MoveUndo>,
 }
 
 pub(super) fn register(
@@ -251,6 +259,16 @@ pub(super) fn register(
                 app.set_render_status(UiMessage::detail("Mail refresh failed: {}", error));
                 continue;
             }
+            if let Some(undo) = result.undo {
+                let slot = action_state.borrow().move_undo.clone();
+                if let Ok(mut slot) = slot.lock() {
+                    *slot = Some(undo);
+                }
+                let message = UiMessage::plain("Moved to the local folder.");
+                let undo_ui = app.global::<MoveUndoUi>();
+                undo_ui.set_text(translated(&app, &message));
+                undo_ui.set_active(true);
+            }
             match result.error {
                 Some(error) => {
                     app.set_render_status(UiMessage::detail("Message action failed: {}", error))
@@ -363,7 +381,7 @@ async fn collect_results<F, Fut>(
 ) -> ActionResult
 where
     F: Fn(i64, Operation) -> Fut,
-    Fut: std::future::Future<Output = Result<(), String>>,
+    Fut: std::future::Future<Output = Result<Option<rustmail_core::MoveUndo>, String>>,
 {
     let mut result = ActionResult {
         epoch,
@@ -372,13 +390,17 @@ where
         moved: vec![],
         error: None,
         deletion_queued: false,
+        undo: None,
     };
     for (id, thread, operation) in operations {
         let deletion = operation.queues_permanent_deletion();
         result.ids.push(id);
         let moves = operation.moves();
         match perform(thread, operation).await {
-            Ok(()) => {
+            Ok(undo) => {
+                if let Some(undo) = undo {
+                    merge_undo(&mut result.undo, undo);
+                }
                 result.deletion_queued |= deletion;
                 result.completed.push(id);
                 if moves {
@@ -391,6 +413,18 @@ where
         }
     }
     result
+}
+
+/// Several conversations moved by one drop share one undo (they all went to
+/// the same folder).
+fn merge_undo(into: &mut Option<rustmail_core::MoveUndo>, undo: rustmail_core::MoveUndo) {
+    match into {
+        Some(existing) if existing.target_folder_id == undo.target_folder_id => {
+            existing.restore.extend(undo.restore);
+            existing.copies.extend(undo.copies);
+        }
+        _ => *into = Some(undo),
+    }
 }
 
 fn enqueue_batch<T>(
@@ -448,7 +482,7 @@ mod tests {
                     if thread == 102 {
                         Err("database busy".into())
                     } else {
-                        Ok(())
+                        Ok(None)
                     }
                 }
             },
@@ -473,7 +507,7 @@ mod tests {
                 let gate = worker_gate.clone();
                 async move {
                     gate.acquire().await.unwrap().forget();
-                    Ok(())
+                    Ok(None)
                 }
             },
         ));
