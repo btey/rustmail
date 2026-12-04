@@ -640,6 +640,8 @@ export global I18n {
         if (key == "OAuth app keys saved.") { return @tr("OAuth app keys saved."); }
         if (key == "{} OAuth settings saved.") { return @tr("{} OAuth settings saved.", argument); }
         if (key == "OAuth settings failed: {}") { return @tr("OAuth settings failed: {}", argument); }
+        if (key == "Network proxy saved.") { return @tr("Network proxy saved."); }
+        if (key == "Network proxy failed: {}") { return @tr("Network proxy failed: {}", argument); }
         if (key == "Mail refresh failed: {}") { return @tr("Mail refresh failed: {}", argument); }
         if (key == "Searching Microsoft 365…") { return @tr("Searching Microsoft 365…"); }
         if (key == "Microsoft 365 search finished.") { return @tr("Microsoft 365 search finished."); }
@@ -1176,6 +1178,7 @@ export component AppWindow inherits Window {
     in-out property <string> google_client_secret: "";
     in-out property <string> ms_client_id: "";
     in-out property <string> sign_in_proxy: "";
+    in-out property <string> network_proxy: "";
     in-out property <bool> custom_oauth_open: false;
     in property <bool> custom_oauth_configured: false;
     in property <bool> google_oauth_available: false;
@@ -2063,6 +2066,7 @@ export component AppWindow inherits Window {
             google_client_secret <=> root.google_client_secret;
             ms_client_id <=> root.ms_client_id;
             sign_in_proxy <=> root.sign_in_proxy;
+            network_proxy <=> root.network_proxy;
             custom_oauth_open <=> root.custom_oauth_open;
             save_theme(mode) => { root.save_theme(mode); }
             save_theme_preset(preset) => { root.save_theme_preset(preset); }

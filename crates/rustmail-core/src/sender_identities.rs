@@ -284,11 +284,22 @@ impl Core {
         &self,
         account: &AccountConfig,
     ) -> Result<Vec<SenderIdentity>> {
-        let http = Client::builder()
+        let mut builder = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(45))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("Rustmail/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Rustmail/", env!("CARGO_PKG_VERSION")));
+        // The Gmail API goes through the account's own proxy like the rest of
+        // its mail traffic.
+        if let Some(url) =
+            crate::proxy_url::for_account(&self.db, &self.credentials, account.id).await?
+        {
+            builder = builder.proxy(
+                reqwest::Proxy::all(url)
+                    .map_err(|error| CoreError::Network(format!("proxy setting: {error}")))?,
+            );
+        }
+        let http = builder
             .build()
             .map_err(|error| CoreError::Network(error.to_string()))?;
         for attempt in 0..2 {

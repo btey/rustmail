@@ -5,12 +5,15 @@
 //! sync is done with new-UID fetches, windowed flag polls, and UID-set
 //! reconciliation, which is correct on every server.
 
+mod sasl;
+
 use crate::error::{CoreError, Result};
 use crate::mime::{self, MimePlan};
 use base64::{Engine as _, engine::general_purpose::STANDARD_NO_PAD};
 use futures::StreamExt;
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
@@ -777,6 +780,53 @@ async fn connect_inner(
                 .authenticate("PLAIN", auth)
                 .await
                 .map_err(|(e, _)| CoreError::Auth(format!("imap plain: {e}")))?
+        }
+        ImapCredentials::Password { user, password }
+            if settings.imap_auth == crate::models::ImapAuthMethod::CramMd5 =>
+        {
+            let failed = Arc::new(AtomicBool::new(false));
+            let auth = sasl::CramMd5Authenticator {
+                user,
+                password,
+                failed: failed.clone(),
+            };
+            let session = client.authenticate("CRAM-MD5", auth).await.map_err(|(e, _)| {
+                CoreError::Auth(format!(
+                    "imap cram-md5: {e}. The server may not offer CRAM-MD5; choose another IMAP authentication."
+                ))
+            })?;
+            if failed.load(Ordering::SeqCst) {
+                return Err(CoreError::Auth(
+                    "imap cram-md5: unusable server challenge".into(),
+                ));
+            }
+            session
+        }
+        ImapCredentials::Password { user, password }
+            if settings.imap_auth == crate::models::ImapAuthMethod::DigestMd5 =>
+        {
+            let ok = Arc::new(AtomicBool::new(false));
+            let failed = Arc::new(AtomicBool::new(false));
+            let auth = sasl::DigestMd5Authenticator::new(
+                user,
+                password,
+                host.to_string(),
+                ok.clone(),
+                failed.clone(),
+            );
+            let session = client.authenticate("DIGEST-MD5", auth).await.map_err(|(e, _)| {
+                CoreError::Auth(format!(
+                    "imap digest-md5: {e}. The server may not offer DIGEST-MD5; choose another IMAP authentication."
+                ))
+            })?;
+            // A server that accepted us without proving it knows the password
+            // (the `rspauth` step) is not trusted: drop the session.
+            if failed.load(Ordering::SeqCst) || !ok.load(Ordering::SeqCst) {
+                return Err(CoreError::Auth(
+                    "imap digest-md5: the server did not prove it knows the password".into(),
+                ));
+            }
+            session
         }
         ImapCredentials::Password { user, password } => client
             .login(&user, &password)

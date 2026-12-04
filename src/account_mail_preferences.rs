@@ -407,6 +407,7 @@ pub(super) fn register(
                             });
                             ui.set_sign_replies(p.sign_replies);
                             ui.set_encrypt_replies(p.encrypt_replies);
+                            ui.set_auto_decrypt(p.auto_decrypt);
                             ui.set_recipient_keys(
                                 p.recipient_keys
                                     .iter()
@@ -765,6 +766,7 @@ pub(super) fn register(
             smime: ui.get_privacy_system() == 2,
             sign_replies: ui.get_sign_replies(),
             encrypt_replies: ui.get_encrypt_replies(),
+            auto_decrypt: ui.get_auto_decrypt(),
             ..Default::default()
         };
         for line in ui
@@ -809,6 +811,7 @@ fn show_message(app: &AppWindow, message: OpenedMessage, memory: &Arc<std::sync:
     ui.set_reader_open(true);
 }
 fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, tasks: &UiWork) {
+    let state_auto = state.clone();
     let memory = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
     let reader_generation = Rc::new(Cell::new(0_u64));
     let ui = app.global::<AccountMailPreferences>();
@@ -891,6 +894,52 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
                     Err(e) => app
                         .global::<AccountMailPreferences>()
                         .set_reader_status(e.into()),
+                }
+            },
+        );
+    });
+    let weak = app.as_weak();
+    let work = tasks.clone();
+    let opened_auto = memory.clone();
+    let generation_auto = reader_generation.clone();
+    ui.on_auto_read_message(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(core) = core(&state_auto) else { return };
+        let Some((selected_id, thread_id)) = ({
+            let state = state_auto.borrow();
+            state
+                .selected_id
+                .and_then(|id| state.messages.iter().find(|m| m.id == id))
+                .and_then(|m| m.thread_id.map(|thread| (m.id, thread)))
+        }) else {
+            return;
+        };
+        if app.global::<AccountMailPreferences>().get_busy() {
+            return;
+        }
+        let opened = opened_auto.clone();
+        let state = state_auto.clone();
+        let generation = generation_auto.clone();
+        let expected = generation.get();
+        // Quiet: nothing is shown unless the message opened without a prompt.
+        work.spawn(
+            &app,
+            false,
+            async move {
+                let detail = core
+                    .get_latest_thread_body(thread_id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                core.auto_open_openpgp(detail.id)
+                    .await
+                    .map_err(|e| e.to_string())
+            },
+            move |app, result| {
+                if generation.get() != expected || state.borrow().selected_id != Some(selected_id) {
+                    return;
+                }
+                if let Ok(Some(message)) = result {
+                    show_message(&app, message, &opened);
                 }
             },
         );

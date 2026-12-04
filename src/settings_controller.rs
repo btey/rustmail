@@ -1102,6 +1102,10 @@ pub(super) fn register_oauth_settings_callbacks(
                 None,
             ),
             "microsoft" => (None, Some(client_id.to_string())),
+            "network-proxy" => {
+                save_network_proxy(&app, &single_state, &single_runtime, client_id.to_string());
+                return;
+            }
             "proxy" => {
                 save_oauth_settings(
                     &app,
@@ -1141,6 +1145,39 @@ pub(super) fn register_oauth_settings_callbacks(
             Some(sign_in_proxy.to_string()),
             true,
         );
+    });
+}
+
+/// Save the proxy for traffic that belongs to no account.
+fn save_network_proxy(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &tokio::runtime::Runtime,
+    value: String,
+) {
+    if app.get_oauth_settings_saving() {
+        return;
+    }
+    let Some(core) = state.borrow().core.clone() else {
+        app.set_sync_status(UiMessage::plain("Local mail data is unavailable. Retry startup."));
+        return;
+    };
+    app.set_oauth_settings_saving(true);
+    let weak = app.as_weak();
+    runtime.spawn(async move {
+        let result = core.set_network_proxy(&value).await;
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            app.set_oauth_settings_saving(false);
+            match result {
+                Ok(settings) => {
+                    app.set_network_proxy(settings.network_proxy.clone().into());
+                    app.set_sync_status(UiMessage::plain("Network proxy saved."));
+                }
+                Err(error) => {
+                    app.set_sync_status(UiMessage::detail("Network proxy failed: {}", error));
+                }
+            }
+        });
     });
 }
 

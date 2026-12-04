@@ -29,6 +29,7 @@ mod local_transfer;
 pub mod mail_security;
 pub mod mime;
 pub mod models;
+pub mod network_proxy;
 pub mod nntp;
 pub mod oauth;
 pub mod pop3;
@@ -1063,12 +1064,22 @@ impl Core {
         let mut args = args.clone();
         args.password = normalize_account_password(args.password);
         if args.mail_protocol == MailProtocol::Jmap {
-            return match crate::jmap::client::connect_with(
+            let proxy = match proxy_url::for_connection(&args.connection) {
+                Ok(proxy) => proxy,
+                Err(error) => {
+                    return ConnectionTestResult {
+                        ok: false,
+                        error: Some(error.to_client_json()),
+                    };
+                }
+            };
+            return match crate::jmap::client::connect_with_proxy(
                 &args.email,
                 &args.username,
                 &args.password,
                 &args.jmap_url,
                 None,
+                proxy.as_deref(),
             )
             .await
             {
@@ -1864,12 +1875,13 @@ impl Core {
         // later reconnect can never drift to a different shared account.
         let jmap_account_id = if args.mail_protocol == MailProtocol::Jmap {
             Some(
-                crate::jmap::client::connect_with(
+                crate::jmap::client::connect_with_proxy(
                     &args.email,
                     &args.username,
                     &args.password,
                     &args.jmap_url,
                     None,
+                    proxy_url::for_connection(&args.connection)?.as_deref(),
                 )
                 .await?
                 .account_id,
@@ -2541,7 +2553,7 @@ impl Core {
         new.work_offline = old.work_offline;
         new.flag_reminders = old.flag_reminders;
         new.flag_clear_completes = old.flag_clear_completes;
-        new.send_through_draft = old.send_through_draft;
+        new.send_plain = old.send_plain;
         new.message_limit_kb = old.message_limit_kb;
         new.body_days = old.body_days;
         new.calendar_past_days = old.calendar_past_days;
@@ -3068,8 +3080,8 @@ impl Core {
         Ok(())
     }
 
-    /// Whether a message is sent through a server draft (a lost answer is then
-    /// settled by the draft's state) instead of `sendMail`.
+    /// Whether a message is sent through a server draft (the default; a lost
+    /// answer is then settled by the draft's state) instead of `sendMail`.
     pub async fn set_exchange_send_through_draft(&self, account_id: i64, on: bool) -> Result<()> {
         let settings = self
             .db
@@ -3082,7 +3094,7 @@ impl Core {
                         "this account is not a Microsoft 365 account".into(),
                     ));
                 }
-                config.settings.connection.exchange.send_through_draft = on;
+                config.settings.connection.exchange.send_plain = !on;
                 repo::accounts::set_settings(&tx, account_id, &config.settings)?;
                 tx.commit()?;
                 Ok(config.settings)
@@ -3439,7 +3451,8 @@ impl Core {
         provider: Provider,
         open_url: impl FnOnce(String) -> std::result::Result<(), String> + Send,
     ) -> Result<Account> {
-        self.start_oauth_with_scopes(provider, &[], open_url).await
+        self.start_oauth_with_scopes(provider, &[], None, open_url)
+            .await
     }
 
     /// Connect mail and, when explicitly requested in account settings,
@@ -3454,9 +3467,29 @@ impl Core {
     where
         F: Fn(String) -> std::result::Result<(), String> + Clone + Send + 'static,
     {
+        self.start_oauth_with_calendar_via(provider, connect_calendar, None, open_url)
+            .await
+    }
+
+    /// [`Self::start_oauth_with_calendar`] with the proxy chosen for this
+    /// account in the add-account form. The whole sign-in (browser step, token
+    /// exchange, identity request, key fetch) goes through it instead of the
+    /// profile's sign-in proxy, and a new account keeps it as its own proxy
+    /// (the password goes to the credential store). `None`, or a proxy of
+    /// kind none, uses the sign-in proxy setting as before.
+    pub async fn start_oauth_with_calendar_via<F>(
+        &self,
+        provider: Provider,
+        connect_calendar: bool,
+        proxy: Option<exchange::ExchangeProxy>,
+        open_url: F,
+    ) -> Result<Account>
+    where
+        F: Fn(String) -> std::result::Result<(), String> + Clone + Send + 'static,
+    {
         let consent_extra = oauth_calendar_scopes(provider, connect_calendar);
         let account = self
-            .start_oauth_with_scopes(provider, consent_extra, open_url.clone())
+            .start_oauth_with_scopes(provider, consent_extra, proxy, open_url.clone())
             .await?;
         if connect_calendar {
             match provider {
@@ -3487,8 +3520,14 @@ impl Core {
         &self,
         provider: Provider,
         consent_extra: &[&str],
+        proxy: Option<exchange::ExchangeProxy>,
         open_url: impl FnOnce(String) -> std::result::Result<(), String> + Send,
     ) -> Result<Account> {
+        let proxy = proxy.filter(|proxy| proxy.kind != ProxyKind::None);
+        let proxy_url = match &proxy {
+            Some(proxy) => proxy.url()?,
+            None => None,
+        };
         let servers = match provider {
             Provider::Gmail => &accounts::providers::GMAIL,
             Provider::Microsoft => &accounts::providers::MICROSOFT,
@@ -3497,14 +3536,21 @@ impl Core {
         secrets::check_available_async(self.credentials.clone()).await?;
         self.recover_incomplete_account_credentials().await?;
 
+        let authorize = oauth::flow::authorize_with_broker(
+            provider,
+            consent_extra,
+            None,
+            self.oauth_redirects.clone(),
+            open_url,
+        );
+        let authorize = async {
+            match proxy_url {
+                Some(url) => proxy_url::scoped(Some(url), authorize).await,
+                None => proxy_url::with_sign_in_proxy(authorize).await,
+            }
+        };
         let outcome = tokio::select! {
-            r = proxy_url::with_sign_in_proxy(oauth::flow::authorize_with_broker(
-                provider,
-                consent_extra,
-                None,
-                self.oauth_redirects.clone(),
-                open_url,
-            )) => r?,
+            r = authorize => r?,
             _ = self.oauth_cancel.notified() => {
                 return Err(CoreError::Auth("sign-in cancelled".into()));
             }
@@ -3621,6 +3667,30 @@ impl Core {
         {
             self.rollback_incomplete_account_credentials(id).await;
             return Err(error);
+        }
+
+        // The proxy chosen in the form becomes the account's own, before its
+        // first sync starts.
+        if let Some(proxy) = &proxy {
+            let saved = proxy.clone();
+            let stored = async {
+                self.db
+                    .write(move |conn| {
+                        let mut config = repo::accounts::get_config(conn, id)?
+                            .ok_or_else(|| CoreError::NotFound("account".into()))?;
+                        saved.apply(&mut config.settings.connection);
+                        // The password lives in the credential store only.
+                        config.settings.connection.proxy_password = Default::default();
+                        repo::accounts::set_settings(conn, id, &config.settings)
+                    })
+                    .await?;
+                self.save_exchange_proxy_password(id, proxy).await
+            }
+            .await;
+            if let Err(error) = stored {
+                self.rollback_incomplete_account_credentials(id).await;
+                return Err(error);
+            }
         }
 
         let cfg = self
@@ -6217,12 +6287,26 @@ impl Core {
 
     pub async fn queue_send(&self, args: QueueSendArgs) -> Result<QueueSendResult> {
         let draft_id = args.draft_id;
-        let (policy, sender, recipients, parent_path) = self
+        let (policy, sender, recipients, parent_path, inline_notes) = self
             .db
             .read(move |conn| {
                 let detail = repo::messages::detail(conn, draft_id)?;
                 let config = repo::accounts::get_config(conn, detail.account_id)?
                     .ok_or_else(|| CoreError::NotFound("account".into()))?;
+                let security = &config.settings.security;
+                // What inline PGP will change about this message, said once
+                // when it is queued (the HTML is dropped, files are wrapped).
+                let inline_notes = if security.inline && !security.smime && security.enabled() {
+                    crate::mail_security::inline_notices(
+                        detail.text_body.as_deref(),
+                        detail.html_body.as_deref(),
+                        detail.attachments.len(),
+                        security.require_encryption,
+                    )
+                } else {
+                    Vec::new()
+                };
+                let account_id = detail.account_id;
                 let bcc: String = conn.query_row(
                     "SELECT bcc_json FROM messages WHERE id=?1 AND is_draft=1",
                     [draft_id],
@@ -6264,9 +6348,22 @@ impl Core {
                 } else {
                     None
                 };
-                Ok((config.settings.security, sender, recipients, parent_path))
+                Ok((
+                    config.settings.security,
+                    sender,
+                    recipients,
+                    parent_path,
+                    (account_id, inline_notes),
+                ))
             })
             .await?;
+        let (notice_account, inline_notes) = inline_notes;
+        for message in inline_notes {
+            self.bus.emit(CoreEvent::Notice {
+                account_id: notice_account,
+                message,
+            });
+        }
         let policy = match parent_path {
             Some((parent_id, parent_account, path)) => {
                 // Replying to mail whose original is unavailable keeps the account defaults.
@@ -9584,6 +9681,9 @@ impl Core {
                     settings.sign_in_proxy =
                         proxy_url::validate_sign_in_proxy(&settings.sign_in_proxy)?;
                 }
+                if settings.network_proxy != previous.network_proxy {
+                    settings.network_proxy = network_proxy::validate(&settings.network_proxy)?;
+                }
                 repo::contacts::advance_learning_boundaries(
                     &tx,
                     !previous.collect_outgoing_contacts && settings.collect_outgoing_contacts,
@@ -9787,6 +9887,23 @@ impl Core {
                 repo::settings::set(conn, &settings)
             })
             .await
+    }
+
+    /// Save the proxy for traffic that belongs to no account (`""` clears it).
+    /// A bad value is refused before anything is written.
+    pub async fn set_network_proxy(&self, value: &str) -> Result<Settings> {
+        let value = network_proxy::validate(value)?;
+        let settings = self
+            .db
+            .write(move |conn| {
+                let mut settings = repo::settings::get(conn)?;
+                settings.network_proxy = value;
+                repo::settings::set(conn, &settings)?;
+                Ok(settings)
+            })
+            .await?;
+        network_proxy::set(&settings.network_proxy);
+        Ok(settings)
     }
 
     /// Persist one or both OAuth registrations in a single settings write.
@@ -10231,6 +10348,7 @@ fn apply_oauth_settings(settings: &Settings) {
         &settings.ms_client_secret,
     );
     proxy_url::set_sign_in_proxy(&settings.sign_in_proxy);
+    network_proxy::set(&settings.network_proxy);
 }
 
 /// Validate a model-selected route against current local rows. The model only

@@ -1,24 +1,39 @@
-//! Claws Mail's per-folder `.claws_mark` file, for Maildir and mbox folders.
+//! Claws Mail's per-folder `.claws_mark` file, read (and, for existing files,
+//! updated) for Maildir folders.
 //!
-//! **The format is written from memory and was never checked against a real
-//! Claws Mail file or its source** (none is available offline here): a `u32`
-//! version (2), then `(message number, flags)` pairs of `u32`, in the byte
-//! order of the machine that wrote it; flag bits `MSG_NEW` 1<<0, `MSG_UNREAD`
-//! 1<<1, `MSG_MARKED` 1<<2 (the same as the MH reader in `mh.rs`). Claws itself
-//! only uses these files in its own MH-style folders, so for Maildir and mbox
-//! this is a best-effort convention, not something Claws is known to produce:
+//! **Checked against the Claws Mail 4.4.0 source** (Debian copy,
+//! `src/common/defs.h`, `src/msgcache.c`, `src/procmsg.h`, `src/folder.c`):
 //!
-//! - Maildir: `<maildir>/.claws_mark`, keyed by the message's file-name key when
-//!   that is purely numeric (other names are never in the file).
-//! - mbox: `<mbox file>.claws_mark`, keyed by the message's position in the file
-//!   (1 is the first). Read only, when a message is first imported: positions
-//!   shift when messages are removed, so nothing is ever written for mbox.
+//! - file name `.claws_mark` (`MARK_FILE`), older name `.sylpheed_mark`;
+//! - `MARK_VERSION` is 2; the file is a `u32` version followed by `(message
+//!   number, permanent flags)` pairs of `u32`;
+//! - every value goes through `bswap_32`, which does nothing on a little-endian
+//!   host and swaps on a big-endian one, so the file is little-endian on any
+//!   machine; a reader that finds the version swapped retries with swapped
+//!   values (old files written in native order). This module accepts both;
+//! - flag bits `MSG_NEW` 1<<0, `MSG_UNREAD` 1<<1, `MSG_MARKED` 1<<2,
+//!   `MSG_DELETED` 1<<3, `MSG_REPLIED` 1<<4, `MSG_FORWARDED` 1<<5 (`MSG_LOCKED`
+//!   is 1<<11, not used here);
+//! - the file sits in the folder's own directory and the number is the folder's
+//!   message number, i.e. the numeric file name of an MH folder.
+//!
+//! **Not confirmed, and the reason this is only a best effort:** Claws Mail's
+//! core registers only MH, IMAP and news folder classes (`folder_system_init`);
+//! `mbox.c` is import/export, with no marks, and there is no Maildir class, so
+//! Claws never writes `.claws_mark` into a Maildir or next to an mbox file. The
+//! Maildir reading below only helps for a folder that was an MH folder whose
+//! message files were renamed in place (numeric keys), or a third-party Maildir
+//! plugin that uses the same file; nothing was seen from either. There is no
+//! mbox support for that reason (an earlier `<mbox>.claws_mark` convention was
+//! invented and has been removed). The meaning of a message the file does not
+//! mention (Claws treats it as new) was not read in the source, and the unknown
+//! flag bits are only kept, never interpreted.
 //!
 //! Rules: the file is only used when it already exists; a file that is a
 //! symbolic link, not a regular file, over 16 MiB, of another version or
 //! truncated is ignored (a trailing partial pair is dropped) and never makes a
 //! scan fail; a message the file does not mention keeps the flags its own
-//! folder format gives it; only the read and starred state are taken (replied,
+//! file name gives it; only the read and starred state are taken (replied,
 //! forwarded and deleted marks are not); writing (Maildir flag changes made
 //! here) updates the one entry, keeps every other entry and unknown flag bit,
 //! keeps the byte order and goes through a temporary file and a rename.
@@ -26,7 +41,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const FILE_NAME: &str = ".claws_mark";
 const VERSION: u32 = 2;
@@ -131,13 +146,6 @@ pub fn number_of_key(key: &str) -> Option<u32> {
     key.parse().ok()
 }
 
-/// The mark file that belongs to an mbox file.
-pub fn mbox_marks_path(mbox: &Path) -> PathBuf {
-    let mut name = mbox.as_os_str().to_owned();
-    name.push(FILE_NAME);
-    PathBuf::from(name)
-}
-
 /// Let the marks of `<maildir>/.claws_mark` decide the read and starred state of
 /// the messages it mentions.
 pub fn overlay_maildir(dir: &Path, entries: &mut [super::maildir::Entry]) {
@@ -148,22 +156,6 @@ pub fn overlay_maildir(dir: &Path, entries: &mut [super::maildir::Entry]) {
         if let Some((seen, starred)) = number_of_key(&entry.key).and_then(|n| marks.state(n)) {
             entry.flags.seen = seen;
             entry.flags.flagged = starred;
-        }
-    }
-}
-
-/// Same for an mbox file, by position (the first message is number 1).
-pub fn overlay_mbox(mbox: &Path, messages: &mut [super::mbox::Message]) {
-    let Some(marks) = Marks::read(&mbox_marks_path(mbox)) else {
-        return;
-    };
-    for (index, message) in messages.iter_mut().enumerate() {
-        let Ok(number) = u32::try_from(index + 1) else {
-            break;
-        };
-        if let Some((seen, starred)) = marks.state(number) {
-            message.flags.seen = seen;
-            message.flags.flagged = starred;
         }
     }
 }
@@ -337,19 +329,17 @@ mod tests {
     }
 
     #[test]
-    fn an_mbox_mark_file_gives_state_by_position() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Inbox");
-        let raw = b"From a@b Mon Jan  1 00:00:00 2024\nSubject: one\n\nx\n\nFrom a@b Mon Jan  1 00:00:00 2024\nSubject: two\n\ny\n";
-        fs::write(&path, raw).unwrap();
-        let mut messages = super::super::mbox::parse(raw);
-        assert_eq!(messages.len(), 2);
-        overlay_mbox(&path, &mut messages);
-        assert!(!messages[0].flags.seen);
-        fs::write(mbox_marks_path(&path), file(&[(2, MARKED)], true)).unwrap();
-        let mut messages = super::super::mbox::parse(raw);
-        overlay_mbox(&path, &mut messages);
-        assert!(!messages[0].flags.flagged);
-        assert!(messages[1].flags.seen && messages[1].flags.flagged);
+    fn the_layout_matches_the_claws_source_byte_for_byte() {
+        // version 2, then (1, MSG_MARKED) and (2, MSG_UNREAD), little-endian.
+        let bytes = [
+            2, 0, 0, 0, //
+            1, 0, 0, 0, 4, 0, 0, 0, //
+            2, 0, 0, 0, 2, 0, 0, 0,
+        ];
+        let marks = Marks::parse(&bytes).unwrap();
+        assert_eq!(marks.state(1), Some((true, true)));
+        assert_eq!(marks.state(2), Some((false, false)));
+        assert_eq!(marks.to_bytes(), bytes);
+        assert_eq!(VERSION, 2);
     }
 }

@@ -1711,6 +1711,9 @@ async fn a_sent_message_goes_through_send_mail_and_keeps_no_imap_copy() {
     let base = serve(shared.clone()).await;
     let core = start(temp.path()).await;
     let account = add(&core, &base).await;
+    core.set_exchange_send_through_draft(account.id, false)
+        .await
+        .unwrap();
     core.sync_now(Some(account.id)).await.unwrap();
     let draft = core
         .save_draft(SaveDraftArgs {
@@ -1795,7 +1798,7 @@ async fn with_the_draft_switch_on_a_message_is_created_as_a_draft_and_sent_from_
         .settings
         .connection
         .exchange;
-    assert!(saved.send_through_draft, "the setting is stored");
+    assert!(saved.send_through_draft(), "the setting is stored");
     let draft = core
         .save_draft(SaveDraftArgs {
             draft_id: None,
@@ -3404,6 +3407,9 @@ async fn working_offline_queues_changes_makes_no_request_and_replays_them_later(
     let base = serve(shared.clone()).await;
     let core = start(temp.path()).await;
     let account = add(&core, &base).await;
+    core.set_exchange_send_through_draft(account.id, false)
+        .await
+        .unwrap();
     core.sync_now(Some(account.id)).await.unwrap();
     assert_eq!(
         core.offline_status().await.unwrap(),
@@ -4755,6 +4761,9 @@ async fn send_and_link_from_a_task_works_over_microsoft_365() {
     let base = serve(shared.clone()).await;
     let core = start(temp.path()).await;
     let account = add(&core, &base).await;
+    core.set_exchange_send_through_draft(account.id, false)
+        .await
+        .unwrap();
     core.sync_now(Some(account.id)).await.unwrap();
 
     core.tasks_open().await.unwrap();

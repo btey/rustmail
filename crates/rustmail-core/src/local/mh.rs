@@ -2,7 +2,8 @@
 //! per message named by a decimal number. Read state is kept in the optional
 //! `.mh_sequences` file (`unseen`, `flagged`); other sequences are preserved.
 //! Claws Mail's own binary `.claws_mark` is read when there are no sequences
-//! (see `claws_marks` for the format caveat); it is never written here.
+//! (format checked against the Claws Mail 4.4.0 source, see `claws_marks`);
+//! it is never written here.
 //!
 //! Everything here is plain blocking filesystem work. Safety rules match the
 //! Maildir module: symbolic links are never followed or written through and
@@ -174,7 +175,8 @@ fn format_set(set: &BTreeSet<u32>) -> String {
 }
 
 /// Claws Mail's per-folder mark file: a `u32` version, then `(message number,
-/// flags)` pairs of `u32`, in the byte order of the machine that wrote it.
+/// flags)` pairs of `u32`, little-endian in current Claws (older files: the
+/// byte order of the machine that wrote them; both are read).
 const CLAWS_MARK: &str = ".claws_mark";
 const CLAWS_MARK_VERSION: u32 = 2;
 /// Claws message flag bits (`MSG_NEW`, `MSG_UNREAD`, `MSG_MARKED`).

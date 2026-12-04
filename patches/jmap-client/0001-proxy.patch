@@ -1,0 +1,163 @@
+diff --git a/crates/jmap-client/src/blob/download.rs b/crates/jmap-client/src/blob/download.rs
+index 8ce94e7..3672ff6 100644
+--- a/crates/jmap-client/src/blob/download.rs
++++ b/crates/jmap-client/src/blob/download.rs
+@@ -11,6 +11,7 @@
+ 
+ use reqwest::header::CONTENT_TYPE;
+ 
++use crate::client::ProxyExt;
+ use crate::{client::Client, core::session::URLPart};
+ 
+ #[cfg(feature = "blocking")]
+@@ -57,6 +58,7 @@ impl Client {
+                 .danger_accept_invalid_certs(self.accept_invalid_certs)
+                 .redirect(self.redirect_policy())
+                 .default_headers(headers)
++                .with_proxy(self.proxy.as_deref())?
+                 .build()?
+                 .get(download_url)
+                 .send()
+diff --git a/crates/jmap-client/src/blob/upload.rs b/crates/jmap-client/src/blob/upload.rs
+index 06cf1ed..091d26d 100644
+--- a/crates/jmap-client/src/blob/upload.rs
++++ b/crates/jmap-client/src/blob/upload.rs
+@@ -9,6 +9,7 @@
+  * except according to those terms.
+  */
+ 
++use crate::client::ProxyExt;
+ use reqwest::header::CONTENT_TYPE;
+ use serde::Deserialize;
+ 
+@@ -66,6 +67,7 @@ impl Client {
+                     .danger_accept_invalid_certs(self.accept_invalid_certs)
+                     .redirect(self.redirect_policy())
+                     .default_headers(self.headers().clone())
++                    .with_proxy(self.proxy.as_deref())?
+                     .build()?
+                     .post(upload_url)
+                     .header(
+diff --git a/crates/jmap-client/src/client.rs b/crates/jmap-client/src/client.rs
+index c63b373..f05273c 100644
+--- a/crates/jmap-client/src/client.rs
++++ b/crates/jmap-client/src/client.rs
+@@ -47,6 +47,25 @@ pub enum Credentials {
+     Bearer(String),
+ }
+ 
++#[cfg(feature = "async")]
++type HttpClientBuilder = reqwest::ClientBuilder;
++#[cfg(feature = "blocking")]
++type HttpClientBuilder = reqwest::blocking::ClientBuilder;
++
++/// Applies the optional proxy to a request client (Rustmail patch).
++pub(crate) trait ProxyExt: Sized {
++    fn with_proxy(self, proxy: Option<&str>) -> crate::Result<Self>;
++}
++
++impl ProxyExt for HttpClientBuilder {
++    fn with_proxy(self, proxy: Option<&str>) -> crate::Result<Self> {
++        match proxy {
++            Some(url) => Ok(self.proxy(reqwest::Proxy::all(url)?)),
++            None => Ok(self),
++        }
++    }
++}
++
+ pub struct Client {
+     session: parking_lot::Mutex<Arc<Session>>,
+     session_url: String,
+@@ -63,6 +82,7 @@ pub struct Client {
+     default_account_id: String,
+     timeout: Duration,
+     pub(crate) accept_invalid_certs: bool,
++    pub(crate) proxy: Option<String>,
+ 
+     #[cfg(feature = "websockets")]
+     pub(crate) authorization: String,
+@@ -75,6 +95,7 @@ pub struct ClientBuilder {
+     trusted_hosts: AHashSet<String>,
+     forwarded_for: Option<String>,
+     accept_invalid_certs: bool,
++    proxy: Option<String>,
+     timeout: Duration,
+ }
+ 
+@@ -95,6 +116,7 @@ impl ClientBuilder {
+             timeout: Duration::from_millis(DEFAULT_TIMEOUT_MS),
+             forwarded_for: None,
+             accept_invalid_certs: false,
++            proxy: None,
+         }
+     }
+ 
+@@ -144,6 +166,16 @@ impl ClientBuilder {
+         self
+     }
+ 
++    /// Sends every request to the JMAP server (session, API, blob upload and
++    /// download, event source) through an HTTP CONNECT or SOCKS5 proxy,
++    /// given as a URL such as `http://host:3128` or `socks5h://user:pw@host:1080`.
++    ///
++    /// Rustmail patch: the published client has no proxy option.
++    pub fn proxy(mut self, url: impl Into<String>) -> Self {
++        self.proxy = Some(url.into());
++        self
++    }
++
+     /// Accepts invalid certificates for all the requests to the JMAP API.
+     ///
+     /// By default certificates are validated.
+@@ -228,6 +260,7 @@ impl ClientBuilder {
+                         }
+                     }))
+                     .default_headers(headers.clone())
++                    .with_proxy(self.proxy.as_deref())?
+                     .build()?
+                     .get(&session_url)
+                     .send()
+@@ -259,6 +292,7 @@ impl ClientBuilder {
+             session_url,
+             session_updated: true.into(),
+             accept_invalid_certs: self.accept_invalid_certs,
++            proxy: self.proxy,
+             trusted_hosts,
+             #[cfg(feature = "websockets")]
+             authorization,
+@@ -339,6 +373,7 @@ impl Client {
+                     .danger_accept_invalid_certs(self.accept_invalid_certs)
+                     .timeout(self.timeout)
+                     .default_headers(self.headers.clone())
++                    .with_proxy(self.proxy.as_deref())?
+                     .build()?
+                     .post(&self.api_url)
+                     .body(serde_json::to_string(&request)?)
+@@ -366,6 +401,7 @@ impl Client {
+                     .danger_accept_invalid_certs(self.accept_invalid_certs)
+                     .redirect(self.redirect_policy())
+                     .default_headers(self.headers.clone())
++                    .with_proxy(self.proxy.as_deref())?
+                     .build()?
+                     .get(&self.session_url)
+                     .send()
+diff --git a/crates/jmap-client/src/event_source/stream.rs b/crates/jmap-client/src/event_source/stream.rs
+index 96bd8af..8fb1720 100644
+--- a/crates/jmap-client/src/event_source/stream.rs
++++ b/crates/jmap-client/src/event_source/stream.rs
+@@ -15,6 +15,7 @@ use crate::{
+     event_source::{parser::EventParser, PushNotification},
+     DataType,
+ };
++use crate::client::ProxyExt;
+ use futures_util::{Stream, StreamExt};
+ use reqwest::header::{HeaderValue, ACCEPT, CONTENT_TYPE};
+ 
+@@ -78,6 +79,7 @@ impl Client {
+                 .danger_accept_invalid_certs(self.accept_invalid_certs)
+                 .redirect(self.redirect_policy())
+                 .default_headers(headers)
++                .with_proxy(self.proxy.as_deref())?
+                 .build()?
+                 .get(event_source_url)
+                 .send()

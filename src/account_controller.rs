@@ -118,6 +118,38 @@ impl AdvancedOptionsError {
     }
 }
 
+/// The proxy typed into the advanced options of the account form, for a
+/// Gmail or Outlook sign-in that starts from the same form. `None` when no
+/// proxy is chosen. Only the proxy fields are read, so unrelated advanced
+/// options cannot block the sign-in.
+pub(super) fn sign_in_proxy(
+    options: &AdvancedOptions,
+) -> Result<Option<rustmail_core::exchange::ExchangeProxy>, AdvancedOptionsError> {
+    let kind = rustmail_core::models::ProxyKind::parse(options.proxy.as_str()).unwrap_or_default();
+    if kind == rustmail_core::models::ProxyKind::None {
+        return Ok(None);
+    }
+    let host = options.proxy_host.trim().to_owned();
+    let port = match options.proxy_port.trim() {
+        "" => 0,
+        value => value
+            .parse::<u16>()
+            .ok()
+            .filter(|port| *port > 0)
+            .ok_or(AdvancedOptionsError::ProxyPort)?,
+    };
+    if host.is_empty() || port == 0 {
+        return Err(AdvancedOptionsError::ProxyHost);
+    }
+    Ok(Some(rustmail_core::exchange::ExchangeProxy {
+        kind,
+        host,
+        port,
+        username: options.proxy_username.trim().to_owned(),
+        password: rustmail_core::models::SecretString::new(options.proxy_password.to_string()),
+    }))
+}
+
 /// Fold the form back into connection settings. An unparseable timeout is
 /// rejected rather than silently replaced.
 pub(super) fn apply_advanced_options(
@@ -942,6 +974,15 @@ mod advanced_option_tests {
         assert_eq!(connection.proxy_port, 1080);
         assert_eq!(connection.imap_auth, rustmail_core::models::ImapAuthMethod::Plain);
         assert_eq!(connection.client_certificate_pem, "CERT");
+        for (text, method) in [
+            ("cram_md5", rustmail_core::models::ImapAuthMethod::CramMd5),
+            ("digest_md5", rustmail_core::models::ImapAuthMethod::DigestMd5),
+        ] {
+            options.imap_auth = text.into();
+            apply_advanced_options(&options, &mut connection).unwrap();
+            assert_eq!(connection.imap_auth, method);
+            assert_eq!(advanced_options(&connection, None).imap_auth.as_str(), text);
+        }
         let shown = advanced_options(&connection, Some("Ada"));
         assert_eq!(shown.display_name.as_str(), "Ada");
         assert_eq!(shown.proxy.as_str(), "socks5");

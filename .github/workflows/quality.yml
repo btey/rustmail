@@ -173,6 +173,8 @@ jobs:
         run: cargo clippy -p rustmail-core --all-targets --locked --features local-embeddings -- -D warnings
       - name: Verify the Candle ZIP compatibility patch
         run: python3 scripts/verify-candle.py
+      - name: Verify the jmap-client proxy patch
+        run: python3 scripts/verify-jmap-client.py
       - name: Test embedding archive compatibility
         run: cargo test -p rustmail-core --locked --features local-embeddings --test embedding_archives
       - name: Test the opt-in model runtime

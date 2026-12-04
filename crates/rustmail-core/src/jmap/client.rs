@@ -228,12 +228,14 @@ pub fn normalize_base_url(value: &str, email: &str) -> Result<String> {
 }
 
 pub async fn connect(config: &AccountConfig, secret: &str) -> Result<ConnectedClient> {
-    connect_with(
+    let proxy = crate::proxy_url::for_connection(&config.settings.connection)?;
+    connect_with_proxy(
         &config.email,
         &config.username,
         secret,
         &config.jmap_url,
         config.jmap_account_id.as_deref(),
+        proxy.as_deref(),
     )
     .await
 }
@@ -245,10 +247,24 @@ pub async fn connect_with(
     server: &str,
     preferred_account_id: Option<&str>,
 ) -> Result<ConnectedClient> {
+    connect_with_proxy(email, username, secret, server, preferred_account_id, None).await
+}
+
+/// `proxy` is the account's proxy as one URL (`proxy_url::for_connection`);
+/// discovery, the session, API calls, blob transfers and the download client
+/// all go through it, and the names are resolved by the proxy.
+pub async fn connect_with_proxy(
+    email: &str,
+    username: &str,
+    secret: &str,
+    server: &str,
+    preferred_account_id: Option<&str>,
+    proxy: Option<&str>,
+) -> Result<ConnectedClient> {
     let base_url = normalize_base_url(server, email)?;
     let url = Url::parse(&base_url)
         .map_err(|error| CoreError::Auth(format!("invalid JMAP server address: {error}")))?;
-    let (connect_base, session_url) = discover_connection_base(&url).await?;
+    let (connect_base, session_url) = discover_connection_base(&url, proxy).await?;
     let host = connect_base.host_str().unwrap_or_default().to_owned();
     let username = if username.trim().is_empty() {
         email.trim()
@@ -277,36 +293,43 @@ pub async fn connect_with(
         (AuthenticationScheme::Basic, true) => Some(AuthenticationScheme::Bearer),
         (AuthenticationScheme::Basic, false) => None,
     };
-    let mut client =
-        match connect_authenticated(connect_base.as_str(), &host, username, secret, first_scheme)
+    let mut client = match connect_authenticated(
+        connect_base.as_str(),
+        &host,
+        username,
+        secret,
+        first_scheme,
+        proxy,
+    )
+    .await
+    {
+        Ok(client) => {
+            remember_authentication_scheme(&cache_key, first_scheme);
+            client
+        }
+        Err(error) if is_unauthorized(&error) => {
+            let Some(second_scheme) = second_scheme else {
+                return Err(map_error(error));
+            };
+            match connect_authenticated(
+                connect_base.as_str(),
+                &host,
+                username,
+                secret,
+                second_scheme,
+                proxy,
+            )
             .await
-        {
-            Ok(client) => {
-                remember_authentication_scheme(&cache_key, first_scheme);
-                client
-            }
-            Err(error) if is_unauthorized(&error) => {
-                let Some(second_scheme) = second_scheme else {
-                    return Err(map_error(error));
-                };
-                match connect_authenticated(
-                    connect_base.as_str(),
-                    &host,
-                    username,
-                    secret,
-                    second_scheme,
-                )
-                .await
-                {
-                    Ok(client) => {
-                        remember_authentication_scheme(&cache_key, second_scheme);
-                        client
-                    }
-                    Err(error) => return Err(map_error(error)),
+            {
+                Ok(client) => {
+                    remember_authentication_scheme(&cache_key, second_scheme);
+                    client
                 }
+                Err(error) => return Err(map_error(error)),
             }
-            Err(error) => return Err(map_error(error)),
-        };
+        }
+        Err(error) => return Err(map_error(error)),
+    };
 
     let session = client.session();
     if !session.has_capability(CORE_CAPABILITY) || !session.has_capability(MAIL_CAPABILITY) {
@@ -366,13 +389,16 @@ pub async fn connect_with(
     client.set_default_account_id(account_id.clone());
     let mut download_headers = client.headers().clone();
     download_headers.remove(reqwest::header::CONTENT_TYPE);
-    let download_http = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .default_headers(download_headers)
-        .build()
-        .map_err(|error| CoreError::Network(format!("JMAP download client failed: {error}")))?;
+    let download_http = with_proxy(
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none())
+            .default_headers(download_headers),
+        proxy,
+    )?
+    .build()
+    .map_err(|error| CoreError::Network(format!("JMAP download client failed: {error}")))?;
 
     Ok(ConnectedClient {
         client,
@@ -382,6 +408,20 @@ pub async fn connect_with(
         supports_submission: true,
         may_create_top_level_mailbox,
     })
+}
+
+/// `builder` with the account's proxy URL applied, when there is one.
+fn with_proxy(
+    builder: reqwest::ClientBuilder,
+    proxy: Option<&str>,
+) -> Result<reqwest::ClientBuilder> {
+    match proxy {
+        Some(url) => Ok(builder.proxy(
+            reqwest::Proxy::all(url)
+                .map_err(|error| CoreError::Network(format!("proxy setting: {error}")))?,
+        )),
+        None => Ok(builder),
+    }
 }
 
 fn authentication_schemes() -> &'static Mutex<HashMap<String, AuthenticationScheme>> {
@@ -398,8 +438,8 @@ fn remember_authentication_scheme(cache_key: &str, scheme: AuthenticationScheme)
 /// Discover the Session before sending credentials. The upstream client can
 /// follow redirects on one host, so a cross-host redirect is usable only when
 /// the destination also publishes the same Session via its own well-known URL.
-async fn discover_connection_base(base_url: &Url) -> Result<(Url, Url)> {
-    let session_url = discover_session_url(base_url).await?;
+async fn discover_connection_base(base_url: &Url, proxy: Option<&str>) -> Result<(Url, Url)> {
+    let session_url = discover_session_url(base_url, proxy).await?;
     if session_url.origin() == base_url.origin() {
         return Ok((base_url.clone(), session_url));
     }
@@ -408,7 +448,7 @@ async fn discover_connection_base(base_url: &Url) -> Result<(Url, Url)> {
     target_base.set_path("");
     target_base.set_query(None);
     target_base.set_fragment(None);
-    let target_session_url = discover_session_url(&target_base).await?;
+    let target_session_url = discover_session_url(&target_base, proxy).await?;
     if target_session_url != session_url {
         return Err(CoreError::Jmap(
             "redirected JMAP host does not publish the same Session through /.well-known/jmap"
@@ -419,22 +459,29 @@ async fn discover_connection_base(base_url: &Url) -> Result<(Url, Url)> {
 }
 
 /// Resolve the well-known resource without sending credentials.
-async fn discover_session_url(base_url: &Url) -> Result<Url> {
+async fn discover_session_url(base_url: &Url, proxy: Option<&str>) -> Result<Url> {
     let start = base_url
         .join(&format!(
             "{}/.well-known/jmap",
             base_url.path().trim_end_matches('/')
         ))
         .map_err(|error| CoreError::Jmap(format!("invalid JMAP discovery URL: {error}")))?;
-    resolve_session_url(start, base_url.scheme() == "http").await
+    resolve_session_url(start, base_url.scheme() == "http", proxy).await
 }
 
-async fn resolve_session_url(mut current: Url, allow_local_http: bool) -> Result<Url> {
-    let http = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| CoreError::Network(format!("JMAP discovery client failed: {error}")))?;
+async fn resolve_session_url(
+    mut current: Url,
+    allow_local_http: bool,
+    proxy: Option<&str>,
+) -> Result<Url> {
+    let http = with_proxy(
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none()),
+        proxy,
+    )?
+    .build()
+    .map_err(|error| CoreError::Network(format!("JMAP discovery client failed: {error}")))?;
     for redirect_count in 0..=MAX_DISCOVERY_REDIRECTS {
         let response = http
             .get(current.clone())
@@ -492,14 +539,19 @@ async fn connect_authenticated(
     username: &str,
     secret: &str,
     scheme: AuthenticationScheme,
+    proxy: Option<&str>,
 ) -> std::result::Result<Client, jmap_client::Error> {
     let credentials = match scheme {
         AuthenticationScheme::Bearer => Credentials::bearer(secret),
         AuthenticationScheme::Basic => Credentials::basic(username, secret),
     };
-    Client::new()
+    let mut builder = Client::new()
         .credentials(credentials)
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(30));
+    if let Some(proxy) = proxy {
+        builder = builder.proxy(proxy);
+    }
+    builder
         // Public cross-host redirects are resolved before authentication.
         // The library may follow same-host redirects from this well-known URL.
         .follow_redirects([host])
@@ -1041,6 +1093,60 @@ pub(crate) mod tests {
                 .to_ascii_lowercase()
                 .contains("authorization:")
         );
+    }
+
+    #[tokio::test]
+    async fn discovery_session_and_login_go_through_the_account_proxy() {
+        // Plain HTTP is allowed only for localhost; the proxy answers for it.
+        let origin = "http://localhost:8123";
+        let body: &'static str = Box::leak(session_body(origin, true).into_boxed_str());
+        let (port, heads) = crate::proxy_url::test_proxy::http_proxy(body).await;
+        let proxy = format!("http://127.0.0.1:{port}");
+
+        let connected = connect_with_proxy(
+            "me@example.test",
+            "",
+            "app-password",
+            origin,
+            None,
+            Some(&proxy),
+        )
+        .await
+        .expect("a JMAP session reached only through the proxy");
+        assert_eq!(connected.account_id, "mail-account");
+        let heads = heads.lock().unwrap().clone();
+        assert!(
+            heads
+                .iter()
+                .any(|head| head.starts_with("GET http://localhost:8123/.well-known/jmap")),
+            "{heads:?}"
+        );
+        // The login travels to the proxy only inside the request for the
+        // JMAP host, and the session request carries it.
+        assert!(
+            heads
+                .iter()
+                .filter(|head| head.to_ascii_lowercase().contains("authorization: bearer"))
+                .count()
+                >= 1,
+            "{heads:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_invalid_proxy_url_is_reported_not_ignored() {
+        let error = connect_with_proxy(
+            "me@example.test",
+            "",
+            "secret",
+            "http://jmap.example.test",
+            None,
+            Some("ftp://nope"),
+        )
+        .await
+        .err()
+        .expect("a bad proxy must fail");
+        assert!(!error.to_string().is_empty());
     }
 
     #[test]

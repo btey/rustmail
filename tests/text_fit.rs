@@ -1690,6 +1690,30 @@ fn states() -> Vec<State> {
             app.set_settings_tab("General".into());
             app.set_settings_open(true);
         }),
+        state("settings tasks cloud task list", |app| {
+            let ui = app.global::<TaskSettingsUi>();
+            let names = |names: &[&str]| {
+                ModelRc::new(VecModel::from(
+                    names
+                        .iter()
+                        .map(|name| slint::SharedString::from(*name))
+                        .collect::<Vec<_>>(),
+                ))
+            };
+            ui.set_cloud_sync_available(true);
+            ui.set_cloud_sync_choices(names(&[
+                "Not synced",
+                "jamie.rivera@operations.example.org · Operations and Maintenance Team Tasks → Quarterly planning",
+            ]));
+            ui.set_cloud_sync_keys(names(&["", "1|L1|Team|4"]));
+            ui.set_cloud_sync_index(1);
+            ui.set_cloud_sync_status(
+                "Task sync problem: Microsoft 365 did not allow access to To Do. The sign-in needs the Tasks.ReadWrite permission: add it to the scopes of the account and sign in again."
+                    .into(),
+            );
+            app.set_settings_tab("General".into());
+            app.set_settings_open(true);
+        }),
         state("settings custom theme", |app| {
             app.global::<AppTheme>().set_preset("custom".into());
             app.set_settings_tab("General".into());

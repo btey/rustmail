@@ -125,9 +125,9 @@ export component MailSecurityFields inherits VerticalBox {
                 height: 36px;
                 min-width: 0px;
                 enabled: root.enabled;
-                model: [@tr("Automatic (LOGIN)"), "LOGIN", "PLAIN"];
-                current-index: root.advanced.imap-auth == "login" ? 1 : root.advanced.imap-auth == "plain" ? 2 : 0;
-                selected(value) => { root.advanced.imap-auth = self.current-index == 1 ? "login" : self.current-index == 2 ? "plain" : "auto"; }
+                model: [@tr("Automatic (LOGIN)"), "LOGIN", "PLAIN", "CRAM-MD5", "DIGEST-MD5"];
+                current-index: root.advanced.imap-auth == "login" ? 1 : root.advanced.imap-auth == "plain" ? 2 : root.advanced.imap-auth == "cram_md5" ? 3 : root.advanced.imap-auth == "digest_md5" ? 4 : 0;
+                selected(value) => { root.advanced.imap-auth = self.current-index == 1 ? "login" : self.current-index == 2 ? "plain" : self.current-index == 3 ? "cram_md5" : self.current-index == 4 ? "digest_md5" : "auto"; }
             }
             if !root.news : Text { text: @tr("SMTP authentication"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             if !root.news : ComboBox {

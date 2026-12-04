@@ -533,6 +533,7 @@ pub(super) fn register(
                 .unwrap_or_default();
             let _ = weak.upgrade_in_event_loop(move |app| {
                 let ui = app.global::<ExchangeSetupUi>();
+                let send_through_draft = settings.send_through_draft();
                 fill_proxy_fields(&app, proxy);
                 ui.set_sign_in(settings.sign_in.as_str().into());
                 ui.set_client_id(settings.client_id.into());
@@ -550,7 +551,7 @@ pub(super) fn register(
                 ui.set_calendar_future(days(settings.calendar_future_days).into());
                 ui.set_flag_reminders(settings.flag_reminders);
                 ui.set_flag_clear_completes(settings.flag_clear_completes);
-                ui.set_send_through_draft(settings.send_through_draft);
+                ui.set_send_through_draft(send_through_draft);
                 ui.set_message_limit(days(settings.message_limit_kb.div_ceil(1024)).into());
                 ui.set_body_days(days(settings.body_days).into());
                 ui.set_force_sign_in(force);

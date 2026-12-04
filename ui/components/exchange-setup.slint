@@ -41,7 +41,7 @@ export global ExchangeSetupUi {
     // ("" = no limit).
     in-out property <bool> flag-reminders: false;
     in-out property <bool> flag-clear-completes: false;
-    in-out property <bool> send-through-draft: false;
+    in-out property <bool> send-through-draft: true;
     in-out property <string> message-limit;
     in-out property <string> body-days;
     // "" (nothing running), "paste", "device" or "browser".
@@ -330,7 +330,7 @@ export component ExchangeSetupFields inherits VerticalBox {
         enabled: root.enabled;
         compact: true;
         title: @tr("Send through a draft");
-        description: @tr("A lost answer while sending is then settled by the draft, so a message is neither lost nor sent twice. Slower; off by default.");
+        description: @tr("A lost answer while sending is then settled by the draft, so a message is neither lost nor sent twice. Slower; on by default.");
         checked: ExchangeSetupUi.send-through-draft;
         title-color: root.label-color;
         description-color: root.body-text;

@@ -253,7 +253,11 @@ pub(super) fn select_message(
         state.selected_id = Some(id);
         state.preview_closed = false;
     }
-    render_current(app, state, runtime)
+    render_current(app, state, runtime)?;
+    // Accounts that asked for it decrypt OpenPGP mail as it is opened (the
+    // core answers nothing for every other message).
+    app.global::<AccountMailPreferences>().invoke_auto_read_message();
+    Ok(())
 }
 
 /// The next surviving row below `removed_id` in the previous list order, or

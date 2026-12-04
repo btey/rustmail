@@ -7971,6 +7971,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         app.set_oauth_browser_error(false);
         app.set_oauth_in_progress(true);
         let connect_calendar = app.get_connect_calendar_on_add();
+        // A proxy chosen in the account form's advanced options is used for
+        // this sign-in and kept by the new account.
+        let proxy = match account_controller::sign_in_proxy(&app.get_advanced()) {
+            Ok(proxy) => proxy,
+            Err(error) => {
+                app.set_oauth_in_progress(false);
+                app.set_sync_status(error.message());
+                return;
+            }
+        };
         app.set_sync_status(UiMessage::plain(
             "Complete sign-in in your browser, or choose Cancel here.",
         ));
@@ -7979,7 +7989,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let opener = opener_for_oauth.clone();
         runtime_for_oauth.spawn(async move {
             let result = core
-                .start_oauth_with_calendar(provider, connect_calendar, move |url| {
+                .start_oauth_with_calendar_via(provider, connect_calendar, proxy, move |url| {
                     oauth_browser::begin(browser_app.clone(), url, opener.clone())
                 })
                 .await;

@@ -456,8 +456,7 @@ pub(super) async fn sync_one_folder(
             let path_owned = path.clone();
             let parsed = tokio::task::spawn_blocking(move || {
                 let bytes = mbox::read_file(&path_owned)?;
-                let mut messages = mbox::parse(&bytes);
-                super::claws_marks::overlay_mbox(&path_owned, &mut messages);
+                let messages = mbox::parse(&bytes);
                 Ok::<_, std::io::Error>(messages)
             })
             .await

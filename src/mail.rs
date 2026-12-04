@@ -1760,17 +1760,29 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
-    pub async fn start_oauth_with_calendar<F>(
+    /// Starts the OAuth sign-in with the proxy chosen in the account form.
+    pub async fn start_oauth_with_calendar_via<F>(
         &self,
         provider: Provider,
         connect_calendar: bool,
+        proxy: Option<rustmail_core::exchange::ExchangeProxy>,
         open_url: F,
     ) -> Result<Account, String>
     where
         F: Fn(String) -> Result<(), String> + Clone + Send + 'static,
     {
         self.core
-            .start_oauth_with_calendar(provider, connect_calendar, open_url)
+            .start_oauth_with_calendar_via(provider, connect_calendar, proxy, open_url)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_network_proxy(
+        &self,
+        value: &str,
+    ) -> Result<rustmail_core::models::Settings, String> {
+        self.core
+            .set_network_proxy(value)
             .await
             .map_err(|error| error.to_string())
     }
