@@ -223,6 +223,7 @@ pub fn list(dir: &Path) -> io::Result<Vec<Entry>> {
         }
     }
     entries.sort_by(|a, b| a.key.cmp(&b.key));
+    super::claws_marks::overlay_maildir(dir, &mut entries);
     Ok(entries)
 }
 
@@ -311,6 +312,8 @@ pub fn set_flags(root: &Path, entry: &Entry, flags: Flags) -> io::Result<PathBuf
     if target != entry.path {
         fs::rename(&entry.path, &target)?;
     }
+    // An existing Claws mark file follows the change (never created here).
+    let _ = super::claws_marks::record_maildir(&maildir, &entry.key, flags.seen, flags.flagged);
     Ok(target)
 }
 

@@ -1322,6 +1322,37 @@ export component SettingsDialog inherits Rectangle {
                                             vertical-alignment: center;
                                         }
                                     }
+                                    if TaskSettingsUi.cloud-sync-available : Rectangle { height: 1px; background: root.border-subtle; }
+                                    if TaskSettingsUi.cloud-sync-available : SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Task list in Microsoft 365 or Google");
+                                        description: @tr("Keeps a project in step with Microsoft To Do or Google Tasks. Reminders are not synced.");
+                                        choices: TaskSettingsUi.cloud-sync-choices;
+                                        selected-index: TaskSettingsUi.cloud-sync-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { TaskSettingsUi.save-cloud-sync(index); }
+                                    }
+                                    if TaskSettingsUi.cloud-sync-available : HorizontalBox {
+                                        padding: 0px;
+                                        spacing: 12px;
+                                        height: max(36px, cloud-sync-status-text.preferred-height);
+                                        Button {
+                                            height: 36px;
+                                            text: @tr("Find task lists");
+                                            enabled: !TaskSettingsUi.cloud-sync-busy;
+                                            width: max(130px, self.content-width + 28px);
+                                            clicked => { TaskSettingsUi.find-cloud-sync-lists(); }
+                                        }
+                                        cloud-sync-status-text := Text {
+                                            horizontal-stretch: 1;
+                                            text: TaskSettingsUi.cloud-sync-status;
+                                            color: root.faint-text;
+                                            font-size: TypeScale.caption;
+                                            wrap: word-wrap;
+                                            vertical-alignment: center;
+                                        }
+                                    }
                                 }
                             }
 

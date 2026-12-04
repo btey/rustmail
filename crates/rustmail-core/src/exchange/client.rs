@@ -114,9 +114,9 @@ pub struct BatchResponse {
     pub body: Value,
 }
 
-struct Raw {
-    status: u16,
-    body: Vec<u8>,
+pub(super) struct Raw {
+    pub(super) status: u16,
+    pub(super) body: Vec<u8>,
 }
 
 pub struct GraphMail {
@@ -179,7 +179,7 @@ pub(crate) fn is_mime_conversion_failure(error: &CoreError) -> bool {
     matches!(error, CoreError::Network(message) if message.contains("ErrorMimeContentConversionFailed"))
 }
 
-fn status_error(status: u16, body: &[u8]) -> CoreError {
+pub(super) fn status_error(status: u16, body: &[u8]) -> CoreError {
     let detail = graph_error_text(body);
     match status {
         401 => CoreError::NeedsReauth,
@@ -232,7 +232,7 @@ impl GraphMail {
         self
     }
 
-    fn endpoint(&self, tail: &[&str]) -> url::Url {
+    pub(super) fn endpoint(&self, tail: &[&str]) -> url::Url {
         let mut url = self.base.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty();
@@ -247,7 +247,7 @@ impl GraphMail {
     }
 
     /// Accept only absolute links on the Graph host we were configured with.
-    fn trusted_link(&self, link: &str) -> Result<url::Url> {
+    pub(super) fn trusted_link(&self, link: &str) -> Result<url::Url> {
         if link.len() > MAX_NEXT_LINK_BYTES {
             return Err(CoreError::Network(
                 "Microsoft Graph sent an oversized link".into(),
@@ -272,7 +272,7 @@ impl GraphMail {
         Ok(url)
     }
 
-    async fn send(
+    pub(super) async fn send(
         &self,
         method: reqwest::Method,
         url: url::Url,
@@ -356,7 +356,7 @@ impl GraphMail {
         Err(CoreError::NeedsReauth)
     }
 
-    async fn json(
+    pub(super) async fn json(
         &self,
         method: reqwest::Method,
         url: url::Url,

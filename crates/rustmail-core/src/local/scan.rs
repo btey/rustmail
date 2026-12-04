@@ -456,7 +456,9 @@ pub(super) async fn sync_one_folder(
             let path_owned = path.clone();
             let parsed = tokio::task::spawn_blocking(move || {
                 let bytes = mbox::read_file(&path_owned)?;
-                Ok::<_, std::io::Error>(mbox::parse(&bytes))
+                let mut messages = mbox::parse(&bytes);
+                super::claws_marks::overlay_mbox(&path_owned, &mut messages);
+                Ok::<_, std::io::Error>(messages)
             })
             .await
             .map_err(|error| CoreError::Other(error.to_string()))??;
@@ -557,7 +559,9 @@ pub(super) async fn sync_one_folder(
                     .flatten();
                 keep_meta(&tx, account_id, known.message_id)?;
                 repo::messages::delete(&tx, known.message_id)?;
-                if let Some(path) = raw_path {
+                // Only an old second copy in the profile's cache is ours to
+                // remove; the user's mail files are never touched here.
+                if let Some(path) = raw_path.filter(|path| path.ends_with(".local.eml") || path.ends_with(".outgoing.eml")) {
                     let _ = std::fs::remove_file(path);
                 }
                 threads.extend(thread_id);
@@ -711,7 +715,7 @@ fn insert_prepared(
     cache_dir: &Path,
     prepared: &Prepared,
 ) -> Result<(i64, i64)> {
-    let (message_id, thread_id) = insert_parsed(
+    let (message_id, thread_id) = insert_parsed_with(
         tx,
         &ParsedMessage {
             account_id,
@@ -723,6 +727,7 @@ fn insert_prepared(
             flags: prepared.flags,
             fallback_ms: prepared.fallback_ms,
         },
+        false,
     )?;
     tx.execute(
         "INSERT INTO local_messages(message_id, account_id, folder_id, unique_key, rel_path,
@@ -892,6 +897,16 @@ pub(crate) struct ParsedMessage<'a> {
 /// Insert the message, its body, attachments and search entry. Returns
 /// `(message_id, thread_id)`.
 pub(crate) fn insert_parsed(tx: &Transaction, m: &ParsedMessage) -> Result<(i64, i64)> {
+    insert_parsed_with(tx, m, true)
+}
+
+/// `keep_copy = false` stores no `raw_path`: the caller's own mail files are
+/// the only copy and are read through `local::read_source`.
+pub(crate) fn insert_parsed_with(
+    tx: &Transaction,
+    m: &ParsedMessage,
+    keep_copy: bool,
+) -> Result<(i64, i64)> {
     let headers = &m.parsed.headers;
     let date = headers.date_ms.unwrap_or(m.fallback_ms);
     let thread_id = crate::sync::threading::resolve_thread(tx, m.account_id, headers, date)?;
@@ -929,15 +944,19 @@ pub(crate) fn insert_parsed(tx: &Transaction, m: &ParsedMessage) -> Result<(i64,
         sender_verification: headers.sender_verification,
     };
     let message_id = repo::messages::insert(tx, &new, thread_id)?;
-    let cache = m.cache_dir.join(format!("{message_id}.local.eml"));
-    std::fs::write(&cache, m.raw)?;
-    let cache_string = cache.to_string_lossy().into_owned();
+    let cache_string = if keep_copy {
+        let cache = m.cache_dir.join(format!("{message_id}.local.eml"));
+        std::fs::write(&cache, m.raw)?;
+        Some(cache.to_string_lossy().into_owned())
+    } else {
+        None
+    };
     repo::messages::store_body(
         tx,
         message_id,
         m.parsed.text.as_deref(),
         m.parsed.html.as_deref(),
-        Some(&cache_string),
+        cache_string.as_deref(),
         has_attachments,
         Some(&m.parsed.snippet),
     )?;

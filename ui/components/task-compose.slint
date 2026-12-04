@@ -36,6 +36,14 @@ export global TaskSettingsUi {
     in-out property <int> sync-index: 0;
     in-out property <string> sync-status: "";
     in-out property <bool> sync-busy: false;
+    // The task list in Microsoft 365 (To Do) or Google (Tasks), same shape as
+    // the CalDAV row above; `cloud-sync-keys` holds `<account>|<list id>|<name>`.
+    in-out property <bool> cloud-sync-available: false;
+    in-out property <[string]> cloud-sync-choices: [];
+    in-out property <[string]> cloud-sync-keys: [];
+    in-out property <int> cloud-sync-index: 0;
+    in-out property <string> cloud-sync-status: "";
+    in-out property <bool> cloud-sync-busy: false;
     // Ctrl+Shift+<key> opens "New task from email"; empty = off. 0 K, 1 T, 2 off.
     in-out property <int> shortcut-index: 0;
     in-out property <string> shortcut-key: "k";
@@ -48,6 +56,8 @@ export global TaskSettingsUi {
     callback save-calendar(int);
     callback save-sync(int);
     callback find-sync-lists();
+    callback save-cloud-sync(int);
+    callback find-cloud-sync-lists();
     callback save-follow-up(int);
     callback save-archive(bool);
     callback save-project(int);

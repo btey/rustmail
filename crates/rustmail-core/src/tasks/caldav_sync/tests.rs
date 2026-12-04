@@ -1296,3 +1296,104 @@ async fn a_list_can_be_mapped_into_an_existing_project() {
         .await;
     assert!(missing.is_err());
 }
+
+/// Sends every request to the fake server except those for a collection whose
+/// URL contains "broken", which are refused as if offline.
+struct Routed<'a>(&'a FakeDav);
+
+#[async_trait::async_trait]
+impl Transport for Routed<'_> {
+    async fn request(
+        &self,
+        method: &str,
+        url: &str,
+        depth: Option<&str>,
+        extra: &[(&str, &str)],
+        body: Option<String>,
+    ) -> Result<DavResponse> {
+        if url.contains("broken") {
+            return Err(CoreError::Offline);
+        }
+        self.0.request(method, url, depth, extra, body).await
+    }
+}
+
+const BROKEN: &str = "https://dav.example.com/cal/me/broken/";
+
+#[tokio::test]
+async fn several_lists_of_one_account_sync_apart_and_one_can_be_turned_off() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    dav.put_remote("a", &todo_text("a", "From server", "", now_ms()));
+
+    let first = db
+        .write(|c| add_list(c, 1, COLLECTION, "Shopping", None, ColumnSet::Simple))
+        .await
+        .unwrap();
+    let second = db
+        .write(|c| add_list(c, 1, BROKEN, "Broken", None, ColumnSet::Simple))
+        .await
+        .unwrap();
+    assert_ne!(first.project_id, second.project_id);
+    assert_ne!(first.id, second.id);
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|state| state.enabled));
+
+    // The list that fails does not stop the other, and keeps its own error.
+    let result = sync_account_tasks(&db, &bus, &Routed(&dav), 1).await;
+    assert!(result.is_err());
+    assert!(!row(&db, "From server").await.deleted);
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    let by_url = |url: &str| all.iter().find(|s| s.collection_url == url).unwrap();
+    assert!(by_url(COLLECTION).last_error.is_none());
+    assert!(by_url(COLLECTION).last_synced_at.is_some());
+    assert!(by_url(BROKEN).last_error.is_some());
+
+    // Turning the broken list off leaves the other one syncing without error.
+    db.write(|c| remove_list(c, 1, BROKEN)).await.unwrap();
+    sync_account_tasks(&db, &bus, &Routed(&dav), 1)
+        .await
+        .unwrap();
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    assert!(by_url_enabled(&all, COLLECTION));
+    assert!(!by_url_enabled(&all, BROKEN));
+
+    // The old single-list call still replaces: the other list is dropped.
+    db.write(|c| configure(c, 1, Some((BROKEN, "Broken")), None, ColumnSet::Simple))
+        .await
+        .unwrap();
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].collection_url, BROKEN);
+    assert!(all[0].enabled);
+}
+
+fn by_url_enabled(all: &[TaskSyncState], url: &str) -> bool {
+    all.iter()
+        .find(|state| state.collection_url == url)
+        .is_some_and(|state| state.enabled)
+}
+
+#[tokio::test]
+async fn one_project_serves_one_list_only() {
+    let (db, _dir, _bus) = setup().await;
+    let project = db
+        .write(|c| {
+            let mut store = SqliteTaskStore::new(c);
+            Ok(store.create_project_with("Mine", "", ColumnSet::Simple)?.id)
+        })
+        .await
+        .unwrap();
+    db.write(move |c| add_list(c, 1, COLLECTION, "One", Some(project), ColumnSet::Simple))
+        .await
+        .unwrap();
+    let taken = db
+        .write(move |c| add_list(c, 1, BROKEN, "Two", Some(project), ColumnSet::Simple))
+        .await;
+    assert!(taken.is_err());
+    // The same list may be chosen again for the same project.
+    db.write(move |c| add_list(c, 1, COLLECTION, "One", Some(project), ColumnSet::Simple))
+        .await
+        .unwrap();
+}

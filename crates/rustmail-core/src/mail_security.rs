@@ -977,8 +977,16 @@ impl Core {
                 Ok((detail, path, expected))
             })
             .await?;
+        let local_config = self
+            .db
+            .read(move |conn| repo::accounts::get_config(conn, detail.account_id))
+            .await?
+            .filter(|config| config.settings.connection.is_local());
         let raw = if let Some(path) = path {
             crate::file_io::read(path, MAX_CRYPTO_BYTES, "OpenPGP message").await?
+        } else if let Some(config) = local_config {
+            self.local_original(&config, message_id, MAX_CRYPTO_BYTES)
+                .await?
         } else if let Some(attachment) = detail.attachments.iter().find(|a| {
             a.filename
                 .as_deref()

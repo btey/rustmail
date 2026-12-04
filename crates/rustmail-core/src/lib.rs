@@ -725,6 +725,10 @@ impl Core {
             let c = core.clone();
             tokio::spawn(async move { c.task_sync_loop().await });
         }
+        {
+            let c = core.clone();
+            tokio::spawn(async move { c.task_remote_loop().await });
+        }
 
         Ok(core)
     }
@@ -6253,7 +6257,7 @@ impl Core {
                         .optional()?;
                     match parent {
                         Some((mode, Some(parent))) if mode.starts_with("reply") => {
-                            repo::messages::get_row(conn, parent)?.and_then(|r| r.raw_path)
+                            repo::messages::get_row(conn, parent)?.map(|r| (r.id, r.account_id, r.raw_path))
                         }
                         _ => None,
                     }
@@ -6264,9 +6268,28 @@ impl Core {
             })
             .await?;
         let policy = match parent_path {
-            Some(path) => {
+            Some((parent_id, parent_account, path)) => {
                 // Replying to mail whose original is unavailable keeps the account defaults.
-                match crate::file_io::read(path, 8 * 1024 * 1024, "Original message").await {
+                let original = match path {
+                    Some(path) => {
+                        crate::file_io::read(path, 8 * 1024 * 1024, "Original message").await
+                    }
+                    None => {
+                        let config = self
+                            .db
+                            .read(move |conn| repo::accounts::get_config(conn, parent_account))
+                            .await?
+                            .filter(|config| config.settings.connection.is_local());
+                        match config {
+                            Some(config) => {
+                                self.local_original(&config, parent_id, 8 * 1024 * 1024)
+                                    .await
+                            }
+                            None => Err(CoreError::NotFound("Original message".into())),
+                        }
+                    }
+                };
+                match original {
                     Ok(raw) => {
                         let (signed, encrypted) = crate::mail_security::classify_protection(&raw);
                         policy.for_reply(signed, encrypted)

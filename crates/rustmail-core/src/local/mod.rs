@@ -6,6 +6,7 @@
 //! the files by a durable queue, exactly like IMAP/JMAP. An mbox write
 //! rewrites the whole file (see `mbox`).
 
+pub(crate) mod claws_marks;
 pub mod maildir;
 pub mod mbox;
 pub mod mh;
@@ -99,6 +100,8 @@ async fn cycle(ctx: &SyncCtx, config: &AccountConfig) -> Result<()> {
     // Apply queued user actions first so a rescan never undoes them.
     run_due_actions(ctx, config, &root).await?;
     let folders = scan::sync_folders(ctx, config, &root).await?;
+    // Copies written by earlier versions are removed a batch per cycle.
+    let _ = drop_cached_copies(ctx, config, 500).await;
     let mut changed = std::collections::HashSet::new();
     for folder in folders.iter().filter(|folder| folder.selectable) {
         changed.extend(scan::sync_one_folder(ctx, config, &root, folder).await?);
@@ -1018,10 +1021,14 @@ async fn attachment_bytes(
     };
     let raw = match cached {
         Some(raw) => raw,
-        None => source_bytes(ctx, config, message_id).await?,
+        None => read_source(&ctx.db, config, message_id).await?,
     };
     crate::mime::extract_attachment(&raw, &part_id).map(|(bytes, _)| bytes)
 }
+
+/// Largest message the resolver hands back. Local mail is read straight from
+/// the user's own files, so the bound is checked before the bytes are read.
+pub(crate) const MAX_SOURCE_BYTES: u64 = 128 * 1024 * 1024;
 
 /// The message exactly as stored in the user's mail folder.
 pub async fn source_bytes(
@@ -1029,11 +1036,23 @@ pub async fn source_bytes(
     config: &AccountConfig,
     message_id: i64,
 ) -> Result<Vec<u8>> {
+    read_source(&ctx.db, config, message_id).await
+}
+
+/// The one way to read a local message. The mail folders are the only copy
+/// (no second cache file): the message row names its folder and key, and this
+/// finds the file through the folder format, so a Maildir flag rename or an
+/// mbox rewrite never leaves a stale path behind. A missing file is an error;
+/// nothing is ever deleted or recreated here.
+pub(crate) async fn read_source(
+    db: &crate::db::Db,
+    config: &AccountConfig,
+    message_id: i64,
+) -> Result<Vec<u8>> {
     let root = scan::root_of(config)?;
     let mbox_format = config.settings.connection.local_format == LocalFormat::Mbox;
     let mh_format = is_mh(config);
-    let (reference, dir) = ctx
-        .db
+    let (reference, dir) = db
         .read({
             let root = root.clone();
             move |conn| {
@@ -1050,13 +1069,13 @@ pub async fn source_bytes(
         dir
     };
     tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
-        if mbox_format {
+        let bytes = if mbox_format {
             let bytes = mbox::read_file(&dir).map_err(io_error)?;
             mbox::parse(&bytes)
                 .into_iter()
                 .find(|message| message.key == reference.key)
                 .map(|message| message.raw)
-                .ok_or_else(|| CoreError::NotFound("message in mbox".into()))
+                .ok_or_else(|| CoreError::NotFound("message in mbox".into()))?
         } else {
             let entry = if mh_format {
                 mh::locate(&dir, &reference.key)
@@ -1064,9 +1083,83 @@ pub async fn source_bytes(
                 maildir::locate(&dir, &reference.key)
             }
             .ok_or_else(|| CoreError::NotFound("message file".into()))?;
-            std::fs::read(entry.path).map_err(io_error)
+            let meta = std::fs::symlink_metadata(&entry.path).map_err(io_error)?;
+            if !meta.is_file() {
+                return Err(CoreError::Other(
+                    "message file is not a regular file".into(),
+                ));
+            }
+            if meta.len() > MAX_SOURCE_BYTES {
+                return Err(CoreError::Other("message file is too large".into()));
+            }
+            std::fs::read(entry.path).map_err(io_error)?
+        };
+        if bytes.len() as u64 > MAX_SOURCE_BYTES {
+            return Err(CoreError::Other("message is too large".into()));
         }
+        Ok(bytes)
     })
     .await
     .map_err(|error| CoreError::Other(error.to_string()))?
+}
+
+/// Remove the second copies that earlier versions wrote for local accounts
+/// (`<id>.local.eml` in the profile's own mail cache). A copy goes only when
+/// it is a regular file (never a link) directly inside the account's cache
+/// directory and the message itself can still be found in its mail folder, so
+/// the user's mail is never the thing deleted. Returns how many were removed.
+pub(crate) async fn drop_cached_copies(
+    ctx: &SyncCtx,
+    config: &AccountConfig,
+    limit: usize,
+) -> Result<usize> {
+    let cache_dir = ctx.paths.mail_dir(config.id);
+    let account_id = config.id;
+    let candidates: Vec<(i64, String)> = ctx
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT m.id, m.raw_path FROM messages m
+                 JOIN local_messages l ON l.message_id = m.id
+                 WHERE m.account_id=?1 AND m.raw_path LIKE '%.local.eml' LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![account_id, limit as i64], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+            Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    let mut done = Vec::new();
+    for (message_id, path) in candidates {
+        let file = PathBuf::from(&path);
+        let in_cache = file.parent() == Some(cache_dir.as_path())
+            && file.file_name().and_then(|n| n.to_str())
+                == Some(format!("{message_id}.local.eml").as_str());
+        let is_plain_file = std::fs::symlink_metadata(&file)
+            .map(|meta| meta.is_file())
+            .unwrap_or(false);
+        // The copy may only go once the message reads from its own folder.
+        if in_cache && is_plain_file && read_source(&ctx.db, config, message_id).await.is_ok() {
+            let _ = std::fs::remove_file(&file);
+            done.push(message_id);
+        } else if in_cache && !is_plain_file && !file.exists() {
+            // Already gone: just forget the path.
+            done.push(message_id);
+        }
+    }
+    let count = done.len();
+    if count > 0 {
+        ctx.db
+            .write(move |conn| {
+                for id in done {
+                    conn.execute(
+                        "UPDATE messages SET raw_path=NULL WHERE id=?1 AND raw_path LIKE '%.local.eml'",
+                        params![id],
+                    )?;
+                }
+                Ok(())
+            })
+            .await?;
+    }
+    Ok(count)
 }

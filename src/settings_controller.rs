@@ -21,6 +21,8 @@ fn apply_account_presentation_settings(
 
 /// The key of a choice in the CalDAV task list row: `<account>|<url>|<name>`.
 /// A choice that maps the list into an existing project ends in `|<project id>`.
+/// A list that is synced already is `off|<account>|<url>`: choosing it turns
+/// that one list off.
 fn task_sync_key(
     account_id: i64,
     list: &rustmail_core::tasks::TaskListChoice,
@@ -33,6 +35,27 @@ fn task_sync_key(
 }
 
 type TaskSyncChoice = (i64, rustmail_core::tasks::TaskListChoice, Option<i64>);
+
+/// What a choice in the row asks for.
+enum TaskSyncAction {
+    /// "Not synced": turn every list off.
+    AllOff,
+    /// A list that is synced now: turn it off, the others stay.
+    Off(i64, String),
+    /// Sync one more list (into an existing project when one is named).
+    Add(TaskSyncChoice),
+}
+
+fn parse_task_sync_action(key: &str) -> Option<TaskSyncAction> {
+    if key.is_empty() {
+        return Some(TaskSyncAction::AllOff);
+    }
+    if let Some(rest) = key.strip_prefix("off|") {
+        let (account, url) = rest.split_once('|')?;
+        return Some(TaskSyncAction::Off(account.parse().ok()?, url.to_owned()));
+    }
+    parse_task_sync_key(key).map(TaskSyncAction::Add)
+}
 
 fn parse_task_sync_key(key: &str) -> Option<TaskSyncChoice> {
     let mut parts = key.splitn(3, '|');
@@ -74,16 +97,31 @@ fn show_task_sync(
     let mut labels = vec![translated(app, &UiMessage::plain("Not synced")).to_string()];
     let mut keys = vec![String::new()];
     let mut selected = 0usize;
+    for account in accounts
+        .iter()
+        .filter(|account| account.enabled && !account.collection_url.is_empty())
+    {
+        // A list that syncs now: choosing it again turns it off.
+        if selected == 0 {
+            selected = labels.len();
+        }
+        labels.push(format!(
+            "✓ {} · {}",
+            account.email, account.collection_name
+        ));
+        keys.push(format!("off|{}|{}", account.account_id, account.collection_url));
+    }
+    let synced_now = |account: &rustmail_core::tasks::TaskSyncInfo, url: &str| {
+        accounts.iter().any(|other| {
+            other.enabled && other.account_id == account.account_id && other.collection_url == url
+        })
+    };
     let mut add = |account: &rustmail_core::tasks::TaskSyncInfo,
                    list: rustmail_core::tasks::TaskListChoice,
-                   project: Option<(i64, &str)>,
-                   current: bool| {
+                   project: Option<(i64, &str)>| {
         let key = task_sync_key(account.account_id, &list, project.map(|(id, _)| id));
         if keys.contains(&key) {
             return;
-        }
-        if current && selected == 0 {
-            selected = labels.len();
         }
         match project {
             Some((_, project_name)) => {
@@ -93,21 +131,15 @@ fn show_task_sync(
         }
         keys.push(key);
     };
-    for account in accounts
-        .iter()
-        .filter(|account| account.enabled && !account.collection_url.is_empty())
-    {
-        let list = rustmail_core::tasks::TaskListChoice {
-            url: account.collection_url.clone(),
-            name: account.collection_name.clone(),
-        };
-        add(account, list, None, true);
-    }
     for (account, list) in found {
-        add(account, list.clone(), None, false);
+        // A list that syncs already is in the row above (with a tick).
+        if synced_now(account, &list.url) {
+            continue;
+        }
+        add(account, list.clone(), None);
         // Or fill a project that already exists with this list (a few offered).
         for (id, name) in projects.iter().take(8) {
-            add(account, list.clone(), Some((*id, name.as_str())), false);
+            add(account, list.clone(), Some((*id, name.as_str())));
         }
     }
     let model = |items: Vec<String>| {
@@ -122,9 +154,11 @@ fn show_task_sync(
     ui.set_sync_keys(model(keys));
     ui.set_sync_index(i32::try_from(selected).unwrap_or(0));
     let message = status.or_else(|| {
-        accounts
-            .iter()
-            .find(|account| account.enabled)
+        // A list with a problem is shown before one that is fine.
+        let enabled = || accounts.iter().filter(|account| account.enabled);
+        enabled()
+            .find(|account| account.last_error.is_some())
+            .or_else(|| enabled().next())
             .map(|account| match (&account.last_error, account.last_synced_at) {
                 (Some(error), _) => UiMessage::detail("Task sync problem: {}", error),
                 (None, Some(at)) => UiMessage::detail("Tasks last synced at {}", clock_text(at)),
@@ -230,26 +264,26 @@ fn register_task_sync_callbacks(
             .unwrap_or_default()
             .to_string();
         ui.set_sync_index(index.max(0));
-        let chosen = parse_task_sync_key(&key);
+        let chosen = parse_task_sync_action(&key);
         let weak = app.as_weak();
         runtime_for_save.spawn(async move {
             let result: Result<UiMessage, rustmail_core::error::CoreError> = async {
-                // One list at a time: choosing another account's list (or
-                // "Not synced") stops the others.
-                for account in core.task_sync_accounts().await?.iter().filter(|account| {
-                    account.enabled
-                        && !matches!(&chosen, Some((id, ..)) if *id == account.account_id)
-                }) {
-                    core.task_sync_set(account.account_id, None).await?;
-                }
                 Ok(match chosen {
-                    Some((account_id, list, project)) => {
+                    Some(TaskSyncAction::Add((account_id, list, project))) => {
                         let name = list.name.clone();
-                        core.task_sync_set_in_project(account_id, Some(list), project)
-                            .await?;
+                        core.task_sync_add(account_id, list, project).await?;
                         UiMessage::detail("Tasks of “{}” now sync with the server.", name)
                     }
-                    None => UiMessage::plain("Task sync turned off. Your tasks stay here."),
+                    Some(TaskSyncAction::Off(account_id, url)) => {
+                        core.task_sync_remove(account_id, url).await?;
+                        UiMessage::plain("Task sync turned off. Your tasks stay here.")
+                    }
+                    Some(TaskSyncAction::AllOff) | None => {
+                        for account in core.task_sync_accounts().await?.iter().filter(|a| a.enabled) {
+                            core.task_sync_set(account.account_id, None).await?;
+                        }
+                        UiMessage::plain("Task sync turned off. Your tasks stay here.")
+                    }
                 })
             }
             .await;

@@ -1,7 +1,8 @@
 //! MH folders (nmh / Claws Mail layout): one directory per folder, one file
 //! per message named by a decimal number. Read state is kept in the optional
 //! `.mh_sequences` file (`unseen`, `flagged`); other sequences are preserved.
-//! Claws Mail's own binary `.claws_mark` is not read or written.
+//! Claws Mail's own binary `.claws_mark` is read when there are no sequences
+//! (see `claws_marks` for the format caveat); it is never written here.
 //!
 //! Everything here is plain blocking filesystem work. Safety rules match the
 //! Maildir module: symbolic links are never followed or written through and

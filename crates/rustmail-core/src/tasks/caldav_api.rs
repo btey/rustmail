@@ -62,7 +62,8 @@ fn fallback_name(url: &str) -> String {
 impl Core {
     /// The CalDAV accounts that can sync tasks: a connected, enabled account on
     /// a generic CalDAV server (Google's CalDAV has no tasks and Microsoft 365
-    /// has its own protocol), with the state of its task sync.
+    /// has its own protocol), with the state of its task sync: one entry for
+    /// each list it syncs, or one without a list when it syncs none.
     pub async fn task_sync_accounts(&self) -> Result<Vec<TaskSyncInfo>> {
         let configs = self
             .calendar_db
@@ -80,15 +81,26 @@ impl Core {
                 .read(move |conn| Ok(repo::accounts::get(conn, account_id)?.map(|a| a.email)))
                 .await?
                 .unwrap_or_default();
-            let state = states
+            let mut mine: Vec<TaskSyncState> = states
                 .iter()
-                .find(|state| state.account_id == account_id)
+                .filter(|state| state.account_id == account_id)
                 .cloned()
-                .unwrap_or(TaskSyncState {
+                .collect();
+            // A list that is switched off shows only when it is all there is.
+            if mine.iter().any(|state| state.enabled) {
+                mine.retain(|state| state.enabled);
+            } else {
+                mine.truncate(1);
+            }
+            if mine.is_empty() {
+                mine.push(TaskSyncState {
                     account_id,
                     ..TaskSyncState::default()
                 });
-            out.push(info(email, state));
+            }
+            for state in mine {
+                out.push(info(email.clone(), state));
+            }
         }
         Ok(out)
     }
@@ -149,6 +161,39 @@ impl Core {
         list: Option<TaskListChoice>,
         project_id: Option<i64>,
     ) -> Result<TaskSyncInfo> {
+        self.task_sync_change(account_id, list, project_id, false)
+            .await
+    }
+
+    /// Sync one more list of the account (the lists it syncs already go on),
+    /// into a new project or, with `project_id`, an existing one.
+    pub async fn task_sync_add(
+        &self,
+        account_id: i64,
+        list: TaskListChoice,
+        project_id: Option<i64>,
+    ) -> Result<TaskSyncInfo> {
+        self.task_sync_change(account_id, Some(list), project_id, true)
+            .await
+    }
+
+    /// Stop syncing one list of the account; its tasks stay here and the other
+    /// lists go on.
+    pub async fn task_sync_remove(&self, account_id: i64, collection_url: String) -> Result<()> {
+        self.db
+            .write(move |conn| caldav_sync::remove_list(conn, account_id, &collection_url))
+            .await?;
+        self.bus.emit(CoreEvent::TasksChanged);
+        Ok(())
+    }
+
+    async fn task_sync_change(
+        &self,
+        account_id: i64,
+        list: Option<TaskListChoice>,
+        project_id: Option<i64>,
+        additive: bool,
+    ) -> Result<TaskSyncInfo> {
         let config = self
             .calendar_db
             .read(move |conn| repo::caldav::get_config(conn, account_id))
@@ -171,14 +216,17 @@ impl Core {
         let columns = ColumnSet::from_setting(&self.get_settings().await?.task_project_columns);
         let state = self
             .db
-            .write(move |conn| {
-                caldav_sync::configure(
+            .write(move |conn| match (&list, additive) {
+                (Some(l), true) => {
+                    caldav_sync::add_list(conn, account_id, &l.url, &l.name, project_id, columns)
+                }
+                _ => caldav_sync::configure(
                     conn,
                     account_id,
                     list.as_ref().map(|l| (l.url.as_str(), l.name.as_str())),
                     project_id,
                     columns,
-                )
+                ),
             })
             .await?;
         let email = self
@@ -218,8 +266,11 @@ impl Core {
             .read(|conn| caldav_sync::list_states(conn))
             .await
             .unwrap_or_default();
+        let mut seen = std::collections::HashSet::new();
         for state in states.into_iter().filter(|state| state.enabled) {
-            self.nudge_cal(Some(state.account_id)).await;
+            if seen.insert(state.account_id) {
+                self.nudge_cal(Some(state.account_id)).await;
+            }
         }
     }
 

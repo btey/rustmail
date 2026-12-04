@@ -23,6 +23,7 @@ pub mod favicon;
 mod files_controller;
 mod desktop_notify;
 mod scheduled_controller;
+mod task_cloud_sync;
 mod tasks_controller;
 mod tasks_timeline;
 mod latest_load;
@@ -4768,7 +4769,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 .invoke_command("load".into(), "".into(), "".into());
             // Read the CalDAV task lists now (a no-op without a task sync).
             if let Some(core) = product_state.borrow().core.as_ref().map(|c| c.file_core()) {
-                product_runtime.spawn(async move { core.task_sync_now().await });
+                product_runtime.spawn(async move {
+                    core.task_sync_now().await;
+                    // Microsoft To Do and Google Tasks lists (no-op when off).
+                    core.task_remote_now().await;
+                });
             }
         } else if view == "files" {
             app.global::<FilesUi>()
@@ -6277,6 +6282,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     });
 
     register_settings_preference_callbacks(&app, &state, &runtime);
+    task_cloud_sync::register(&app, &state, &runtime, platform.external_urls.clone());
 
     let compose_files = Rc::new(RefCell::new(Vec::<ComposeFile>::new()));
     let compose_session = Rc::new(Cell::new(0u64));

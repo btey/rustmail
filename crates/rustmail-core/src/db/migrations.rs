@@ -31,6 +31,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/026_contact_revision.sql"),
     include_str!("migrations/027_task_caldav_sync.sql"),
     include_str!("migrations/028_task_remote_ical.sql"),
+    include_str!("migrations/029_task_caldav_sync_lists.sql"),
+    include_str!("migrations/030_task_remote_sync.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -177,6 +179,7 @@ mod tests {
             "task_labels",
             "task_links",
             "task_projects",
+            "task_remote_sync",
             "tasks",
             "threads",
         ]
@@ -936,15 +939,54 @@ mod tests {
     }
 
     #[test]
+    fn a_single_caldav_task_list_row_survives_the_move_to_several_lists() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (index, sql) in MIGRATIONS.iter().take(28).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.pragma_update(None, "user_version", (index + 1) as i64)
+                .unwrap();
+        }
+        crate::db::testutil::seed_account(&conn);
+        conn.execute(
+            "INSERT INTO task_caldav_sync (account_id, enabled, collection_url, collection_name, ctag, sync_token)
+             VALUES (1, 1, 'https://h.example/tasks/', 'Tasks', 'c1', 't1')",
+            [],
+        )
+        .unwrap();
+        run(&mut conn).unwrap();
+        let row: (i64, i64, String, String) = conn
+            .query_row(
+                "SELECT account_id, enabled, collection_url, sync_token FROM task_caldav_sync",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (1, 1, "https://h.example/tasks/".into(), "t1".into()));
+        // A second list of the same account is now allowed; the same one is not.
+        conn.execute(
+            "INSERT INTO task_caldav_sync (account_id, collection_url) VALUES (1, 'https://h.example/other/')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.execute(
+                "INSERT INTO task_caldav_sync (account_id, collection_url) VALUES (1, 'https://h.example/other/')",
+                [],
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn newer_profiles_are_rejected_without_mutation() {
         let mut conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "user_version", 29).unwrap();
+        conn.pragma_update(None, "user_version", 31).unwrap();
         let error = run(&mut conn).unwrap_err().to_string();
         assert!(error.contains("requires a newer application"));
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            29
+            31
         );
         assert!(application_tables(&conn).is_empty());
     }

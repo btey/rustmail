@@ -2509,6 +2509,7 @@ pub(crate) fn refresh_task_setting_choices(
         return;
     };
     crate::settings_controller::refresh_task_sync(app, core.clone(), runtime);
+    crate::task_cloud_sync::refresh(app, core.clone(), runtime);
     let weak = app.as_weak();
     runtime.spawn(async move {
         let loaded = async {
