@@ -274,18 +274,28 @@ pub struct ChatMessage {
     pub content: String,
 }
 
-fn ai_http_client() -> Result<&'static reqwest::Client> {
-    static HTTP: once_cell::sync::Lazy<std::result::Result<reqwest::Client, String>> =
-        once_cell::sync::Lazy::new(|| {
-            reqwest::Client::builder()
-                .connect_timeout(std::time::Duration::from_secs(15))
-                .redirect(reqwest::redirect::Policy::none())
-                .user_agent(concat!("Rustmail/", env!("CARGO_PKG_VERSION")))
-                .build()
-                .map_err(|error| format!("AI HTTP client configuration failed: {error}"))
-        });
-    HTTP.as_ref()
-        .map_err(|message| CoreError::Network(message.clone()))
+/// The AI client, rebuilt when the profile proxy (`network_proxy`) changes.
+/// Loopback servers (Ollama, LM Studio) stay direct.
+fn ai_http_client() -> Result<reqwest::Client> {
+    static HTTP: std::sync::Mutex<Option<(Option<String>, reqwest::Client)>> =
+        std::sync::Mutex::new(None);
+    let proxy = crate::network_proxy::url();
+    let mut slot = HTTP.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((built_for, client)) = slot.as_ref()
+        && *built_for == proxy
+    {
+        return Ok(client.clone());
+    }
+    let client = crate::network_proxy::apply(
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(concat!("Rustmail/", env!("CARGO_PKG_VERSION"))),
+    )?
+    .build()
+    .map_err(|error| CoreError::Network(format!("AI HTTP client configuration failed: {error}")))?;
+    *slot = Some((proxy, client.clone()));
+    Ok(client)
 }
 
 fn ai_network_error(error: reqwest::Error) -> CoreError {
@@ -1728,5 +1738,83 @@ mod intent_tests {
         let s = parse_local_iso("2026-07-12T20:00").unwrap();
         let e = parse_local_iso("2026-07-12T21:00").unwrap();
         assert_eq!(e - s, 60 * 60 * 1000);
+    }
+}
+
+#[cfg(test)]
+mod network_proxy_tests {
+    use super::*;
+
+    /// The AI client follows the profile proxy, rebuilds when it changes and
+    /// leaves loopback servers (a local model) direct. The setting is
+    /// process-wide, so the same test also covers the file transport and
+    /// puts it back.
+    #[tokio::test]
+    async fn requests_go_through_the_network_proxy_except_to_loopback() {
+        let (port, heads) = crate::proxy_url::test_proxy::http_proxy("via-proxy").await;
+        crate::network_proxy::set(&format!("http://127.0.0.1:{port}"));
+        let body = ai_http_client()
+            .unwrap()
+            .get("http://models.example.test/v1/models")
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(body, "via-proxy");
+        assert!(
+            heads.lock().unwrap()[0].starts_with("GET http://models.example.test/v1/models"),
+            "{:?}",
+            heads.lock().unwrap()
+        );
+
+        // A local model server never goes through it.
+        let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let local_port = local.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let (mut stream, _) = local.accept().await.unwrap();
+            let mut chunk = [0u8; 1024];
+            let _ = stream.read(&mut chunk).await;
+            let _ = stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nlocal",
+                )
+                .await;
+        });
+        let body = ai_http_client()
+            .unwrap()
+            .get(format!("http://127.0.0.1:{local_port}/"))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(body, "local");
+        assert_eq!(heads.lock().unwrap().len(), 1);
+
+        // The file transport (WebDAV, JMAP files) uses the same setting. HTTPS
+        // goes through CONNECT; the fake proxy's answer is not a TLS tunnel,
+        // so the request fails, but the proxy saw it.
+        let transport =
+            crate::files::transport::Transport::new("https://files.example.test/dav/", "me", "pw")
+                .unwrap();
+        let result = transport
+            .request("GET", "https://files.example.test/dav/")
+            .unwrap()
+            .send()
+            .await;
+        assert!(result.is_err());
+        assert!(
+            heads.lock().unwrap()[1].starts_with("CONNECT files.example.test:443"),
+            "{:?}",
+            heads.lock().unwrap()
+        );
+
+        // Cleared: the next client is direct again.
+        crate::network_proxy::set("");
+        assert!(crate::network_proxy::url().is_none());
     }
 }

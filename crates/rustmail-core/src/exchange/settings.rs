@@ -202,9 +202,13 @@ pub struct ExchangeSettings {
     /// A flag that was cleared in another program (not marked complete) also
     /// finishes the task that was made from it.
     pub flag_clear_completes: bool,
-    /// Send through a server draft instead of `sendMail`: a lost answer is then
-    /// settled by asking the draft whether it was sent (round 35).
-    pub send_through_draft: bool,
+    /// Send with plain `sendMail` instead of through a server draft. The
+    /// default (false) is the draft route, where a lost answer is settled by
+    /// asking the draft whether it was sent. This replaces the opt-in field
+    /// `sendThroughDraft` of round 35, which is now ignored when read: an
+    /// account that had it on stays on the draft route, one that never chose
+    /// (the saved value was `false`) gets the new default.
+    pub send_plain: bool,
 }
 
 /// The proxy URL can carry the proxy login, so `Debug` shows only where it
@@ -241,7 +245,7 @@ impl std::fmt::Debug for ExchangeSettings {
             .field("body_days", &self.body_days)
             .field("flag_reminders", &self.flag_reminders)
             .field("flag_clear_completes", &self.flag_clear_completes)
-            .field("send_through_draft", &self.send_through_draft)
+            .field("send_plain", &self.send_plain)
             .finish()
     }
 }
@@ -268,12 +272,17 @@ impl Default for ExchangeSettings {
             body_days: 0,
             flag_reminders: false,
             flag_clear_completes: false,
-            send_through_draft: false,
+            send_plain: false,
         }
     }
 }
 
 impl ExchangeSettings {
+    /// Whether a message goes out through a server draft (the default).
+    pub fn send_through_draft(&self) -> bool {
+        !self.send_plain
+    }
+
     /// How far back and ahead the calendar is kept, in milliseconds.
     pub fn calendar_window_ms(&self) -> (i64, i64) {
         const DAY: i64 = 86_400_000;
@@ -683,6 +692,21 @@ mod tests {
             ExchangeEndpoint::from_str_lossy("nonsense"),
             ExchangeEndpoint::Auto
         );
+    }
+
+    #[test]
+    fn sending_goes_through_a_draft_unless_the_account_chose_plain_send_mail() {
+        let fresh: ExchangeSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(fresh.send_through_draft(), "the draft route is the default");
+        // What round 35 saved: both values keep working (the old field is ignored).
+        let on: ExchangeSettings =
+            serde_json::from_str(r#"{"enabled":true,"sendThroughDraft":true}"#).unwrap();
+        let never_chose: ExchangeSettings =
+            serde_json::from_str(r#"{"enabled":true,"sendThroughDraft":false}"#).unwrap();
+        assert!(on.send_through_draft() && never_chose.send_through_draft());
+        let plain: ExchangeSettings =
+            serde_json::from_str(r#"{"enabled":true,"sendPlain":true}"#).unwrap();
+        assert!(!plain.send_through_draft());
     }
 
     #[test]

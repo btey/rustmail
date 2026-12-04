@@ -14,12 +14,14 @@ impl Transport {
     pub fn new(endpoint: &str, user: &str, secret: &str) -> Result<Self> {
         let url = validated_url(endpoint)?;
         Ok(Self {
-            http: Client::builder()
-                .connect_timeout(std::time::Duration::from_secs(10))
-                .timeout(std::time::Duration::from_secs(120))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .map_err(|_| err("Could not initialize file transport."))?,
+            http: crate::network_proxy::apply(
+                Client::builder()
+                    .connect_timeout(std::time::Duration::from_secs(10))
+                    .timeout(std::time::Duration::from_secs(120))
+                    .redirect(reqwest::redirect::Policy::none()),
+            )?
+            .build()
+            .map_err(|_| err("Could not initialize file transport."))?,
             origin: url.origin(),
             user: user.into(),
             secret: secret.into(),

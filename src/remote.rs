@@ -430,24 +430,45 @@ async fn pinned_public_client(url: &reqwest::Url) -> Option<reqwest::Client> {
     addresses.sort_unstable();
     addresses.dedup();
     addresses.truncate(32);
+    // With a profile proxy the request goes through the local relay, which
+    // resolves and vets the name itself and asks the proxy for the address, so
+    // the proxy never resolves it. Plain http cannot be tunnelled that way and
+    // is refused.
+    let relay = match rustmail_core::network_proxy::guarded_proxy_url().await {
+        None => None,
+        Some(Ok(relay)) if url.scheme() == "https" => Some(relay),
+        Some(_) => return None,
+    };
     static CLIENTS: std::sync::OnceLock<Mutex<HashMap<String, reqwest::Client>>> =
         std::sync::OnceLock::new();
     let cache = CLIENTS.get_or_init(Default::default);
-    let key = format!("{}|{}|{:?}", url.scheme(), url.host_str()?, addresses);
+    let key = format!(
+        "{}|{}|{:?}|{}",
+        url.scheme(),
+        url.host_str()?,
+        addresses,
+        relay.as_deref().unwrap_or_default()
+    );
     if let Some(client) = cache.lock().ok()?.get(&key) {
         return Some(client.clone());
     }
     let mut builder = reqwest::Client::builder()
-        .no_proxy()
         .user_agent("Rustmail bounded remote image loader/0.1")
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(12))
         .pool_max_idle_per_host(2)
         .pool_idle_timeout(Duration::from_secs(30))
         .redirect(Policy::none());
-    if let Some(host) = resolve_host {
-        builder = builder.resolve_to_addrs(&host, &addresses);
-    }
+    builder = match relay {
+        Some(relay) => builder.proxy(reqwest::Proxy::all(relay).ok()?),
+        None => {
+            let mut direct = builder.no_proxy();
+            if let Some(host) = resolve_host {
+                direct = direct.resolve_to_addrs(&host, &addresses);
+            }
+            direct
+        }
+    };
     let client = builder.build().ok()?;
     let mut clients = cache.lock().ok()?;
     if clients.len() >= 32 {

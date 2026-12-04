@@ -25,6 +25,8 @@ export component ActionMenu inherits Rectangle {
     in property <length> menu-width: 280px;
     in property <length> max-menu-height: 560px;
     in property <bool> align-right: true;
+    // No button of its own: the menu is opened with `open-menu()` from outside.
+    in property <bool> bare: false;
     callback activated(string);
 
     private property <length> item-height: root.compact ? LayoutMetrics.touch-target : 36px;
@@ -75,6 +77,7 @@ export component ActionMenu inherits Rectangle {
     }
 
     trigger := ToolbarIconButton {
+        visible: !root.bare;
         compact: root.compact;
         width: parent.width;
         height: parent.height;

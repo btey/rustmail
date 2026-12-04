@@ -1003,6 +1003,17 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Remember the widths of the task table's columns (status, due,
+    /// priority, context, assignee), in pixels.
+    pub async fn set_task_table_widths(&self, widths: Vec<i32>) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.task_table_widths = widths;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_task_display(
         &self,
         hide_completed: bool,
@@ -1263,16 +1274,15 @@ impl CoreMailSource {
 
     /// Copy, or move when the preference says so, a conversation into a folder
     /// of a Local folders account. Anything that was not copied is an error,
-    /// so the list restores the row and says why.
+    /// so the list restores the row and says why. A finished move returns
+    /// what `undo_move` needs.
     pub async fn copy_thread_to_folder(
         &self,
         thread_id: i64,
         target_folder_id: i64,
-    ) -> Result<(), String> {
+    ) -> Result<Option<rustmail_core::MoveUndo>, String> {
         let moves = self.load_settings().await?.cross_account_drop_moves;
-        self.copy_thread(thread_id, target_folder_id, moves)
-            .await
-            .map(|_| ())
+        self.copy_thread(thread_id, target_folder_id, moves).await
     }
 
     /// Copy or move a conversation into a folder of a Local folders account;
@@ -1750,17 +1760,29 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
-    pub async fn start_oauth_with_calendar<F>(
+    /// Starts the OAuth sign-in with the proxy chosen in the account form.
+    pub async fn start_oauth_with_calendar_via<F>(
         &self,
         provider: Provider,
         connect_calendar: bool,
+        proxy: Option<rustmail_core::exchange::ExchangeProxy>,
         open_url: F,
     ) -> Result<Account, String>
     where
         F: Fn(String) -> Result<(), String> + Clone + Send + 'static,
     {
         self.core
-            .start_oauth_with_calendar(provider, connect_calendar, open_url)
+            .start_oauth_with_calendar_via(provider, connect_calendar, proxy, open_url)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_network_proxy(
+        &self,
+        value: &str,
+    ) -> Result<rustmail_core::models::Settings, String> {
+        self.core
+            .set_network_proxy(value)
             .await
             .map_err(|error| error.to_string())
     }

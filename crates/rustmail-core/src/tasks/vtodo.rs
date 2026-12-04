@@ -4,7 +4,7 @@
 //! This is the mapping half of the optional CalDAV task sync (Phase 11). It
 //! touches no network and no database: [`VTodo::from_task`] builds the value,
 //! [`render`] writes it, [`parse`] reads a server's copy, [`resolve`] says
-//! which side wins. Nothing calls them from a sync loop yet (see ROADMAP).
+//! which side wins, [`render_merged`] writes into the server's last copy.
 //!
 //! Mapping (see also the table in `tasks/mod.rs`):
 //! - title `SUMMARY`, description `DESCRIPTION`, start `DTSTART`, due `DUE`,
@@ -56,9 +56,25 @@ pub struct VTodo {
     /// without any (written by another program, or stripped by the server)
     /// must not empty the local checklist.
     pub has_extensions: bool,
-    /// The object repeats (`RRULE` or `RDATE`). A task here cannot repeat, and
-    /// writing it back would drop the rule, so the sync leaves it alone.
+    /// The object repeats (`RRULE` or `RDATE`). A task here cannot repeat; the
+    /// rule stays in the server copy that pushes are merged into.
     pub repeats: bool,
+    /// Context name (`X-RUSTMAIL-CONTEXT`).
+    pub context: Option<String>,
+    /// First assignee: `X-RUSTMAIL-ASSIGNEE` (address) and `-NAME`.
+    pub assignee_email: Option<String>,
+    pub assignee_name: Option<String>,
+    /// Follow-up date (`X-RUSTMAIL-FOLLOWUP`) and "move back when replied to"
+    /// (`X-RUSTMAIL-MOVE-BACK:1`).
+    pub follow_up: Option<i64>,
+    pub move_back: bool,
+    /// UIDs of the tasks this one depends on (`RELATED-TO;RELTYPE=DEPENDS-ON`)
+    /// and of the tasks it blocks (`X-RUSTMAIL-BLOCKS`).
+    pub depends: Vec<String>,
+    pub blocks: Vec<String>,
+    /// The calendar text this value was read from, kept so a later push can
+    /// merge into it instead of replacing it. Set by [`parse`] only.
+    pub raw: Option<String>,
 }
 
 impl VTodo {
@@ -87,6 +103,11 @@ impl VTodo {
             last_modified: Some(task.updated_at),
             has_extensions: true,
             repeats: false,
+            assignee_email: task.assignee_email.clone().filter(|e| !e.is_empty()),
+            assignee_name: task.assignee_name.clone().filter(|e| !e.is_empty()),
+            follow_up: task.follow_up_at,
+            move_back: task.move_back_on_reply,
+            ..Self::default()
         }
     }
 }
@@ -198,13 +219,9 @@ fn unfold(text: &str) -> Vec<String> {
     lines
 }
 
-/// The calendar text of one task, ready for a `PUT`.
-pub fn render(todo: &VTodo, product: &str) -> String {
+/// The property lines of the VTODO this app writes (no BEGIN/END).
+fn body_lines(todo: &VTodo) -> Vec<String> {
     let mut lines = vec![
-        "BEGIN:VCALENDAR".to_owned(),
-        "VERSION:2.0".to_owned(),
-        format!("PRODID:{}", escape(product)),
-        "BEGIN:VTODO".to_owned(),
         format!("UID:{}", escape(&todo.uid)),
         format!("DTSTAMP:{}", stamp(todo.last_modified.unwrap_or_default())),
         format!("SUMMARY:{}", escape(&todo.summary)),
@@ -241,6 +258,27 @@ pub fn render(todo: &VTodo, product: &str) -> String {
     if let Some(column) = todo.column {
         lines.push(format!("X-RUSTMAIL-COLUMN:{}", column.as_str()));
     }
+    if let Some(context) = todo.context.as_deref().filter(|c| !c.is_empty()) {
+        lines.push(format!("X-RUSTMAIL-CONTEXT:{}", escape(context)));
+    }
+    if let Some(email) = todo.assignee_email.as_deref().filter(|c| !c.is_empty()) {
+        lines.push(format!("X-RUSTMAIL-ASSIGNEE:{}", escape(email)));
+        if let Some(name) = todo.assignee_name.as_deref().filter(|c| !c.is_empty()) {
+            lines.push(format!("X-RUSTMAIL-ASSIGNEE-NAME:{}", escape(name)));
+        }
+    }
+    if let Some(ms) = todo.follow_up {
+        lines.push(format!("X-RUSTMAIL-FOLLOWUP:{}", stamp(ms)));
+    }
+    if todo.move_back {
+        lines.push("X-RUSTMAIL-MOVE-BACK:1".to_owned());
+    }
+    for uid in &todo.depends {
+        lines.push(format!("RELATED-TO;RELTYPE=DEPENDS-ON:{}", escape(uid)));
+    }
+    for uid in &todo.blocks {
+        lines.push(format!("X-RUSTMAIL-BLOCKS:{}", escape(uid)));
+    }
     for (done, text) in &todo.checklist {
         let mark = if *done { "x" } else { " " };
         lines.push(format!("X-RUSTMAIL-CHECKLIST:[{mark}] {}", escape(text)));
@@ -248,14 +286,175 @@ pub fn render(todo: &VTodo, product: &str) -> String {
     for id in &todo.mail_ids {
         lines.push(format!("X-RUSTMAIL-MAIL:{}", escape(id)));
     }
-    lines.push("END:VTODO".to_owned());
-    lines.push("END:VCALENDAR".to_owned());
+    lines
+}
+
+fn join_folded(lines: Vec<String>) -> String {
     let mut out = String::new();
     for line in lines {
         out.push_str(&fold(&line));
         out.push_str("\r\n");
     }
     out
+}
+
+/// The calendar text of one task, ready for a `PUT`.
+pub fn render(todo: &VTodo, product: &str) -> String {
+    let mut lines = vec![
+        "BEGIN:VCALENDAR".to_owned(),
+        "VERSION:2.0".to_owned(),
+        format!("PRODID:{}", escape(product)),
+        "BEGIN:VTODO".to_owned(),
+    ];
+    lines.extend(body_lines(todo));
+    lines.push("END:VTODO".to_owned());
+    lines.push("END:VCALENDAR".to_owned());
+    join_folded(lines)
+}
+
+/// Largest server copy that is merged into (bigger ones are replaced).
+const MAX_MERGE_BASE: usize = 256 * 1024;
+
+fn property_name(line: &str) -> String {
+    let end = line.find([':', ';']).unwrap_or(line.len());
+    line[..end].to_ascii_uppercase()
+}
+
+fn property_params_value(line: &str) -> Option<(&str, &str)> {
+    let (head, value) = line.split_once(':')?;
+    let params = head.split_once(';').map_or("", |(_, p)| p);
+    Some((params, value))
+}
+
+/// Like [`render`], but written into `base`, the calendar text the server
+/// last held for this task: every property this app does not manage
+/// (`VALARM` and other sub-components, `LOCATION`, `URL`, `RRULE`, `RDATE`,
+/// `EXDATE`, `RELATED-TO` of other kinds, `ATTACH`, `SEQUENCE`, other `X-`
+/// lines, time zone definitions, other VTODOs of the file) stays as it was. A
+/// start, due or completion time that did not change keeps its original line
+/// (its zone or date-only form), and so does an equivalent `PRIORITY` or
+/// `STATUS`. With no usable `base` this is [`render`].
+pub fn render_merged(todo: &VTodo, product: &str, base: Option<&str>) -> String {
+    let Some(base) = base.filter(|b| b.len() <= MAX_MERGE_BASE) else {
+        return render(todo, product);
+    };
+    let lines = unfold(base);
+    let zones = ZoneTable::from_ics(base);
+    let begins = lines
+        .iter()
+        .position(|l| l.eq_ignore_ascii_case("BEGIN:VTODO"));
+    let Some(begin) = begins else {
+        return render(todo, product);
+    };
+
+    // Pass 1: which original lines of the first VTODO stay as they are.
+    let mut depth = 0usize;
+    let mut end = None;
+    let mut keep_original: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (i, line) in lines.iter().enumerate().skip(begin + 1) {
+        let upper = line.to_ascii_uppercase();
+        if upper.starts_with("BEGIN:") {
+            depth += 1;
+            continue;
+        }
+        if upper.starts_with("END:") {
+            if depth == 0 {
+                end = Some(i);
+                break;
+            }
+            depth -= 1;
+            continue;
+        }
+        if depth > 0 {
+            continue;
+        }
+        let name = property_name(line);
+        let Some((params, value)) = property_params_value(line) else {
+            continue;
+        };
+        let same = match name.as_str() {
+            "DTSTART" => todo.start.is_some() && parse_time(params, value, &zones) == todo.start,
+            "DUE" => todo.due.is_some() && parse_time(params, value, &zones) == todo.due,
+            "COMPLETED" => {
+                todo.completed.is_some() && parse_time(params, value, &zones) == todo.completed
+            }
+            "PRIORITY" => {
+                todo.priority > 0
+                    && priority_in(value.trim().parse::<i64>().unwrap_or(0)) == todo.priority
+            }
+            "STATUS" => {
+                let ours = status_of(todo.column, todo.completed.is_some());
+                column_of_status(value.trim()).is_some()
+                    && column_of_status(value.trim()) == column_of_status(ours)
+            }
+            _ => false,
+        };
+        if same {
+            keep_original.insert(name);
+        }
+    }
+    let Some(end) = end else {
+        return render(todo, product);
+    };
+
+    let generated: Vec<String> = body_lines(todo)
+        .into_iter()
+        .filter(|line| {
+            let name = property_name(line);
+            // A kept original replaces the generated one (except STATUS lines
+            // are also kept as the original).
+            !keep_original.contains(&name)
+        })
+        .collect();
+    let writes_due = todo.due.is_some() && !keep_original.contains("DUE");
+
+    let mut out: Vec<String> = Vec::with_capacity(lines.len() + generated.len());
+    let mut depth = 0usize;
+    for (i, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        if i <= begin || i > end {
+            out.push(line.clone());
+            continue;
+        }
+        if i == end {
+            out.extend(generated.iter().cloned());
+            out.push(line.clone());
+            continue;
+        }
+        let upper = line.to_ascii_uppercase();
+        if upper.starts_with("BEGIN:") {
+            depth += 1;
+            out.push(line.clone());
+            continue;
+        }
+        if upper.starts_with("END:") {
+            depth = depth.saturating_sub(1);
+            out.push(line.clone());
+            continue;
+        }
+        if depth > 0 {
+            out.push(line.clone());
+            continue;
+        }
+        let name = property_name(line);
+        let managed = match name.as_str() {
+            "UID" | "DTSTAMP" | "SUMMARY" | "DESCRIPTION" | "CATEGORIES" | "LAST-MODIFIED" => true,
+            "DTSTART" | "DUE" | "COMPLETED" | "PRIORITY" | "STATUS" => {
+                !keep_original.contains(&name)
+            }
+            "PERCENT-COMPLETE" => true,
+            "DURATION" => writes_due,
+            "RELATED-TO" => property_params_value(line)
+                .is_some_and(|(params, _)| params.to_ascii_uppercase().contains("DEPENDS-ON")),
+            n => n.starts_with("X-RUSTMAIL-"),
+        };
+        if !managed {
+            out.push(line.clone());
+        }
+    }
+    join_folded(out)
 }
 
 fn tzid_of(params: &str) -> Option<&str> {
@@ -382,6 +581,36 @@ pub fn parse(text: &str) -> Result<VTodo> {
             }
             "RRULE" | "RDATE" => todo.repeats = true,
             "X-RUSTMAIL-COLUMN" => todo.column = ColumnKind::parse(value.trim()),
+            "X-RUSTMAIL-CONTEXT" => {
+                let name = unescape(value).trim().to_owned();
+                todo.context = (!name.is_empty()).then(|| name.chars().take(200).collect());
+            }
+            "X-RUSTMAIL-ASSIGNEE" => {
+                let email = unescape(value).trim().to_owned();
+                todo.assignee_email =
+                    (!email.is_empty()).then(|| email.chars().take(320).collect());
+            }
+            "X-RUSTMAIL-ASSIGNEE-NAME" => {
+                let name = unescape(value).trim().to_owned();
+                todo.assignee_name = (!name.is_empty()).then(|| name.chars().take(200).collect());
+            }
+            "X-RUSTMAIL-FOLLOWUP" => todo.follow_up = parse_time(params, value, &zones),
+            "X-RUSTMAIL-MOVE-BACK" => todo.move_back = value.trim() == "1",
+            "X-RUSTMAIL-BLOCKS" if todo.blocks.len() < MAX_ITEMS => {
+                let uid = unescape(value).trim().to_owned();
+                if !uid.is_empty() && !todo.blocks.contains(&uid) {
+                    todo.blocks.push(uid);
+                }
+            }
+            "RELATED-TO"
+                if todo.depends.len() < MAX_ITEMS
+                    && params.to_ascii_uppercase().contains("RELTYPE=DEPENDS-ON") =>
+            {
+                let uid = unescape(value).trim().to_owned();
+                if !uid.is_empty() && !todo.depends.contains(&uid) {
+                    todo.depends.push(uid);
+                }
+            }
             "X-RUSTMAIL-CHECKLIST" if todo.checklist.len() < MAX_ITEMS => {
                 let value = unescape(value);
                 let (done, rest) = if let Some(rest) = value.strip_prefix("[x] ") {
@@ -410,6 +639,9 @@ pub fn parse(text: &str) -> Result<VTodo> {
     }
     if todo.column.is_none() {
         todo.column = status_column;
+    }
+    if text.len() <= MAX_MERGE_BASE {
+        todo.raw = Some(text.to_owned());
     }
     Ok(todo)
 }
@@ -508,7 +740,7 @@ mod tests {
         assert!(text.contains("DUE:20231114T221320Z"), "{text}");
         assert!(text.lines().all(|line| line.len() <= 75), "{text}");
         let back = parse(&text).unwrap();
-        assert_eq!(back, todo);
+        assert_eq!(VTodo { raw: None, ..back }, todo);
     }
 
     #[test]
@@ -655,5 +887,43 @@ mod tests {
     fn a_repeating_task_is_marked_as_repeating() {
         let text = "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:r\r\nSUMMARY:Water plants\r\nRRULE:FREQ=WEEKLY\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         assert!(parse(text).unwrap().repeats);
+    }
+
+    #[test]
+    fn a_merge_keeps_unknown_lines_and_other_components_and_replaces_ours() {
+        let base = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:u-1\r\nSUMMARY:Old\r\n\
+            LOCATION:Here\r\nDURATION:PT2H\r\nRRULE:FREQ=DAILY\r\nRELATED-TO;RELTYPE=DEPENDS-ON:x\r\n\
+            RELATED-TO;RELTYPE=PARENT:p\r\nX-RUSTMAIL-CONTEXT:old\r\nBEGIN:VALARM\r\nSUMMARY:alarm\r\nEND:VALARM\r\n\
+            END:VTODO\r\nEND:VCALENDAR\r\n";
+        let mut todo = VTodo::from_task(&task(), ColumnKind::Inbox, &[], &[], &[]);
+        todo.depends = vec!["y".into()];
+        let text = render_merged(&todo, "p", Some(base));
+        for kept in [
+            "LOCATION:Here",
+            "RRULE:FREQ=DAILY",
+            "RELTYPE=PARENT:p",
+            "BEGIN:VALARM",
+            "SUMMARY:alarm",
+        ] {
+            assert!(text.contains(kept), "{kept}: {text}");
+        }
+        // Ours are replaced (one SUMMARY of the task, one DEPENDS-ON), and a
+        // due time replaces DURATION.
+        assert!(text.contains("SUMMARY:Buy\\; milk\\, bread"), "{text}");
+        assert!(
+            !text.contains("SUMMARY:Old") && !text.contains("DEPENDS-ON:x"),
+            "{text}"
+        );
+        assert!(
+            text.contains("DEPENDS-ON:y") && !text.contains("DURATION"),
+            "{text}"
+        );
+        assert!(!text.contains("X-RUSTMAIL-CONTEXT:old"), "{text}");
+        let back = parse(&text).unwrap();
+        assert!(back.repeats);
+        assert_eq!(back.summary, task().title);
+        // No usable base: a fresh object.
+        assert_eq!(render_merged(&todo, "p", Some("junk")), render(&todo, "p"));
+        assert_eq!(render_merged(&todo, "p", None), render(&todo, "p"));
     }
 }

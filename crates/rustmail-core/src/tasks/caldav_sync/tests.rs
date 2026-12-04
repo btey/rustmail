@@ -356,7 +356,7 @@ async fn setup() -> (Db, tempfile::TempDir, EventBus) {
 }
 
 async fn connect(db: &Db, url: &'static str, name: &'static str) -> TaskSyncState {
-    db.write(move |conn| configure(conn, 1, Some((url, name)), ColumnSet::Simple))
+    db.write(move |conn| configure(conn, 1, Some((url, name)), None, ColumnSet::Simple))
         .await
         .unwrap()
 }
@@ -957,18 +957,12 @@ async fn an_unreadable_object_or_a_task_of_another_project_is_skipped() {
     let uid = row(&db, "Mine").await.uid;
     dav.put_remote(&uid, &todo_text(&uid, "Taken", "", now_ms()));
     dav.put_remote("junk", "this is not a calendar");
-    // A repeating task is left alone: editing it here would drop its rule.
-    dav.put_remote(
-        "weekly",
-        &todo_text("weekly", "Water plants", "RRULE:FREQ=WEEKLY\r\n", now_ms()),
-    );
     dav.put_remote("fine", &todo_text("fine", "Fine", "", now_ms()));
     connect(&db, COLLECTION, "Shopping").await;
     let report = sync(&db, &bus, &dav).await.unwrap();
     assert_eq!(report.pulled_new, 1, "{report:?}");
-    assert_eq!(report.skipped, 3, "{report:?}");
+    assert_eq!(report.skipped, 2, "{report:?}");
     assert_eq!(row(&db, "Mine").await.state, "dirty");
-    assert!(rows(&db).await.iter().all(|r| r.title != "Water plants"));
 }
 
 #[tokio::test]
@@ -982,7 +976,7 @@ async fn choosing_lists_makes_projects_and_turning_it_off_keeps_the_tasks() {
 
     // Off: no request is made and the task stays.
     let off = db
-        .write(|conn| configure(conn, 1, None, ColumnSet::Simple))
+        .write(|conn| configure(conn, 1, None, None, ColumnSet::Simple))
         .await
         .unwrap();
     assert!(!off.enabled);
@@ -1043,4 +1037,363 @@ async fn accounts_with_unsent_changes_are_found_for_the_nudge() {
         db.read(|c| accounts_with_unsent_changes(c)).await.unwrap(),
         [1]
     );
+}
+
+// ------------------------------------------------- merge, extras, mapping ----
+
+const ALARM: &str = "LOCATION:Room 4\r\nURL:https://example.org/t\r\n\
+    RELATED-TO;RELTYPE=PARENT:parent-1\r\nX-OTHER-APP:keep me\r\n\
+    BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Soon\r\nEND:VALARM\r\n";
+
+#[tokio::test]
+async fn an_edit_here_keeps_what_the_server_copy_has_besides_our_fields() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    let extra = format!("{ALARM}DUE;TZID=Europe/Madrid:20260715T120000\r\nPRIORITY:7\r\n");
+    let path = dav.put_remote("a", &todo_text("a", "Call", &extra, now_ms() - 10_000));
+    connect(&db, COLLECTION, "Shopping").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let task = row(&db, "Call").await;
+    rename(&db, task.id, "Call back").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    assert!(body.contains("SUMMARY:Call back"), "{body}");
+    for kept in [
+        "LOCATION:Room 4",
+        "URL:https://example.org/t",
+        "RELATED-TO;RELTYPE=PARENT:parent-1",
+        "X-OTHER-APP:keep me",
+        "BEGIN:VALARM",
+        "TRIGGER:-PT15M",
+        "END:VALARM",
+        // An unchanged due time and priority keep their original lines.
+        "DUE;TZID=Europe/Madrid:20260715T120000",
+        "PRIORITY:7",
+    ] {
+        assert!(body.contains(kept), "lost {kept}: {body}");
+    }
+    assert_eq!(body.matches("BEGIN:VTODO").count(), 1);
+    assert_eq!(body.matches("SUMMARY:").count(), 1);
+    // The merged copy is what the next push merges into.
+    rename(&db, task.id, "Call again").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    assert!(
+        body.contains("SUMMARY:Call again") && body.contains("BEGIN:VALARM"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn a_change_of_the_due_date_replaces_it_and_a_conflict_keeps_a_new_alarm() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    let path = dav.put_remote(
+        "a",
+        &todo_text(
+            "a",
+            "Pay",
+            "DUE;VALUE=DATE:20260101\r\nDURATION:PT1H\r\n",
+            now_ms() - 20_000,
+        ),
+    );
+    connect(&db, COLLECTION, "Shopping").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let task = row(&db, "Pay").await;
+    // A date-only due date was read as midnight UTC; unchanged, it stays a date.
+    rename(&db, task.id, "Pay now").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    assert!(body.contains("DUE;VALUE=DATE:20260101"), "{body}");
+
+    // Another client adds an alarm while we edit: both survive the conflict.
+    rename(&db, task.id, "Pay today").await;
+    let theirs = todo_text(
+        "a",
+        "Pay",
+        "BEGIN:VALARM\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\n",
+        now_ms() - 60_000,
+    );
+    dav.put_remote("a", &theirs);
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    assert!(
+        body.contains("SUMMARY:Pay today") && body.contains("TRIGGER:-PT5M"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn a_repeating_task_is_imported_and_keeps_its_rule_through_an_edit() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    let path = dav.put_remote(
+        "weekly",
+        &todo_text(
+            "weekly",
+            "Water plants",
+            "DTSTART:20260105T080000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=MO\r\nEXDATE:20260112T080000Z\r\n",
+            now_ms() - 10_000,
+        ),
+    );
+    connect(&db, COLLECTION, "Shopping").await;
+    let report = sync(&db, &bus, &dav).await.unwrap();
+    assert_eq!((report.pulled_new, report.skipped), (1, 0), "{report:?}");
+    let task = row(&db, "Water plants").await;
+    rename(&db, task.id, "Water the plants").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    assert!(body.contains("SUMMARY:Water the plants"), "{body}");
+    assert!(body.contains("RRULE:FREQ=WEEKLY;BYDAY=MO"), "{body}");
+    assert!(body.contains("EXDATE:20260112T080000Z"), "{body}");
+}
+
+async fn extras_of(
+    db: &Db,
+    title: &'static str,
+) -> (Option<String>, Option<String>, Option<i64>, i64) {
+    db.read(move |conn| {
+        Ok(conn.query_row(
+            "SELECT x.name, t.assignee_email, t.follow_up_at, t.move_back_on_reply
+             FROM tasks t LEFT JOIN task_contexts x ON x.id = t.context_id
+             WHERE t.title = ?1",
+            [title],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?)
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn context_assignee_follow_up_and_dependencies_travel_both_ways() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    let follow = utc("2026-08-01T09:00:00");
+    let extra = format!(
+        "X-RUSTMAIL-CONTEXT:@phone\r\nX-RUSTMAIL-ASSIGNEE:ana@example.org\r\n\
+         X-RUSTMAIL-ASSIGNEE-NAME:Ana\r\nX-RUSTMAIL-FOLLOWUP:{}\r\nX-RUSTMAIL-MOVE-BACK:1\r\n\
+         RELATED-TO;RELTYPE=DEPENDS-ON:other-uid\r\nX-RUSTMAIL-BLOCKS:later-uid\r\n",
+        stamp(follow)
+    );
+    let path = dav.put_remote("a", &todo_text("a", "Ring", &extra, now_ms() - 10_000));
+    connect(&db, COLLECTION, "Shopping").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    assert_eq!(
+        extras_of(&db, "Ring").await,
+        (
+            Some("@phone".into()),
+            Some("ana@example.org".into()),
+            Some(follow),
+            1
+        )
+    );
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM task_links WHERE kind = 'task_depends' AND other_task_uid = 'other-uid'").await,
+        1
+    );
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM task_links WHERE kind = 'task_blocks' AND other_task_uid = 'later-uid'").await,
+        1
+    );
+
+    // A copy written by a program that drops our lines never clears them.
+    dav.put_remote("a", &todo_text("a", "Ring", "", now_ms() + 5_000));
+    sync(&db, &bus, &dav).await.unwrap();
+    assert_eq!(extras_of(&db, "Ring").await.0, Some("@phone".into()));
+    assert_eq!(
+        extras_of(&db, "Ring").await.1,
+        Some("ana@example.org".into())
+    );
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM task_links").await, 2);
+
+    // An edit here sends them (the server copy had lost them).
+    let task = row(&db, "Ring").await;
+    rename(&db, task.id, "Ring Ana").await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    for line in [
+        "X-RUSTMAIL-CONTEXT:@phone",
+        "X-RUSTMAIL-ASSIGNEE:ana@example.org",
+        "X-RUSTMAIL-ASSIGNEE-NAME:Ana",
+        "X-RUSTMAIL-MOVE-BACK:1",
+        "RELATED-TO;RELTYPE=DEPENDS-ON:other-uid",
+        "X-RUSTMAIL-BLOCKS:later-uid",
+    ] {
+        assert!(body.contains(line), "missing {line}: {body}");
+    }
+    assert!(
+        body.contains(&format!("X-RUSTMAIL-FOLLOWUP:{}", stamp(follow))),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn a_list_can_be_mapped_into_an_existing_project() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    dav.put_remote(
+        "srv",
+        &todo_text("srv", "From server", "", now_ms() - 10_000),
+    );
+    let project = db
+        .write(|conn| {
+            let mut store = SqliteTaskStore::new(conn);
+            store.ensure_default_project()?;
+            Ok(store.list_projects()?[0].id)
+        })
+        .await
+        .unwrap();
+    let local = new_task(&db, project, "Local only").await;
+    db.write(move |conn| {
+        conn.execute(
+            "UPDATE tasks SET sync_state = 'local' WHERE id = ?1",
+            [local],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let state = db
+        .write(move |conn| {
+            configure(
+                conn,
+                1,
+                Some((COLLECTION, "Shopping")),
+                Some(project),
+                ColumnSet::Simple,
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(state.project_id, Some(project));
+    let report = sync(&db, &bus, &dav).await.unwrap();
+    assert_eq!((report.pushed, report.pulled_new), (1, 1), "{report:?}");
+    // The server's task arrived in the existing project, ours went up.
+    assert_eq!(
+        count(
+            &db,
+            "SELECT COUNT(*) FROM task_projects WHERE deleted_at IS NULL"
+        )
+        .await,
+        1
+    );
+    assert!(dav.paths().len() == 2, "{:?}", dav.paths());
+    assert!(row(&db, "Local only").await.href.is_some());
+    assert_eq!(row(&db, "From server").await.state, "synced");
+
+    // A missing project is refused.
+    let missing = db
+        .write(|conn| {
+            configure(
+                conn,
+                1,
+                Some((COLLECTION, "X")),
+                Some(9999),
+                ColumnSet::Simple,
+            )
+        })
+        .await;
+    assert!(missing.is_err());
+}
+
+/// Sends every request to the fake server except those for a collection whose
+/// URL contains "broken", which are refused as if offline.
+struct Routed<'a>(&'a FakeDav);
+
+#[async_trait::async_trait]
+impl Transport for Routed<'_> {
+    async fn request(
+        &self,
+        method: &str,
+        url: &str,
+        depth: Option<&str>,
+        extra: &[(&str, &str)],
+        body: Option<String>,
+    ) -> Result<DavResponse> {
+        if url.contains("broken") {
+            return Err(CoreError::Offline);
+        }
+        self.0.request(method, url, depth, extra, body).await
+    }
+}
+
+const BROKEN: &str = "https://dav.example.com/cal/me/broken/";
+
+#[tokio::test]
+async fn several_lists_of_one_account_sync_apart_and_one_can_be_turned_off() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    dav.put_remote("a", &todo_text("a", "From server", "", now_ms()));
+
+    let first = db
+        .write(|c| add_list(c, 1, COLLECTION, "Shopping", None, ColumnSet::Simple))
+        .await
+        .unwrap();
+    let second = db
+        .write(|c| add_list(c, 1, BROKEN, "Broken", None, ColumnSet::Simple))
+        .await
+        .unwrap();
+    assert_ne!(first.project_id, second.project_id);
+    assert_ne!(first.id, second.id);
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|state| state.enabled));
+
+    // The list that fails does not stop the other, and keeps its own error.
+    let result = sync_account_tasks(&db, &bus, &Routed(&dav), 1).await;
+    assert!(result.is_err());
+    assert!(!row(&db, "From server").await.deleted);
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    let by_url = |url: &str| all.iter().find(|s| s.collection_url == url).unwrap();
+    assert!(by_url(COLLECTION).last_error.is_none());
+    assert!(by_url(COLLECTION).last_synced_at.is_some());
+    assert!(by_url(BROKEN).last_error.is_some());
+
+    // Turning the broken list off leaves the other one syncing without error.
+    db.write(|c| remove_list(c, 1, BROKEN)).await.unwrap();
+    sync_account_tasks(&db, &bus, &Routed(&dav), 1)
+        .await
+        .unwrap();
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    assert!(by_url_enabled(&all, COLLECTION));
+    assert!(!by_url_enabled(&all, BROKEN));
+
+    // The old single-list call still replaces: the other list is dropped.
+    db.write(|c| configure(c, 1, Some((BROKEN, "Broken")), None, ColumnSet::Simple))
+        .await
+        .unwrap();
+    let all = db.read(|c| get_states(c, 1)).await.unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].collection_url, BROKEN);
+    assert!(all[0].enabled);
+}
+
+fn by_url_enabled(all: &[TaskSyncState], url: &str) -> bool {
+    all.iter()
+        .find(|state| state.collection_url == url)
+        .is_some_and(|state| state.enabled)
+}
+
+#[tokio::test]
+async fn one_project_serves_one_list_only() {
+    let (db, _dir, _bus) = setup().await;
+    let project = db
+        .write(|c| {
+            let mut store = SqliteTaskStore::new(c);
+            Ok(store.create_project_with("Mine", "", ColumnSet::Simple)?.id)
+        })
+        .await
+        .unwrap();
+    db.write(move |c| add_list(c, 1, COLLECTION, "One", Some(project), ColumnSet::Simple))
+        .await
+        .unwrap();
+    let taken = db
+        .write(move |c| add_list(c, 1, BROKEN, "Two", Some(project), ColumnSet::Simple))
+        .await;
+    assert!(taken.is_err());
+    // The same list may be chosen again for the same project.
+    db.write(move |c| add_list(c, 1, COLLECTION, "One", Some(project), ColumnSet::Simple))
+        .await
+        .unwrap();
 }

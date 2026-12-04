@@ -998,7 +998,7 @@ async fn a_calendar_shared_by_someone_says_whose_it_is_and_stays_read_only() {
 }
 
 #[tokio::test]
-async fn a_flag_with_a_future_due_date_becomes_one_task_when_the_account_asks_for_it() {
+async fn a_flag_becomes_one_task_with_or_without_a_due_date_when_the_account_asks_for_it() {
     let future = (chrono::Utc::now() + chrono::Duration::days(3))
         .format("%Y-%m-%dT%H:%M:%S.0000000")
         .to_string();
@@ -1062,14 +1062,18 @@ async fn a_flag_with_a_future_due_date_becomes_one_task_when_the_account_asks_fo
     };
     let (_keep_off, _core_off, off) = make(false).await;
     assert!(off.is_empty(), "{off:?}");
-    let (_keep_on, _core_on, on) = make(true).await;
-    assert_eq!(on.len(), 1, "{on:?}");
-    assert_eq!(on[0].0, "Soon");
-    assert!(
-        on[0]
-            .1
-            .is_some_and(|due| due > chrono::Utc::now().timestamp_millis())
-    );
+    let (_keep_on, _core_on, mut on) = make(true).await;
+    on.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(on.len(), 3, "{on:?}");
+    let now = chrono::Utc::now().timestamp_millis();
+    // "No date": a task without a due date.
+    assert_eq!(on[0].0, "No date");
+    assert_eq!(on[0].1, None);
+    // "Overdue": the past due date is kept.
+    assert_eq!(on[1].0, "Overdue");
+    assert!(on[1].1.is_some_and(|due| due < now));
+    assert_eq!(on[2].0, "Soon");
+    assert!(on[2].1.is_some_and(|due| due > now));
 }
 
 #[tokio::test]
@@ -1097,10 +1101,12 @@ async fn a_task_made_from_a_flag_follows_the_flag_but_a_task_made_by_hand_does_n
     };
     let temp = tempfile::tempdir().unwrap();
     let shared: Shared = Arc::new(Mutex::new(State {
-        messages: vec![
-            flagged("F1", with_due("Soon", &due(3))),
-            flagged("F2", mail("By hand", "b@example.org")),
-        ],
+        messages: vec![flagged("F1", with_due("Soon", &due(3))), {
+            // Not flagged yet: a flag without a due date would make a task.
+            let mut plain = flagged("F2", mail("By hand", "b@example.org"));
+            plain.flagged = false;
+            plain
+        }],
         ..State::default()
     }));
     let base = serve(shared.clone()).await;
@@ -1161,9 +1167,13 @@ async fn a_task_made_from_a_flag_follows_the_flag_but_a_task_made_by_hand_does_n
         let mut state = shared.lock().unwrap();
         let changed = flagged("F1", with_due("Soon", &later));
         state.pending.push(("inbox", message_json(&changed)));
+        // The hand-made task's mail is flagged now: it keeps its one task.
+        let flagged_now = flagged("F2", mail("By hand", "b@example.org"));
+        state.pending.push(("inbox", message_json(&flagged_now)));
     }
     core.sync_now(Some(account.id)).await.unwrap();
     let moved = tasks(&core).await;
+    assert_eq!(moved.len(), 2, "{moved:?}");
     let soon = moved.iter().find(|t| t.0 == "Soon").unwrap();
     let wanted = chrono::NaiveDateTime::parse_from_str(&later[..19], "%Y-%m-%dT%H:%M:%S")
         .unwrap()
@@ -1701,6 +1711,9 @@ async fn a_sent_message_goes_through_send_mail_and_keeps_no_imap_copy() {
     let base = serve(shared.clone()).await;
     let core = start(temp.path()).await;
     let account = add(&core, &base).await;
+    core.set_exchange_send_through_draft(account.id, false)
+        .await
+        .unwrap();
     core.sync_now(Some(account.id)).await.unwrap();
     let draft = core
         .save_draft(SaveDraftArgs {
@@ -1785,7 +1798,7 @@ async fn with_the_draft_switch_on_a_message_is_created_as_a_draft_and_sent_from_
         .settings
         .connection
         .exchange;
-    assert!(saved.send_through_draft, "the setting is stored");
+    assert!(saved.send_through_draft(), "the setting is stored");
     let draft = core
         .save_draft(SaveDraftArgs {
             draft_id: None,
@@ -3394,6 +3407,9 @@ async fn working_offline_queues_changes_makes_no_request_and_replays_them_later(
     let base = serve(shared.clone()).await;
     let core = start(temp.path()).await;
     let account = add(&core, &base).await;
+    core.set_exchange_send_through_draft(account.id, false)
+        .await
+        .unwrap();
     core.sync_now(Some(account.id)).await.unwrap();
     assert_eq!(
         core.offline_status().await.unwrap(),
@@ -4745,6 +4761,9 @@ async fn send_and_link_from_a_task_works_over_microsoft_365() {
     let base = serve(shared.clone()).await;
     let core = start(temp.path()).await;
     let account = add(&core, &base).await;
+    core.set_exchange_send_through_draft(account.id, false)
+        .await
+        .unwrap();
     core.sync_now(Some(account.id)).await.unwrap();
 
     core.tasks_open().await.unwrap();

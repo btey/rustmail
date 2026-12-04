@@ -298,6 +298,10 @@ pub enum ImapAuthMethod {
     Login,
     /// SASL PLAIN, for servers that disable the LOGIN command.
     Plain,
+    /// SASL CRAM-MD5 (RFC 2195). Never chosen by `Auto`.
+    CramMd5,
+    /// SASL DIGEST-MD5 (RFC 2831). Never chosen by `Auto`.
+    DigestMd5,
 }
 
 impl ImapAuthMethod {
@@ -306,6 +310,8 @@ impl ImapAuthMethod {
             Self::Auto => "auto",
             Self::Login => "login",
             Self::Plain => "plain",
+            Self::CramMd5 => "cram_md5",
+            Self::DigestMd5 => "digest_md5",
         }
     }
     pub fn parse(value: &str) -> Option<Self> {
@@ -313,6 +319,8 @@ impl ImapAuthMethod {
             "auto" => Some(Self::Auto),
             "login" => Some(Self::Login),
             "plain" => Some(Self::Plain),
+            "cram_md5" => Some(Self::CramMd5),
+            "digest_md5" => Some(Self::DigestMd5),
             _ => None,
         }
     }
@@ -679,6 +687,23 @@ mod account_settings_tests {
         assert_eq!(settings.timeout().as_secs(), 90);
         settings.timeout_secs = 100_000;
         assert_eq!(settings.timeout().as_secs(), 600);
+    }
+
+    #[test]
+    fn imap_auth_method_round_trips_and_old_values_still_parse() {
+        for m in [
+            ImapAuthMethod::Auto,
+            ImapAuthMethod::Login,
+            ImapAuthMethod::Plain,
+            ImapAuthMethod::CramMd5,
+            ImapAuthMethod::DigestMd5,
+        ] {
+            assert_eq!(ImapAuthMethod::parse(m.as_str()), Some(m));
+            let json = serde_json::to_string(&m).unwrap();
+            assert_eq!(serde_json::from_str::<ImapAuthMethod>(&json).unwrap(), m);
+        }
+        assert_eq!(ImapAuthMethod::parse("bogus"), None);
+        assert_eq!(ImapAuthMethod::default(), ImapAuthMethod::Auto);
     }
 
     #[test]
@@ -2051,6 +2076,10 @@ pub struct Settings {
     /// Display menu: a flat list shows as a table instead of cards.
     #[serde(default)]
     pub task_table_view: bool,
+    /// Widths in pixels of the task table's status, due, priority, context
+    /// and assignee columns; empty (or not five values) = the defaults.
+    #[serde(default)]
+    pub task_table_widths: Vec<i32>,
     /// Calendars left out of the Tasks timeline's events lane (row ids; 0 is
     /// the local calendar).
     #[serde(default)]
@@ -2124,6 +2153,11 @@ pub struct Settings {
     /// or `socks5://host:port`, no login). Empty: connect directly.
     #[serde(default)]
     pub sign_in_proxy: String,
+    /// Proxy for traffic that belongs to no account (AI, file storage, sender
+    /// icons, remote images, link previews, unsubscribe); same form as
+    /// `sign_in_proxy`, empty = direct. Loopback always stays direct.
+    #[serde(default)]
+    pub network_proxy: String,
     /// Semantic-search embedding backend: "local" | "off". Local runs a small
     /// model on-device; off disables vector indexing (keyword search only).
     #[serde(default = "default_embedding_backend")]
@@ -2427,6 +2461,7 @@ impl Default for Settings {
             task_hide_completed: false,
             task_compact_cards: false,
             task_table_view: false,
+            task_table_widths: Vec::new(),
             task_timeline_hidden_calendars: Vec::new(),
             task_default_project: String::new(),
             task_default_context: String::new(),
@@ -2451,6 +2486,7 @@ impl Default for Settings {
             ms_client_id: String::new(),
             ms_client_secret: String::new(),
             sign_in_proxy: String::new(),
+            network_proxy: String::new(),
             embedding_backend: default_embedding_backend(),
             embedding_model: default_embedding_model(),
             voice_drafting: false,

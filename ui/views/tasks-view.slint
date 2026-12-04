@@ -415,6 +415,14 @@ export global TasksUi {
     in-out property <string> table-edit-field: "title";
     in-out property <[ActionMenuEntry]> filter-menu;
     in-out property <[ActionMenuEntry]> context-menu;
+    // "ctx:<id>" entries for the table's context cells (any task, not the open one).
+    in-out property <[ActionMenuEntry]> table-context-menu;
+    // Widths of the table's columns, kept in the settings once a drag ends.
+    in-out property <length> table-status-w: 110px;
+    in-out property <length> table-due-w: 86px;
+    in-out property <length> table-priority-w: 64px;
+    in-out property <length> table-context-w: 110px;
+    in-out property <length> table-assignee-w: 100px;
     in-out property <[TaskLabelRow]> label-rows;
     in-out property <string> label-query;
     // How many label rows the search leaves in the list.
@@ -1977,6 +1985,54 @@ component TaskCard inherits Rectangle {
     }
 }
 
+// A cell of the task table that offers a menu of choices: a double click, or
+// the letter key of its column on the cursor row, opens it; a single click
+// still opens the task.
+component TaskTableChoice inherits Rectangle {
+    in property <string> text;
+    // The column's name, for the screen reader.
+    in property <string> label;
+    in property <color> text-color: AppTheme.secondary;
+    in property <[ActionMenuEntry]> entries;
+    // Set by the table when the keyboard asks for this cell's menu.
+    in property <bool> open-requested: false;
+    callback chosen(string);
+    callback opened();
+    callback open-task();
+    accessible-role: button;
+    accessible-label: root.label + ": " + root.text;
+    accessible-action-default => { menu.open-menu(); }
+    changed open-requested => {
+        if root.open-requested { menu.open-menu(); root.opened(); }
+    }
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.text-color;
+        font-size: TypeScale.caption;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    TouchArea {
+        accessible-role: none;
+        mouse-cursor: pointer;
+        clicked => { root.open-task(); }
+        double-clicked => { menu.open-menu(); }
+    }
+    menu := ActionMenu {
+        bare: true;
+        align-right: false;
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        entries: root.entries;
+        menu-width: 200px;
+        activated(id) => { root.chosen(id); }
+    }
+}
+
 // One row of the task table: a cell per column (done mark, title, status, due,
 // priority, context, assignee). A click opens the task.
 component TaskTableRow inherits Rectangle {
@@ -2087,13 +2143,15 @@ component TaskTableRow inherits Rectangle {
                 }
             }
         }
-        if root.wide : Text {
+        if root.wide : TaskTableChoice {
             width: root.status-w;
             text: root.card.status;
-            color: AppTheme.secondary;
-            font-size: TypeScale.caption;
-            vertical-alignment: center;
-            overflow: elide;
+            label: @tr("Status");
+            entries: TasksUi.card-menu;
+            open-requested: root.editing == "status";
+            chosen(id) => { TasksUi.command("card-menu", "" + root.card.id, id); root.edit-done(); }
+            opened => { TasksUi.table-edit-id = -1; }
+            open-task => { root.open(); }
         }
         Rectangle {
             width: root.due-w;
@@ -2146,29 +2204,52 @@ component TaskTableRow inherits Rectangle {
                 }
             }
         }
-        Text {
+        TaskTableChoice {
             width: root.priority-w;
             text: root.card.high-priority ? @tr("High") : "";
-            color: AppTheme.destructive;
-            font-size: TypeScale.caption;
-            vertical-alignment: center;
-            overflow: elide;
+            label: @tr("Priority");
+            text-color: AppTheme.destructive;
+            entries: [
+                { id: "high", title: (root.card.high-priority ? "✓ " : "") + @tr("High") },
+                { id: "normal", title: (root.card.high-priority ? "" : "✓ ") + @tr("Normal") },
+            ];
+            open-requested: root.editing == "priority";
+            chosen(id) => {
+                if (id == "high") != root.card.high-priority {
+                    TasksUi.command("toggle-priority", "" + root.card.id, "");
+                }
+                root.edit-done();
+            }
+            opened => { TasksUi.table-edit-id = -1; }
+            open-task => { root.open(); }
         }
-        if root.wide : Text {
+        if root.wide : TaskTableChoice {
             width: root.context-w;
             text: root.card.context;
-            color: AppTheme.secondary;
-            font-size: TypeScale.caption;
-            vertical-alignment: center;
-            overflow: elide;
+            label: @tr("Context");
+            entries: TasksUi.table-context-menu;
+            open-requested: root.editing == "context";
+            chosen(id) => { TasksUi.command("detail-context", "" + root.card.id, id); root.edit-done(); }
+            opened => { TasksUi.table-edit-id = -1; }
+            open-task => { root.open(); }
         }
-        if root.wide : Text {
+        if root.wide : TaskTableChoice {
             width: root.assignee-w;
             text: root.card.assignee;
-            color: AppTheme.secondary;
-            font-size: TypeScale.caption;
-            vertical-alignment: center;
-            overflow: elide;
+            label: @tr("Assignee");
+            entries: TasksUi.assignee-menu;
+            open-requested: root.editing == "assignee";
+            chosen(id) => {
+                if id == "find" {
+                    // Typing a name is done in the task's drawer.
+                    root.open();
+                } else {
+                    TasksUi.command("detail-assignee", "" + root.card.id, id == "me" ? "me" : id == "none" ? "" : id);
+                    root.edit-done();
+                }
+            }
+            opened => { TasksUi.table-edit-id = -1; }
+            open-task => { root.open(); }
         }
     }
 }
@@ -2182,6 +2263,7 @@ component TaskTableHead inherits Rectangle {
     // reports the width it should have.
     in property <bool> resizable: false;
     callback resized(length);
+    callback resize-ended();
     private property <length> drag-start;
     Text {
         width: parent.width - (root.resizable ? 6px : 0px);
@@ -2209,6 +2291,7 @@ component TaskTableHead inherits Rectangle {
             accessible-role: none;
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down { root.drag-start = root.width; }
+                if event.kind == PointerEventKind.up { root.resize-ended(); }
             }
             moved => { root.resized(max(48px, min(280px, root.drag-start + (self.mouse-x - self.pressed-x)))); }
         }
@@ -2220,13 +2303,15 @@ component TaskTableHead inherits Rectangle {
 // rows, Return opens a task and Space completes or reopens it.
 component TaskTable inherits Rectangle {
     private property <bool> wide: root.width >= 640px;
-    // Column widths, changed by dragging a heading's handle (not kept after
-    // the app closes).
-    in-out property <length> status-w: 110px;
-    in-out property <length> due-w: 86px;
-    in-out property <length> priority-w: 64px;
-    in-out property <length> context-w: 110px;
-    in-out property <length> assignee-w: 100px;
+    // Column widths, changed by dragging a heading's handle (saved when the drag ends).
+    in-out property <length> status-w <=> TasksUi.table-status-w;
+    in-out property <length> due-w <=> TasksUi.table-due-w;
+    in-out property <length> priority-w <=> TasksUi.table-priority-w;
+    in-out property <length> context-w <=> TasksUi.table-context-w;
+    in-out property <length> assignee-w <=> TasksUi.table-assignee-w;
+    function save-widths() {
+        TasksUi.command("table-widths", "" + root.status-w / 1px + "," + root.due-w / 1px + "," + root.priority-w / 1px + "," + root.context-w / 1px + "," + root.assignee-w / 1px, "");
+    }
     table-focus := FocusScope {
       accessible-role: list;
       accessible-label: @tr("Task table");
@@ -2238,6 +2323,14 @@ component TaskTable inherits Rectangle {
         if event.text == Key.End { TasksUi.command("board-key", "end", ""); return accept; }
         if event.text == Key.Return { TasksUi.command("board-key", "open", ""); return accept; }
         if event.text == " " { TasksUi.command("board-key", "toggle", ""); return accept; }
+        // S, P, C and A open the status, priority, context and assignee menus of the cursor row.
+        if TasksUi.cursor >= 0 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+            if event.text == "s" || event.text == "p" || event.text == "c" || event.text == "a" {
+                TasksUi.table-edit-field = event.text == "s" ? "status" : event.text == "p" ? "priority" : event.text == "c" ? "context" : "assignee";
+                TasksUi.table-edit-id = TasksUi.cursor;
+                return accept;
+            }
+        }
         if event.text == Key.F2 && TasksUi.cursor >= 0 {
             TasksUi.table-edit-field = event.modifiers.shift ? "due" : "title";
             TasksUi.table-edit-id = TasksUi.cursor;
@@ -2254,11 +2347,11 @@ component TaskTable inherits Rectangle {
             spacing: 8px;
             Rectangle { width: 16px; }
             TaskTableHead { horizontal-stretch: 1; token: "title"; text: @tr("Title"); sortable: true; }
-            if root.wide : TaskTableHead { width: root.status-w; token: "status"; text: @tr("Status"); sortable: true; resizable: true; resized(w) => { root.status-w = w; } }
-            TaskTableHead { width: root.due-w; token: "due"; text: @tr("Due"); sortable: true; resizable: true; resized(w) => { root.due-w = w; } }
-            TaskTableHead { width: root.priority-w; token: "priority"; text: @tr("Priority"); sortable: true; resizable: true; resized(w) => { root.priority-w = w; } }
-            if root.wide : TaskTableHead { width: root.context-w; token: "context"; text: @tr("Context"); sortable: true; resizable: true; resized(w) => { root.context-w = w; } }
-            if root.wide : TaskTableHead { width: root.assignee-w; token: "assignee"; text: @tr("Assignee"); sortable: true; resizable: true; resized(w) => { root.assignee-w = w; } }
+            if root.wide : TaskTableHead { width: root.status-w; token: "status"; text: @tr("Status"); sortable: true; resizable: true; resized(w) => { root.status-w = w; } resize-ended => { root.save-widths(); } }
+            TaskTableHead { width: root.due-w; token: "due"; text: @tr("Due"); sortable: true; resizable: true; resized(w) => { root.due-w = w; } resize-ended => { root.save-widths(); } }
+            TaskTableHead { width: root.priority-w; token: "priority"; text: @tr("Priority"); sortable: true; resizable: true; resized(w) => { root.priority-w = w; } resize-ended => { root.save-widths(); } }
+            if root.wide : TaskTableHead { width: root.context-w; token: "context"; text: @tr("Context"); sortable: true; resizable: true; resized(w) => { root.context-w = w; } resize-ended => { root.save-widths(); } }
+            if root.wide : TaskTableHead { width: root.assignee-w; token: "assignee"; text: @tr("Assignee"); sortable: true; resizable: true; resized(w) => { root.assignee-w = w; } resize-ended => { root.save-widths(); } }
         }
         ScrollView {
             vertical-stretch: 1;

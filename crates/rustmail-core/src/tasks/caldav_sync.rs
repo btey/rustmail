@@ -1,9 +1,9 @@
-//! Optional CalDAV task sync (Phase 11): one task collection (VTODO) of a
-//! CalDAV account is mirrored into one task project.
+//! Optional CalDAV task sync (Phase 11): the task collections (VTODO) of a
+//! CalDAV account are each mirrored into one task project.
 //!
 //! # Shape
-//! - `task_caldav_sync` (mail database, migration 027) holds one row per mail
-//!   account: the chosen collection, the project it fills, and the pull state
+//! - `task_caldav_sync` (mail database, migration 027) holds one row per synced
+//!   collection (migration 029: several per mail account): the collection, the project it fills, and the pull state
 //!   (ctag, sync token). The CalDAV connection itself (URL, user, password)
 //!   stays in the calendar database and is reached through the same transport
 //!   as the calendar sync, so the proxy, certificate and login rules are the
@@ -48,6 +48,8 @@ const MAX_TITLE_CHARS: usize = 500;
 /// The task side of one CalDAV account.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TaskSyncState {
+    /// Row id; 0 for an account that syncs no list yet.
+    pub id: i64,
     pub account_id: i64,
     pub enabled: bool,
     pub collection_url: String,
@@ -61,33 +63,54 @@ pub struct TaskSyncState {
 
 fn state_from_row(row: &rusqlite::Row) -> rusqlite::Result<TaskSyncState> {
     Ok(TaskSyncState {
-        account_id: row.get(0)?,
-        enabled: row.get::<_, i64>(1)? != 0,
-        collection_url: row.get(2)?,
-        collection_name: row.get(3)?,
-        project_id: row.get(4)?,
-        ctag: row.get(5)?,
-        sync_token: row.get(6)?,
-        last_synced_at: row.get(7)?,
-        last_error: row.get(8)?,
+        id: row.get(0)?,
+        account_id: row.get(1)?,
+        enabled: row.get::<_, i64>(2)? != 0,
+        collection_url: row.get(3)?,
+        collection_name: row.get(4)?,
+        project_id: row.get(5)?,
+        ctag: row.get(6)?,
+        sync_token: row.get(7)?,
+        last_synced_at: row.get(8)?,
+        last_error: row.get(9)?,
     })
 }
 
-const STATE_SELECT: &str = "SELECT account_id, enabled, collection_url, collection_name, \
+const STATE_SELECT: &str = "SELECT id, account_id, enabled, collection_url, collection_name, \
      project_id, ctag, sync_token, last_synced_at, last_error FROM task_caldav_sync";
 
+/// The account's first list, an enabled one before a switched-off one.
 pub fn get_state(conn: &Connection, account_id: i64) -> Result<Option<TaskSyncState>> {
     Ok(conn
         .query_row(
-            &format!("{STATE_SELECT} WHERE account_id = ?1"),
+            &format!("{STATE_SELECT} WHERE account_id = ?1 ORDER BY enabled DESC, id LIMIT 1"),
             [account_id],
             state_from_row,
         )
         .optional()?)
 }
 
+/// Every list the account has (enabled or switched off), oldest first.
+pub fn get_states(conn: &Connection, account_id: i64) -> Result<Vec<TaskSyncState>> {
+    let mut stmt = conn.prepare(&format!("{STATE_SELECT} WHERE account_id = ?1 ORDER BY id"))?;
+    let rows = stmt
+        .query_map([account_id], state_from_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+fn get_state_by_id(conn: &Connection, id: i64) -> Result<Option<TaskSyncState>> {
+    Ok(conn
+        .query_row(
+            &format!("{STATE_SELECT} WHERE id = ?1"),
+            [id],
+            state_from_row,
+        )
+        .optional()?)
+}
+
 pub fn list_states(conn: &Connection) -> Result<Vec<TaskSyncState>> {
-    let mut stmt = conn.prepare(&format!("{STATE_SELECT} ORDER BY account_id"))?;
+    let mut stmt = conn.prepare(&format!("{STATE_SELECT} ORDER BY account_id, id"))?;
     let rows = stmt
         .query_map([], state_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -105,17 +128,18 @@ fn project_alive(conn: &Connection, project_id: i64) -> Result<bool> {
         .is_some())
 }
 
-/// Turn the sync on for `list` (collection URL and name), or off with `None`.
-/// Choosing a collection for the first time, or a different one, makes a new
-/// project for it; choosing the same one again just turns the sync back on.
-/// The tasks of a project that is no longer synced stay as local tasks.
+/// Replace the account's lists with `list` (collection URL and name), or turn
+/// all of them off with `None`: the single-list behaviour. Any other list of
+/// the account is dropped (its project's tasks stay as local tasks); use
+/// [`add_list`] and [`remove_list`] to keep several. See [`add_list`] for how
+/// the chosen list is mapped.
 pub fn configure(
     conn: &mut Connection,
     account_id: i64,
     list: Option<(&str, &str)>,
+    into_project: Option<i64>,
     columns: ColumnSet,
 ) -> Result<TaskSyncState> {
-    let existing = get_state(conn, account_id)?;
     let Some((url, name)) = list else {
         conn.execute(
             "UPDATE task_caldav_sync SET enabled = 0 WHERE account_id = ?1",
@@ -127,52 +151,127 @@ pub fn configure(
         }));
     };
     let url = url.trim();
+    for other in get_states(conn, account_id)? {
+        if other.collection_url != url {
+            detach_project(conn, other.project_id)?;
+            conn.execute("DELETE FROM task_caldav_sync WHERE id = ?1", [other.id])?;
+        }
+    }
+    add_list(conn, account_id, url, name, into_project, columns)
+}
+
+/// Forget the server's copies of a project's tasks: they stay as local tasks.
+fn detach_project(conn: &Connection, project_id: Option<i64>) -> Result<()> {
+    if let Some(old) = project_id {
+        conn.execute(
+            "UPDATE tasks SET remote_id = NULL, etag = NULL, remote_ical = NULL
+             WHERE project_id = ?1",
+            [old],
+        )?;
+    }
+    Ok(())
+}
+
+/// Turn the sync on for one more list of the account (other lists keep
+/// syncing). Choosing a collection for the first time, or into another
+/// project, makes a new project for it unless `into_project` names an existing
+/// one: its live tasks that are not on the server yet are marked for sending
+/// and the server's tasks arrive in it. Choosing the same list again just turns
+/// it back on. A project serves one list only. The tasks of a list that is no
+/// longer synced stay as local tasks.
+pub fn add_list(
+    conn: &mut Connection,
+    account_id: i64,
+    url: &str,
+    name: &str,
+    into_project: Option<i64>,
+    columns: ColumnSet,
+) -> Result<TaskSyncState> {
+    let url = url.trim();
     if url.is_empty() {
         return Err(err("no task list was chosen"));
     }
+    let existing = get_states(conn, account_id)?
+        .into_iter()
+        .find(|state| state.collection_url == url);
+    if let Some(project) = into_project {
+        if !project_alive(conn, project)? {
+            return Err(err("the project no longer exists"));
+        }
+        let taken: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM task_caldav_sync
+                 WHERE project_id = ?1 AND NOT (account_id = ?2 AND collection_url = ?3)",
+                params![project, account_id, url],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if taken.is_some() {
+            return Err(err("the project already syncs with another list"));
+        }
+    }
     let same = match &existing {
-        Some(state) if state.collection_url == url => match state.project_id {
-            Some(project) => project_alive(conn, project)?,
-            None => false,
+        Some(state) => match (state.project_id, into_project) {
+            (Some(current), Some(wanted)) if current != wanted => false,
+            (Some(project), _) => project_alive(conn, project)?,
+            (None, _) => false,
         },
-        _ => false,
+        None => false,
     };
     if same {
         conn.execute(
-            "UPDATE task_caldav_sync SET enabled = 1, last_error = NULL WHERE account_id = ?1",
-            [account_id],
+            "UPDATE task_caldav_sync SET enabled = 1, last_error = NULL
+             WHERE account_id = ?1 AND collection_url = ?2",
+            params![account_id, url],
         )?;
     } else {
-        if let Some(old) = existing.as_ref().and_then(|state| state.project_id) {
-            conn.execute(
-                "UPDATE tasks SET remote_id = NULL, etag = NULL WHERE project_id = ?1",
-                [old],
-            )?;
-        }
+        detach_project(conn, existing.as_ref().and_then(|state| state.project_id))?;
         let title: String = name.trim().chars().take(200).collect();
         let title = if title.is_empty() {
             "Tasks".to_owned()
         } else {
             title
         };
-        let project = {
-            let mut store = super::SqliteTaskStore::new(conn);
-            store.create_project_with(&title, "", columns)?
+        let project_id = match into_project {
+            Some(project) => {
+                conn.execute(
+                    "UPDATE tasks SET sync_state = 'dirty'
+                     WHERE project_id = ?1 AND deleted_at IS NULL AND remote_id IS NULL",
+                    [project],
+                )?;
+                project
+            }
+            None => {
+                let mut store = super::SqliteTaskStore::new(conn);
+                store.create_project_with(&title, "", columns)?.id
+            }
         };
         conn.execute(
             "INSERT INTO task_caldav_sync
                 (account_id, enabled, collection_url, collection_name, project_id,
                  ctag, sync_token, last_synced_at, last_error)
              VALUES (?1, 1, ?2, ?3, ?4, NULL, NULL, NULL, NULL)
-             ON CONFLICT(account_id) DO UPDATE SET
-                enabled = 1, collection_url = excluded.collection_url,
-                collection_name = excluded.collection_name,
+             ON CONFLICT(account_id, collection_url) DO UPDATE SET
+                enabled = 1, collection_name = excluded.collection_name,
                 project_id = excluded.project_id, ctag = NULL, sync_token = NULL,
                 last_synced_at = NULL, last_error = NULL",
-            params![account_id, url, title, project.id],
+            params![account_id, url, title, project_id],
         )?;
     }
-    get_state(conn, account_id)?.ok_or_else(|| CoreError::NotFound("task sync".into()))
+    get_states(conn, account_id)?
+        .into_iter()
+        .find(|state| state.collection_url == url)
+        .ok_or_else(|| CoreError::NotFound("task sync".into()))
+}
+
+/// Turn one list of the account off (its tasks stay, the other lists go on).
+pub fn remove_list(conn: &Connection, account_id: i64, url: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE task_caldav_sync SET enabled = 0
+         WHERE account_id = ?1 AND collection_url = ?2",
+        params![account_id, url.trim()],
+    )?;
+    Ok(())
 }
 
 /// What one cycle did, for the log and the tests.
@@ -195,6 +294,17 @@ pub struct TaskSyncReport {
 }
 
 impl TaskSyncReport {
+    fn absorb(&mut self, other: TaskSyncReport) {
+        self.pushed += other.pushed;
+        self.deleted_remote += other.deleted_remote;
+        self.pulled_new += other.pulled_new;
+        self.pulled_updated += other.pulled_updated;
+        self.pulled_removed += other.pulled_removed;
+        self.kept_local += other.kept_local;
+        self.skipped += other.skipped;
+        self.failures.extend(other.failures);
+    }
+
     fn local_changed(&self) -> bool {
         self.pulled_new + self.pulled_updated + self.pulled_removed > 0
     }
@@ -220,6 +330,14 @@ struct PushRow {
     labels: Vec<String>,
     checklist: Vec<(bool, String)>,
     mail_ids: Vec<String>,
+    remote_ical: Option<String>,
+    context: Option<String>,
+    assignee_email: Option<String>,
+    assignee_name: Option<String>,
+    follow_up_at: Option<i64>,
+    move_back: bool,
+    depends: Vec<String>,
+    blocks: Vec<String>,
 }
 
 impl PushRow {
@@ -239,7 +357,14 @@ impl PushRow {
             column: Some(self.column),
             last_modified: Some(self.updated_at),
             has_extensions: true,
-            repeats: false,
+            context: self.context.clone(),
+            assignee_email: self.assignee_email.clone().filter(|e| !e.is_empty()),
+            assignee_name: self.assignee_name.clone().filter(|e| !e.is_empty()),
+            follow_up: self.follow_up_at,
+            move_back: self.move_back,
+            depends: self.depends.clone(),
+            blocks: self.blocks.clone(),
+            ..VTodo::default()
         }
     }
 }
@@ -247,8 +372,11 @@ impl PushRow {
 fn dirty_rows(conn: &Connection, project_id: i64) -> Result<Vec<PushRow>> {
     let mut stmt = conn.prepare(
         "SELECT t.id, t.uid, t.title, t.description, t.due_at, t.start_at, t.priority,
-                t.completed_at, t.percent, t.updated_at, t.deleted_at, t.remote_id, t.etag, c.kind
+                t.completed_at, t.percent, t.updated_at, t.deleted_at, t.remote_id, t.etag, c.kind,
+                t.remote_ical, x.name, t.assignee_email, t.assignee_name, t.follow_up_at,
+                t.move_back_on_reply
          FROM tasks t JOIN task_columns c ON c.id = t.column_id
+         LEFT JOIN task_contexts x ON x.id = t.context_id AND x.deleted_at IS NULL
          WHERE t.project_id = ?1 AND t.sync_state = 'dirty'
          ORDER BY t.updated_at LIMIT ?2",
     )?;
@@ -273,6 +401,14 @@ fn dirty_rows(conn: &Connection, project_id: i64) -> Result<Vec<PushRow>> {
                 labels: Vec::new(),
                 checklist: Vec::new(),
                 mail_ids: Vec::new(),
+                remote_ical: r.get(14)?,
+                context: r.get(15)?,
+                assignee_email: r.get(16)?,
+                assignee_name: r.get(17)?,
+                follow_up_at: r.get(18)?,
+                move_back: r.get::<_, i64>(19)? != 0,
+                depends: Vec::new(),
+                blocks: Vec::new(),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -299,6 +435,19 @@ fn dirty_rows(conn: &Connection, project_id: i64) -> Result<Vec<PushRow>> {
             )?
             .query_map([row.id], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
+        for (kind, target) in [
+            ("task_depends", &mut row.depends),
+            ("task_blocks", &mut row.blocks),
+        ] {
+            *target = conn
+                .prepare(
+                    "SELECT other_task_uid FROM task_links
+                     WHERE task_id = ?1 AND kind = ?2 AND deleted_at IS NULL
+                       AND other_task_uid IS NOT NULL ORDER BY id",
+                )?
+                .query_map(params![row.id, kind], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+        }
     }
     Ok(rows)
 }
@@ -386,11 +535,11 @@ async fn push_row(
         return push_delete(db, t, &abs, &href, project_id, row).await;
     }
 
-    let body = vtodo::render(&row.todo(), PRODID);
+    let body = vtodo::render_merged(&row.todo(), PRODID, row.remote_ical.as_deref());
     let response = put(t, &abs, &body, conditional(row)).await?;
     match response.status {
         s if (200..300).contains(&s) => {
-            finish_put(db, t, &abs, &href, row, Some(response)).await?;
+            finish_put(db, t, &abs, &href, row, Some(response), &body).await?;
             Ok(Pushed::Sent)
         }
         // 412/409: the server's copy changed; 404 on a conditional PUT: it is gone.
@@ -426,6 +575,7 @@ async fn finish_put(
     href: &str,
     row: &PushRow,
     response: Option<crate::caldav::DavResponse>,
+    sent: &str,
 ) -> Result<()> {
     let mut etag = response.and_then(|r| r.etag);
     if etag.is_none()
@@ -435,13 +585,15 @@ async fn finish_put(
     }
     let (id, updated) = (row.id, row.updated_at);
     let href = href.to_owned();
+    // What the server now holds is what we sent; the next push merges into it.
+    let sent = (sent.len() <= 256 * 1024).then(|| sent.to_owned());
     db.write(move |conn| {
         conn.execute(
             "UPDATE tasks SET
                 sync_state = CASE WHEN updated_at = ?2 THEN 'synced' ELSE 'dirty' END,
-                remote_id = ?3, etag = ?4
+                remote_id = ?3, etag = ?4, remote_ical = ?5
              WHERE id = ?1",
-            params![id, updated, href, etag],
+            params![id, updated, href, etag, sent],
         )?;
         Ok(())
     })
@@ -467,7 +619,7 @@ async fn push_delete(
                 let (id, updated) = (row.id, row.updated_at);
                 move |conn| {
                     conn.execute(
-                        "UPDATE tasks SET sync_state = 'synced', remote_id = NULL, etag = NULL
+                        "UPDATE tasks SET sync_state = 'synced', remote_id = NULL, etag = NULL, remote_ical = NULL
                          WHERE id = ?1 AND updated_at = ?2",
                         params![id, updated],
                     )?;
@@ -534,7 +686,7 @@ async fn mark_gone(db: &Db, row: &PushRow) -> Result<()> {
     let (id, updated) = (row.id, row.updated_at);
     db.write(move |conn| {
         conn.execute(
-            "UPDATE tasks SET sync_state = 'synced', remote_id = NULL, etag = NULL
+            "UPDATE tasks SET sync_state = 'synced', remote_id = NULL, etag = NULL, remote_ical = NULL
              WHERE id = ?1 AND updated_at = ?2",
             params![id, updated],
         )?;
@@ -562,13 +714,14 @@ async fn settle_put_conflict(
         if !created.ok() {
             return Err(err(format!("PUT {abs}: HTTP {}", created.status)));
         }
-        finish_put(db, t, abs, href, row, Some(created)).await?;
+        finish_put(db, t, abs, href, row, Some(created), body).await?;
         return Ok(Pushed::Sent);
     }
     if !server.ok() {
         return Err(err(format!("GET {abs}: HTTP {}", server.status)));
     }
     let remote = vtodo::parse(&server.body).ok();
+    let readable = remote.is_some();
     let winner = match &remote {
         Some(remote) => vtodo::resolve(Some(row.updated_at), None, remote.last_modified, false),
         // An unreadable copy is replaced by ours.
@@ -597,14 +750,21 @@ async fn settle_put_conflict(
                 Some(etag) => vec![("If-Match", etag.clone())],
                 None => Vec::new(),
             };
-            let again = put(t, abs, body, headers).await?;
+            // Our fields go into the copy the server holds now, so what
+            // another program added meanwhile (an alarm, say) is kept.
+            let body = if readable {
+                vtodo::render_merged(&row.todo(), PRODID, Some(&server.body))
+            } else {
+                body.to_owned()
+            };
+            let again = put(t, abs, &body, headers).await?;
             if !again.ok() {
                 return Err(err(format!(
                     "PUT {abs}: HTTP {} (the server copy changed again)",
                     again.status
                 )));
             }
-            finish_put(db, t, abs, href, row, Some(again)).await?;
+            finish_put(db, t, abs, href, row, Some(again), &body).await?;
             Ok(Pushed::Sent)
         }
     }
@@ -725,9 +885,9 @@ fn write_task(
             tx.execute(
                 "INSERT INTO tasks (uid, project_id, column_id, title, description, due_at,
                     start_at, priority, position, completed_at, source, created_at, updated_at,
-                    percent, sync_state, remote_id, etag)
+                    percent, sync_state, remote_id, etag, remote_ical)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'manual', ?11, ?12, ?13,
-                    'synced', ?14, ?15)",
+                    'synced', ?14, ?15, ?16)",
                 params![
                     todo.uid,
                     project_id,
@@ -744,6 +904,7 @@ fn write_task(
                     todo.percent,
                     href,
                     etag,
+                    todo.raw,
                 ],
             )?;
             let id = tx.last_insert_rowid();
@@ -769,7 +930,7 @@ fn write_task(
                 "UPDATE tasks SET title = ?2, description = ?3, due_at = ?4, start_at = ?5,
                     priority = ?6, completed_at = ?7, percent = ?8, column_id = ?9,
                     position = COALESCE(?10, position), updated_at = ?11, deleted_at = NULL,
-                    sync_state = 'synced', remote_id = ?12, etag = ?13
+                    sync_state = 'synced', remote_id = ?12, etag = ?13, remote_ical = ?14
                  WHERE id = ?1",
                 params![
                     id,
@@ -785,12 +946,83 @@ fn write_task(
                     modified,
                     href,
                     etag,
+                    todo.raw,
                 ],
             )?;
             note(tx, id, "Updated from the CalDAV server", now)?;
             id
         }
     };
+
+    // Context, assignee and follow-up: a copy without them never clears ours.
+    if let Some(name) = &todo.context {
+        let found: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM task_contexts WHERE name = ?1 COLLATE NOCASE AND deleted_at IS NULL",
+                [name],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let context = match found {
+            Some(context) => context,
+            None => {
+                tx.execute(
+                    "INSERT INTO task_contexts (uid, name, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?3)",
+                    params![super::store::new_uid(), name, now],
+                )?;
+                tx.last_insert_rowid()
+            }
+        };
+        tx.execute(
+            "UPDATE tasks SET context_id = ?2 WHERE id = ?1",
+            params![id, context],
+        )?;
+    }
+    if let Some(email) = &todo.assignee_email {
+        tx.execute(
+            "UPDATE tasks SET assignee_email = ?2, assignee_name = ?3 WHERE id = ?1",
+            params![id, email, todo.assignee_name],
+        )?;
+    }
+    if let Some(at) = todo.follow_up {
+        tx.execute(
+            "UPDATE tasks SET follow_up_at = ?2 WHERE id = ?1",
+            params![id, at],
+        )?;
+    }
+    if todo.move_back {
+        tx.execute(
+            "UPDATE tasks SET move_back_on_reply = 1 WHERE id = ?1",
+            [id],
+        )?;
+    }
+
+    // Dependencies are only ever added by a pull, like mail links.
+    for (kind, uids) in [
+        ("task_depends", &todo.depends),
+        ("task_blocks", &todo.blocks),
+    ] {
+        for other in uids.iter().filter(|other| **other != todo.uid) {
+            let known: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM task_links
+                     WHERE task_id = ?1 AND kind = ?2 AND other_task_uid = ?3
+                       AND deleted_at IS NULL",
+                    params![id, kind, other],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if known.is_none() {
+                tx.execute(
+                    "INSERT INTO task_links (uid, task_id, kind, other_task_uid, created_at,
+                        updated_at, sync_state)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?5, 'synced')",
+                    params![super::store::new_uid(), id, kind, other, now],
+                )?;
+            }
+        }
+    }
 
     // Labels follow CATEGORIES.
     tx.execute("DELETE FROM task_label_links WHERE task_id = ?1", [id])?;
@@ -860,10 +1092,6 @@ fn apply_pulled(
     now: i64,
     remote_wins: bool,
 ) -> Result<Applied> {
-    // A repeating task would lose its rule on the first edit made here.
-    if todo.repeats {
-        return Ok(Applied::Skipped);
-    }
     let tx = conn.transaction()?;
     let local: Option<(i64, i64, String, i64, Option<i64>)> = tx
         .query_row(
@@ -893,8 +1121,8 @@ fn apply_pulled(
                 Winner::Local => {
                     // Only take the new etag, so our next push is not refused.
                     tx.execute(
-                        "UPDATE tasks SET remote_id = ?2, etag = ?3 WHERE id = ?1",
-                        params![id, href, etag],
+                        "UPDATE tasks SET remote_id = ?2, etag = ?3, remote_ical = ?4 WHERE id = ?1",
+                        params![id, href, etag, todo.raw],
                     )?;
                     Applied::KeptLocal
                 }
@@ -935,7 +1163,7 @@ fn apply_removed(
             // Edited after the server deleted it: the task stays and is
             // created again by the next push.
             tx.execute(
-                "UPDATE tasks SET remote_id = NULL, etag = NULL WHERE id = ?1",
+                "UPDATE tasks SET remote_id = NULL, etag = NULL, remote_ical = NULL WHERE id = ?1",
                 [id],
             )?;
             Applied::KeptLocal
@@ -944,12 +1172,12 @@ fn apply_removed(
             if deleted_at.is_none() {
                 tx.execute(
                     "UPDATE tasks SET deleted_at = ?2, updated_at = ?2, sync_state = 'synced',
-                        remote_id = NULL, etag = NULL WHERE id = ?1",
+                        remote_id = NULL, etag = NULL, remote_ical = NULL WHERE id = ?1",
                     params![id, now],
                 )?;
             } else {
                 tx.execute(
-                    "UPDATE tasks SET sync_state = 'synced', remote_id = NULL, etag = NULL
+                    "UPDATE tasks SET sync_state = 'synced', remote_id = NULL, etag = NULL, remote_ical = NULL
                      WHERE id = ?1",
                     [id],
                 )?;
@@ -968,7 +1196,7 @@ async fn pull(
     project_id: i64,
     report: &mut TaskSyncReport,
 ) -> Result<()> {
-    let account_id = state.account_id;
+    let row_id = state.id;
     let collection = state.collection_url.as_str();
     let probe = t
         .request(
@@ -990,7 +1218,7 @@ async fn pull(
     let current_token = probed.items.first().and_then(|i| i.sync_token.clone());
     if ctag.is_some() && ctag == state.ctag {
         let at = now_ms();
-        db.write(move |conn| record_pull(conn, account_id, None, None, at, true))
+        db.write(move |conn| record_pull(conn, row_id, None, None, at, true))
             .await?;
         return Ok(());
     }
@@ -1146,7 +1374,7 @@ async fn pull(
     db.write(move |conn| {
         record_pull(
             conn,
-            account_id,
+            row_id,
             ctag.as_deref(),
             new_token.as_deref(),
             at,
@@ -1171,7 +1399,7 @@ fn local_hrefs(conn: &Connection, project_id: i64) -> Result<Vec<(String, Option
 /// Keep the pull state. With `unchanged` the stored ctag and token stay.
 fn record_pull(
     conn: &Connection,
-    account_id: i64,
+    row_id: i64,
     ctag: Option<&str>,
     token: Option<&str>,
     at: i64,
@@ -1179,14 +1407,14 @@ fn record_pull(
 ) -> Result<()> {
     if unchanged {
         conn.execute(
-            "UPDATE task_caldav_sync SET last_synced_at = ?2 WHERE account_id = ?1",
-            params![account_id, at],
+            "UPDATE task_caldav_sync SET last_synced_at = ?2 WHERE id = ?1",
+            params![row_id, at],
         )?;
     } else {
         conn.execute(
             "UPDATE task_caldav_sync SET ctag = ?2, sync_token = ?3, last_synced_at = ?4
-             WHERE account_id = ?1",
-            params![account_id, ctag, token, at],
+             WHERE id = ?1",
+            params![row_id, ctag, token, at],
         )?;
     }
     Ok(())
@@ -1194,29 +1422,52 @@ fn record_pull(
 
 // ---------------------------------------------------------------- cycle ----
 
-/// One sync of one account's task collection. Per-task failures are kept in
-/// the report (and in `last_error`); an error is returned for what stops the
-/// whole cycle (no connection, sign-in, the collection itself).
+/// One sync of every task list of one account. Per-task failures are kept in
+/// the report (and in each list's `last_error`); an error is returned for what
+/// stops a list (no connection, sign-in, the collection itself) after the other
+/// lists were tried, the first one wins.
 pub async fn sync_account_tasks(
     db: &Db,
     bus: &EventBus,
     t: &dyn Transport,
     account_id: i64,
 ) -> Result<TaskSyncReport> {
-    let state = db
-        .read(move |conn| get_state(conn, account_id))
+    let states = db
+        .read(move |conn| get_states(conn, account_id))
         .await?
-        .filter(|state| state.enabled);
-    let Some(state) = state else {
-        return Ok(TaskSyncReport::default());
-    };
+        .into_iter()
+        .filter(|state| state.enabled)
+        .collect::<Vec<_>>();
+    let mut total = TaskSyncReport::default();
+    let mut first_error: Option<CoreError> = None;
+    for state in states {
+        match sync_list(db, bus, t, state).await {
+            Ok(report) => total.absorb(report),
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(total),
+    }
+}
+
+async fn sync_list(
+    db: &Db,
+    bus: &EventBus,
+    t: &dyn Transport,
+    state: TaskSyncState,
+) -> Result<TaskSyncReport> {
+    let row_id = state.id;
     let Some(project_id) = state.project_id else {
         return Ok(TaskSyncReport::default());
     };
     let alive = db.read(move |conn| project_alive(conn, project_id)).await?;
     if !alive {
         let message = "the project of this task list was deleted; choose the list again".to_owned();
-        store_error(db, account_id, Some(message.clone())).await?;
+        store_error(db, row_id, Some(message.clone())).await?;
         return Err(err(message));
     }
 
@@ -1226,7 +1477,7 @@ pub async fn sync_account_tasks(
         // A cycle's own pushes change the server's ctag, which the pull then
         // reads as news; the etag check skips what we already hold.
         let fresh = db
-            .read(move |conn| get_state(conn, account_id))
+            .read(move |conn| get_state_by_id(conn, row_id))
             .await?
             .unwrap_or(state.clone());
         pull(db, t, &fresh, project_id, &mut report).await?;
@@ -1246,18 +1497,18 @@ pub async fn sync_account_tasks(
         )),
         Ok(()) => None,
     };
-    store_error(db, account_id, error).await?;
+    store_error(db, row_id, error).await?;
     if report.local_changed() {
         bus.emit(CoreEvent::TasksChanged);
     }
     result.map(|()| report)
 }
 
-async fn store_error(db: &Db, account_id: i64, error: Option<String>) -> Result<()> {
+async fn store_error(db: &Db, row_id: i64, error: Option<String>) -> Result<()> {
     db.write(move |conn| {
         conn.execute(
-            "UPDATE task_caldav_sync SET last_error = ?2 WHERE account_id = ?1",
-            params![account_id, error],
+            "UPDATE task_caldav_sync SET last_error = ?2 WHERE id = ?1",
+            params![row_id, error],
         )?;
         Ok(())
     })

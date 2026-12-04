@@ -167,8 +167,23 @@ pub async fn post_one_click(url: &str) -> Result<()> {
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(20))
         .user_agent(concat!("rustmail/", env!("CARGO_PKG_VERSION")));
-    if let Some(host) = resolve_host {
-        client = client.resolve(&host, addresses[0]);
+    match crate::network_proxy::guarded_proxy_url().await {
+        // With a proxy the name must not be resolved by the proxy: the request
+        // goes through the local relay, which re-checks the addresses and asks
+        // the proxy for the validated one.
+        Some(relay) => {
+            client = client.proxy(
+                reqwest::Proxy::all(relay?)
+                    .map_err(|error| CoreError::Network(format!("proxy setting: {error}")))?,
+            );
+        }
+        None => {
+            // The account-less client must not pick up a system proxy either.
+            client = client.no_proxy();
+            if let Some(host) = resolve_host {
+                client = client.resolve(&host, addresses[0]);
+            }
+        }
     }
     let client = client
         .build()
@@ -223,7 +238,7 @@ fn validated_public_https_url(value: &str) -> Result<url::Url> {
     Ok(url)
 }
 
-fn is_public_ip(address: IpAddr) -> bool {
+pub(crate) fn is_public_ip(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => {
             let octets = address.octets();

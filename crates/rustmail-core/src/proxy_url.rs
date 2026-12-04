@@ -91,14 +91,20 @@ pub(crate) async fn with_sign_in_proxy<F: std::future::Future>(future: F) -> F::
 /// names). A login in the URL is refused: this setting is stored with the
 /// other settings, not in the credential store.
 pub fn validate_sign_in_proxy(value: &str) -> Result<String> {
+    validate_proxy_setting(value, "The sign-in proxy")
+}
+
+/// [`validate_sign_in_proxy`] for any profile-wide proxy setting; `what`
+/// starts the error messages ("The proxy").
+pub(crate) fn validate_proxy_setting(value: &str, what: &str) -> Result<String> {
     let value = value.trim();
     if value.is_empty() {
         return Ok(String::new());
     }
     let invalid = || {
-        CoreError::Other(
-            "The sign-in proxy must look like http://host:port or socks5://host:port.".into(),
-        )
+        CoreError::Other(format!(
+            "{what} must look like http://host:port or socks5://host:port."
+        ))
     };
     let url = url::Url::parse(value).map_err(|_| invalid())?;
     let scheme = match url.scheme() {
@@ -110,9 +116,9 @@ pub fn validate_sign_in_proxy(value: &str) -> Result<String> {
         return Err(invalid());
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(CoreError::Other(
-            "The sign-in proxy cannot carry a login. Use a proxy that needs none.".into(),
-        ));
+        return Err(CoreError::Other(format!(
+            "{what} cannot carry a login. Use a proxy that needs none."
+        )));
     }
     if !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
         return Err(invalid());

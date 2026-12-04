@@ -436,6 +436,7 @@ export component SettingsDialog inherits Rectangle {
     in-out property <string> google_client_secret: "";
     in-out property <string> ms_client_id: "";
     in-out property <string> sign_in_proxy: "";
+    in-out property <string> network_proxy: "";
     in-out property <bool> custom_oauth_open: false;
     in-out property <bool> imap_form_open: false;
     in-out property <string> account_form_section: "account";
@@ -1322,6 +1323,37 @@ export component SettingsDialog inherits Rectangle {
                                             vertical-alignment: center;
                                         }
                                     }
+                                    if TaskSettingsUi.cloud-sync-available : Rectangle { height: 1px; background: root.border-subtle; }
+                                    if TaskSettingsUi.cloud-sync-available : SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Task list in Microsoft 365 or Google");
+                                        description: @tr("Keeps a project in step with Microsoft To Do or Google Tasks. Reminders are not synced.");
+                                        choices: TaskSettingsUi.cloud-sync-choices;
+                                        selected-index: TaskSettingsUi.cloud-sync-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { TaskSettingsUi.save-cloud-sync(index); }
+                                    }
+                                    if TaskSettingsUi.cloud-sync-available : HorizontalBox {
+                                        padding: 0px;
+                                        spacing: 12px;
+                                        height: max(36px, cloud-sync-status-text.preferred-height);
+                                        Button {
+                                            height: 36px;
+                                            text: @tr("Find task lists");
+                                            enabled: !TaskSettingsUi.cloud-sync-busy;
+                                            width: max(130px, self.content-width + 28px);
+                                            clicked => { TaskSettingsUi.find-cloud-sync-lists(); }
+                                        }
+                                        cloud-sync-status-text := Text {
+                                            horizontal-stretch: 1;
+                                            text: TaskSettingsUi.cloud-sync-status;
+                                            color: root.faint-text;
+                                            font-size: TypeScale.caption;
+                                            wrap: word-wrap;
+                                            vertical-alignment: center;
+                                        }
+                                    }
                                 }
                             }
 
@@ -2151,6 +2183,8 @@ export component SettingsDialog inherits Rectangle {
                                     if root.custom_oauth_open : Text { text: @tr("Outlook public desktop clients use PKCE and do not need a client secret."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
                                     if root.custom_oauth_open : HorizontalBox { spacing: 8px; LineEdit { enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving; text: root.sign_in_proxy; placeholder-text: @tr("Sign-in proxy, e.g. http://host:3128"); edited(text) => { root.sign_in_proxy = text; } } Button { enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving; text: @tr("Save proxy"); clicked => { root.save_oauth_app("proxy", root.sign_in_proxy, ""); } } }
                                     if root.custom_oauth_open : Text { text: @tr("Used when adding a Gmail or Outlook account, before it has proxy settings of its own."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    if root.custom_oauth_open : HorizontalBox { spacing: 8px; LineEdit { enabled: !root.oauth_settings_saving; text: root.network_proxy; placeholder-text: @tr("Proxy for AI, files and link previews, e.g. http://host:3128"); edited(text) => { root.network_proxy = text; } } Button { enabled: !root.oauth_settings_saving; text: @tr("Save proxy"); clicked => { root.save_oauth_app("network-proxy", root.network_proxy, ""); } } }
+                                    if root.custom_oauth_open : Text { text: @tr("Used for AI requests, file storage, sender icons, remote images, link previews and unsubscribe. Local addresses stay direct."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
                                 }
                             }
                             Rectangle {

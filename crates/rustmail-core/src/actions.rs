@@ -297,6 +297,21 @@ impl Core {
     /// The original message (RFC 5322 source). It comes from the local copy
     /// when there is one; otherwise it is downloaded from the IMAP server on
     /// demand, because the app normally keeps only a message's decoded parts.
+    /// A message of a local account (Maildir, mbox, MH), read through its
+    /// folder format with a size bound.
+    pub(crate) async fn local_original(
+        &self,
+        config: &crate::models::AccountConfig,
+        message_id: i64,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        let bytes = crate::local::read_source(&self.db, config, message_id).await?;
+        if bytes.len() > max_bytes {
+            return Err(CoreError::Other("The message is too large".into()));
+        }
+        Ok(bytes)
+    }
+
     pub async fn original_message(&self, message_id: i64) -> Result<Vec<u8>> {
         let (row, folder, config) = self
             .db
@@ -317,6 +332,12 @@ impl Core {
             return Ok(bytes);
         }
         let config = config.ok_or_else(|| CoreError::NotFound("account".into()))?;
+        if config.settings.connection.is_local() {
+            // Local accounts keep no second copy: read the user's own file.
+            return self
+                .local_original(&config, message_id, MAX_ORIGINAL_BYTES)
+                .await;
+        }
         let (Some(folder), Some(uid)) = (folder, row.uid) else {
             return Err(CoreError::Other(
                 "The original of this message is no longer available".into(),

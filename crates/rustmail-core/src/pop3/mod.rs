@@ -15,7 +15,7 @@
 
 pub mod client;
 #[allow(clippy::chunks_exact_to_as_chunks, clippy::needless_range_loop)]
-mod md5;
+pub(crate) mod md5;
 
 use crate::accounts::secrets::{self, Slot};
 use crate::db::repo;

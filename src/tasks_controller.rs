@@ -451,6 +451,8 @@ struct Snapshot {
     focus: Vec<NavSnap>,
     projects: Vec<NavSnap>,
     contexts: Vec<NavSnap>,
+    /// `(menu id, name)` for the table's context cells: "ctx:none", "ctx:<id>".
+    context_choices: Vec<(String, String)>,
     columns: Vec<ColumnSnap>,
     detail: Option<DetailSnap>,
     /// `(entry id, column name)` for the card move menu.
@@ -986,6 +988,9 @@ async fn load(
             count: per(&counts.per_project, p.id),
             colour: if p.colour.is_empty() { DEFAULT_COLOUR.into() } else { p.colour.clone() },
         })
+        .collect();
+    snap.context_choices = std::iter::once(("ctx:none".to_owned(), "No context".to_owned()))
+        .chain(contexts.iter().map(|c| (format!("ctx:{}", c.id), c.name.clone())))
         .collect();
     snap.contexts = contexts
         .iter()
@@ -1600,6 +1605,18 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
             })
             .collect::<Vec<_>>(),
     )));
+    ui.set_table_context_menu(ModelRc::new(VecModel::from(
+        snap.context_choices
+            .into_iter()
+            .map(|(id, title)| crate::ActionMenuEntry {
+                id: id.into(),
+                title: title.into(),
+                icon: Default::default(),
+                disabled: false,
+                destructive: false,
+            })
+            .collect::<Vec<_>>(),
+    )));
     let assignee_entry = |id: String, title: String| crate::ActionMenuEntry {
         id: id.into(),
         title: title.into(),
@@ -1899,6 +1916,20 @@ pub(crate) fn register(
                 }
             }
             dispatch(&command, "refresh".into(), Vec::new());
+            return;
+        }
+        if action == "table-widths" {
+            // "status,due,priority,context,assignee" in pixels, sent when a
+            // heading's drag ends.
+            if let Some(widths) = parse_table_widths(a.as_str())
+                && let Some(core) = command.state.borrow().core.clone()
+            {
+                command.handle.spawn(async move {
+                    if let Err(error) = core.set_task_table_widths(widths).await {
+                        tracing::warn!("saving the task table's column widths failed: {error}");
+                    }
+                });
+            }
             return;
         }
         if action == "label-search" {
@@ -2373,6 +2404,18 @@ fn board_key(app: &AppWindow, ctx: &Rc<Ctx>, key: &str) {
 
 const DEFAULT_STATUSES: [&str; 4] = ["inbox", "next", "waiting", "scheduled"];
 
+/// The five column widths a heading drag reports (`"110,86,64,110,100"`),
+/// kept between 48 and 280 pixels; `None` unless there are exactly five.
+fn parse_table_widths(text: &str) -> Option<Vec<i32>> {
+    let widths: Vec<i32> = text
+        .split(',')
+        .filter_map(|w| w.trim().parse::<f32>().ok())
+        .filter(|w| w.is_finite())
+        .map(|w| (w.round() as i32).clamp(48, 280))
+        .collect();
+    (widths.len() == 5).then_some(widths)
+}
+
 /// Show the stored "New task from email" defaults in the Tasks settings.
 /// The choice lists arrive later from `refresh_task_setting_choices`.
 pub(crate) fn apply_task_defaults(app: &AppWindow, settings: &rustmail_core::models::Settings) {
@@ -2405,6 +2448,14 @@ pub(crate) fn apply_task_defaults(app: &AppWindow, settings: &rustmail_core::mod
     tasks.set_show_completed(!settings.task_hide_completed);
     tasks.set_compact_cards(settings.task_compact_cards);
     tasks.set_table_view(settings.task_table_view);
+    if let [status, due, priority, context, assignee] = settings.task_table_widths[..] {
+        let width = |w: i32| w.clamp(48, 280) as f32;
+        tasks.set_table_status_w(width(status));
+        tasks.set_table_due_w(width(due));
+        tasks.set_table_priority_w(width(priority));
+        tasks.set_table_context_w(width(context));
+        tasks.set_table_assignee_w(width(assignee));
+    }
     set_choice_indexes(&ui);
 }
 
@@ -2458,6 +2509,7 @@ pub(crate) fn refresh_task_setting_choices(
         return;
     };
     crate::settings_controller::refresh_task_sync(app, core.clone(), runtime);
+    crate::task_cloud_sync::refresh(app, core.clone(), runtime);
     let weak = app.as_weak();
     runtime.spawn(async move {
         let loaded = async {
@@ -3912,6 +3964,19 @@ async fn mutate(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dragged_column_widths_are_five_values_kept_within_bounds() {
+        use super::parse_table_widths;
+        assert_eq!(
+            parse_table_widths("110,86.4, 64,300,10"),
+            Some(vec![110, 86, 64, 280, 48])
+        );
+        assert_eq!(parse_table_widths("110,86,64,110"), None);
+        assert_eq!(parse_table_widths("1,2,3,4,5,6"), None);
+        assert_eq!(parse_table_widths("a,b,c,d,e"), None);
+        assert_eq!(parse_table_widths("NaN,1,2,3,4"), None);
+    }
+
     #[test]
     fn board_keys_move_the_cursor_between_cards_and_skip_empty_columns() {
         let board = vec![vec![1, 2, 3], vec![], vec![4, 5]];

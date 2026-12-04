@@ -315,20 +315,8 @@ async fn a_message_that_cannot_be_read_in_full_is_skipped_and_the_source_is_kept
     let s = setup(temp.path(), LocalFormat::Maildir).await;
     let inbox = folder_id(&s.core, s.target, "INBOX").await;
     let thread = thread_of(&s.core, s.source, "Report").await;
-    // The stored original of the message is gone.
-    let raw_path: String = s
-        .core
-        .db
-        .read(move |conn| {
-            Ok(conn.query_row(
-                "SELECT raw_path FROM messages WHERE account_id=?1 AND subject='Report'",
-                [s.source],
-                |r| r.get(0),
-            )?)
-        })
-        .await
-        .unwrap();
-    std::fs::remove_file(&raw_path).unwrap();
+    // The message's own file in the mail folder is gone (there is no second copy).
+    std::fs::remove_file(temp.path().join("source/cur/1700000001.M1P1.host:2,FS")).unwrap();
 
     let report = s
         .core
@@ -340,7 +328,7 @@ async fn a_message_that_cannot_be_read_in_full_is_skipped_and_the_source_is_kept
     assert!(report.skipped[0].contains("Report"), "{report:?}");
     assert!(!report.source_removed);
     assert!(report.problem().unwrap().contains("originals were kept"));
-    settle(&s.core, s.source).await;
+    // The message row is still there until the next scan notices the file.
     assert_eq!(found(&s.core, s.source, "Report").await[0].0, "INBOX");
     assert!(files(&s.target_root.join("cur")).is_empty());
 }

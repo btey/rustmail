@@ -32,6 +32,10 @@ pub struct MailSecurity {
     pub sign_replies: bool,
     /// When replying to an encrypted message, encrypt the reply.
     pub encrypt_replies: bool,
+    /// Decrypt and verify OpenPGP mail when it is opened, but only when GnuPG
+    /// needs no passphrase prompt (a key without passphrase, or one the agent
+    /// has cached). Off by default; the result stays in memory.
+    pub auto_decrypt: bool,
     /// Explicitly verified email -> full primary fingerprint bindings.
     pub recipient_keys: BTreeMap<String, String>,
 }
@@ -89,8 +93,18 @@ fn fingerprint(value: &str, allow_empty: bool) -> Result<String> {
 pub struct Gpg {
     // Test engines use isolated keyrings. Production uses the user's GnuPG home.
     home: Option<PathBuf>,
+    /// Never let GnuPG open a pinentry dialog: an operation that needs a
+    /// passphrase fails instead. Used by the automatic decrypt on open.
+    no_prompt: bool,
 }
 impl Gpg {
+    /// The same engine, but a passphrase prompt is an error, not a dialog.
+    pub fn without_prompts(&self) -> Gpg {
+        Gpg {
+            no_prompt: true,
+            ..self.clone()
+        }
+    }
     async fn run(&self, args: &[String], input: Option<&[u8]>) -> Result<(Vec<u8>, String)> {
         if input.is_some_and(|data| data.len() > MAX_CRYPTO_BYTES) {
             return Err(error("Message exceeds the 100 MiB OpenPGP limit"));
@@ -107,6 +121,9 @@ impl Gpg {
             "--status-file",
         ]);
         cmd.arg(status_file.path());
+        if self.no_prompt {
+            cmd.args(["--pinentry-mode", "error"]);
+        }
         if let Some(home) = &self.home {
             cmd.arg("--homedir").arg(home);
         }
@@ -406,9 +423,87 @@ fn encrypt_args(policy: &MailSecurity, recipients: &[Address]) -> Vec<String> {
     args
 }
 
+/// Most attachments an inline PGP message protects one by one.
+const MAX_INLINE_ATTACHMENTS: usize = 100;
+
+fn file_label(name: Option<&str>) -> String {
+    let cleaned: String = name
+        .unwrap_or("attachment")
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '"' | '/' | '\\' | ';'))
+        .take(120)
+        .collect();
+    if cleaned.trim().is_empty() {
+        "attachment".into()
+    } else {
+        cleaned
+    }
+}
+
+fn base64_lines(data: &[u8]) -> String {
+    use base64::Engine;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+    let mut out = String::with_capacity(encoded.len() + encoded.len() / 38);
+    for chunk in encoded.as_bytes().chunks(76) {
+        out.push_str(std::str::from_utf8(chunk).unwrap_or_default());
+        out.push_str("\r\n");
+    }
+    out
+}
+
+/// The plain text an inline PGP message carries and whether it had to be made
+/// from HTML (a message with only an HTML body).
+fn inline_text(parsed: &mail_parser::Message<'_>) -> Option<(String, bool)> {
+    use mail_parser::PartType;
+    let first = *parsed.text_body.first()?;
+    let part = parsed.parts.get(first as usize)?;
+    match &part.body {
+        PartType::Html(html) => Some((
+            mail_parser::decoders::html::html_to_text(html.as_ref()),
+            true,
+        )),
+        _ => Some((parsed.body_text(0)?.into_owned(), false)),
+    }
+}
+
+/// What inline PGP changes about a message, in words for the status line.
+/// `html` and `text` are the draft's bodies; empty list = nothing to say.
+pub fn inline_notices(
+    text: Option<&str>,
+    html: Option<&str>,
+    attachments: usize,
+    encrypt: bool,
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    let has_html = html.is_some_and(|h| !h.trim().is_empty());
+    let has_text = text.is_some_and(|t| !t.trim().is_empty());
+    if has_html && !has_text {
+        notes.push(
+            "Inline PGP sends this message as plain text made from its HTML; the formatting is dropped."
+                .to_owned(),
+        );
+    } else if has_html {
+        notes.push(
+            "Inline PGP sends the plain-text version only; the HTML formatting is dropped."
+                .to_owned(),
+        );
+    }
+    if attachments > 0 {
+        notes.push(if encrypt {
+            format!("Inline PGP encrypts {attachments} attachment(s) one by one; they are sent as .pgp files.")
+        } else {
+            format!("Inline PGP signs {attachments} attachment(s) one by one; each is sent with a .sig file.")
+        });
+    }
+    notes
+}
+
 impl Gpg {
-    /// Inline PGP: the armored block is the plain-text body. Attachments and
-    /// HTML cannot be protected this way, so they are refused, never dropped.
+    /// Inline PGP: the armored block is the plain-text body. An HTML-only
+    /// body is turned into text first. Attachments follow the usual inline
+    /// convention: each is encrypted on its own and sent as `<name>.pgp`
+    /// (sign only: sent as it is with a detached `<name>.sig`), so none is
+    /// ever sent unprotected. The HTML formatting is always dropped.
     async fn protect_inline(
         &self,
         headers: Vec<u8>,
@@ -416,28 +511,95 @@ impl Gpg {
         policy: &MailSecurity,
         recipients: &[Address],
     ) -> Result<Vec<u8>> {
+        use mail_parser::MimeHeaders;
         let parsed = mail_parser::MessageParser::default()
             .parse(raw)
             .ok_or_else(|| error("Malformed message"))?;
-        if parsed.attachments().next().is_some() {
-            return Err(error(
-                "Inline PGP cannot protect attachments. Remove them or turn off inline PGP",
-            ));
+        let (text, _) =
+            inline_text(&parsed).ok_or_else(|| error("Inline PGP needs a message body"))?;
+        let attachments: Vec<_> = parsed.attachments().collect();
+        if attachments.len() > MAX_INLINE_ATTACHMENTS {
+            return Err(error("Too many attachments for inline PGP"));
         }
-        if parsed.html_body_count() > 0 && parsed.text_body_count() == 0 {
-            return Err(error("Inline PGP needs a plain-text message body"));
-        }
-        let text = parsed
-            .body_text(0)
-            .ok_or_else(|| error("Inline PGP needs a plain-text message body"))?;
         let mut body = text.replace("\r\n", "\n").replace('\n', "\r\n");
         if !body.ends_with("\r\n") {
             body.push_str("\r\n");
         }
+        let out = self
+            .inline_seal(body.as_bytes(), policy, recipients, false)
+            .await?;
+        let mut message = headers;
+        if attachments.is_empty() {
+            message.extend(
+                b"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+            );
+            message.extend(quoted_printable(&out));
+            return Ok(message);
+        }
+        let boundary = format!("rustmail-{:032x}", rand::random::<u128>());
+        message.extend(
+            format!("Content-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n--{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+                .into_bytes(),
+        );
+        message.extend(quoted_printable(&out));
+        let mut parts = Vec::new();
+        for attachment in attachments {
+            let name = file_label(attachment.attachment_name());
+            let data = attachment.contents();
+            if policy.require_encryption {
+                let sealed = self.inline_seal(data, policy, recipients, true).await?;
+                parts.push((
+                    format!("{name}.pgp"),
+                    "application/octet-stream".to_owned(),
+                    sealed,
+                ));
+            } else {
+                let kind = attachment
+                    .content_type()
+                    .map(|ct| {
+                        format!(
+                            "{}/{}",
+                            ct.ctype().to_ascii_lowercase(),
+                            ct.subtype().unwrap_or("octet-stream").to_ascii_lowercase()
+                        )
+                    })
+                    .filter(|k| !k.contains(['\r', '\n', ';', '"', ' ']))
+                    .unwrap_or_else(|| "application/octet-stream".to_owned());
+                let signature = self.inline_detached(data, policy).await?;
+                parts.push((name.clone(), kind, data.to_vec()));
+                parts.push((
+                    format!("{name}.sig"),
+                    "application/pgp-signature".to_owned(),
+                    signature,
+                ));
+            }
+        }
+        for (name, kind, data) in parts {
+            message.extend(
+                format!("\r\n--{boundary}\r\nContent-Type: {kind}; name=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"{name}\"\r\n\r\n{}", base64_lines(&data))
+                    .into_bytes(),
+            );
+        }
+        message.extend(format!("\r\n--{boundary}--\r\n").into_bytes());
+        Ok(message)
+    }
+
+    /// Clearsign, or encrypt (and sign) one body or attachment. `binary`
+    /// leaves out the ASCII armor, for attachments.
+    async fn inline_seal(
+        &self,
+        data: &[u8],
+        policy: &MailSecurity,
+        recipients: &[Address],
+        binary: bool,
+    ) -> Result<Vec<u8>> {
         let sign = policy.sign_by_default;
         let mut args: Vec<String> = Vec::new();
         if policy.require_encryption {
             args.extend(encrypt_args(policy, recipients));
+            if binary {
+                args.retain(|a| a != "--armor");
+            }
             args.push("--encrypt".into());
             if sign {
                 args.push("--sign".into());
@@ -454,19 +616,31 @@ impl Gpg {
                 policy.signing_fingerprint.clone(),
             ]);
         }
-        let (out, status) = self.run(&args, Some(body.as_bytes())).await?;
+        let (out, status) = self.run(&args, Some(data)).await?;
         if sign && !status.contains("[GNUPG:] SIG_CREATED ") {
             return Err(error("GnuPG did not confirm the signature"));
         }
         if policy.require_encryption && !status.contains("[GNUPG:] END_ENCRYPTION") {
             return Err(error("GnuPG did not confirm encryption"));
         }
-        let mut message = headers;
-        message.extend(
-            b"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
-        );
-        message.extend(quoted_printable(&out));
-        Ok(message)
+        Ok(out)
+    }
+
+    /// A detached binary signature of an attachment that is sent as it is.
+    async fn inline_detached(&self, data: &[u8], policy: &MailSecurity) -> Result<Vec<u8>> {
+        let args = [
+            "--detach-sign",
+            "--digest-algo",
+            "SHA256",
+            "--local-user",
+            policy.signing_fingerprint.as_str(),
+        ]
+        .map(str::to_owned);
+        let (out, status) = self.run(&args, Some(data)).await?;
+        if !status.contains("[GNUPG:] SIG_CREATED ") {
+            return Err(error("GnuPG did not confirm the signature"));
+        }
+        Ok(out)
     }
 }
 
@@ -544,28 +718,214 @@ pub fn classify_protection(raw: &[u8]) -> (bool, bool) {
     )
 }
 
-/// The first armored OpenPGP block of a plain-text body, if any.
-fn inline_block(text: &str) -> Option<Vec<u8>> {
-    let text = text.replace("\r\n", "\n");
-    let (start, end) = [
-        ("-----BEGIN PGP MESSAGE-----", "-----END PGP MESSAGE-----"),
+/// Most armored blocks of one message body that are read.
+const MAX_INLINE_BLOCKS: usize = 16;
+/// Largest armored block that is handed to GnuPG.
+const MAX_INLINE_BLOCK_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlockKind {
+    Sealed,
+    Signed,
+    PublicKey,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct InlineBlock {
+    start: usize,
+    end: usize,
+    kind: BlockKind,
+}
+
+/// Every armored OpenPGP block of a plain-text body (`\n` line ends), in
+/// order, at most `MAX_INLINE_BLOCKS`; the flag says there were more. A block
+/// counts only when its marker starts a line and its end marker follows.
+fn inline_blocks(text: &str) -> (Vec<InlineBlock>, bool) {
+    const KINDS: [(&str, &str, BlockKind); 3] = [
+        (
+            "-----BEGIN PGP MESSAGE-----",
+            "-----END PGP MESSAGE-----",
+            BlockKind::Sealed,
+        ),
         (
             "-----BEGIN PGP SIGNED MESSAGE-----",
             "-----END PGP SIGNATURE-----",
+            BlockKind::Signed,
         ),
-    ]
-    .iter()
-    .filter_map(|(b, e)| {
-        let at = text
-            .find(b)
-            .filter(|&at| at == 0 || text.as_bytes()[at - 1] == b'\n')?;
-        let stop = at + text[at..].find(e)? + e.len();
-        Some((at, stop))
-    })
-    .min_by_key(|(at, _)| *at)?;
-    let mut block = text[start..end].to_owned();
-    block.push('\n');
-    Some(block.into_bytes())
+        (
+            "-----BEGIN PGP PUBLIC KEY BLOCK-----",
+            "-----END PGP PUBLIC KEY BLOCK-----",
+            BlockKind::PublicKey,
+        ),
+    ];
+    let mut blocks = Vec::new();
+    let mut pos = 0;
+    while pos < text.len() {
+        let next = KINDS
+            .iter()
+            .filter_map(|&(begin, end, kind)| {
+                let mut from = pos;
+                loop {
+                    let at = from + text[from..].find(begin)?;
+                    if at == 0 || text.as_bytes()[at - 1] == b'\n' {
+                        return Some((at, end, kind));
+                    }
+                    from = at + begin.len();
+                }
+            })
+            .min_by_key(|(at, _, _)| *at);
+        let Some((at, end_marker, kind)) = next else {
+            break;
+        };
+        let Some(found) = text[at..].find(end_marker) else {
+            // An unterminated block is plain text; look behind its marker.
+            pos = at + 5;
+            continue;
+        };
+        let end = at + found + end_marker.len();
+        if blocks.len() == MAX_INLINE_BLOCKS {
+            return (blocks, true);
+        }
+        blocks.push(InlineBlock {
+            start: at,
+            end,
+            kind,
+        });
+        pos = end;
+    }
+    (blocks, false)
+}
+
+/// The result of reading every armored block of a body.
+struct InlineOutcome {
+    text: String,
+    encrypted: bool,
+    signature: Option<String>,
+    notes: Vec<String>,
+}
+
+impl Gpg {
+    /// Decrypt or verify one armored block: (text, sealed, signer).
+    async fn open_inline_block(&self, block: &[u8]) -> Result<(Vec<u8>, bool, Option<String>)> {
+        if block.len() > MAX_INLINE_BLOCK_BYTES {
+            return Err(error("An armored block exceeds the size limit"));
+        }
+        let (data, status) = self.run(&["--decrypt".into()], Some(block)).await?;
+        let sealed = block.starts_with(b"-----BEGIN PGP MESSAGE-----");
+        if sealed && !authenticated_decryption(&status) {
+            return Err(error(
+                "Message integrity could not be verified; legacy unauthenticated encryption is not accepted",
+            ));
+        }
+        let signature = valid_signature(&status);
+        if !sealed && signature.is_none() {
+            return Err(error("The digital signature could not be verified"));
+        }
+        Ok((data, sealed, signature))
+    }
+
+    /// Read every block of a body. With exactly one block an error is the
+    /// error of the message; with several, a block that cannot be opened stays
+    /// as armored text with a note, and the others are still shown. A block is
+    /// never shown as read unless GnuPG verified it.
+    async fn open_inline_blocks(
+        &self,
+        text: &str,
+        blocks: &[InlineBlock],
+        more: bool,
+    ) -> Result<InlineOutcome> {
+        let strict = blocks.len() == 1;
+        let mut out = String::new();
+        let mut cursor = 0;
+        let mut encrypted = false;
+        let mut signature: Option<String> = None;
+        let mut notes = Vec::new();
+        let mut opened = 0;
+        let mut first_error = None;
+        for (index, block) in blocks.iter().enumerate() {
+            let n = index + 1;
+            out.push_str(&text[cursor..block.start]);
+            cursor = block.end;
+            let armored = &text[block.start..block.end];
+            if block.kind == BlockKind::PublicKey {
+                let mut bytes = armored.as_bytes().to_vec();
+                bytes.push(b'\n');
+                let shown = match self
+                    .run(
+                        &["--show-keys".into(), "--with-colons".into()],
+                        Some(&bytes),
+                    )
+                    .await
+                {
+                    Ok((listing, _)) => String::from_utf8_lossy(&listing)
+                        .lines()
+                        .find_map(|l| l.strip_prefix("fpr:"))
+                        .and_then(|l| l.split(':').nth(9))
+                        .map(|fpr| format!("Block {n}: public key {fpr} (not imported)."))
+                        .unwrap_or_else(|| format!("Block {n}: public key block (unreadable).")),
+                    Err(_) => format!("Block {n}: public key block (unreadable)."),
+                };
+                notes.push(shown);
+                out.push_str(armored);
+                continue;
+            }
+            let mut bytes = armored.as_bytes().to_vec();
+            bytes.push(b'\n');
+            match self.open_inline_block(&bytes).await {
+                Ok((data, sealed, signer)) => {
+                    opened += 1;
+                    out.push_str(&String::from_utf8_lossy(&data));
+                    encrypted |= sealed;
+                    let mut note = format!(
+                        "Block {n}: {}",
+                        if sealed {
+                            "decrypted; integrity verified"
+                        } else {
+                            "signed text"
+                        }
+                    );
+                    if let Some(fpr) = &signer {
+                        note.push_str(&format!("; valid signature from {fpr}"));
+                    }
+                    note.push('.');
+                    notes.push(note);
+                    if signature.is_none() {
+                        signature = signer;
+                    }
+                }
+                Err(e) if strict => return Err(e),
+                Err(e) => {
+                    notes.push(format!("Block {n}: not opened ({e})."));
+                    first_error.get_or_insert(e);
+                    out.push_str(armored);
+                }
+            }
+        }
+        out.push_str(&text[cursor..]);
+        if opened == 0 {
+            return Err(first_error.unwrap_or_else(|| error("No supported OpenPGP content found")));
+        }
+        if more {
+            notes.push(format!(
+                "Only the first {MAX_INLINE_BLOCKS} armored blocks were read."
+            ));
+        }
+        Ok(InlineOutcome {
+            text: out,
+            encrypted,
+            signature,
+            notes,
+        })
+    }
+}
+
+/// Whether the plain text of a message holds an armored block that can be
+/// decrypted or verified (a public key alone does not count).
+pub fn has_inline_openpgp(text: &str) -> bool {
+    inline_blocks(&text.replace("\r\n", "\n"))
+        .0
+        .iter()
+        .any(|b| b.kind != BlockKind::PublicKey)
 }
 
 fn validate_listing(listing: &str, key: &str, email: &str, capability: char) -> Result<()> {
@@ -799,6 +1159,7 @@ impl Gpg {
         let mut entity = raw.to_vec();
         let mut encrypted = false;
         let mut signature = None;
+        let mut block_notes: Vec<String> = Vec::new();
         for _ in 0..8 {
             if entity.starts_with(b"-----BEGIN PGP MESSAGE-----") {
                 let (data, status) = self.run(&["--decrypt".into()], Some(&entity)).await?;
@@ -875,25 +1236,22 @@ impl Gpg {
                 entity = data.to_vec();
                 break;
             }
-            // Inline PGP: an armored block inside the plain-text body.
-            if let Some(block) = parsed.body_text(0).and_then(|t| inline_block(&t)) {
-                let (data, status) = self.run(&["--decrypt".into()], Some(&block)).await?;
-                let sealed = block.starts_with(b"-----BEGIN PGP MESSAGE-----");
-                if sealed && !authenticated_decryption(&status) {
-                    return Err(error(
-                        "Message integrity could not be verified; legacy unauthenticated encryption is not accepted",
-                    ));
+            // Inline PGP: armored blocks inside the plain-text body.
+            if let Some(text) = parsed.body_text(0).map(|t| t.replace("\r\n", "\n")) {
+                let (blocks, more) = inline_blocks(&text);
+                if blocks.iter().any(|b| b.kind != BlockKind::PublicKey) {
+                    let outcome = self.open_inline_blocks(&text, &blocks, more).await?;
+                    encrypted = outcome.encrypted;
+                    signature = outcome.signature;
+                    if blocks.len() > 1 || more {
+                        block_notes = outcome.notes;
+                    }
+                    entity = [
+                        b"Content-Type: text/plain; charset=utf-8\r\n\r\n".as_slice(),
+                        outcome.text.as_bytes(),
+                    ]
+                    .concat();
                 }
-                signature = valid_signature(&status);
-                if !sealed && signature.is_none() {
-                    return Err(error("The digital signature could not be verified"));
-                }
-                encrypted = sealed;
-                entity = [
-                    b"Content-Type: text/plain; charset=utf-8\r\n\r\n".as_slice(),
-                    &data,
-                ]
-                .concat();
             }
             break;
         }
@@ -927,10 +1285,15 @@ impl Gpg {
             ),
             None => "No verified digital signature; sender identity is unverified.".to_owned(),
         };
+        let blocks = if block_notes.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", block_notes.join(" "))
+        };
         Ok(OpenedMessage {
             text,
             status: format!(
-                "{protection} {signature_status} {attachment_count} attachment(s); export the decrypted message to open them. Outer subject and addresses are not authenticated by this signature."
+                "{protection} {signature_status} {attachment_count} attachment(s); export the decrypted message to open them. Outer subject and addresses are not authenticated by this signature.{blocks}"
             ),
             mime: entity,
         })
@@ -961,6 +1324,45 @@ fn valid_signature(status: &str) -> Option<String> {
 }
 impl Core {
     pub async fn open_openpgp_message(&self, message_id: i64) -> Result<OpenedMessage> {
+        self.open_openpgp_with(message_id, &Gpg::default(), false)
+            .await
+            .map(|opened| opened.expect("a forced open returns a message"))
+    }
+
+    /// Open a message when it is opened in the reader, if its account turned
+    /// on "decrypt on open" and the message holds OpenPGP content. GnuPG is
+    /// not allowed to prompt: when a passphrase is needed this is an error and
+    /// the person uses "Decrypt / verify OpenPGP" as before. Nothing is cached
+    /// or written; the result lives in memory only. `Ok(None)`: not applicable.
+    pub async fn auto_open_openpgp(&self, message_id: i64) -> Result<Option<OpenedMessage>> {
+        self.open_openpgp_with(message_id, &Gpg::default().without_prompts(), true)
+            .await
+    }
+
+    async fn open_openpgp_with(
+        &self,
+        message_id: i64,
+        gpg: &Gpg,
+        automatic: bool,
+    ) -> Result<Option<OpenedMessage>> {
+        if automatic {
+            let wanted = self
+                .db
+                .read(move |conn| {
+                    let Some(row) = repo::messages::get_row(conn, message_id)? else {
+                        return Ok(false);
+                    };
+                    Ok(
+                        repo::accounts::get_config(conn, row.account_id)?.is_some_and(|c| {
+                            c.settings.security.auto_decrypt && !c.settings.security.smime
+                        }),
+                    )
+                })
+                .await?;
+            if !wanted {
+                return Ok(None);
+            }
+        }
         let (detail, path, expected) = self
             .db
             .read(move |conn| {
@@ -977,8 +1379,16 @@ impl Core {
                 Ok((detail, path, expected))
             })
             .await?;
+        let local_config = self
+            .db
+            .read(move |conn| repo::accounts::get_config(conn, detail.account_id))
+            .await?
+            .filter(|config| config.settings.connection.is_local());
         let raw = if let Some(path) = path {
             crate::file_io::read(path, MAX_CRYPTO_BYTES, "OpenPGP message").await?
+        } else if let Some(config) = local_config {
+            self.local_original(&config, message_id, MAX_CRYPTO_BYTES)
+                .await?
         } else if let Some(attachment) = detail.attachments.iter().find(|a| {
             a.filename
                 .as_deref()
@@ -991,8 +1401,28 @@ impl Core {
                 "Original MIME is unavailable. Download the original .eml from your provider and use Open message file in OpenPGP settings",
             ));
         };
-        Gpg::default().open_message(&raw, expected.as_deref()).await
+        if automatic && !protected_content(&raw) {
+            return Ok(None);
+        }
+        gpg.open_message(&raw, expected.as_deref()).await.map(Some)
     }
+}
+
+/// Whether a received message looks like OpenPGP mail worth opening
+/// automatically: PGP/MIME, or an armored block in the plain-text body.
+fn protected_content(raw: &[u8]) -> bool {
+    if smime::is_smime(raw) {
+        return false;
+    }
+    let (signed, encrypted) = classify_protection(raw);
+    if signed || encrypted {
+        return true;
+    }
+    let head = &raw[..raw.len().min(4 * 1024 * 1024)];
+    mail_parser::MessageParser::default()
+        .parse(head)
+        .and_then(|m| m.body_text(0).map(|t| has_inline_openpgp(&t)))
+        .unwrap_or(false)
 }
 
 fn authenticated_decryption(status: &str) -> bool {
@@ -1233,6 +1663,7 @@ mod tests {
         .unwrap();
         let gpg = Gpg {
             home: Some(home.path().to_owned()),
+            ..Default::default()
         };
         let key = gpg.generate_key("generated@example.org").await.unwrap();
         gpg.check_key(&key, "generated@example.org", true, 'S')
@@ -1328,6 +1759,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let gpg = Gpg {
             home: Some(home.path().to_owned()),
+            ..Default::default()
         };
         let alice = generate(&gpg, "Alice <alice@example.org>").await;
         let bob = generate(&gpg, "Bob <bob@example.org>").await;
@@ -1393,6 +1825,7 @@ mod tests {
         let other_home = tempfile::tempdir().unwrap();
         let receiver = Gpg {
             home: Some(other_home.path().to_owned()),
+            ..Default::default()
         };
         assert!(receiver.open_message(&protected, None).await.is_err());
         receiver.import_key(&secret).await.unwrap();
@@ -1451,13 +1884,49 @@ mod tests {
     }
 
     #[test]
-    fn finds_inline_block_only_at_line_start() {
-        let text = "hi\r\n-----BEGIN PGP MESSAGE-----\r\nabc\r\n-----END PGP MESSAGE-----\r\nbye";
+    fn finds_every_inline_block_only_at_line_start() {
+        let text = "hi\n-----BEGIN PGP MESSAGE-----\nabc\n-----END PGP MESSAGE-----\nmid\n-----BEGIN PGP SIGNED MESSAGE-----\nx\n-----END PGP SIGNATURE-----\n-----BEGIN PGP PUBLIC KEY BLOCK-----\nk\n-----END PGP PUBLIC KEY BLOCK-----\nbye";
+        let (blocks, more) = inline_blocks(text);
+        assert!(!more);
+        let kinds: Vec<_> = blocks.iter().map(|b| b.kind).collect();
         assert_eq!(
-            inline_block(text).unwrap(),
-            b"-----BEGIN PGP MESSAGE-----\nabc\n-----END PGP MESSAGE-----\n"
+            kinds,
+            [BlockKind::Sealed, BlockKind::Signed, BlockKind::PublicKey]
         );
-        assert!(inline_block("x -----BEGIN PGP MESSAGE-----\n-----END PGP MESSAGE-----").is_none());
+        assert_eq!(
+            &text[blocks[0].start..blocks[0].end],
+            "-----BEGIN PGP MESSAGE-----\nabc\n-----END PGP MESSAGE-----"
+        );
+        assert!(
+            inline_blocks("x -----BEGIN PGP MESSAGE-----\n-----END PGP MESSAGE-----")
+                .0
+                .is_empty()
+        );
+        // Unterminated blocks are text; only the first 16 blocks are read.
+        assert!(
+            inline_blocks("-----BEGIN PGP MESSAGE-----\nabc")
+                .0
+                .is_empty()
+        );
+        let many = "-----BEGIN PGP MESSAGE-----\na\n-----END PGP MESSAGE-----\n".repeat(20);
+        let (blocks, more) = inline_blocks(&many);
+        assert_eq!((blocks.len(), more), (MAX_INLINE_BLOCKS, true));
+        assert!(has_inline_openpgp(text));
+        assert!(!has_inline_openpgp(
+            "-----BEGIN PGP PUBLIC KEY BLOCK-----\nk\n-----END PGP PUBLIC KEY BLOCK-----\n"
+        ));
+    }
+
+    #[test]
+    fn inline_notices_name_what_inline_pgp_changes() {
+        assert!(inline_notices(Some("hi"), None, 0, true).is_empty());
+        assert!(inline_notices(None, Some("<p>hi</p>"), 0, true)[0].contains("made from its HTML"));
+        assert!(
+            inline_notices(Some("hi"), Some("<p>hi</p>"), 0, true)[0]
+                .contains("plain-text version only")
+        );
+        assert!(inline_notices(Some("hi"), None, 2, true)[0].contains(".pgp"));
+        assert!(inline_notices(Some("hi"), None, 2, false)[0].contains(".sig"));
     }
 
     #[tokio::test]
@@ -1465,6 +1934,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let gpg = Gpg {
             home: Some(home.path().to_owned()),
+            ..Default::default()
         };
         let alice = generate(&gpg, "Alice <alice@example.org>").await;
         let bob = generate(&gpg, "Bob <bob@example.org>").await;
@@ -1516,19 +1986,248 @@ mod tests {
         let opened = gpg.open_message(&sealed, Some(&alice)).await.unwrap();
         assert!(opened.text.contains("café"));
         assert!(opened.status.contains("Decrypted") && opened.status.contains("verified key"));
-        // Attachments cannot be protected inline.
-        let with_file = mail_builder::MessageBuilder::new()
+    }
+
+    fn inline_policy(signer: &str, bob: &str, encrypt: bool) -> MailSecurity {
+        MailSecurity {
+            signing_fingerprint: signer.to_owned(),
+            sign_by_default: true,
+            require_encryption: encrypt,
+            inline: true,
+            recipient_keys: BTreeMap::from([("bob@example.org".into(), bob.to_owned())]),
+            ..Default::default()
+        }
+    }
+    fn bob_address() -> Vec<Address> {
+        vec![Address {
+            name: None,
+            email: "bob@example.org".into(),
+        }]
+    }
+
+    #[tokio::test]
+    async fn inline_pgp_protects_html_only_bodies_as_text() {
+        let home = tempfile::tempdir().unwrap();
+        let gpg = Gpg {
+            home: Some(home.path().to_owned()),
+            ..Default::default()
+        };
+        let alice = generate(&gpg, "Alice <alice@example.org>").await;
+        let bob = generate(&gpg, "Bob <bob@example.org>").await;
+        let raw = mail_builder::MessageBuilder::new()
             .from("alice@example.org")
             .to("bob@example.org")
-            .text_body("x")
-            .attachment("text/plain", "a.txt", b"a".to_vec())
+            .html_body("<p>Hello <b>secret</b> world</p>")
             .write_to_vec()
             .unwrap();
+        let sent = gpg
+            .protect(
+                &raw,
+                &inline_policy(&alice, &bob, true),
+                "alice@example.org",
+                &bob_address(),
+            )
+            .await
+            .unwrap();
+        let wire = String::from_utf8_lossy(&sent);
+        assert!(wire.contains("text/plain") && !wire.contains("text/html"));
+        assert!(!wire.contains("secret"));
+        let opened = gpg.open_message(&sent, Some(&alice)).await.unwrap();
+        assert!(opened.text.contains("Hello") && opened.text.contains("secret"));
+        assert!(!opened.text.contains("<b>"));
+    }
+
+    #[tokio::test]
+    async fn inline_pgp_protects_each_attachment_on_its_own() {
+        let home = tempfile::tempdir().unwrap();
+        let gpg = Gpg {
+            home: Some(home.path().to_owned()),
+            ..Default::default()
+        };
+        let alice = generate(&gpg, "Alice <alice@example.org>").await;
+        let bob = generate(&gpg, "Bob <bob@example.org>").await;
+        let raw = mail_builder::MessageBuilder::new()
+            .from("alice@example.org")
+            .to("bob@example.org")
+            .text_body("Body text")
+            .attachment("text/plain", "plan.txt", b"attachment secret".to_vec())
+            .write_to_vec()
+            .unwrap();
+        // Encrypted: the file is only present as plan.txt.pgp, and opens.
+        let sent = gpg
+            .protect(
+                &raw,
+                &inline_policy(&alice, &bob, true),
+                "alice@example.org",
+                &bob_address(),
+            )
+            .await
+            .unwrap();
+        let wire = String::from_utf8_lossy(&sent);
+        assert!(wire.contains("multipart/mixed") && wire.contains("plan.txt.pgp"));
+        let parsed = mail_parser::MessageParser::default()
+            .parse(&sent[..])
+            .unwrap();
+        assert!(!wire.contains("attachment secret"));
+        let sealed = parsed.attachments().next().unwrap().contents().to_vec();
+        let (plain, status) = gpg.run(&["--decrypt".into()], Some(&sealed)).await.unwrap();
+        assert_eq!(plain, b"attachment secret");
+        assert!(authenticated_decryption(&status) && valid_signature(&status).is_some());
+        let opened = gpg.open_message(&sent, Some(&alice)).await.unwrap();
+        assert!(opened.text.contains("Body text"));
+        // Signed only: the file stays readable and comes with a detached signature.
+        let sent = gpg
+            .protect(
+                &raw,
+                &inline_policy(&alice, &bob, false),
+                "alice@example.org",
+                &bob_address(),
+            )
+            .await
+            .unwrap();
+        let parsed = mail_parser::MessageParser::default()
+            .parse(&sent[..])
+            .unwrap();
+        let files: Vec<_> = parsed.attachments().collect();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].contents(), b"attachment secret");
+        let sig = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(sig.path(), files[1].contents()).unwrap();
+        let (_, status) = gpg
+            .run(
+                &[
+                    "--verify".into(),
+                    sig.path().to_string_lossy().into_owned(),
+                    "-".into(),
+                ],
+                Some(files[0].contents()),
+            )
+            .await
+            .unwrap();
+        assert!(valid_signature(&status).is_some());
+    }
+
+    #[tokio::test]
+    async fn every_block_of_a_body_is_read_and_a_bad_one_is_left_alone() {
+        let home = tempfile::tempdir().unwrap();
+        let gpg = Gpg {
+            home: Some(home.path().to_owned()),
+            ..Default::default()
+        };
+        let alice = generate(&gpg, "Alice <alice@example.org>").await;
+        let bob = generate(&gpg, "Bob <bob@example.org>").await;
+        let make = |body: &str, encrypt: bool| {
+            let gpg = gpg.clone();
+            let policy = inline_policy(&alice, &bob, encrypt);
+            let raw = mail_builder::MessageBuilder::new()
+                .from("alice@example.org")
+                .to("bob@example.org")
+                .text_body(body.to_owned())
+                .write_to_vec()
+                .unwrap();
+            async move {
+                let sent = gpg
+                    .protect(&raw, &policy, "alice@example.org", &bob_address())
+                    .await
+                    .unwrap();
+                let parsed = mail_parser::MessageParser::default()
+                    .parse(&sent[..])
+                    .unwrap();
+                parsed.body_text(0).unwrap().replace("\r\n", "\n")
+            }
+        };
+        let first = make("First secret", true).await;
+        let second = make("Second signed note", false).await;
+        let key = String::from_utf8(gpg.export_public_key(&alice).await.unwrap()).unwrap();
+        let broken = {
+            // Damage the middle of the armored data: its checksum then fails.
+            let mut lines: Vec<String> = first.lines().map(str::to_owned).collect();
+            let at = lines.len() / 2;
+            lines[at] = format!("AAAA{}", &lines[at][4..]);
+            lines.join("\n")
+        };
+        let body = format!("Intro line\n{first}\nBetween\n{second}\n{key}\nOutro line\n");
+        let raw = format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{body}");
+        let opened = gpg
+            .open_message(raw.as_bytes(), Some(&alice))
+            .await
+            .unwrap();
+        for part in [
+            "Intro line",
+            "First secret",
+            "Between",
+            "Second signed note",
+            "Outro line",
+        ] {
+            assert!(opened.text.contains(part), "{part} missing");
+        }
+        assert!(opened.text.contains("PUBLIC KEY BLOCK"));
+        assert!(!opened.text.contains("BEGIN PGP MESSAGE"));
+        for note in [
+            "Block 1: decrypted",
+            "Block 2: signed text",
+            "Block 3: public key",
+        ] {
+            assert!(
+                opened.status.contains(note),
+                "{note} missing in {}",
+                opened.status
+            );
+        }
+        // A damaged block among several stays armored text, the rest opens.
+        let raw = format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{broken}\n{second}\n");
+        let opened = gpg
+            .open_message(raw.as_bytes(), Some(&alice))
+            .await
+            .unwrap();
+        assert!(opened.text.contains("Second signed note"));
+        assert!(opened.text.contains("BEGIN PGP MESSAGE") && !opened.text.contains("First secret"));
+        assert!(opened.status.contains("Block 1: not opened"));
+        // A single damaged block is still an error.
+        let raw = format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{broken}\n");
         assert!(
-            gpg.protect(&with_file, &policy, "alice@example.org", &recipients)
+            gpg.open_message(raw.as_bytes(), Some(&alice))
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn opening_without_prompts_works_for_a_key_that_needs_none() {
+        let home = tempfile::tempdir().unwrap();
+        let gpg = Gpg {
+            home: Some(home.path().to_owned()),
+            ..Default::default()
+        };
+        let alice = generate(&gpg, "Alice <alice@example.org>").await;
+        let bob = generate(&gpg, "Bob <bob@example.org>").await;
+        let raw = mail_builder::MessageBuilder::new()
+            .from("alice@example.org")
+            .to("bob@example.org")
+            .text_body("Auto secret")
+            .write_to_vec()
+            .unwrap();
+        let sent = gpg
+            .protect(
+                &raw,
+                &inline_policy(&alice, &bob, true),
+                "alice@example.org",
+                &bob_address(),
+            )
+            .await
+            .unwrap();
+        assert!(protected_content(&sent));
+        assert!(!protected_content(&raw));
+        let quiet = gpg.without_prompts();
+        assert!(quiet.no_prompt && !gpg.no_prompt);
+        let opened = quiet.open_message(&sent, Some(&alice)).await.unwrap();
+        assert!(opened.text.contains("Auto secret"));
+        // The switch is off by default and is kept in saved settings.
+        assert!(!MailSecurity::default().auto_decrypt);
+        let saved: MailSecurity = serde_json::from_str(r#"{"autoDecrypt":true}"#).unwrap();
+        assert!(saved.auto_decrypt);
+        let old: MailSecurity = serde_json::from_str("{}").unwrap();
+        assert!(!old.auto_decrypt);
     }
 
     #[tokio::test]
@@ -1536,6 +2235,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let gpg = Gpg {
             home: Some(home.path().to_owned()),
+            ..Default::default()
         };
         let key = generate(&gpg, "Alice <alice@example.org>").await;
         let (encrypted, _) = gpg

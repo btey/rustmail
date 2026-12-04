@@ -23,6 +23,7 @@ pub mod favicon;
 mod files_controller;
 mod desktop_notify;
 mod scheduled_controller;
+mod task_cloud_sync;
 mod tasks_controller;
 mod tasks_timeline;
 mod latest_load;
@@ -579,6 +580,8 @@ struct InboxState {
     mailboxes: Vec<MailboxEntry>,
     unified_mailboxes: Vec<MailboxEntry>,
     mail_work: Option<mail_work::MailWork>,
+    /// What "Undo" on the move bar needs (set by menus and by sidebar drops).
+    move_undo: Arc<std::sync::Mutex<Option<rustmail_core::MoveUndo>>>,
     collapsed_folder_ids: HashSet<i64>,
     collapsed_sidebar_sections: HashSet<String>,
     initialized_sidebar_accounts: HashSet<i64>,
@@ -1112,6 +1115,7 @@ impl InboxState {
             mailboxes: Vec::new(),
             unified_mailboxes: Vec::new(),
             mail_work: None,
+            move_undo: Arc::new(std::sync::Mutex::new(None)),
             collapsed_folder_ids: HashSet::new(),
             collapsed_sidebar_sections: HashSet::from([
                 "categories".into(),
@@ -4765,7 +4769,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 .invoke_command("load".into(), "".into(), "".into());
             // Read the CalDAV task lists now (a no-op without a task sync).
             if let Some(core) = product_state.borrow().core.as_ref().map(|c| c.file_core()) {
-                product_runtime.spawn(async move { core.task_sync_now().await });
+                product_runtime.spawn(async move {
+                    core.task_sync_now().await;
+                    // Microsoft To Do and Google Tasks lists (no-op when off).
+                    core.task_remote_now().await;
+                });
             }
         } else if view == "files" {
             app.global::<FilesUi>()
@@ -5645,8 +5653,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             });
         });
         // What "Undo" after a move to another account's folder needs.
-        let move_undo_slot: Arc<std::sync::Mutex<Option<rustmail_core::MoveUndo>>> =
-            Arc::new(std::sync::Mutex::new(None));
+        let move_undo_slot = Arc::clone(&state.borrow().move_undo);
         {
             let app_weak_undo = app.as_weak();
             let state_for_undo = Rc::clone(&state);
@@ -6275,6 +6282,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     });
 
     register_settings_preference_callbacks(&app, &state, &runtime);
+    task_cloud_sync::register(&app, &state, &runtime, platform.external_urls.clone());
 
     let compose_files = Rc::new(RefCell::new(Vec::<ComposeFile>::new()));
     let compose_session = Rc::new(Cell::new(0u64));
@@ -7963,6 +7971,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         app.set_oauth_browser_error(false);
         app.set_oauth_in_progress(true);
         let connect_calendar = app.get_connect_calendar_on_add();
+        // A proxy chosen in the account form's advanced options is used for
+        // this sign-in and kept by the new account.
+        let proxy = match account_controller::sign_in_proxy(&app.get_advanced()) {
+            Ok(proxy) => proxy,
+            Err(error) => {
+                app.set_oauth_in_progress(false);
+                app.set_sync_status(error.message());
+                return;
+            }
+        };
         app.set_sync_status(UiMessage::plain(
             "Complete sign-in in your browser, or choose Cancel here.",
         ));
@@ -7971,7 +7989,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let opener = opener_for_oauth.clone();
         runtime_for_oauth.spawn(async move {
             let result = core
-                .start_oauth_with_calendar(provider, connect_calendar, move |url| {
+                .start_oauth_with_calendar_via(provider, connect_calendar, proxy, move |url| {
                     oauth_browser::begin(browser_app.clone(), url, opener.clone())
                 })
                 .await;

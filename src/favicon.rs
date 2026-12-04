@@ -55,6 +55,42 @@ fn trusted_service_url(url: &Url, service_domain: &str) -> bool {
         && is_service_host
 }
 
+/// An HTTP client that follows the profile proxy (Settings > network proxy):
+/// it is rebuilt the first time it is used after the setting changes.
+#[derive(Clone)]
+struct ProxiedClient {
+    make: fn() -> reqwest::ClientBuilder,
+    built: std::sync::Arc<std::sync::Mutex<(Option<String>, Client)>>,
+}
+
+impl ProxiedClient {
+    fn new(make: fn() -> reqwest::ClientBuilder) -> Result<Self, String> {
+        let proxy = rustmail_core::network_proxy::url();
+        let client = Self::build(make, &proxy)?;
+        Ok(Self {
+            make,
+            built: std::sync::Arc::new(std::sync::Mutex::new((proxy, client))),
+        })
+    }
+
+    fn build(make: fn() -> reqwest::ClientBuilder, proxy: &Option<String>) -> Result<Client, String> {
+        let builder = match proxy {
+            Some(_) => rustmail_core::network_proxy::apply(make()).map_err(|e| e.to_string())?,
+            None => make(),
+        };
+        builder.build().map_err(|error| error.to_string())
+    }
+
+    fn get(&self) -> Result<Client, String> {
+        let proxy = rustmail_core::network_proxy::url();
+        let mut slot = self.built.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.0 != proxy {
+            *slot = (proxy.clone(), Self::build(self.make, &proxy)?);
+        }
+        Ok(slot.1.clone())
+    }
+}
+
 fn service_redirect_policy(service_domain: &'static str) -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() > 3 || !trusted_service_url(attempt.url(), service_domain) {
@@ -73,19 +109,20 @@ pub struct ProfileAvatarImages {
 
 #[derive(Clone)]
 pub struct FaviconLoader {
-    client: Client,
+    client: ProxiedClient,
     cache_dir: PathBuf,
 }
 
 impl FaviconLoader {
     pub fn new(cache_root: &Path) -> Result<Self, String> {
-        let client = Client::builder()
-            .user_agent("Rustmail native sender icon/0.1")
-            .connect_timeout(Duration::from_secs(3))
-            .timeout(Duration::from_secs(8))
-            .redirect(service_redirect_policy("twenty-icons.com"))
-            .build()
-            .map_err(|error| format!("could not create favicon client: {error}"))?;
+        let client = ProxiedClient::new(|| {
+            Client::builder()
+                .user_agent("Rustmail native sender icon/0.1")
+                .connect_timeout(Duration::from_secs(3))
+                .timeout(Duration::from_secs(8))
+                .redirect(service_redirect_policy("twenty-icons.com"))
+        })
+        .map_err(|error| format!("could not create favicon client: {error}"))?;
 
         let cache_dir = cache_root.join("sender-icons");
         std::fs::create_dir_all(&cache_dir)
@@ -157,6 +194,7 @@ impl FaviconLoader {
         let url = format!("https://twenty-icons.com/{domain}/{SERVICE_ICON_SIZE}");
         let response = self
             .client
+            .get()?
             .get(url)
             .send()
             .await
@@ -207,19 +245,20 @@ fn classify_icon_status(status: StatusCode) -> Result<bool, String> {
 
 #[derive(Clone)]
 pub struct ProfileAvatarLoader {
-    client: Client,
+    client: ProxiedClient,
     cache_dir: PathBuf,
 }
 
 impl ProfileAvatarLoader {
     pub fn new(cache_root: &Path) -> Result<Self, String> {
-        let client = Client::builder()
-            .user_agent("Rustmail native account avatar/0.1")
-            .connect_timeout(Duration::from_secs(3))
-            .timeout(Duration::from_secs(8))
-            .redirect(service_redirect_policy("googleusercontent.com"))
-            .build()
-            .map_err(|error| format!("could not create account-avatar client: {error}"))?;
+        let client = ProxiedClient::new(|| {
+            Client::builder()
+                .user_agent("Rustmail native account avatar/0.1")
+                .connect_timeout(Duration::from_secs(3))
+                .timeout(Duration::from_secs(8))
+                .redirect(service_redirect_policy("googleusercontent.com"))
+        })
+        .map_err(|error| format!("could not create account-avatar client: {error}"))?;
         let cache_dir = cache_root.join("account-avatars");
         std::fs::create_dir_all(&cache_dir)
             .map_err(|error| format!("could not create account-avatar cache: {error}"))?;
@@ -246,7 +285,7 @@ impl ProfileAvatarLoader {
             }
         }
 
-        let response = self.client.get(source_url).send().await.ok()?;
+        let response = self.client.get().ok()?.get(source_url).send().await.ok()?;
         if !response.status().is_success()
             || response
                 .content_length()

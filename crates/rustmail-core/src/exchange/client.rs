@@ -114,9 +114,9 @@ pub struct BatchResponse {
     pub body: Value,
 }
 
-struct Raw {
-    status: u16,
-    body: Vec<u8>,
+pub(super) struct Raw {
+    pub(super) status: u16,
+    pub(super) body: Vec<u8>,
 }
 
 pub struct GraphMail {
@@ -179,7 +179,15 @@ pub(crate) fn is_mime_conversion_failure(error: &CoreError) -> bool {
     matches!(error, CoreError::Network(message) if message.contains("ErrorMimeContentConversionFailed"))
 }
 
-fn status_error(status: u16, body: &[u8]) -> CoreError {
+/// The outcome of one step of the draft route: done, or refused by the server
+/// as a feature (so the caller may fall back to `sendMail`).
+#[derive(Debug)]
+pub enum DraftStep<T> {
+    Done(T),
+    Refused(CoreError),
+}
+
+pub(super) fn status_error(status: u16, body: &[u8]) -> CoreError {
     let detail = graph_error_text(body);
     match status {
         401 => CoreError::NeedsReauth,
@@ -232,7 +240,7 @@ impl GraphMail {
         self
     }
 
-    fn endpoint(&self, tail: &[&str]) -> url::Url {
+    pub(super) fn endpoint(&self, tail: &[&str]) -> url::Url {
         let mut url = self.base.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty();
@@ -247,7 +255,7 @@ impl GraphMail {
     }
 
     /// Accept only absolute links on the Graph host we were configured with.
-    fn trusted_link(&self, link: &str) -> Result<url::Url> {
+    pub(super) fn trusted_link(&self, link: &str) -> Result<url::Url> {
         if link.len() > MAX_NEXT_LINK_BYTES {
             return Err(CoreError::Network(
                 "Microsoft Graph sent an oversized link".into(),
@@ -272,7 +280,7 @@ impl GraphMail {
         Ok(url)
     }
 
-    async fn send(
+    pub(super) async fn send(
         &self,
         method: reqwest::Method,
         url: url::Url,
@@ -356,7 +364,7 @@ impl GraphMail {
         Err(CoreError::NeedsReauth)
     }
 
-    async fn json(
+    pub(super) async fn json(
         &self,
         method: reqwest::Method,
         url: url::Url,
@@ -1135,6 +1143,16 @@ impl GraphMail {
     /// Create a draft from a complete RFC 5322 message (headers such as
     /// `Message-ID` and `References` are kept). Returns the draft's id.
     pub async fn create_draft_mime(&self, raw_message: &[u8]) -> Result<String> {
+        match self.create_draft_mime_checked(raw_message).await? {
+            DraftStep::Done(id) => Ok(id),
+            DraftStep::Refused(error) => Err(error),
+        }
+    }
+
+    /// Like [`Self::create_draft_mime`], but a refusal that means "this
+    /// mailbox does not take drafts this way" (400, 403, 404, 405, 501) comes
+    /// back as `Refused` and never as a transport problem.
+    async fn create_draft_mime_checked(&self, raw_message: &[u8]) -> Result<DraftStep<String>> {
         let encoded = base64::engine::general_purpose::STANDARD.encode(raw_message);
         let url = self.endpoint(&["messages"]);
         let raw = self
@@ -1148,14 +1166,19 @@ impl GraphMail {
             )
             .await?;
         if !(200..300).contains(&raw.status) {
-            return Err(status_error(raw.status, &raw.body));
+            let error = status_error(raw.status, &raw.body);
+            return Ok(if matches!(raw.status, 400 | 403 | 404 | 405 | 501) {
+                DraftStep::Refused(error)
+            } else {
+                return Err(error);
+            });
         }
         let value: Value = serde_json::from_slice(&raw.body).map_err(|error| {
             CoreError::Network(format!("Microsoft Graph reply was not JSON: {error}"))
         })?;
         value["id"]
             .as_str()
-            .map(str::to_owned)
+            .map(|id| DraftStep::Done(id.to_owned()))
             .ok_or_else(|| CoreError::Network("Microsoft Graph returned no draft id".into()))
     }
 
@@ -1295,14 +1318,28 @@ impl GraphMail {
     /// Send a draft that exists on the server. A lost connection is reported
     /// as `SendUncertain` and never retried.
     pub async fn send_draft(&self, draft_id: &str) -> Result<()> {
+        match self.send_draft_checked(draft_id).await? {
+            DraftStep::Done(()) => Ok(()),
+            DraftStep::Refused(error) => Err(error),
+        }
+    }
+
+    /// Like [`Self::send_draft`], but a refusal of the feature (400, 403, 405,
+    /// 501) comes back as `Refused`.
+    async fn send_draft_checked(&self, draft_id: &str) -> Result<DraftStep<()>> {
         let url = self.endpoint(&["messages", draft_id, "send"]);
         let raw = self
             .send(reqwest::Method::POST, url, None, &[], MAX_JSON_BYTES, true)
             .await?;
         if matches!(raw.status, 200 | 202 | 204) {
-            return Ok(());
+            return Ok(DraftStep::Done(()));
         }
-        Err(status_error(raw.status, &raw.body))
+        let error = status_error(raw.status, &raw.body);
+        if matches!(raw.status, 400 | 403 | 405 | 501) {
+            Ok(DraftStep::Refused(error))
+        } else {
+            Err(error)
+        }
     }
 
     /// The id of a draft in Drafts with this `Message-ID` header, if one is
@@ -1352,6 +1389,25 @@ impl GraphMail {
         raw_message: &[u8],
         internet_message_id: Option<&str>,
     ) -> Result<()> {
+        match self
+            .send_via_draft_or_refused(raw_message, internet_message_id)
+            .await?
+        {
+            DraftStep::Done(()) => Ok(()),
+            DraftStep::Refused(error) => Err(error),
+        }
+    }
+
+    /// [`Self::send_via_draft`], except that a refusal of the draft route
+    /// itself (no permission, a mailbox that takes no drafts) is returned as
+    /// `Refused` after the draft this attempt made is removed again, so the
+    /// caller can send the message with `sendMail` instead. A transport
+    /// failure or an uncertain answer is never turned into a refusal.
+    pub async fn send_via_draft_or_refused(
+        &self,
+        raw_message: &[u8],
+        internet_message_id: Option<&str>,
+    ) -> Result<DraftStep<()>> {
         if raw_message.len() > MAX_SIMPLE_MIME_BYTES {
             return Err(CoreError::Other(
                 "the message is too large to send through a draft in one request".into(),
@@ -1363,12 +1419,20 @@ impl GraphMail {
         };
         let draft_id = match existing {
             Some(id) => id,
-            None => self.create_draft_mime(raw_message).await?,
+            None => match self.create_draft_mime_checked(raw_message).await? {
+                DraftStep::Done(id) => id,
+                DraftStep::Refused(error) => return Ok(DraftStep::Refused(error)),
+            },
         };
         let mut resent = false;
         loop {
-            let error = match self.send_draft(&draft_id).await {
-                Ok(()) => return Ok(()),
+            let error = match self.send_draft_checked(&draft_id).await {
+                Ok(DraftStep::Done(())) => return Ok(DraftStep::Done(())),
+                Ok(DraftStep::Refused(error)) => {
+                    // Nothing was sent: take our draft away again.
+                    let _ = self.delete_message(&draft_id).await;
+                    return Ok(DraftStep::Refused(error));
+                }
                 Err(CoreError::SendUncertain(note)) => note,
                 Err(other) => return Err(other),
             };
@@ -1386,7 +1450,7 @@ impl GraphMail {
             }
             match state.flatten() {
                 // Left Drafts: Microsoft 365 took it.
-                Some(false) => return Ok(()),
+                Some(false) => return Ok(DraftStep::Done(())),
                 // Still a draft after every look: nothing was sent.
                 Some(true) if !resent => {
                     resent = true;
@@ -3006,6 +3070,81 @@ mod tests {
             .unwrap();
         assert_eq!(count(&server, "/messages"), 1, "one draft is created");
         assert_eq!(count(&server, "/send"), 1, "and sent once");
+    }
+
+    #[tokio::test]
+    async fn a_draft_the_server_refuses_to_create_hands_the_message_back_for_sendmail() {
+        // 403 on creating the draft: nothing was made, nothing was sent, and
+        // the caller may use `sendMail` for this one message.
+        let server =
+            FakeServer::start(
+                |request| match (request.method.as_str(), request.path.as_str()) {
+                    ("POST", "/graph/v1.0/me/messages") => Reply::json(
+                        403,
+                        r#"{"error":{"code":"ErrorAccessDenied","message":"no"}}"#,
+                    ),
+                    other => panic!("unexpected {other:?}"),
+                },
+            )
+            .await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        let step = client
+            .send_via_draft_or_refused(b"From: a@b.c\r\n\r\nhi", None)
+            .await
+            .unwrap();
+        assert!(matches!(step, DraftStep::Refused(_)), "{step:?}");
+        assert_eq!(count(&server, "/send"), 0);
+    }
+
+    #[tokio::test]
+    async fn a_refused_send_of_the_draft_removes_the_draft_and_hands_the_message_back() {
+        let server =
+            FakeServer::start(
+                |request| match (request.method.as_str(), request.path.as_str()) {
+                    ("POST", "/graph/v1.0/me/messages") => Reply::json(201, r#"{"id":"D1"}"#),
+                    ("POST", "/graph/v1.0/me/messages/D1/send") => Reply::json(
+                        403,
+                        r#"{"error":{"code":"ErrorSendAsDenied","message":"no"}}"#,
+                    ),
+                    ("DELETE", "/graph/v1.0/me/messages/D1") => Reply::empty(204),
+                    other => panic!("unexpected {other:?}"),
+                },
+            )
+            .await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        let step = client
+            .send_via_draft_or_refused(b"From: a@b.c\r\n\r\nhi", None)
+            .await
+            .unwrap();
+        assert!(matches!(step, DraftStep::Refused(_)));
+        assert!(
+            server
+                .requests()
+                .iter()
+                .any(|r| r.method == "DELETE" && r.path.ends_with("/messages/D1")),
+            "the draft of this attempt is deleted"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_draft_creation_is_an_error_and_never_a_fallback() {
+        // The connection to create the draft fails (a server error, as a lost
+        // request looks): nothing says the draft route is unavailable, so it
+        // is an error to retry later, not a reason to send by another route.
+        let server =
+            FakeServer::start(
+                |request| match (request.method.as_str(), request.path.as_str()) {
+                    ("POST", "/graph/v1.0/me/messages") => Reply::empty(500),
+                    other => panic!("unexpected {other:?}"),
+                },
+            )
+            .await;
+        let client = client_for(&server, "").with_retry_cap(Duration::from_millis(5));
+        let result = client
+            .send_via_draft_or_refused(b"From: a@b.c\r\n\r\nhi", None)
+            .await;
+        assert!(result.is_err(), "{result:?}");
+        assert_eq!(count(&server, "/send"), 0);
     }
 
     #[tokio::test]

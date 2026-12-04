@@ -25,12 +25,16 @@
 mod api;
 mod caldav_api;
 pub mod caldav_sync;
+pub mod google_tasks;
 pub mod position;
+mod remote_api;
+pub mod remote_sync;
 mod store;
 pub mod transfer;
 pub mod vtodo;
 
 pub use caldav_api::{TaskListChoice, TaskSyncInfo};
+pub use remote_api::RemoteSyncInfo;
 pub use store::SqliteTaskStore;
 
 use crate::error::Result;

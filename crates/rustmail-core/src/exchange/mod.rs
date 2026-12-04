@@ -85,6 +85,7 @@ pub(crate) mod contacts;
 pub(crate) mod draft;
 pub mod recurrence;
 pub(crate) mod sync;
+pub(crate) mod todo;
 pub use sync::{WatchedFolder, set_watch_poll_millis_for_tests, set_watched_folders, stub_kind};
 
 use crate::accounts::secrets::CredentialStoreHandle;
@@ -259,11 +260,25 @@ pub(crate) async fn send_raw(
     let config = current.as_ref().unwrap_or(config);
     let sent = if raw.len() > client::MAX_SIMPLE_MIME_BYTES {
         draft::send_large(ctx, config, draft_id).await
-    } else if config.settings.connection.exchange.send_through_draft {
+    } else if config.settings.connection.exchange.send_through_draft() {
         let message_id = header_value(raw, "message-id");
-        graph_for(ctx, config)?
-            .send_via_draft(raw, message_id.as_deref())
+        let graph = graph_for(ctx, config)?;
+        match graph
+            .send_via_draft_or_refused(raw, message_id.as_deref())
             .await
+        {
+            Ok(client::DraftStep::Done(())) => Ok(()),
+            // The draft route itself was refused (permission or feature), and
+            // nothing was sent: this one message goes out with `sendMail`.
+            Ok(client::DraftStep::Refused(error)) => {
+                tracing::info!(
+                    account_id = config.id,
+                    "exchange send: drafts refused ({error}), using sendMail for this message"
+                );
+                graph.send_mime(raw).await
+            }
+            Err(error) => Err(error),
+        }
     } else {
         graph_for(ctx, config)?.send_mime(raw).await
     };

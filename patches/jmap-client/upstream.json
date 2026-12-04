@@ -1,0 +1,5 @@
+{
+  "version": "0.4.2",
+  "sha256": "4deab22e057d24e32122f0fc6e2d667a124fdd6a0d8ef3ed4f8a89923c11084f",
+  "adaptation": "ClientBuilder::proxy: send every request through an HTTP CONNECT or SOCKS5 proxy"
+}
