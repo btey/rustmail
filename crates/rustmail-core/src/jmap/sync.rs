@@ -8,7 +8,7 @@ use crate::events::CoreEvent;
 use crate::jmap::client::{self, ConnectedClient};
 use crate::models::{AccountConfig, Address, MailProtocol, SenderDeliveryStatus, now_ms, roles};
 use crate::sync::engine::{
-    PriorityFetchCmd, SyncCmd, SyncCtx, configured_sync_interval, set_state, set_state_error,
+    PriorityFetchCmd, SyncCmd, SyncCtx, account_sync_interval, set_state, set_state_error,
 };
 use futures::StreamExt;
 use jmap_client::core::error::MethodErrorType;
@@ -124,7 +124,7 @@ async fn actor(
                 None
             }
         };
-        let normal = configured_sync_interval(&ctx.db).await;
+        let normal = account_sync_interval(&ctx.db, config.id).await;
         let delay = if retry == 1 {
             normal
         } else {
@@ -522,6 +522,9 @@ fn header_properties() -> Vec<EmailProperty> {
         EmailProperty::Header(Header::as_text("Auto-Submitted", false)),
         EmailProperty::Header(Header::as_text("List-Id", false)),
         EmailProperty::Header(Header::as_text("Precedence", false)),
+        EmailProperty::Header(Header::as_text("Importance", false)),
+        EmailProperty::Header(Header::as_text("X-Priority", false)),
+        EmailProperty::Header(Header::as_text("X-MSMail-Priority", false)),
     ]
 }
 
@@ -530,6 +533,16 @@ fn header_text<'a>(email: &'a Email, name: &str) -> Option<&'a str> {
         Some(HeaderValue::AsText(value)) => Some(value.trim()),
         _ => None,
     }
+}
+
+/// What the sender marked, from the headers the server was asked for.
+fn email_importance(email: &Email) -> i64 {
+    crate::mime::MailImportance::from_headers(
+        header_text(email, "Importance"),
+        header_text(email, "X-Priority"),
+        header_text(email, "X-MSMail-Priority"),
+    )
+    .code()
 }
 
 fn automated_email(email: &Email) -> bool {
@@ -738,6 +751,7 @@ async fn persist_emails(ctx: &SyncCtx, config: &AccountConfig, emails: Vec<Email
                     || primary_folder.role.as_deref() == Some(roles::DRAFTS);
                 let is_outgoing = primary_folder.role.as_deref() == Some(roles::SENT);
                 let is_automated = automated_email(&email);
+                let importance = email_importance(&email);
                 let references = email.references().unwrap_or_default().to_vec();
                 let from = addresses(email.from()).into_iter().next();
                 let to = addresses(email.to());
@@ -815,7 +829,7 @@ async fn persist_emails(ctx: &SyncCtx, config: &AccountConfig, emails: Vec<Email
                            cc_json=?9, bcc_json=?10, date=?11, internal_date=?11,
                            is_read=CASE WHEN ?22 THEN is_read ELSE ?12 END,
                            is_starred=CASE WHEN ?22 THEN is_starred ELSE ?13 END,
-                           is_draft=?14, is_outgoing=?15, is_automated=?16,
+                           is_draft=?14, is_outgoing=?15, is_automated=?16, importance=?23,
                            has_attachments=?17, size=?18, snippet=?19, jmap_blob_id=?20,
                            body_state=CASE WHEN jmap_blob_id IS NOT ?20 THEN 'none' ELSE body_state END,
                            raw_path=CASE WHEN jmap_blob_id IS NOT ?20 THEN NULL ELSE raw_path END
@@ -843,6 +857,7 @@ async fn persist_emails(ctx: &SyncCtx, config: &AccountConfig, emails: Vec<Email
                             blob_id,
                             pending_mailboxes as i64,
                             pending_keywords as i64,
+                            importance,
                         ],
                     )?;
                     local_id = existing.id;
@@ -884,6 +899,7 @@ async fn persist_emails(ctx: &SyncCtx, config: &AccountConfig, emails: Vec<Email
                         is_draft,
                         is_outgoing,
                         is_automated,
+                        importance,
                         has_attachments: email.has_attachment(),
                         size: Some(size),
                         snippet: email.preview().unwrap_or_default().to_owned(),
@@ -1487,7 +1503,16 @@ async fn build_draft_message(
     c: &ConnectedClient,
     draft_id: i64,
 ) -> Result<(String, Vec<u8>)> {
-    let (detail, reply_to, bcc, mut references, in_reply_to, stored_message_id, attachments) = ctx
+    let (
+        detail,
+        reply_to,
+        bcc,
+        mut references,
+        in_reply_to,
+        stored_message_id,
+        attachments,
+        importance,
+    ) = ctx
         .db
         .read(move |conn| {
             let detail = repo::messages::detail(conn, draft_id)?;
@@ -1530,6 +1555,7 @@ async fn build_draft_message(
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let bcc = serde_json::from_str::<Vec<Address>>(&bcc_json)?;
+            let importance = repo::messages::draft_importance(conn, draft_id)?;
             Ok((
                 detail,
                 reply_to,
@@ -1538,6 +1564,7 @@ async fn build_draft_message(
                 in_reply_to,
                 stored_message_id,
                 attachments,
+                importance,
             ))
         })
         .await?;
@@ -1636,6 +1663,7 @@ async fn build_draft_message(
     let raw =
         crate::mail_security::protect_draft(&ctx.db, config.id, draft_id, raw, security_recipients)
             .await?;
+    let raw = crate::mime::insert_headers(raw, &importance.headers());
     if raw.len() > max_upload {
         return Err(CoreError::Jmap(format!(
             "message exceeds the server or local upload limit of {} MiB",
@@ -2203,6 +2231,12 @@ async fn fetch_body(ctx: &SyncCtx, config: &AccountConfig, message_id: i64) -> R
                 &tx,
                 message_id,
                 parsed.headers.sender_verification,
+            )?;
+            repo::messages::set_importance(&tx, message_id, parsed.headers.importance)?;
+            repo::messages::set_receipt_request(
+                &tx,
+                message_id,
+                parsed.headers.receipt_to.as_deref(),
             )?;
             let attachments = parsed
                 .attachments

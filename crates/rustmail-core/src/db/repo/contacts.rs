@@ -403,10 +403,31 @@ pub fn autocomplete(
 /// List address-book records for the dedicated contacts workspace. An empty
 /// query returns the full directory; otherwise every folded token must match.
 pub fn list_records(conn: &Connection, query: &str, limit: i64) -> Result<Vec<ContactRecord>> {
+    list_records_limited(conn, query, limit.clamp(1, 500))
+}
+
+/// Every saved address-book entry, for an export.
+pub fn list_records_unbounded(conn: &Connection) -> Result<Vec<ContactRecord>> {
+    list_records_limited(conn, "", i64::MAX)
+}
+
+/// Whether the address book already holds a contact with this e-mail address.
+pub fn is_saved_email(conn: &Connection, email: &str) -> Result<bool> {
+    let saved = saved_contact_predicate("contacts");
+    Ok(conn.query_row(
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM contacts WHERE email = ?1 COLLATE NOCASE AND {saved})"
+        ),
+        params![email.trim()],
+        |row| row.get(0),
+    )?)
+}
+
+fn list_records_limited(conn: &Connection, query: &str, limit: i64) -> Result<Vec<ContactRecord>> {
     let mut bind: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
     let query_sql = folded_clauses(query, &mut bind).unwrap_or_else(|| "1 = 1".to_owned());
     let saved = saved_contact_predicate("contacts");
-    bind.push(Box::new(limit.clamp(1, 500)));
+    bind.push(Box::new(limit));
     let sql = format!(
         "SELECT id, COALESCE(name, ''), email, phone, company, job_title,
                 website, birthday, postal_address, notes, tags, is_favorite,

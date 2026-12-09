@@ -1,5 +1,8 @@
 use crate::error::Result;
-use crate::models::{SearchCursor, SearchPage, ThreadSummary, roles};
+use crate::models::{
+    MessageCursor, MessageSearchCursor, MessageSearchPage, SearchCursor, SearchPage, ThreadSummary,
+    roles,
+};
 use crate::search::ParsedQuery;
 use rusqlite::{Connection, params};
 use std::collections::HashMap;
@@ -41,8 +44,14 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
         || q.to.is_some()
         || q.in_folder.is_some()
         || q.is_unread == Some(true)
+        || q.is_read == Some(true)
+        || q.is_important == Some(true)
         || q.is_starred == Some(true)
         || q.has_attachment == Some(true)
+        || q.after_ms.is_some()
+        || q.before_ms.is_some()
+        || q.larger_bytes.is_some()
+        || q.smaller_bytes.is_some()
 }
 
 /// Append `from:`/`to:`/`in:`/`is:`/`has:` predicates over the `m` alias.
@@ -91,11 +100,34 @@ fn append_operator_clauses(
     if q.is_unread == Some(true) {
         where_clauses.push("m.is_read = 0".into());
     }
+    if q.is_important == Some(true) {
+        where_clauses.push("m.importance = 1".into());
+    }
+    if q.is_read == Some(true) {
+        where_clauses.push("m.is_read = 1".into());
+    }
     if q.is_starred == Some(true) {
         where_clauses.push("m.is_starred = 1".into());
     }
     if q.has_attachment == Some(true) {
         where_clauses.push("m.has_attachments = 1".into());
+    }
+    if let Some(after) = q.after_ms {
+        bind.push(Box::new(after));
+        where_clauses.push(format!("m.date >= ?{}", bind.len()));
+    }
+    if let Some(before) = q.before_ms {
+        bind.push(Box::new(before));
+        where_clauses.push(format!("m.date < ?{}", bind.len()));
+    }
+    // A message with no recorded size never matches a size operator.
+    if let Some(larger) = q.larger_bytes {
+        bind.push(Box::new(larger));
+        where_clauses.push(format!("m.size >= ?{}", bind.len()));
+    }
+    if let Some(smaller) = q.smaller_bytes {
+        bind.push(Box::new(smaller));
+        where_clauses.push(format!("m.size IS NOT NULL AND m.size <= ?{}", bind.len()));
     }
     // `exclude:`/`-term`: drop messages whose FTS content matches any excluded
     // term. Applied here (not in the FTS MATCH string) so it works uniformly
@@ -590,6 +622,100 @@ fn chronological_page_for_query(
     let thread_ids = matches.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
     Ok(SearchPage {
         threads: hydrate(conn, &thread_ids)?,
+        next_cursor,
+    })
+}
+
+/// One bounded page of a chronological search that lists each matching
+/// message on its own (a mail list without conversations). Matching is the
+/// same as [`chronological_page`]; the newest message comes first and the
+/// message id breaks ties.
+pub fn chronological_message_page(
+    conn: &Connection,
+    q: &ParsedQuery,
+    cursor: Option<MessageSearchCursor>,
+    limit: i64,
+) -> Result<MessageSearchPage> {
+    if limit <= 0 {
+        return Ok(MessageSearchPage {
+            messages: Vec::new(),
+            next_cursor: None,
+        });
+    }
+    let mut query = q.clone();
+    if cursor.is_some_and(|cursor| cursor.relaxed) {
+        query.fts = query.fts_or.clone();
+    }
+    let mut page = chronological_message_page_for_query(conn, &query, cursor, limit)?;
+    if page.messages.is_empty() && cursor.is_none() && !q.fts.is_empty() && q.fts_or != q.fts {
+        query.fts = query.fts_or.clone();
+        page = chronological_message_page_for_query(conn, &query, None, limit)?;
+        if let Some(next_cursor) = &mut page.next_cursor {
+            next_cursor.relaxed = true;
+        }
+    }
+    Ok(page)
+}
+
+fn chronological_message_page_for_query(
+    conn: &Connection,
+    q: &ParsedQuery,
+    cursor: Option<MessageSearchCursor>,
+    limit: i64,
+) -> Result<MessageSearchPage> {
+    let mut where_clauses = vec!["m.thread_id IS NOT NULL".to_owned()];
+    let mut bind: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+    let fts_join = if q.fts.is_empty() {
+        ""
+    } else {
+        bind.push(Box::new(q.fts.clone()));
+        where_clauses.push(format!("messages_fts MATCH ?{}", bind.len()));
+        "JOIN messages_fts ON messages_fts.rowid = m.id"
+    };
+    append_operator_clauses(q, &mut where_clauses, &mut bind);
+    if where_clauses.len() == 1 {
+        return Ok(MessageSearchPage {
+            messages: Vec::new(),
+            next_cursor: None,
+        });
+    }
+    if let Some(cursor) = cursor {
+        bind.push(Box::new(cursor.position.date));
+        let date = bind.len();
+        bind.push(Box::new(cursor.position.message_id));
+        let id = bind.len();
+        where_clauses.push(format!("(m.date, m.id) < (?{date}, ?{id})"));
+    }
+    let take = limit + 1;
+    let sql = format!(
+        "SELECT m.id, m.date FROM messages m {fts_join}
+         WHERE {} ORDER BY m.date DESC, m.id DESC LIMIT {take}",
+        where_clauses.join(" AND "),
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let params_ref: Vec<&dyn rusqlite::types::ToSql> =
+        bind.iter().map(|value| value.as_ref()).collect();
+    let mut matches = stmt
+        .query_map(params_ref.as_slice(), |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let has_more = matches.len() as i64 > limit;
+    matches.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next_cursor = if has_more {
+        matches.last().map(|(id, date)| MessageSearchCursor {
+            position: MessageCursor {
+                date: *date,
+                message_id: *id,
+            },
+            relaxed: cursor.is_some_and(|cursor| cursor.relaxed),
+        })
+    } else {
+        None
+    };
+    let ids = matches.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+    Ok(MessageSearchPage {
+        messages: super::threads::get_message_summaries(conn, &ids)?,
         next_cursor,
     })
 }

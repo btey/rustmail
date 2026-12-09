@@ -111,6 +111,8 @@ export component ContactsView inherits Rectangle {
     callback refresh;
     callback load-more;
     callback new-contact;
+    callback import-contacts;
+    callback export-contacts;
     callback save-contact(int, string, string, string, string, string, string, string, string, string, string, bool);
     callback delete-contact(int);
     callback choose-contact-photo(int);
@@ -177,6 +179,26 @@ export component ContactsView inherits Rectangle {
                     clicked => {
                         root.detail-page-visible = true;
                         root.new-contact();
+                    }
+                }
+
+                HorizontalBox {
+                    height: LayoutMetrics.sidebar-action-height;
+                    padding: 0px;
+                    spacing: 8px;
+
+                    Button {
+                        horizontal-stretch: 1;
+                        height: LayoutMetrics.sidebar-action-height;
+                        text: @tr("Import");
+                        clicked => { root.import-contacts(); }
+                    }
+
+                    Button {
+                        horizontal-stretch: 1;
+                        height: LayoutMetrics.sidebar-action-height;
+                        text: @tr("Export");
+                        clicked => { root.export-contacts(); }
                     }
                 }
 

@@ -584,9 +584,10 @@ pub fn attach_new_contact(
     let uid = crate::carddav::vcard::new_uid();
     let vcard = crate::carddav::vcard::serialize(&record, &uid);
     let resource_name = format!("{}.vcf", uid.trim_start_matches("urn:uuid:"));
-    // A Microsoft 365 folder (`graph:<id>`) has no resource path; the contact
-    // gets its server id when it is created there.
-    if book_url.starts_with("graph:") {
+    // A Microsoft 365 folder (`graph:<id>`) or an ActiveSync one (`eas:<id>`)
+    // has no resource path; the contact gets its server id when it is created
+    // there.
+    if book_url.starts_with("graph:") || book_url.starts_with("eas:") {
         conn.execute(
             "INSERT INTO carddav_objects(addressbook_id,contact_id,href,vcard_raw,remote_exists,dirty,owns_contact)
              VALUES (?1,?2,?3,?4,0,1,1)",

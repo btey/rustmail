@@ -213,6 +213,51 @@ pub fn utc_ms_to_local(utc_ms: i64, zone: &str) -> Option<NaiveDateTime> {
     Some(utc + chrono::Duration::minutes(minutes))
 }
 
+/// One daylight-saving transition as Windows describes it: the month, the
+/// week of that month (5 is the last) and the local hour on a Sunday.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transition {
+    pub month: u8,
+    pub week: u8,
+    pub hour: u8,
+}
+
+/// The standard offset in minutes and, for a zone with daylight-saving time,
+/// when it starts (the clock moves forward, in standard time) and when it
+/// ends (in daylight time). `None` for a zone this table does not know.
+pub fn rules_of(zone: &str) -> Option<(i32, Option<(Transition, Transition)>)> {
+    let (standard, rule) = find(zone)?;
+    let hour =
+        |utc_hour: i32, offset: i32| ((utc_hour * 60 + offset).rem_euclid(24 * 60) / 60) as u8;
+    let t = |month: u8, week: u8, hour: u8| Transition { month, week, hour };
+    let dst = match rule {
+        Rule::None => None,
+        Rule::Us => Some((t(3, 2, 2), t(11, 1, 2))),
+        Rule::Eu => Some((t(3, 5, hour(1, standard)), t(10, 5, hour(1, standard + 60)))),
+        Rule::Au => Some((t(10, 1, 2), t(4, 1, 3))),
+        Rule::Nz => Some((t(9, 5, 2), t(4, 1, 3))),
+    };
+    Some((standard, dst))
+}
+
+/// The Windows name of a zone with this standard offset and these daylight
+/// rules (month and week of both transitions; the hours are not compared),
+/// or `None` when no zone of the table matches.
+pub fn name_for_rules(
+    standard_offset: i32,
+    dst: Option<((u8, u8), (u8, u8))>,
+) -> Option<&'static str> {
+    ZONES
+        .iter()
+        .filter(|(_, _, offset, _)| *offset == standard_offset)
+        .find(|(windows, _, _, _)| {
+            rules_of(windows).is_some_and(|(_, found)| {
+                found.map(|(start, end)| ((start.month, start.week), (end.month, end.week))) == dst
+            })
+        })
+        .map(|(windows, _, _, _)| *windows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

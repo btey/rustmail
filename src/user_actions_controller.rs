@@ -219,8 +219,7 @@ pub(super) fn register(
                 .messages
                 .iter()
                 .filter(|m| state.checked_ids.contains(&m.id))
-                .filter_map(|m| m.thread_id)
-                .map(|thread| (None, Some(thread)))
+                .filter_map(row_target)
                 .collect();
             if !checked.is_empty() {
                 checked
@@ -238,8 +237,7 @@ pub(super) fn register(
                                 .messages
                                 .iter()
                                 .find(|m| m.id == selected)
-                                .and_then(|m| m.thread_id)
-                                .map(|thread| (None, Some(thread))),
+                                .and_then(row_target),
                         }
                     })
                     .into_iter()
@@ -381,4 +379,14 @@ pub(super) fn register(
             },
         );
     });
+}
+
+/// What an external action runs on for a list row: its message in a list of
+/// single messages, otherwise its conversation (the newest message).
+fn row_target(row: &MailMessage) -> Option<(Option<i64>, Option<i64>)> {
+    if row.message_id != 0 {
+        Some((Some(row.message_id), None))
+    } else {
+        row.thread_id.map(|thread| (None, Some(thread)))
+    }
 }

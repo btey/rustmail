@@ -1,0 +1,216 @@
+import { ComboBox, ScrollView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { Button } from "button.slint";
+import { LineEdit } from "controls.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+// The user's own AI endpoint (nothing is sent until they ask for an action
+// that needs it) and the translation of a message.
+export global AiUi {
+    // Settings: an OpenAI-compatible endpoint, a model name, and an API key.
+    // The key is only typed here and handed to the credential store.
+    in-out property <string> base-url;
+    in-out property <string> model;
+    in-out property <string> api-key;
+    in-out property <string> settings-status;
+    // Translate dialog.
+    in-out property <bool> translate-open: false;
+    in-out property <bool> translate-busy: false;
+    // What the dialog is for: "translate" or "summary".
+    in-out property <string> mode: "translate";
+    // The text to translate: the open message, or the reader's selection.
+    in-out property <string> source-text;
+    in-out property <string> translation;
+    in-out property <string> translate-error;
+    in-out property <int> language-index: 0;
+    out property <[string]> languages: [
+        "English", "Spanish", "French", "German", "Italian", "Portuguese",
+        "Dutch", "Turkish", "Russian", "Japanese", "Korean", "Chinese (Simplified)",
+    ];
+    // Texts the host shows (kept here so they are translated with the rest).
+    out property <string> not-configured-text: @tr("AI is not set up. Open Settings > Preferences > AI assistant, enter the address, the model and the key, and save.");
+    out property <string> saved-text: @tr("AI settings saved.");
+    out property <string> nothing-text: @tr("There is no message text to translate.");
+    callback save-settings();
+    // Translate the open message into `languages[language-index]`.
+    callback translate();
+    // Summarize the open conversation.
+    callback summarize();
+}
+
+// What the AI settings rows say, for the Settings dialog.
+export component AiSettingsFields inherits VerticalBox {
+    in property <bool> enabled: true;
+    padding: 0px;
+    spacing: 8px;
+
+    Text { text: @tr("AI endpoint (an OpenAI-compatible address, such as https://openrouter.ai/api/v1 or a local server)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+    LineEdit { height: 36px; enabled: root.enabled; text: AiUi.base-url; edited(value) => { AiUi.base-url = value; } }
+    Text { text: @tr("Model name"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+    LineEdit { height: 36px; enabled: root.enabled; text: AiUi.model; edited(value) => { AiUi.model = value; } }
+    Text { text: @tr("API key (empty = keep the saved one; a local http:// server needs none)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+    LineEdit { height: 36px; enabled: root.enabled; input-type: password; text: AiUi.api-key; edited(value) => { AiUi.api-key = value; } }
+    Button {
+        height: 32px;
+        width: max(120px, self.content-width + 28px);
+        text: @tr("Save AI settings");
+        enabled: root.enabled;
+        clicked => { AiUi.save-settings(); }
+    }
+    Text { visible: AiUi.settings-status != ""; text: AiUi.settings-status; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: AiUi.settings-status != "" ? self.preferred-height : 0px; }
+    Text { text: @tr("Only the text of a message you choose to translate is sent to this address, and only when you ask."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+}
+
+// Shows the translation of the open message.
+export component TranslateDialog inherits Rectangle {
+    in property <bool> compact: false;
+    visible: AiUi.translate-open;
+    background: #00000088;
+    z: 1000;
+    accessible-role: groupbox;
+    accessible-label: AiUi.mode == "summary" ? @tr("Summary") : @tr("Translate message");
+
+    function close() {
+        AiUi.translate-open = false;
+    }
+
+    TouchArea { enabled: AiUi.translate-open; }
+
+    // The text the Copy button puts on the clipboard.
+    clipboard-buffer := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+        text: AiUi.translation;
+        read-only: true;
+    }
+
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(640px, parent.width - 32px);
+        height: min(520px, parent.height - 32px);
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: AppTheme.border;
+        background: AppTheme.surface;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000055;
+        clip: true;
+
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+
+            VerticalBox {
+                padding: 20px;
+                spacing: 12px;
+
+                Text {
+                    height: 28px;
+                    text: AiUi.mode == "summary" ? @tr("Summary of the conversation") : @tr("Translate message");
+                    color: AppTheme.title;
+                    font-size: TypeScale.heading-large;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if AiUi.mode == "translate" : HorizontalBox {
+                    height: 36px;
+                    padding: 0px;
+                    spacing: 8px;
+                    Text { text: @tr("Translate into"); color: AppTheme.secondary; font-size: TypeScale.body; vertical-alignment: center; }
+                    ComboBox {
+                        width: 220px;
+                        model: AiUi.languages;
+                        current-index: AiUi.language-index;
+                        enabled: !AiUi.translate-busy;
+                        selected(value) => {
+                            AiUi.language-index = self.current-index;
+                            AiUi.translate();
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: AppTheme.border;
+                    background: AppTheme.surface-raised;
+                    clip: true;
+
+                    if AiUi.translate-busy : Text {
+                        x: 14px;
+                        y: 12px;
+                        width: parent.width - 28px;
+                        text: AiUi.mode == "summary" ? @tr("Summarizing…") : @tr("Translating…");
+                        color: AppTheme.secondary;
+                        font-size: TypeScale.body;
+                    }
+                    if !AiUi.translate-busy && AiUi.translate-error != "" : Text {
+                        x: 14px;
+                        y: 12px;
+                        width: parent.width - 28px;
+                        text: AiUi.translate-error;
+                        color: AppTheme.destructive;
+                        font-size: TypeScale.body;
+                        wrap: word-wrap;
+                    }
+                    if !AiUi.translate-busy && AiUi.translate-error == "" : ScrollView {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        translated := TextInput {
+                            x: 10px;
+                            y: 8px;
+                            width: parent.visible-width - 20px;
+                            text: AiUi.translation;
+                            color: AppTheme.title;
+                            font-size: TypeScale.body;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            selection-background-color: AppTheme.accent;
+                            selection-foreground-color: white;
+                            accessible-label: @tr("Translation");
+                        }
+                    }
+                }
+
+                HorizontalBox {
+                    height: 36px;
+                    padding: 0px;
+                    spacing: 8px;
+                    Button {
+                        height: 36px;
+                        width: max(76px, self.content-width + 24px);
+                        text: @tr("Close");
+                        clicked => { root.close(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        height: 36px;
+                        width: max(104px, self.content-width + 24px);
+                        text: AiUi.mode == "summary" ? @tr("Copy summary") : @tr("Copy translation");
+                        primary: true;
+                        enabled: !AiUi.translate-busy && AiUi.translate-error == "" && AiUi.translation != "";
+                        clicked => {
+                            clipboard-buffer.select-all();
+                            clipboard-buffer.copy();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

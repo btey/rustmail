@@ -97,7 +97,8 @@ impl Core {
                 | MailProtocol::Local
                 | MailProtocol::News
                 | MailProtocol::Pop3
-                | MailProtocol::Exchange,
+                | MailProtocol::Exchange
+                | MailProtocol::ActiveSync,
             ) => {
                 vec![primary_identity(&account)]
             }
@@ -398,7 +399,8 @@ pub fn manual_identity_policy(account: &AccountConfig) -> ManualIdentityPolicy {
             | MailProtocol::Local
             | MailProtocol::News
             | MailProtocol::Pop3
-            | MailProtocol::Exchange,
+            | MailProtocol::Exchange
+            | MailProtocol::ActiveSync,
         ) => ManualIdentityPolicy::Any,
     }
 }

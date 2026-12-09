@@ -7,6 +7,8 @@ use mail_parser::MimeHeaders;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 
+pub mod flowed;
+
 /// Retains our submission identity when a provider replaces Message-ID.
 pub const SUBMISSION_ID_HEADER: &str = "X-Rustmail-Submission-ID";
 
@@ -22,6 +24,10 @@ pub struct ParsedHeaders {
     pub date_ms: Option<i64>,
     pub references: Vec<String>,
     pub is_automated: bool,
+    /// What the sender marked: 0 normal, 1 high, 2 low (see `MailImportance`).
+    pub importance: i64,
+    /// Address a read receipt was asked for (Disposition-Notification-To).
+    pub receipt_to: Option<String>,
     /// Raw List-Unsubscribe header value, e.g. "<https://…>, <mailto:…>".
     pub list_unsubscribe: Option<String>,
     /// Raw List-Unsubscribe-Post header value; "List-Unsubscribe=One-Click"
@@ -118,6 +124,36 @@ pub struct PlannedAttachment {
     pub content_id: Option<String>,
     pub is_inline: bool,
     pub transfer_encoding: String,
+}
+
+/// `text` without Unicode's bidirectional controls (its `Bidi_Control`
+/// characters). They make a name read as something else, with a
+/// right-to-left override `invoice_\u{202E}fdp.exe` shows as
+/// `invoice_exe.pdf`. Right-to-left names read the same without them, since
+/// the bidirectional algorithm orders their letters by itself. Joiners stay,
+/// as Persian text and emoji need them.
+pub fn without_bidi_controls(text: &str) -> std::borrow::Cow<'_, str> {
+    fn is_bidi_control(c: char) -> bool {
+        matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+    }
+    if text.contains(is_bidi_control) {
+        text.chars()
+            .filter(|&c| !is_bidi_control(c))
+            .collect::<String>()
+            .into()
+    } else {
+        text.into()
+    }
+}
+
+/// A sender's or recipient's display name the way it is stored: without
+/// bidirectional controls, which could make a name read as another, and with
+/// the spaces around it trimmed. `None` when nothing is left.
+pub(crate) fn display_name(name: &str) -> Option<String> {
+    Some(without_bidi_controls(name).trim().to_owned()).filter(|name| !name.is_empty())
 }
 
 /// Decode RFC 2047 encoded-words (`=?charset?enc?text?=`) embedded in a header
@@ -628,11 +664,25 @@ fn parse_text_entity(mime_header: &[u8], body: &[u8]) -> Result<String> {
     let msg = mail_parser::MessageParser::default()
         .parse(&raw)
         .ok_or_else(|| CoreError::Mime("unparseable MIME section".into()))?;
-    Ok(msg
-        .root_part()
+    let root = msg.root_part();
+    let text = root
         .text_contents()
-        .map(str::to_owned)
-        .unwrap_or_else(|| String::from_utf8_lossy(msg.root_part().contents()).into_owned()))
+        .map(std::borrow::Cow::Borrowed)
+        .unwrap_or_else(|| String::from_utf8_lossy(root.contents()));
+    // A format=flowed part (RFC 3676) has each paragraph back on one line.
+    Ok(flowed::Format::of(root.content_type())
+        .read(&text)
+        .into_owned())
+}
+
+/// The text of `message`'s first text body, as `body_text(0)` gives it, with
+/// a format=flowed part's paragraphs each back on one line (RFC 3676).
+pub(crate) fn first_body_text(message: &mail_parser::Message<'_>) -> Option<String> {
+    let text = message.body_text(0)?;
+    let format = message.text_part(0).map_or(flowed::Format::Fixed, |part| {
+        flowed::Format::of(part.content_type())
+    });
+    Some(format.read(&text).into_owned())
 }
 
 fn decode_text_section_inner(
@@ -1050,7 +1100,7 @@ pub struct ParsedBody {
 
 fn addr_from(a: &mail_parser::Addr) -> Option<Address> {
     a.address().map(|e| Address {
-        name: a.name().map(|n| n.to_string()),
+        name: a.name().and_then(display_name),
         email: e.to_string(),
     })
 }
@@ -1070,6 +1120,31 @@ fn collect_addrs(value: Option<&mail_parser::Address>) -> Vec<Address> {
         }
     }
     out
+}
+
+/// Whether `url` is a `data:` URL, read the way URL parsers read it: they
+/// skip spaces and control characters before it and tabs and newlines in it.
+fn is_data_url(url: &str) -> bool {
+    url.chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .skip_while(|c| *c <= ' ')
+        .take(5)
+        .map(|c| c.to_ascii_lowercase())
+        .eq("data:".chars())
+}
+
+/// Whether `url` starts like a Windows network path: two separators, at least
+/// one of them a backslash. Tabs, newlines and leading spaces are skipped as
+/// URL parsers skip them. Plain `//host` is a protocol-relative URL, not this.
+fn is_network_path(url: &str) -> bool {
+    let mut chars = url
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .skip_while(|c| *c <= ' ');
+    matches!(
+        (chars.next(), chars.next()),
+        (Some('\\'), Some('/' | '\\')) | (Some('/'), Some('\\'))
+    )
 }
 
 static SANITIZER: Lazy<ammonia::Builder<'static>> = Lazy::new(|| {
@@ -1092,10 +1167,25 @@ static SANITIZER: Lazy<ammonia::Builder<'static>> = Lazy::new(|| {
         "html", "head", "body", "meta", "title", "table", "thead", "tbody", "tfoot", "tr", "td",
         "th", "center", "font", "img", "style",
     ])
-    .add_tag_attributes("meta", ["name", "content", "http-equiv"])
+    // Not `http-equiv`, which can refresh or redirect the page it is in.
+    .add_tag_attributes("meta", ["name", "content"])
     .add_tag_attributes("img", ["src", "alt", "width", "height"])
     .add_tag_attributes("font", ["face", "size", "color"])
     .add_tag_attributes("a", ["href", "title"])
+    // `data:` is for pictures a message carries. As a link target it is a page
+    // the message wrote, shown at an address that names no site, so links keep
+    // their text and lose such targets. A value that starts with two path
+    // separators of different kinds is a Windows network share (`\\host\share`
+    // or `/\host`), which Windows would open and sign in to, so it goes too
+    // from both links and pictures. Ammonia takes one attribute filter.
+    .attribute_filter(|_element, attribute, value| {
+        let keep = match attribute {
+            "href" => !is_data_url(value) && !is_network_path(value),
+            "src" => !is_network_path(value),
+            _ => true,
+        };
+        keep.then_some(std::borrow::Cow::Borrowed(value))
+    })
     .url_schemes(std::collections::HashSet::from([
         "http", "https", "mailto", "tel", "cid", "data",
     ]))
@@ -1107,7 +1197,78 @@ static SANITIZER: Lazy<ammonia::Builder<'static>> = Lazy::new(|| {
     b
 });
 
+/// Deepest element nesting the sanitizer is given. html5ever scans its stack of
+/// open elements for every `<div>`, so a message that opens 200 000 of them
+/// took about 90 seconds; real mail nests a few hundred levels at most.
+const MAX_HTML_NESTING: usize = 1000;
+
+/// Elements that are void or whose end tag is routinely left out. They are not
+/// counted as nesting, so an old page of unclosed `<p>` or `<li>` is kept whole.
+const NOT_COUNTED_AS_NESTING: &[&str] = &[
+    "area", "base", "br", "col", "colgroup", "dd", "dt", "embed", "hr", "img", "input", "li",
+    "link", "meta", "optgroup", "option", "p", "param", "source", "tbody", "td", "tfoot", "th",
+    "thead", "tr", "track", "wbr",
+];
+
+/// Cut the document where element nesting passes [`MAX_HTML_NESTING`]; what
+/// follows is dropped, and the sanitizer closes what was opened.
+fn limit_html_nesting(html: &str) -> &str {
+    let bytes = html.as_bytes();
+    let mut depth = 0usize;
+    let mut cursor = 0;
+    while let Some(relative) = bytes
+        .get(cursor..)
+        .and_then(|rest| rest.iter().position(|&b| b == b'<'))
+    {
+        let start = cursor + relative;
+        let rest = &html[start..];
+        if rest.starts_with("<!--") {
+            match rest.find("-->") {
+                Some(end) => cursor = start + end + 3,
+                None => return html,
+            }
+            continue;
+        }
+        let closing = rest.as_bytes().get(1) == Some(&b'/');
+        let name_start = start + 1 + usize::from(closing);
+        let name_len = bytes.get(name_start..).map_or(0, |tail| {
+            tail.iter()
+                .take_while(|b| b.is_ascii_alphanumeric())
+                .count()
+        });
+        if name_len == 0 {
+            cursor = start + 1;
+            continue;
+        }
+        let name = html[name_start..name_start + name_len].to_ascii_lowercase();
+        let Some(end) = html_tag_end(html, start) else {
+            return html;
+        };
+        cursor = end + 1;
+        if NOT_COUNTED_AS_NESTING.contains(&name.as_str()) {
+            continue;
+        }
+        if closing {
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        depth += 1;
+        if depth > MAX_HTML_NESTING {
+            return &html[..start];
+        }
+        if name == "script" || name == "style" {
+            // Raw text: tags inside are not elements.
+            match find_html_tag(html, &name, cursor, true) {
+                Some(at) => cursor = at,
+                None => return html,
+            }
+        }
+    }
+    html
+}
+
 pub fn sanitize_html(html: &str) -> String {
+    let html = limit_html_nesting(html);
     let Some(body) = html_document_section(html, "body") else {
         return SANITIZER.clean(html).to_string();
     };
@@ -1649,6 +1810,29 @@ pub fn robot_sender(email: &str) -> bool {
 /// Raw (unparsed) header value with folding whitespace collapsed, or None when
 /// absent/empty. Needed for headers mail-parser types as something other than
 /// text (List-Unsubscribe parses as an Address, so as_text() is always None).
+/// The first plain address in a header value such as `Name <a@b.c>, d@e.f`.
+/// Anything that is not a single clean address (spaces, control characters,
+/// no or several `@`) gives nothing, so a crafted value cannot reach a
+/// header of the receipt.
+pub fn first_email(value: &str) -> Option<String> {
+    let first = value.split(',').next()?.trim();
+    let candidate = match (first.rfind('<'), first.rfind('>')) {
+        (Some(open), Some(close)) if open < close => &first[open + 1..close],
+        _ => first,
+    }
+    .trim();
+    let (local, domain) = candidate.split_once('@')?;
+    let clean = |part: &str| {
+        !part.is_empty()
+            && part.chars().all(|c| {
+                c.is_ascii_graphic()
+                    && !matches!(c, '<' | '>' | '@' | ',' | ';' | '"' | '(' | ')' | '\\')
+            })
+    };
+    (candidate.len() <= 254 && clean(local) && clean(domain) && domain.contains('.'))
+        .then(|| candidate.to_owned())
+}
+
 fn raw_header(msg: &mail_parser::Message, name: &str) -> Option<String> {
     let raw = msg.header_raw(name)?;
     let unfolded = collapse_whitespace(raw, None);
@@ -1916,6 +2100,15 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
         date_ms: msg.date().map(|d| d.to_timestamp() * 1000),
         references: refs,
         is_automated,
+        importance: MailImportance::from_headers(
+            raw_header(msg, "Importance").as_deref(),
+            raw_header(msg, "X-Priority").as_deref(),
+            raw_header(msg, "X-MSMail-Priority").as_deref(),
+        )
+        .code(),
+        receipt_to: raw_header(msg, "Disposition-Notification-To")
+            .as_deref()
+            .and_then(first_email),
         // mail-parser types List-Unsubscribe as an Address header, so as_text()
         // is always None; read the raw value and unfold it ourselves.
         list_unsubscribe: raw_header(msg, "List-Unsubscribe"),
@@ -1933,7 +2126,7 @@ pub fn parse_message(raw: &[u8]) -> Result<ParsedBody> {
 
     let headers = parse_headers(&msg);
 
-    let text = msg.body_text(0).map(|t| t.into_owned());
+    let text = first_body_text(&msg);
     let html = msg.body_html(0).map(|h| sanitize_html(&h));
 
     let snippet = make_body_snippet(text.as_deref(), html.as_deref());
@@ -2151,6 +2344,103 @@ fn without_bare_cr(text: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
+/// How important the sender marked an outgoing message. Written as the
+/// `Importance` and `X-Priority` headers, which mail clients read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MailImportance {
+    #[default]
+    Normal,
+    High,
+    Low,
+}
+
+impl MailImportance {
+    /// `"high"` and `"low"` (any case); anything else is normal.
+    pub fn parse(text: &str) -> Self {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "high" => Self::High,
+            "low" => Self::Low,
+            _ => Self::Normal,
+        }
+    }
+
+    /// The number stored with a message: 0 normal, 1 high, 2 low.
+    /// The stored code (0 normal, 1 high, 2 low) back to a value.
+    pub fn from_code(code: i64) -> Self {
+        match code {
+            1 => Self::High,
+            2 => Self::Low,
+            _ => Self::Normal,
+        }
+    }
+
+    pub fn code(self) -> i64 {
+        match self {
+            Self::Normal => 0,
+            Self::High => 1,
+            Self::Low => 2,
+        }
+    }
+
+    /// The headers to add; none for a normal message.
+    pub fn headers(self) -> Vec<(String, String)> {
+        let (importance, priority) = match self {
+            Self::Normal => return Vec::new(),
+            Self::High => ("high", "1 (Highest)"),
+            Self::Low => ("low", "5 (Lowest)"),
+        };
+        vec![
+            ("Importance".into(), importance.into()),
+            ("X-Priority".into(), priority.into()),
+        ]
+    }
+
+    /// Read the sender's marking back from a received message's headers:
+    /// `Importance`, then `X-Priority` (1-2 high, 4-5 low), then
+    /// `X-MSMail-Priority`.
+    pub fn from_headers(
+        importance: Option<&str>,
+        x_priority: Option<&str>,
+        ms: Option<&str>,
+    ) -> Self {
+        if let Some(value) = importance.map(str::trim).filter(|v| !v.is_empty()) {
+            return Self::parse(value);
+        }
+        if let Some(number) = x_priority
+            .and_then(|v| v.trim().chars().next())
+            .and_then(|c| c.to_digit(10))
+        {
+            return match number {
+                1 | 2 => Self::High,
+                4 | 5 => Self::Low,
+                _ => Self::Normal,
+            };
+        }
+        ms.map(Self::parse).unwrap_or_default()
+    }
+}
+
+/// A header value on one line: a line break in a subject would otherwise end
+/// the header and start another one.
+fn single_line(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(['\r', '\n']) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    std::borrow::Cow::Owned(text.replace(['\r', '\n'], " "))
+}
+
+/// A Message-ID without its angle brackets, or `None` when it holds
+/// whitespace, a control character or a bracket, which would let it end the
+/// header and start another.
+fn plain_message_id(id: &str) -> Option<&str> {
+    let id = id.trim_matches(['<', '>']);
+    (!id.is_empty()
+        && !id
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>')))
+    .then_some(id)
+}
+
 pub fn build_message_owned(mut out: OutgoingMessage<'_>) -> Result<(String, Vec<u8>)> {
     let attachments = std::mem::take(&mut out.attachments);
     build_message_with_attachments(
@@ -2221,8 +2511,8 @@ fn build_message_with_attachments<'a>(
             out.from.name.as_deref().unwrap_or_default(),
             out.from.email.as_str(),
         ))
-        .subject(out.subject)
-        .text_body(body_text);
+        .subject(single_line(out.subject));
+    builder.text_body = Some(plain_text_part(&body_text));
     if let Some(reply_to) = &out.reply_to {
         builder = builder.reply_to(mail_builder::headers::address::Address::new_address(
             reply_to
@@ -2274,14 +2564,19 @@ fn build_message_with_attachments<'a>(
             mail_builder::mime::BodyPart::Binary(att.bytes),
         );
     }
-    if let Some(irt) = out.in_reply_to {
-        builder = builder.in_reply_to(irt.trim_matches(['<', '>']));
+    // Ids come from stored mail, so a hostile sender could have put a line
+    // break in one. Anything that is not a plain id is left out.
+    if let Some(irt) = out.in_reply_to.and_then(plain_message_id) {
+        builder = builder.in_reply_to(irt);
     }
-    if !out.references.is_empty() {
+    let references: Vec<&str> = out
+        .references
+        .iter()
+        .filter_map(|reference| plain_message_id(reference))
+        .collect();
+    if !references.is_empty() {
         builder = builder.references(mail_builder::headers::message_id::MessageId::new_list(
-            out.references
-                .iter()
-                .map(|reference| reference.trim_matches(['<', '>'])),
+            references.into_iter(),
         ));
     }
 
@@ -2307,6 +2602,36 @@ fn build_message_with_attachments<'a>(
     Ok((msg_id, raw))
 }
 
+/// The message's text as a text/plain part in format=flowed (RFC 3676), which
+/// mail apps that read it show at any width, and the rest as lines that fit
+/// 78 columns. It goes as it is, in 7bit or 8bit: section 4.2 asks not to
+/// use quoted-printable only to keep the trailing spaces that say a line
+/// goes on. Only a line SMTP can't carry makes it base64.
+fn plain_text_part(text: &str) -> mail_builder::mime::MimePart<'static> {
+    use mail_builder::headers::content_type::ContentType;
+    use mail_builder::mime::MimePart;
+
+    let flowed = flowed::encode(text);
+    let encoding = flowed::transfer_encoding(&flowed);
+    let body = match encoding {
+        flowed::TransferEncoding::Base64 => base64_lines(flowed.as_bytes()),
+        flowed::TransferEncoding::SevenBit | flowed::TransferEncoding::EightBit => flowed,
+    };
+    let content_type = ContentType::new("text/plain")
+        .attribute("charset", "utf-8")
+        .attribute("format", "flowed")
+        .attribute("delsp", "no");
+    MimePart::new(content_type, body).transfer_encoding(encoding.as_str())
+}
+
+/// `bytes` in base64, in lines of 76 characters.
+pub(crate) fn base64_lines(bytes: &[u8]) -> String {
+    let mut encoded = Vec::with_capacity(bytes.len() / 3 * 4 + bytes.len() / 57 * 2 + 4);
+    mail_builder::encoders::base64::base64_encode_mime(bytes, &mut encoded, false)
+        .expect("writing to a Vec doesn't fail");
+    String::from_utf8(encoded).expect("base64 is ASCII")
+}
+
 pub(crate) fn rand_token() -> String {
     use rand::Rng;
     let mut rng = rand::rng();
@@ -2320,6 +2645,55 @@ pub(crate) fn rand_token() -> String {
             }
         })
         .collect()
+}
+
+/// An original message's HTML made fit to sit inside a reply as a quote: only
+/// what is inside `<body>`, without style sheets, scripts, forms or frames, and
+/// with every picture that is not embedded in the message itself left out (a
+/// remote or `cid:` picture would fetch from, or point at, someone else's
+/// server). The text was already sanitized when the message was stored.
+pub fn quotable_html(html: &str) -> String {
+    static DROP: Lazy<regex::Regex> = Lazy::new(|| {
+        regex::Regex::new(
+            r"(?is)<(style|script|form|iframe|object|embed|link|meta|title|base)\b[^>]*>.*?</\s*(?:style|script|form|iframe|object|embed|title)\s*>|<(?:style|script|form|iframe|object|embed|link|meta|title|base)\b[^>]*/?>",
+        )
+        .unwrap()
+    });
+    static IMG: Lazy<regex::Regex> =
+        Lazy::new(|| regex::Regex::new(r#"(?is)<img\b[^>]*>"#).unwrap());
+    let inner = html_document_section(html, "body").map_or(html, |section| section.content);
+    let cleaned = DROP.replace_all(inner, "");
+    let cleaned = IMG.replace_all(&cleaned, |caps: &regex::Captures<'_>| {
+        let tag = &caps[0];
+        let lower = tag.to_ascii_lowercase();
+        let embedded = lower
+            .split("src=")
+            .nth(1)
+            .map(|rest| rest.trim_start_matches(['"', '\'']).starts_with("data:"))
+            .unwrap_or(false);
+        if embedded {
+            tag.to_owned()
+        } else {
+            String::new()
+        }
+    });
+    cleaned.trim().to_owned()
+}
+
+/// The picture type of `bytes` from its first bytes, for the types mail
+/// programs show: PNG, JPEG, GIF and WebP. Never from a file name.
+pub fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
 }
 
 /// Quote a message body for reply/forward.
@@ -2728,6 +3102,138 @@ mod tests {
     }
 
     #[test]
+    fn sanitizing_html_drops_data_links_and_refreshes() {
+        let cleaned = sanitize_html(
+            "<html><head><meta http-equiv=\"refresh\" content=\"0;url=https://evil.example\">\
+             <meta name=\"viewport\" content=\"width=device-width\"></head><body>\
+             <a href=\"data:text/html,<p>Sign in</p>\">One</a>\
+             <a href=\" \tDa\nTa:text/html,x\">Two</a>\
+             <a href=\"https://example.com/data:x\">Three</a>\
+             <img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"Logo\"></body></html>",
+        );
+        assert!(!cleaned.contains("http-equiv"), "cleaned: {cleaned}");
+        assert!(cleaned.contains("name=\"viewport\""), "cleaned: {cleaned}");
+        assert!(!cleaned.contains("text/html"), "cleaned: {cleaned}");
+        assert!(cleaned.contains(">One</a>"), "cleaned: {cleaned}");
+        assert!(cleaned.contains(">Two</a>"), "cleaned: {cleaned}");
+        assert!(
+            cleaned.contains("href=\"https://example.com/data:x\""),
+            "cleaned: {cleaned}"
+        );
+        assert!(
+            cleaned.contains("src=\"data:image/png;base64,iVBORw0KGgo=\""),
+            "cleaned: {cleaned}"
+        );
+    }
+
+    #[test]
+    fn a_quoted_original_keeps_its_formatting_but_not_its_styles_scripts_or_remote_pictures() {
+        let html = "<html><head><title>T</title><style>p{color:red}</style></head><body><p>Hello <b>world</b></p><img src=\"https://track.example/p.gif\"><img src=\"cid:logo\"><img src=\"data:image/png;base64,AAAA\"><script>x()</script><table><tr><td>cell</td></tr></table></body></html>";
+        let quoted = quotable_html(html);
+        assert!(quoted.contains("<p>Hello <b>world</b></p>"), "{quoted}");
+        assert!(quoted.contains("<td>cell</td>"), "{quoted}");
+        assert!(quoted.contains("data:image/png"), "{quoted}");
+        for gone in [
+            "<style",
+            "color:red",
+            "<script",
+            "track.example",
+            "cid:logo",
+            "<title",
+            "<html",
+            "<body",
+        ] {
+            assert!(!quoted.contains(gone), "{gone} in {quoted}");
+        }
+        // A fragment with no body tag is taken whole.
+        assert_eq!(quotable_html("  <p>x</p> "), "<p>x</p>");
+        assert_eq!(quotable_html(""), "");
+    }
+
+    #[test]
+    fn html_nested_absurdly_deep_is_cut_and_ordinary_mail_is_not() {
+        let deep = "<div>".repeat(200_000);
+        let started = std::time::Instant::now();
+        let cleaned = sanitize_html(&deep);
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        assert!(cleaned.matches("<div>").count() <= MAX_HTML_NESTING);
+
+        // Unclosed paragraphs and list items are not nesting.
+        let sloppy = format!("<body>{}</body>", "<p>x<li>y".repeat(5000));
+        assert_eq!(sanitize_html(&sloppy).matches("<p>").count(), 5000);
+        // Tags inside a script do not count.
+        let scripted = format!("<script>{}</script><p>kept</p>", "<div>".repeat(5000));
+        assert!(sanitize_html(&scripted).contains("kept"));
+        // Closed nesting well under the limit is untouched.
+        let normal = format!("{}x{}", "<div>".repeat(300), "</div>".repeat(300));
+        assert_eq!(sanitize_html(&normal).matches("<div>").count(), 300);
+    }
+
+    #[test]
+    fn sanitizing_html_drops_windows_network_paths() {
+        let cleaned = sanitize_html(
+            "<body><a href=\"\\\\attacker\\share\\x\">One</a>\
+             <a href=\" \t/\\attacker/share\">Two</a>\
+             <img src=\"\\\\attacker\\share\\p.png\">\
+             <a href=\"https://example.com/a\\b\">Three</a>\
+             <a href=\"/relative/path\">Four</a></body>",
+        );
+        assert!(!cleaned.contains("attacker"), "cleaned: {cleaned}");
+        assert!(cleaned.contains(">One</a>") && cleaned.contains(">Two</a>"));
+        assert!(
+            cleaned.contains("href=\"https://example.com/a"),
+            "cleaned: {cleaned}"
+        );
+        assert!(
+            cleaned.contains("href=\"/relative/path\""),
+            "cleaned: {cleaned}"
+        );
+    }
+
+    #[test]
+    fn reads_flowed_messages_back_into_paragraphs() {
+        let parsed = parse_message(
+            b"Content-Type: text/plain; charset=utf-8; format=flowed; delsp=yes\r\n\r\n\
+              A long line that was wrapped by the sender ends in a space \r\n\
+              and carries on here.\r\n\r\nNext paragraph.\r\n",
+        )
+        .unwrap();
+        let text = parsed.text.unwrap();
+        assert!(
+            text.contains("wrapped by the sender ends in a spaceand carries on here."),
+            "{text:?}"
+        );
+        assert!(text.contains("\nNext paragraph."), "{text:?}");
+        // Without the parameter every line break is kept.
+        let fixed = parse_message(
+            b"Content-Type: text/plain; charset=utf-8\r\n\r\nline one \r\nline two\r\n",
+        )
+        .unwrap();
+        let fixed = fixed.text.unwrap();
+        assert!(
+            fixed.contains("line one") && !fixed.contains("line one line two"),
+            "{fixed:?}"
+        );
+    }
+
+    #[test]
+    fn display_names_keep_no_bidirectional_controls() {
+        assert_eq!(display_name(" \u{202E} "), None);
+        let parsed = parse_message(
+            "From: \"PayPal \u{202E}ecivres\" <x@example.com>\r\n\
+             To: \"\u{2067}Ana\u{2069}\" <ana@example.com>\r\n\
+             Subject: Hi\r\n\r\nbody\r\n"
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.headers.from.unwrap().name.as_deref(),
+            Some("PayPal ecivres")
+        );
+        assert_eq!(parsed.headers.to[0].name.as_deref(), Some("Ana"));
+    }
+
+    #[test]
     fn sanitizing_html_keeps_css_but_removes_scripts() {
         let cleaned = sanitize_html(
             r#"<style>body { font-family: Georgia, serif; }</style><script>alert(1)</script><p>Mail</p>"#,
@@ -2819,6 +3325,59 @@ mod tests {
     }
 
     #[test]
+    fn text_goes_out_flowed() {
+        let text = "word ".repeat(40);
+        let text = text.trim_end();
+        let (_, raw) = build_message(&outgoing(text, None)).unwrap();
+        let message = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        let content_type = message.text_part(0).unwrap().content_type().unwrap();
+        assert_eq!(content_type.attribute("charset"), Some("utf-8"));
+        assert_eq!(content_type.attribute("format"), Some("flowed"));
+        assert_eq!(content_type.attribute("delsp"), Some("no"));
+        let written = String::from_utf8(raw.clone()).unwrap();
+        let (_, body) = written.split_once("\r\n\r\n").unwrap();
+        assert!(
+            written.contains("Content-Transfer-Encoding: 7bit\r\n"),
+            "{written}"
+        );
+        assert!(body.split("\r\n").all(|line| line.len() <= 72), "{body}");
+        assert_eq!(parse_message(&raw).unwrap().text.as_deref(), Some(text));
+
+        // Beyond ASCII it goes as 8bit, not quoted-printable (RFC 3676
+        // section 4.2).
+        let (_, raw) = build_message(&outgoing("Grüße aus Berlin", None)).unwrap();
+        let written = String::from_utf8(raw).unwrap();
+        assert!(
+            written.contains("Content-Transfer-Encoding: 8bit\r\n\r\nGrüße aus Berlin"),
+            "{written}"
+        );
+
+        // So does the text beside HTML.
+        let (_, raw) = build_message(&outgoing(text, Some("<p>rich</p>"))).unwrap();
+        let message = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        let content_type = message.text_part(0).unwrap().content_type().unwrap();
+        assert_eq!(content_type.attribute("format"), Some("flowed"));
+        let parsed = parse_message(&raw).unwrap();
+        assert_eq!(parsed.text.as_deref().map(str::trim_end), Some(text));
+    }
+
+    #[test]
+    fn a_line_too_long_for_smtp_goes_as_base64_and_reads_back() {
+        let text = "x".repeat(5000);
+        let (_, raw) = build_message(&outgoing(&text, None)).unwrap();
+        let written = String::from_utf8(raw.clone()).unwrap();
+        assert!(written.lines().all(|line| line.len() <= 998), "{written}");
+        assert_eq!(
+            parse_message(&raw)
+                .unwrap()
+                .text
+                .as_deref()
+                .map(str::trim_end),
+            Some(text.as_str())
+        );
+    }
+
+    #[test]
     fn html_body_builds_multipart_alternative() {
         let (_, raw) = build_message(&outgoing("plain", Some("<b>rich</b>"))).unwrap();
         let s = String::from_utf8_lossy(&raw);
@@ -2862,6 +3421,109 @@ mod tests {
         let (generated, raw) = build_message(&message).unwrap();
         assert_ne!(generated, "<bad\r\nBcc: injected@example.com>");
         assert!(!String::from_utf8_lossy(&raw).contains("Bcc: injected@example.com"));
+    }
+
+    #[test]
+    fn a_read_receipt_request_gives_one_clean_address() {
+        let parse = |value: &str| {
+            let raw = format!(
+                "From: a@example.org\r\nTo: b@example.org\r\nSubject: x\r\nDisposition-Notification-To: {value}\r\n\r\nbody\r\n"
+            );
+            parse_message(raw.as_bytes()).unwrap().headers.receipt_to
+        };
+        assert_eq!(parse("a@example.org").as_deref(), Some("a@example.org"));
+        assert_eq!(
+            parse("Anna Lee <anna@example.org>, other@example.org").as_deref(),
+            Some("anna@example.org")
+        );
+        assert_eq!(parse("not an address"), None);
+        assert_eq!(parse("a@b"), None);
+        assert_eq!(parse("<a@b@c.org>"), None);
+        assert_eq!(first_email("a b@example.org"), None);
+        let raw = "From: a@example.org\r\nSubject: x\r\n\r\nbody\r\n";
+        assert_eq!(
+            parse_message(raw.as_bytes()).unwrap().headers.receipt_to,
+            None
+        );
+    }
+
+    #[test]
+    fn received_importance_is_read_from_the_headers() {
+        let parse = |extra: &str| {
+            let raw = format!(
+                "From: a@example.org\r\nTo: b@example.org\r\nSubject: x\r\n{extra}\r\nbody\r\n"
+            );
+            parse_message(raw.as_bytes()).unwrap().headers.importance
+        };
+        assert_eq!(parse(""), 0);
+        assert_eq!(parse("Importance: High\r\n"), 1);
+        assert_eq!(parse("X-Priority: 1 (Highest)\r\n"), 1);
+        assert_eq!(parse("X-Priority: 2\r\n"), 1);
+        assert_eq!(parse("Importance: low\r\n"), 2);
+        assert_eq!(parse("X-Priority: 5 (Lowest)\r\n"), 2);
+        assert_eq!(parse("X-Priority: 3 (Normal)\r\n"), 0);
+        assert_eq!(parse("X-MSMail-Priority: High\r\n"), 1);
+        // `Importance` wins over `X-Priority`.
+        assert_eq!(parse("Importance: normal\r\nX-Priority: 1\r\n"), 0);
+        assert_eq!(MailImportance::High.code(), 1);
+        assert_eq!(MailImportance::Low.code(), 2);
+    }
+
+    #[test]
+    fn importance_is_written_and_read_back() {
+        assert!(MailImportance::Normal.headers().is_empty());
+        assert_eq!(MailImportance::parse(" HIGH "), MailImportance::High);
+        assert_eq!(MailImportance::parse("urgent"), MailImportance::Normal);
+        let raw = insert_headers(
+            b"Subject: x\r\n\r\nbody".to_vec(),
+            &MailImportance::High.headers(),
+        );
+        let text = String::from_utf8(raw).unwrap();
+        assert!(text.starts_with("Importance: high\r\nX-Priority: 1 (Highest)\r\n"));
+        assert_eq!(
+            MailImportance::from_headers(None, Some("1 (Highest)"), None),
+            MailImportance::High
+        );
+        assert_eq!(
+            MailImportance::from_headers(None, Some("5"), None),
+            MailImportance::Low
+        );
+        assert_eq!(
+            MailImportance::from_headers(Some("low"), Some("1"), None),
+            MailImportance::Low
+        );
+        assert_eq!(
+            MailImportance::from_headers(None, None, Some("High")),
+            MailImportance::High
+        );
+        assert_eq!(
+            MailImportance::from_headers(None, None, None),
+            MailImportance::Normal
+        );
+    }
+
+    #[test]
+    fn line_breaks_in_subject_names_and_reply_ids_cannot_add_headers() {
+        let mut message = outgoing("plain", None);
+        message.subject = "Hello\r\nBcc: injected@example.com";
+        let to = [Address {
+            name: Some("Eve\r\nBcc: injected@example.com".into()),
+            email: "eve@example.com".into(),
+        }];
+        message.to = &to;
+        message.in_reply_to = Some("<a@example.com>\r\nBcc: injected@example.com");
+        let references = vec!["<b@example.com>\r\nBcc: injected@example.com".to_string()];
+        message.references = &references;
+        // Either the builder refuses the input or it writes it without a
+        // line break; it must never write a header the person did not set.
+        if let Ok((_, raw)) = build_message(&message) {
+            let text = String::from_utf8_lossy(&raw);
+            let head = text.split("\r\n\r\n").next().unwrap_or_default();
+            assert!(
+                !head.lines().any(|l| l.trim_start().starts_with("Bcc:")),
+                "injected header in:\n{head}"
+            );
+        }
     }
 
     #[test]

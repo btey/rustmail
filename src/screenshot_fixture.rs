@@ -216,6 +216,7 @@ fixture_row!(EmailRow {
     starred,
     has_attachments,
     has_replied,
+    is_important,
     message_count,
     label_summary,
     labels,

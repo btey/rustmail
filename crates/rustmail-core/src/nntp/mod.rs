@@ -126,7 +126,7 @@ async fn actor(
         let wait = if more {
             Duration::from_secs(1)
         } else {
-            crate::sync::engine::configured_sync_interval(&ctx.db).await
+            crate::sync::engine::account_sync_interval(&ctx.db, config.id).await
         };
         tokio::select! {
             command = rx.recv() => match command {
@@ -226,10 +226,19 @@ async fn sync_folders(
                 let id = repo::folders::upsert_discovered(
                     &tx, account_id, name, None, None, true, none,
                 )?;
-                tx.execute(
+                let created = tx.execute(
                     "INSERT OR IGNORE INTO nntp_groups(folder_id) VALUES (?1)",
                     params![id],
                 )?;
+                if created == 1 {
+                    // Read marks of an imported .newsrc apply to a new group only.
+                    if let Some((_, ranges)) = client::parse_newsrc_marks(&settings.news_read_marks)
+                        .into_iter()
+                        .find(|(group, _)| group.eq_ignore_ascii_case(name))
+                    {
+                        repo::nntp::set_pending_read(&tx, id, &ranges)?;
+                    }
+                }
                 wanted.insert(name.clone());
                 folders.push(GroupFolder {
                     id,
@@ -407,6 +416,12 @@ async fn sync_group(
     outcome
         .threads
         .extend(expire(ctx, folder.id, stats.low).await?);
+    let folder_id = folder.id;
+    outcome.threads.extend(
+        ctx.db
+            .write(move |conn| repo::nntp::apply_pending_read(conn, folder_id))
+            .await?,
+    );
     Ok(outcome)
 }
 

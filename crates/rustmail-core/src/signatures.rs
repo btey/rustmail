@@ -7,6 +7,44 @@ use crate::{
 };
 
 pub const MAX_SIGNATURE_BYTES: usize = 32 * 1024;
+/// The largest signature picture (the picture itself, not its address).
+pub const MAX_SIGNATURE_PICTURE_BYTES: usize = 256 * 1024;
+
+/// A `data:` address for a picture file, or why it cannot be a signature
+/// picture. The type comes from the file's own bytes.
+pub fn picture_data_uri(bytes: &[u8]) -> std::result::Result<String, String> {
+    use base64::Engine;
+    let mime = crate::mime::sniff_image(bytes)
+        .ok_or_else(|| "The picture must be a PNG, JPEG, GIF or WebP file".to_owned())?;
+    if bytes.len() > MAX_SIGNATURE_PICTURE_BYTES {
+        return Err("The picture must be 256 KB or smaller".into());
+    }
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+/// The address itself when it is a picture this module made (or one like it),
+/// else `None`: only these are ever written into a message.
+pub fn checked_picture_uri(uri: &str) -> Option<&str> {
+    use base64::Engine;
+    let rest = uri.strip_prefix("data:")?;
+    let (mime, data) = rest.split_once(";base64,")?;
+    if !matches!(
+        mime,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+    ) {
+        return None;
+    }
+    if data.is_empty() || data.len() > MAX_SIGNATURE_PICTURE_BYTES * 4 / 3 + 8 {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    (crate::mime::sniff_image(&bytes) == Some(mime)).then_some(uri)
+}
 const MAX_SOURCE_VALUE_BYTES: usize = 1024;
 /// A signature command that has not finished by now is killed.
 pub const COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -201,6 +239,13 @@ impl Core {
                 "Use a signature name of 1–100 bytes and a body under 32 KiB".into(),
             ));
         }
+        signature.picture = signature.picture.trim().to_owned();
+        if !signature.picture.is_empty() && checked_picture_uri(&signature.picture).is_none() {
+            return Err(CoreError::Other(
+                "The signature picture must be a PNG, JPEG, GIF or WebP file of 256 KB or less"
+                    .into(),
+            ));
+        }
         // No active HTML, images or remote requests in signature settings.
         signature.html = ammonia::Builder::default()
             .rm_tags(&["img"])
@@ -314,9 +359,40 @@ mod tests {
             html: text_html("Zoë <me@example.org>\nEngineer"),
             source: Default::default(),
             source_value: String::new(),
+            picture: String::new(),
         };
         assert_eq!(plain_text(&s), "Zoë <me@example.org>\nEngineer");
         assert_eq!(insert("Body", ""), "Body");
+    }
+
+    #[test]
+    fn a_signature_picture_is_a_checked_embedded_picture_or_nothing() {
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+        let uri = picture_data_uri(&png).unwrap();
+        assert!(
+            uri.starts_with("data:image/png;base64,iVBORw0KGgo"),
+            "{uri}"
+        );
+        assert_eq!(checked_picture_uri(&uri), Some(uri.as_str()));
+        // Not a picture, too big, wrong type for its claim, remote, script.
+        assert!(picture_data_uri(b"<svg onload=x>").is_err());
+        let mut big = png.to_vec();
+        big.resize(MAX_SIGNATURE_PICTURE_BYTES + 1, 0);
+        assert!(picture_data_uri(&big).is_err());
+        assert_eq!(checked_picture_uri("https://track.example/p.png"), None);
+        assert_eq!(
+            checked_picture_uri("data:image/svg+xml;base64,PHN2Zz4="),
+            None
+        );
+        assert_eq!(
+            checked_picture_uri("data:image/jpeg;base64,iVBORw0KGgo="),
+            None
+        );
+        assert_eq!(
+            checked_picture_uri("data:image/png;base64,\"onerror=x"),
+            None
+        );
+        assert_eq!(checked_picture_uri("data:image/png;base64,"), None);
     }
 
     fn sig(source: SignatureSource, value: &str) -> Signature {
@@ -327,6 +403,7 @@ mod tests {
             html: String::new(),
             source,
             source_value: value.into(),
+            picture: String::new(),
         }
     }
 

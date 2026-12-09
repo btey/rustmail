@@ -15,15 +15,19 @@ use sha2::{Digest, Sha256};
 use std::{io, path::Path, sync::Arc, time::Duration};
 use tokio::{io::AsyncReadExt, runtime::Runtime, task::JoinHandle};
 
-/// The only request: show and focus the main window, optionally followed by
-/// the launcher's activation token so the compositor lets the window take
-/// focus.
+/// Show and focus the main window, optionally followed by the launcher's
+/// activation token so the compositor lets the window take focus.
 const SHOW: &str = "show";
+/// Show the window and open a new message for a `mailto:` link:
+/// `mailto <token or -> <link>`.
+const MAILTO: &str = "mailto";
+/// Longest `mailto:` link passed on.
+const MAX_LINK: usize = 8_192;
 /// Activation tokens are short opaque strings; bound what we accept.
 const MAX_TOKEN: usize = 512;
 /// Longer than any valid request, so a misbehaving client cannot make the
 /// owner buffer more.
-const MAX_REQUEST: u64 = (SHOW.len() + 1 + MAX_TOKEN + 1) as u64;
+const MAX_REQUEST: u64 = (MAILTO.len() + 1 + MAX_TOKEN + 1 + MAX_LINK + 1) as u64;
 /// How long the owner waits for a connected client to send its request.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long a later launch waits for a starting owner to accept requests.
@@ -45,12 +49,27 @@ pub(crate) enum Acquired {
 pub(crate) enum Request {
     /// Show the window, passing on the launcher's activation token.
     Show { activation_token: Option<String> },
+    /// Show the window and start a message from a `mailto:` link.
+    Mailto {
+        link: String,
+        activation_token: Option<String>,
+    },
     /// A sign-in launch: leave a running instance exactly as it is.
     Nothing,
 }
 
-/// Runs on a runtime worker thread with the forwarded activation token.
-type ShowCallback = Arc<dyn Fn(Option<String>) + Send + Sync>;
+/// What a later launch asked the running instance to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Launch {
+    Show(Option<String>),
+    Mailto {
+        link: String,
+        activation_token: Option<String>,
+    },
+}
+
+/// Runs on a runtime worker thread with the forwarded request.
+type ShowCallback = Arc<dyn Fn(Launch) + Send + Sync>;
 
 pub(crate) struct Primary {
     endpoint: imp::Endpoint,
@@ -64,7 +83,7 @@ impl Primary {
     pub(crate) fn serve(
         &mut self,
         runtime: &Runtime,
-        show: impl Fn(Option<String>) + Send + Sync + 'static,
+        show: impl Fn(Launch) + Send + Sync + 'static,
     ) {
         let show: ShowCallback = Arc::new(show);
         let _context = runtime.enter();
@@ -102,10 +121,18 @@ pub(crate) fn acquire(
                 server: None,
             }));
         }
-        let Request::Show { activation_token } = &request else {
-            return Ok(Acquired::Forwarded);
+        let message = match &request {
+            Request::Show { activation_token } => encode_show(activation_token.as_deref()),
+            Request::Mailto {
+                link,
+                activation_token,
+            } => match encode_mailto(link, activation_token.as_deref()) {
+                Some(message) => message,
+                // A link that cannot be passed on still shows the window.
+                None => encode_show(activation_token.as_deref()),
+            },
+            Request::Nothing => return Ok(Acquired::Forwarded),
         };
-        let message = encode_show(activation_token.as_deref());
         match runtime.block_on(imp::forward(data_dir, &message)) {
             Ok(()) => return Ok(Acquired::Forwarded),
             // The owner may have exited after the claim failed; claim again.
@@ -146,19 +173,45 @@ fn encode_show(activation_token: Option<&str>) -> Vec<u8> {
     }
 }
 
-/// `Some(token)` for a well-formed show request; anything else is ignored.
-fn parse_show(request: &[u8]) -> Option<Option<String>> {
+fn valid_link(link: &str) -> bool {
+    link.len() <= MAX_LINK
+        && crate::mailto::is_mailto(link)
+        && link.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+/// `None` when the link is not a plain `mailto:` link of a bounded size.
+fn encode_mailto(link: &str, activation_token: Option<&str>) -> Option<Vec<u8>> {
+    valid_link(link).then(|| {
+        let token = activation_token.filter(|token| valid_token(token)).unwrap_or("-");
+        format!("{MAILTO} {token} {link}\n").into_bytes()
+    })
+}
+
+/// A well-formed request; anything else is ignored.
+fn parse_request(request: &[u8]) -> Option<Launch> {
     let line = std::str::from_utf8(request).ok()?.strip_suffix('\n')?;
     match line.split_once(' ') {
-        None => (line == SHOW).then_some(None),
-        Some((SHOW, token)) => valid_token(token).then(|| Some(token.to_owned())),
+        None => (line == SHOW).then_some(Launch::Show(None)),
+        Some((SHOW, token)) => valid_token(token).then(|| Launch::Show(Some(token.to_owned()))),
+        Some((MAILTO, rest)) => {
+            let (token, link) = rest.split_once(' ')?;
+            let activation_token = match token {
+                "-" => None,
+                token if valid_token(token) => Some(token.to_owned()),
+                _ => return None,
+            };
+            valid_link(link).then(|| Launch::Mailto {
+                link: link.to_owned(),
+                activation_token,
+            })
+        }
         Some(_) => None,
     }
 }
 
-fn handle_request(request: Option<Vec<u8>>, show: &(dyn Fn(Option<String>) + Send + Sync)) {
-    if let Some(activation_token) = request.as_deref().and_then(parse_show) {
-        show(activation_token);
+fn handle_request(request: Option<Vec<u8>>, show: &(dyn Fn(Launch) + Send + Sync)) {
+    if let Some(launch) = request.as_deref().and_then(parse_request) {
+        show(launch);
     }
 }
 
@@ -437,15 +490,36 @@ mod tests {
             panic!("the first launch must own the profile");
         };
         let (shown_tx, shown_rx) = std::sync::mpsc::channel();
-        primary.serve(&runtime, move |token| shown_tx.send(token).unwrap());
+        primary.serve(&runtime, move |launch| shown_tx.send(launch).unwrap());
 
         assert!(matches!(
             acquire(&runtime, directory.path(), show(Some("launcher-token_1"))).unwrap(),
             Acquired::Forwarded
         ));
         assert_eq!(
-            shown_rx.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(),
-            Some("launcher-token_1")
+            shown_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Launch::Show(Some("launcher-token_1".to_owned()))
+        );
+
+        let link = "mailto:ann@example.com?subject=Hello%20there";
+        assert!(matches!(
+            acquire(
+                &runtime,
+                directory.path(),
+                Request::Mailto {
+                    link: link.into(),
+                    activation_token: None
+                }
+            )
+            .unwrap(),
+            Acquired::Forwarded
+        ));
+        assert_eq!(
+            shown_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Launch::Mailto {
+                link: link.into(),
+                activation_token: None
+            }
         );
 
         assert!(matches!(
@@ -481,15 +555,48 @@ mod tests {
     }
 
     #[test]
-    fn only_well_formed_show_requests_are_accepted() {
-        assert_eq!(parse_show(&encode_show(None)), Some(None));
+    fn only_well_formed_mailto_requests_are_accepted() {
+        let link = "mailto:a@example.com?subject=x";
         assert_eq!(
-            parse_show(&encode_show(Some("abc:123"))),
-            Some(Some("abc:123".to_owned()))
+            parse_request(&encode_mailto(link, Some("tok_1")).unwrap()),
+            Some(Launch::Mailto {
+                link: link.into(),
+                activation_token: Some("tok_1".into())
+            })
+        );
+        assert_eq!(
+            parse_request(&encode_mailto(link, None).unwrap()),
+            Some(Launch::Mailto {
+                link: link.into(),
+                activation_token: None
+            })
+        );
+        // Other schemes, spaces, line breaks and oversized links are not passed on.
+        assert!(encode_mailto("https://example.com", None).is_none());
+        assert!(encode_mailto("mailto:a b@example.com", None).is_none());
+        assert!(encode_mailto("mailto:a@example.com\nshow", None).is_none());
+        assert!(encode_mailto(&format!("mailto:{}", "a".repeat(MAX_LINK)), None).is_none());
+        for request in [
+            &b"mailto - https://example.com\n"[..],
+            b"mailto -\n",
+            b"mailto bad token mailto:a@example.com\n",
+            b"mailto - mailto:a b\n",
+        ] {
+            assert_eq!(parse_request(request), None, "{request:?}");
+        }
+        assert!(MAX_REQUEST as usize >= encode_mailto(&format!("mailto:{}", "a".repeat(MAX_LINK - 7)), Some(&"x".repeat(MAX_TOKEN))).unwrap().len());
+    }
+
+    #[test]
+    fn only_well_formed_show_requests_are_accepted() {
+        assert_eq!(parse_request(&encode_show(None)), Some(Launch::Show(None)));
+        assert_eq!(
+            parse_request(&encode_show(Some("abc:123"))),
+            Some(Launch::Show(Some("abc:123".to_owned())))
         );
         // Invalid tokens are dropped by the sender rather than the request.
-        assert_eq!(parse_show(&encode_show(Some("has space"))), Some(None));
-        assert_eq!(parse_show(&encode_show(Some(&"x".repeat(MAX_TOKEN + 1)))), Some(None));
+        assert_eq!(parse_request(&encode_show(Some("has space"))), Some(Launch::Show(None)));
+        assert_eq!(parse_request(&encode_show(Some(&"x".repeat(MAX_TOKEN + 1)))), Some(Launch::Show(None)));
 
         for request in [
             &b"quit\n"[..],
@@ -500,7 +607,7 @@ mod tests {
             b"shows\n",
             b"show \xff\n",
         ] {
-            assert_eq!(parse_show(request), None, "{request:?}");
+            assert_eq!(parse_request(request), None, "{request:?}");
         }
         assert!(MAX_REQUEST as usize >= encode_show(Some(&"x".repeat(MAX_TOKEN))).len());
     }

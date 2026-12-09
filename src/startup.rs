@@ -67,6 +67,8 @@ pub(crate) struct WarmStartMessage {
     #[serde(default)]
     pub(crate) has_replied: bool,
     #[serde(default)]
+    pub(crate) is_important: bool,
+    #[serde(default)]
     pub(crate) labels: Vec<i64>,
     pub(crate) sender_verification: String,
 }
@@ -93,6 +95,7 @@ impl From<&mail::MailMessage> for WarmStartMessage {
             has_attachments: message.has_attachments,
             message_count: message.message_count,
             has_replied: message.has_replied,
+            is_important: message.is_important,
             labels: message.labels.clone(),
             sender_verification: message.sender_verification.clone(),
         }
@@ -123,6 +126,9 @@ impl From<WarmStartMessage> for mail::MailMessage {
             has_attachments: message.has_attachments,
             message_count: message.message_count.max(1),
             has_replied: message.has_replied,
+            is_important: message.is_important,
+            receipt_to: String::new(),
+            invitation: None,
             is_outgoing: false,
             labels: message.labels,
             html: None,
@@ -530,11 +536,17 @@ pub(crate) struct PendingCoreUpdates {
     pub(crate) tasks_changed: bool,
     pub(crate) task_mail_sent: Option<TaskSentUpdate>,
     pub(crate) task_replies: Vec<TaskReplyUpdate>,
+    /// Fresh inbox mail to announce on the desktop (already filtered by the
+    /// notification settings).
+    pub(crate) new_mail: Vec<rustmail_core::new_mail::NewMailNotice>,
 }
 
 /// Most replies announced per drain; a burst beyond this is still noted in
 /// each task's activity, just not announced one by one.
 const MAX_PENDING_TASK_REPLIES: usize = 8;
+
+/// Most new-mail notices kept between two drains.
+const MAX_PENDING_NEW_MAIL: usize = 50;
 
 /// What the "Sent and linked" card reports about a delivered task mail.
 pub(crate) struct TaskSentUpdate {
@@ -579,6 +591,7 @@ pub(crate) async fn load_startup_snapshot(
     preferred_scope: Scope,
     metrics: &StartupMetrics,
 ) -> Result<StartupSnapshot, String> {
+    crate::spelling::set_paths(paths.dictionaries_dir(), paths.personal_dictionary_file());
     let core = CoreMailSource::start(paths, credentials, oauth_redirects).await?;
     metrics.emit("core_opened", serde_json::Value::Null);
     let (mail, configs, settings) = tokio::join!(
@@ -803,6 +816,19 @@ pub(crate) fn spawn_core_event_listener(
                     }
                     true
                 }
+                Ok(CoreEvent::MailNew { thread_ids, .. }) => {
+                    let notices = core.new_mail_notices(thread_ids).await;
+                    if notices.is_empty() {
+                        false
+                    } else {
+                        let mut pending = pending
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let room = MAX_PENDING_NEW_MAIL.saturating_sub(pending.new_mail.len());
+                        pending.new_mail.extend(notices.into_iter().take(room));
+                        true
+                    }
+                }
                 Ok(CoreEvent::ContactsUpdated { .. }) => {
                     pending
                         .lock()
@@ -878,6 +904,30 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     app.global::<crate::WindowChrome>()
         .set_reverse_scroll(settings.reverse_scroll);
     crate::window_chrome::set_reverse_scroll(settings.reverse_scroll);
+    app.global::<crate::MotionSettings>()
+        .set_enabled(!settings.reduce_motion);
+    app.global::<crate::WindowChrome>()
+        .set_reduce_motion(settings.reduce_motion);
+    app.global::<crate::WindowChrome>()
+        .set_conversation_view(settings.conversation_view);
+    app.global::<crate::WindowChrome>()
+        .set_spelling_enabled(settings.spelling_enabled);
+    crate::spelling::set_enabled(settings.spelling_enabled);
+    crate::spelling::set_languages(&settings.spelling_languages);
+    app.global::<crate::WindowChrome>()
+        .set_spelling_languages(settings.spelling_languages.clone().into());
+    app.global::<crate::WindowChrome>()
+        .set_spelling_installed(crate::spelling::installed_text().into());
+    crate::ai_controller::apply_settings(app, settings);
+    app.global::<crate::WindowChrome>()
+        .set_send_plain_text(settings.send_plain_text);
+    app.global::<crate::WindowChrome>()
+        .set_text_size(settings.text_size.clone().into());
+    crate::date_style::set(&settings.date_order, &settings.clock_format, settings.clock_12h);
+    app.global::<crate::WindowChrome>()
+        .set_date_order(settings.date_order.clone().into());
+    app.global::<crate::WindowChrome>()
+        .set_clock_format(settings.clock_format.clone().into());
     app.global::<crate::WindowChrome>()
         .set_cross_account_drop_moves(settings.cross_account_drop_moves);
     app.set_show_avatars(settings.show_avatars);
@@ -1262,6 +1312,9 @@ mod warm_start_tests {
             has_attachments: false,
             message_count: 2,
             has_replied: true,
+            is_important: false,
+            receipt_to: String::new(),
+            invitation: None,
             is_outgoing: false,
             labels: Vec::new(),
             html: Some("<p>body must not enter warm cache</p>".into()),

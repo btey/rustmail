@@ -7,7 +7,7 @@
 //! pending-action queue remain provider-neutral and fully offline-first.
 
 use super::engine::{
-    PriorityFetchCmd, SyncCmd, SyncCtx, configured_sync_interval, emit_sync_status, set_state,
+    PriorityFetchCmd, SyncCmd, SyncCtx, account_sync_interval, emit_sync_status, set_state,
     set_state_error,
 };
 use crate::db::repo::{self, messages::NewMessage};
@@ -1752,6 +1752,7 @@ async fn store_resources(
                         is_draft,
                         is_outgoing,
                         is_automated: resource.headers.is_automated,
+                        importance: resource.headers.importance,
                         has_attachments: resource.has_attachments,
                         size: resource.size,
                         snippet: resource.snippet.clone(),
@@ -2817,6 +2818,11 @@ async fn prepare_draft(
     let raw =
         crate::mail_security::protect_draft(&ctx.db, config.id, draft_id, raw, security_recipients)
             .await?;
+    let importance = ctx
+        .db
+        .read(move |conn| repo::messages::draft_importance(conn, draft_id))
+        .await?;
+    let raw = crate::mime::insert_headers(raw, &importance.headers());
     let bare_message_id = message_id.trim_matches(['<', '>']).to_owned();
     if stored_message_id.as_deref() != Some(bare_message_id.as_str()) {
         let stable_id = bare_message_id.clone();
@@ -2838,28 +2844,15 @@ async fn prepare_draft(
     })
 }
 
+/// The same guess as the other backends make (a forwarded message is a
+/// `.eml`, which is `message/rfc822`).
 fn mime_guess(filename: &str) -> String {
-    match filename
-        .rsplit('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "pdf" => "application/pdf",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "txt" | "md" | "log" => "text/plain",
-        "csv" => "text/csv",
-        "json" => "application/json",
-        "zip" => "application/zip",
-        "ics" => "text/calendar",
-        _ => "application/octet-stream",
-    }
-    .to_owned()
+    crate::queue::mime_guess_from_name(filename)
+}
+
+#[cfg(test)]
+pub(crate) fn mime_guess_for_tests(filename: &str) -> String {
+    mime_guess(filename)
 }
 
 async fn save_remote_draft(
@@ -3451,6 +3444,10 @@ async fn apply_action(
         return Ok(());
     };
 
+    // Set when only some messages of a conversation changed: Gmail then acts
+    // on the message, not on the whole conversation.
+    let message_only = action.payload["messageOnly"].as_bool() == Some(true);
+    let provider_thread_id = provider_thread_id.filter(|_| !message_only);
     let mut add = Vec::<String>::new();
     let mut remove = Vec::<String>::new();
     match action.kind.as_str() {
@@ -3770,7 +3767,7 @@ async fn run_actor(
                     let _ = waiter.send(Ok(()));
                 }
                 let delay = if backfill_done {
-                    configured_sync_interval(&ctx.db).await
+                    account_sync_interval(&ctx.db, config.id).await
                 } else {
                     BACKFILL_INTERVAL
                 };

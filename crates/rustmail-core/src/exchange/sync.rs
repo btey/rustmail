@@ -166,7 +166,7 @@ async fn actor(
                 finish_waiters(&mut waiters, Err(message));
             }
         }
-        let configured = crate::sync::engine::configured_sync_interval(&ctx.db).await;
+        let configured = crate::sync::engine::account_sync_interval(&ctx.db, config.id).await;
         let watching = ctx.mail_watching.load(std::sync::atomic::Ordering::Relaxed);
         let override_ms = POLL_OVERRIDE_MS.load(std::sync::atomic::Ordering::Relaxed);
         let wait = if more {
@@ -1321,6 +1321,11 @@ fn mime_from_json(message: &GraphMessage, value: &serde_json::Value, note: &str)
     if !cc.is_empty() {
         out.push_str(&format!("Cc: {cc}\r\n"));
     }
+    if let Some(importance) = value["importance"].as_str() {
+        for (name, text) in crate::mime::MailImportance::parse(importance).headers() {
+            out.push_str(&format!("{name}: {text}\r\n"));
+        }
+    }
     let when = value["sentDateTime"]
         .as_str()
         .or_else(|| value["receivedDateTime"].as_str())
@@ -2029,6 +2034,41 @@ async fn body_actor(ctx: SyncCtx, mut rx: mpsc::Receiver<PriorityFetchCmd>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_made_from_graph_json_keeps_its_importance() {
+        let message = GraphMessage {
+            id: "m1".into(),
+            internet_message_id: None,
+            subject: "Urgent".into(),
+            is_read: false,
+            is_draft: false,
+            flagged: false,
+            flag_complete: false,
+            categories: Vec::new(),
+            received_ms: None,
+            flag_due_ms: None,
+            has_attachments: false,
+            parent_folder_id: None,
+        };
+        let raw = |importance: &str| {
+            let value = serde_json::json!({
+                "subject": "Urgent",
+                "importance": importance,
+                "body": {"contentType": "text", "content": "now"},
+            });
+            mime_from_json(&message, &value, "note")
+        };
+        let importance = |bytes: Vec<u8>| {
+            crate::mime::parse_message(&bytes)
+                .unwrap()
+                .headers
+                .importance
+        };
+        assert_eq!(importance(raw("high")), 1);
+        assert_eq!(importance(raw("low")), 2);
+        assert_eq!(importance(raw("normal")), 0);
+    }
 
     #[test]
     fn the_mail_poll_is_a_minute_backs_off_and_never_beats_the_normal_cadence_when_unwatched() {

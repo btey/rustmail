@@ -13,6 +13,7 @@ import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { LoadingSkeletonBlock } from "../components/loading-skeleton.slint";
 import { LinkedTaskBanner } from "../components/linked-task-banner.slint";
 import { RenderingInfoDialog } from "../dialogs/rendering-info-dialog.slint";
+import { AiUi, TranslateDialog } from "../components/ai-ui.slint";
 import { TypeScale } from "../typography.slint";
 import { AppTheme, LayoutMetrics, MailIconPalette, MotionSettings } from "../design-system.slint";
 import { MessageColors } from "../message-colors.slint";
@@ -525,6 +526,7 @@ export component MailReadingPane inherits Rectangle {
     in property <int> next-email-id: -1;
     in property <bool> selected_starred: false;
     in property <bool> selected_unread: false;
+    in property <bool> selected_important: false;
     in property <bool> selected_is_draft: false;
     in property <bool> trash_view: false;
     callback request_empty_trash();
@@ -543,11 +545,15 @@ export component MailReadingPane inherits Rectangle {
         { id: "reply", title: @tr("Reply"), icon: @image-url("../icons/lucide/outline/reply.svg") },
         { id: "reply_all", title: @tr("Reply all"), icon: @image-url("../icons/lucide/outline/reply-all.svg") },
         { id: "forward", title: @tr("Forward"), icon: @image-url("../icons/lucide/outline/forward.svg") },
+        { id: "forward_attachment", title: @tr("Forward as attachment"), icon: @image-url("../icons/lucide/outline/forward.svg") },
         { id: "star", title: root.selected_starred ? @tr("Remove star") : @tr("Star message"), icon: root.selected_starred ? @image-url("../icons/lucide/filled/star.svg") : @image-url("../icons/lucide/outline/star.svg") },
         { id: "labels", title: @tr("Manage labels"), icon: root.selected-account-uses-labels ? @image-url("../icons/lucide/filled/tag.svg") : @image-url("../icons/lucide/filled/file-directory.svg") },
         { id: "openpgp", title: @tr("Decrypt / verify OpenPGP"), icon: @image-url("../icons/lucide/outline/lock.svg") },
         { id: "print", title: @tr("Print message"), icon: @image-url("../icons/lucide/outline/printer.svg") },
         { id: "browser", title: @tr("Open in browser"), icon: @image-url("../icons/lucide/outline/browser.svg") },
+        { id: "translate", title: @tr("Translate…"), icon: @image-url("../icons/lucide/outline/browser.svg") },
+        { id: "summarize", title: @tr("Summarize conversation…"), icon: @image-url("../icons/lucide/outline/file.svg") },
+        { id: "block_sender", title: @tr("Block sender"), icon: @image-url("../icons/lucide/outline/alert.svg") },
         { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
         { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
         { id: "plain_text", title: root.text_mode ? @tr("Show rendered message") : @tr("View plain text"), icon: root.text_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/file.svg") },
@@ -564,10 +570,14 @@ export component MailReadingPane inherits Rectangle {
         { id: "reply", title: @tr("Reply"), icon: @image-url("../icons/lucide/outline/reply.svg") },
         { id: "reply_all", title: @tr("Reply all"), icon: @image-url("../icons/lucide/outline/reply-all.svg") },
         { id: "forward", title: @tr("Forward"), icon: @image-url("../icons/lucide/outline/forward.svg") },
+        { id: "forward_attachment", title: @tr("Forward as attachment"), icon: @image-url("../icons/lucide/outline/forward.svg") },
         { id: "star", title: root.selected_starred ? @tr("Remove star") : @tr("Star message"), icon: root.selected_starred ? @image-url("../icons/lucide/filled/star.svg") : @image-url("../icons/lucide/outline/star.svg") },
         { id: "labels", title: @tr("Manage labels"), icon: root.selected-account-uses-labels ? @image-url("../icons/lucide/filled/tag.svg") : @image-url("../icons/lucide/filled/file-directory.svg") },
         { id: "openpgp", title: @tr("Decrypt / verify OpenPGP"), icon: @image-url("../icons/lucide/outline/lock.svg") },
         { id: "browser", title: @tr("Open in browser"), icon: @image-url("../icons/lucide/outline/browser.svg") },
+        { id: "translate", title: @tr("Translate…"), icon: @image-url("../icons/lucide/outline/browser.svg") },
+        { id: "summarize", title: @tr("Summarize conversation…"), icon: @image-url("../icons/lucide/outline/file.svg") },
+        { id: "block_sender", title: @tr("Block sender"), icon: @image-url("../icons/lucide/outline/alert.svg") },
         { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
         { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
         { id: "plain_text", title: root.text_mode ? @tr("Show rendered message") : @tr("View plain text"), icon: root.text_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/file.svg") },
@@ -703,6 +713,7 @@ export component MailReadingPane inherits Rectangle {
     callback close_preview();
     callback print_message();
     callback open_message_in_browser();
+    callback block_sender();
     callback open_email_link(string);
     callback copy_email_status(string);
     callback email-pointer-event(float, float, string, bool, bool, bool, bool);
@@ -807,7 +818,7 @@ export component MailReadingPane inherits Rectangle {
                 }
         }
     }
-    private property <string> display-subject: root.selected_subject == "" ? @tr("(No subject)") : root.selected_subject;
+    private property <string> display-subject: (root.selected_important ? "! " : "") + (root.selected_subject == "" ? @tr("(No subject)") : root.selected_subject);
     private property <bool> label-editor-open: false;
     private property <string> label-search-query: "";
     private property <int> label-editor-id: -1;
@@ -1203,7 +1214,7 @@ export component MailReadingPane inherits Rectangle {
                                         ? root.message-action-menu
                                         : root.message-action-menu-no-print;
                                 activated(action) => {
-                                    if action == "edit_draft" || action == "reply" || action == "reply_all" || action == "forward" {
+                                    if action == "edit_draft" || action == "reply" || action == "reply_all" || action == "forward" || action == "forward_attachment" {
                                         root.compose_message_action(action);
                                     } else if action == "star" {
                                         root.message_action(root.selected_starred ? "unstar" : "star");
@@ -1217,6 +1228,21 @@ export component MailReadingPane inherits Rectangle {
                                         root.print_message();
                                     } else if action == "browser" {
                                         root.open_message_in_browser();
+                                    } else if action == "summarize" {
+                                        AiUi.mode = "summary";
+                                        AiUi.translation = "";
+                                        AiUi.translate-error = "";
+                                        AiUi.translate-open = true;
+                                        AiUi.summarize();
+                                    } else if action == "translate" {
+                                        AiUi.mode = "translate";
+                                        AiUi.source-text = root.selected_plain_text;
+                                        AiUi.translation = "";
+                                        AiUi.translate-error = "";
+                                        AiUi.translate-open = true;
+                                        AiUi.translate();
+                                    } else if action == "block_sender" {
+                                        root.block_sender();
                                     } else if action == "rendering_info" {
                                         root.rendering_info_open = true;
                                     } else if action == "source" {
@@ -1253,24 +1279,36 @@ export component MailReadingPane inherits Rectangle {
                             enabled: MotionSettings.enabled && root.content-reveal > 0;
                         }
 
-                        Text {
-                            // The two navigation panes and separators occupy
-                            // 622px; the reading pane adds 24px padding on
-                            // each side. Referencing the window avoids a
-                            // preferred-size loop while still giving wrapping
-                            // a real width to measure against.
-                            width: root.compact ? max(0px, root.window-width - 24px)
-                                : root.full-width ? max(0px, root.window-width - 48px)
-                                : max(0px, root.window-width - 734px);
-                            // Up to three lines; longer subjects end in an ellipsis.
-                            height: min(self.preferred-height, 3 * (self.font-metrics.ascent - self.font-metrics.descent));
-                            text: root.display-subject;
-                            color: root.title-color;
-                            font-size: root.compact ? TypeScale.title-small : TypeScale.title;
-                            font-weight: 600;
-                            letter-spacing: -0.3px;
-                            wrap: word-wrap;
-                            overflow: elide;
+                        // Double-click copies the subject.
+                        Rectangle {
+                            width: subject-text.width;
+                            height: subject-text.height;
+                            subject-text := Text {
+                                // The two navigation panes and separators occupy
+                                // 622px; the reading pane adds 24px padding on
+                                // each side. Referencing the window avoids a
+                                // preferred-size loop while still giving wrapping
+                                // a real width to measure against.
+                                width: root.compact ? max(0px, root.window-width - 24px)
+                                    : root.full-width ? max(0px, root.window-width - 48px)
+                                    : max(0px, root.window-width - 734px);
+                                // Up to three lines; longer subjects end in an ellipsis.
+                                height: min(self.preferred-height, 3 * (self.font-metrics.ascent - self.font-metrics.descent));
+                                text: root.display-subject;
+                                color: root.title-color;
+                                font-size: root.compact ? TypeScale.title-small : TypeScale.title;
+                                font-weight: 600;
+                                letter-spacing: -0.3px;
+                                wrap: word-wrap;
+                                overflow: elide;
+                            }
+                            TouchArea {
+                                double-clicked => {
+                                    clipboard-source.text = root.selected_subject;
+                                    clipboard-source.select-all();
+                                    clipboard-source.copy();
+                                }
+                            }
                         }
 
                         Rectangle { height: 8px; }
@@ -1470,6 +1508,54 @@ export component MailReadingPane inherits Rectangle {
                                         height: root.compact ? 44px : 32px; padding: 0px; spacing: 8px;
                                         Text { text: @tr("Loading message…"); color: root.secondary-text; vertical-alignment: center; horizontal-stretch: 1; }
                                         ReaderControl { compact: root.compact; interactive: true; icon: @image-url("../icons/lucide/outline/sync.svg"); tooltip-text: @tr("Reload message"); clicked => { EmailReader.ensure-body(EmailReader.message-id); } }
+                                    }
+                                    if EmailReader.invite-event-id > 0 && !EmailReader.body-pending : HorizontalBox {
+                                        height: root.compact ? 52px : 36px; padding: 0px; spacing: 6px;
+                                        Text {
+                                            text: @tr("Invitation") + ": " + (EmailReader.invite-title != "" ? EmailReader.invite-title : @tr("(no title)"))
+                                                + (EmailReader.invite-when != "" ? "  ·  " + EmailReader.invite-when : "")
+                                                + (EmailReader.invite-place != "" ? "  ·  " + EmailReader.invite-place : "");
+                                            overflow: elide; color: root.secondary-text; vertical-alignment: center; horizontal-stretch: 1;
+                                            accessible-label: self.text;
+                                        }
+                                        Button {
+                                            height: 26px;
+                                            width: max(72px, self.content-width + 20px);
+                                            enabled: !EmailReader.invite-busy;
+                                            selected: EmailReader.invite-answer == "accepted";
+                                            text: @tr("Accept");
+                                            clicked => { EmailReader.answer-invite("accepted"); }
+                                        }
+                                        Button {
+                                            height: 26px;
+                                            width: max(72px, self.content-width + 20px);
+                                            enabled: !EmailReader.invite-busy;
+                                            selected: EmailReader.invite-answer == "tentative";
+                                            text: @tr("Maybe");
+                                            clicked => { EmailReader.answer-invite("tentative"); }
+                                        }
+                                        Button {
+                                            height: 26px;
+                                            width: max(72px, self.content-width + 20px);
+                                            enabled: !EmailReader.invite-busy;
+                                            selected: EmailReader.invite-answer == "declined";
+                                            text: @tr("Decline");
+                                            clicked => { EmailReader.answer-invite("declined"); }
+                                        }
+                                    }
+                                    if EmailReader.receipt-to != "" && !EmailReader.body-pending : HorizontalBox {
+                                        height: root.compact ? 44px : 32px; padding: 0px; spacing: 8px;
+                                        Text {
+                                            text: @tr("The sender asked for a read receipt.");
+                                            overflow: elide; color: root.secondary-text; vertical-alignment: center; horizontal-stretch: 1;
+                                        }
+                                        Button {
+                                            height: 26px;
+                                            width: max(120px, self.content-width + 28px);
+                                            enabled: !EmailReader.receipt-busy && EmailReader.receipt-message-id > 0;
+                                            text: EmailReader.receipt-busy ? @tr("Sending…") : @tr("Send receipt");
+                                            clicked => { EmailReader.send-receipt(EmailReader.receipt-message-id); }
+                                        }
                                     }
                                     if EmailReader.stub-kind != "" && !EmailReader.body-pending : HorizontalBox {
                                         height: root.compact ? 44px : 32px; padding: 0px; spacing: 8px;
@@ -1788,6 +1874,18 @@ export component MailReadingPane inherits Rectangle {
                                         MenuItem { title: @tr("Copy formatted selection"); enabled: root.has_selection; activated => { EmailReader.command("copy-rich"); } }
                                         MenuItem { title: @tr("Caret browsing"); checkable: true; checked: EmailReader.caret-mode; activated => { EmailReader.caret-mode = !EmailReader.caret-mode; } }
                                         MenuItem { title: @tr("Show original colors"); checkable: true; checked: MessageColors.original; activated => { MessageColors.original = !MessageColors.original; } }
+                                        MenuItem {
+                                            title: @tr("Translate selected text…");
+                                            enabled: root.has_selection && root.selected_text != "";
+                                            activated => {
+                                                AiUi.mode = "translate";
+                                                AiUi.source-text = root.selected_text;
+                                                AiUi.translation = "";
+                                                AiUi.translate-error = "";
+                                                AiUi.translate-open = true;
+                                                AiUi.translate();
+                                            }
+                                        }
                                         MenuItem {
                                             title: @tr("Copy selected text");
                                             enabled: root.has_selection;
@@ -2242,6 +2340,14 @@ export component MailReadingPane inherits Rectangle {
                             }
                         }
                     }
+                }
+
+                TranslateDialog {
+                    compact: root.compact;
+                    x: 0px;
+                    y: 0px;
+                    width: root.width;
+                    height: root.height;
                 }
 
                 RenderingInfoDialog {

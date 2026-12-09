@@ -19,6 +19,35 @@ export global WindowChrome {
     // Reverse the vertical scroll direction in the whole window (a setting).
     in-out property <bool> reverse-scroll: false;
     callback save-reverse-scroll(bool);
+    // Turn off animations and transitions (a setting; the host mirrors it
+    // into `MotionSettings.enabled`).
+    in-out property <bool> reduce-motion: false;
+    callback save-reduce-motion(bool);
+    // Group replies with the messages they answer (on), or list and act on
+    // each message on its own (off).
+    in-out property <bool> conversation-view: true;
+    callback save-conversation-view(bool);
+    // Underline misspelled words in the composer (needs Hunspell dictionaries
+    // on the computer).
+    in-out property <bool> spelling-enabled: true;
+    callback save-spelling-enabled(bool);
+    // Dictionary names to check in, separated by commas (empty = the system's
+    // languages), and the dictionaries found on this computer.
+    in-out property <string> spelling-languages: "";
+    in-out property <string> spelling-installed: "";
+    callback save-spelling-languages(string);
+    // Send messages as plain text only (no HTML part).
+    in-out property <bool> send-plain-text: false;
+    callback save-send-plain-text(bool);
+    // Interface text size: "system", "medium" (11 pt) or "large" (12 pt). The
+    // window's default font size follows it; the host mirrors the setting.
+    in-out property <string> text-size: "system";
+    callback save-text-size(string);
+    // How dates are written: "system" (the locale's), "mdy", "dmy" or "ymd";
+    // and the clock: "system", "24h" or "12h".
+    in-out property <string> date-order: "system";
+    in-out property <string> clock-format: "system";
+    callback save-date-style(string, string);
     // Dropping mail on a folder of a local account moves it instead of copying
     // it (a setting).
     in-out property <bool> cross-account-drop-moves: false;

@@ -158,6 +158,25 @@ ALTER TABLE calendar_events ADD COLUMN reminder_minutes INTEGER
 -- on its way is not lost.
 ALTER TABLE calendar_events ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Exchange ActiveSync calendars use the shared calendar task.
+CREATE TABLE caldav_config_v3 (
+  account_id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL
+    CHECK (kind IN ('google','generic','microsoft','exchange','activesync')),
+  base_url TEXT NOT NULL,
+  username TEXT,
+  principal_url TEXT,
+  home_set_url TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  last_error TEXT
+);
+INSERT INTO caldav_config_v3
+  SELECT account_id, kind, base_url, username, principal_url, home_set_url, enabled, last_error
+  FROM caldav_config;
+DROP TABLE caldav_config;
+ALTER TABLE caldav_config_v3 RENAME TO caldav_config;
+"#,
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -221,7 +240,7 @@ mod tests {
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            4
+            5
         );
         let violations = conn
             .prepare("PRAGMA foreign_key_check")

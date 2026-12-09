@@ -419,6 +419,63 @@ fn import_account_backup_document(
             {
                 settings.monochrome_sidebar_icons = enabled;
             }
+            if let Some(order) = preferences
+                .get("dateOrder")
+                .and_then(|value| value.as_str())
+                .filter(|value| ["system", "mdy", "dmy", "ymd"].contains(value))
+            {
+                settings.date_order = order.to_owned();
+            }
+            if let Some(enabled) = preferences
+                .get("clock12h")
+                .and_then(|value| value.as_bool())
+            {
+                settings.clock_12h = enabled;
+            }
+            if let Some(format) = preferences
+                .get("clockFormat")
+                .and_then(|value| value.as_str())
+                .filter(|value| ["system", "24h", "12h"].contains(value))
+            {
+                settings.clock_format = format.to_owned();
+            }
+            if let Some(size) = preferences
+                .get("textSize")
+                .and_then(|value| value.as_str())
+                .filter(|value| ["system", "medium", "large"].contains(value))
+            {
+                settings.text_size = size.to_owned();
+            }
+            if let Some(enabled) = preferences
+                .get("conversationView")
+                .and_then(|value| value.as_bool())
+            {
+                settings.conversation_view = enabled;
+            }
+            if let Some(enabled) = preferences
+                .get("spellingEnabled")
+                .and_then(|value| value.as_bool())
+            {
+                settings.spelling_enabled = enabled;
+            }
+            if let Some(languages) = preferences
+                .get("spellingLanguages")
+                .and_then(|value| value.as_str())
+            {
+                settings.spelling_languages = languages.chars().take(200).collect();
+            }
+            if let Some(enabled) = preferences
+                .get("sendPlainText")
+                .and_then(|value| value.as_bool())
+            {
+                settings.send_plain_text = enabled;
+            }
+            if let Some(enabled) = preferences
+                .get("reduceMotion")
+                .and_then(|value| value.as_bool())
+            {
+                settings.reduce_motion = enabled;
+            }
             if let Some(enabled) = preferences
                 .get("reverseScroll")
                 .and_then(|value| value.as_bool())
@@ -630,6 +687,24 @@ fn import_account_backup_document(
             app.global::<crate::WindowChrome>()
                 .set_reverse_scroll(settings.reverse_scroll);
             crate::window_chrome::set_reverse_scroll(settings.reverse_scroll);
+            app.global::<crate::MotionSettings>()
+                .set_enabled(!settings.reduce_motion);
+            app.global::<crate::WindowChrome>()
+                .set_reduce_motion(settings.reduce_motion);
+            app.global::<crate::WindowChrome>()
+                .set_conversation_view(settings.conversation_view);
+            if let Some(core) = state.borrow().core.clone()
+                && core.set_grouping(settings.mail_grouping())
+            {
+                let _ = refresh_from_source(app, state, runtime, false, &[]);
+            }
+            app.global::<crate::WindowChrome>()
+                .set_text_size(settings.text_size.clone().into());
+            crate::date_style::set(&settings.date_order, &settings.clock_format, settings.clock_12h);
+            app.global::<crate::WindowChrome>()
+                .set_date_order(settings.date_order.clone().into());
+            app.global::<crate::WindowChrome>()
+                .set_clock_format(settings.clock_format.clone().into());
             app.global::<crate::WindowChrome>()
                 .set_cross_account_drop_moves(settings.cross_account_drop_moves);
             app.global::<MessageColors>()
@@ -885,6 +960,15 @@ pub(super) fn register_data_management_callbacks(
                     "workspaceListPaneWidth": settings.workspace_list_pane_width,
                     "monochromeSidebarIcons": settings.monochrome_sidebar_icons,
                     "reverseScroll": settings.reverse_scroll,
+                    "conversationView": settings.conversation_view,
+                    "spellingEnabled": settings.spelling_enabled,
+                    "spellingLanguages": settings.spelling_languages,
+                    "sendPlainText": settings.send_plain_text,
+                    "reduceMotion": settings.reduce_motion,
+                    "textSize": settings.text_size,
+                    "dateOrder": settings.date_order,
+                    "clock12h": settings.clock_12h,
+                    "clockFormat": settings.clock_format,
                     "crossAccountDropMoves": settings.cross_account_drop_moves,
                     "language": settings.language,
                     "calendarWeekStart": settings.calendar_week_start,
@@ -1555,6 +1639,21 @@ pub(super) fn register_data_management_callbacks(
                     app.set_monochrome_sidebar_icons(false);
                     app.global::<crate::WindowChrome>().set_reverse_scroll(false);
                     crate::window_chrome::set_reverse_scroll(false);
+                    app.global::<crate::MotionSettings>().set_enabled(true);
+                    app.global::<crate::WindowChrome>().set_reduce_motion(false);
+                    app.global::<crate::WindowChrome>().set_conversation_view(true);
+                    app.global::<crate::WindowChrome>().set_spelling_enabled(true);
+                    crate::spelling::set_enabled(true);
+                    crate::spelling::set_languages("");
+                    app.global::<crate::WindowChrome>().set_spelling_languages("".into());
+                    app.global::<crate::WindowChrome>().set_send_plain_text(false);
+                    if let Some(core) = data_reset_state.borrow().core.clone() {
+                        core.set_grouping(rustmail_core::models::MailGrouping::Conversations);
+                    }
+                    app.global::<crate::WindowChrome>().set_text_size("system".into());
+                    crate::date_style::set("system", "system", false);
+                    app.global::<crate::WindowChrome>().set_date_order("system".into());
+                    app.global::<crate::WindowChrome>().set_clock_format("system".into());
                     app.global::<crate::WindowChrome>()
                         .set_cross_account_drop_moves(false);
                     app.set_show_avatars(true);

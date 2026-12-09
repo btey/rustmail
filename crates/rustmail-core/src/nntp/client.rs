@@ -118,11 +118,121 @@ pub fn parse_group_list(text: &str) -> (Vec<String>, Vec<String>) {
     (valid, invalid)
 }
 
-/// The groups as the text of a `.newsrc` file, one `group:` line each. The
-/// read ranges are not kept (Rustmail marks articles read in its own database),
-/// so every article shows as unread in a program that reads the file.
+/// The groups as the text of a `.newsrc` file, one `group:` line each, without
+/// read ranges. See [`format_newsrc_marked`] for the form that keeps them.
 pub fn format_newsrc(groups: &[String]) -> String {
     groups.iter().map(|group| format!("{group}:\n")).collect()
+}
+
+/// Inclusive article ranges, sorted and not touching each other.
+pub type ReadRanges = Vec<(u64, u64)>;
+
+/// Group the sorted-or-not article numbers into ranges (`[1,2,3,7]` is
+/// `1-3,7`).
+pub fn ranges_of(numbers: impl IntoIterator<Item = u64>) -> ReadRanges {
+    let mut numbers: Vec<u64> = numbers.into_iter().filter(|n| *n > 0).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let mut ranges: ReadRanges = Vec::new();
+    for number in numbers {
+        match ranges.last_mut() {
+            Some((_, end)) if *end + 1 == number => *end = number,
+            _ => ranges.push((number, number)),
+        }
+    }
+    ranges
+}
+
+/// `1-40,57` (a lone article is written without a dash).
+pub fn format_ranges(ranges: &[(u64, u64)]) -> String {
+    ranges
+        .iter()
+        .map(|&(first, last)| {
+            if first == last {
+                first.to_string()
+            } else {
+                format!("{first}-{last}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The groups as `.newsrc` text, each with the articles read in it.
+pub fn format_newsrc_marked(groups: &[(String, ReadRanges)]) -> String {
+    groups
+        .iter()
+        .map(|(group, ranges)| {
+            if ranges.is_empty() {
+                format!("{group}:\n")
+            } else {
+                format!("{group}: {}\n", format_ranges(ranges))
+            }
+        })
+        .collect()
+}
+
+/// Read ranges of the subscribed (`:`) lines of a `.newsrc`, per group. A
+/// range that runs backwards or is not a number is dropped; so is a group
+/// without any range. Works on text whose line breaks were lost (the tokens
+/// decide), like [`parse_group_list`].
+pub fn parse_newsrc_marks(text: &str) -> Vec<(String, ReadRanges)> {
+    let mut result: Vec<(String, ReadRanges)> = Vec::new();
+    let mut current: Option<usize> = None;
+    for token in text
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+    {
+        let (name_mark, rest) = match newsrc_mark(token) {
+            Some((name, subscribed)) => {
+                let end = token.find([':', '!']).unwrap_or(token.len());
+                current = if subscribed {
+                    if !result.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) {
+                        result.push((name.to_owned(), Vec::new()));
+                    }
+                    result
+                        .iter()
+                        .position(|(n, _)| n.eq_ignore_ascii_case(name))
+                } else {
+                    None
+                };
+                (true, &token[end + 1..])
+            }
+            None => (false, token),
+        };
+        if !name_mark && current.is_none() {
+            continue;
+        }
+        let Some(index) = current else { continue };
+        if rest.is_empty() {
+            continue;
+        }
+        let (first, last) = match rest.split_once('-') {
+            Some((a, b)) => (a.parse::<u64>(), b.parse::<u64>()),
+            None => (rest.parse::<u64>(), rest.parse::<u64>()),
+        };
+        if let (Ok(first), Ok(last)) = (first, last)
+            && first >= 1
+            && first <= last
+        {
+            result[index].1.push((first, last));
+        }
+    }
+    for (_, ranges) in &mut result {
+        // Merge overlaps.
+        ranges.sort_unstable();
+        let mut merged: ReadRanges = Vec::new();
+        for &(first, last) in ranges.iter() {
+            match merged.last_mut() {
+                Some((_, end)) if first <= end.saturating_add(1) => *end = (*end).max(last),
+                _ => merged.push((first, last)),
+            }
+        }
+        *ranges = merged;
+    }
+    result.retain(|(_, ranges)| !ranges.is_empty());
+    result
 }
 
 /// The first token of a `.newsrc` line: `name:` (subscribed) or `name!`
@@ -690,6 +800,45 @@ mod tests {
             parse_group_list("comp.lang.rust, alt.test\nCOMP.LANG.RUST;bad/name  gmane.org");
         assert_eq!(valid, vec!["comp.lang.rust", "alt.test", "gmane.org"]);
         assert_eq!(invalid, vec!["bad/name"]);
+    }
+
+    #[test]
+    fn read_ranges_round_trip_through_newsrc_text() {
+        assert_eq!(
+            ranges_of([5, 1, 2, 3, 7, 7, 0]),
+            vec![(1, 3), (5, 5), (7, 7)]
+        );
+        assert_eq!(format_ranges(&[(1, 3), (5, 5)]), "1-3,5");
+        let text = format_newsrc_marked(&[
+            ("a.b".to_owned(), vec![(1, 40), (57, 57)]),
+            ("c.d".to_owned(), vec![]),
+        ]);
+        assert_eq!(text, "a.b: 1-40,57\nc.d:\n");
+        assert_eq!(
+            parse_newsrc_marks(&text),
+            vec![("a.b".to_owned(), vec![(1, 40), (57, 57)])]
+        );
+    }
+
+    #[test]
+    fn newsrc_marks_skip_unsubscribed_groups_and_bad_ranges_and_merge_overlaps() {
+        let text = "x.y: 1-10,5-20,21,9-3,0-4,abc\nold.group! 1-99\nz.w:1-2\n";
+        assert_eq!(
+            parse_newsrc_marks(text),
+            vec![
+                ("x.y".to_owned(), vec![(1, 21)]),
+                ("z.w".to_owned(), vec![(1, 2)]),
+            ]
+        );
+        // Line breaks lost in a one-line field.
+        assert_eq!(
+            parse_newsrc_marks("x.y: 1-3,7 z.w: 4"),
+            vec![
+                ("x.y".to_owned(), vec![(1, 3), (7, 7)]),
+                ("z.w".to_owned(), vec![(4, 4)]),
+            ]
+        );
+        assert!(parse_newsrc_marks("just.a.list other.group").is_empty());
     }
 
     #[test]

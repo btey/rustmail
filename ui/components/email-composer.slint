@@ -5,9 +5,23 @@ import { SettingsSelectRow } from "settings-components.slint";
 import { ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountRow, ComposeAttachment, ComposeContact, ComposeEditorTile, EmailTemplateRow } from "../models.slint";
 import { ComposerChoiceRow, ComposerFromRow, ComposerHeader, ComposerRecipients, ComposerSubject } from "composer-fields.slint";
-import { ComposerAttachments, ComposerFooter, ComposerNotice, TaskLinkBanner, ComposerToolbar, DiscardConfirmation, LinkEditor } from "composer-actions.slint";
+import { ComposeMode, ComposerAttachments, ComposerFooter, ComposerNotice, TaskLinkBanner, ComposerToolbar, DiscardConfirmation, LinkEditor } from "composer-actions.slint";
 import { EmailTemplates } from "email-templates.slint";
 import { TypeScale } from "../typography.slint";
+import { ActionMenu, ActionMenuEntry } from "action-menu.slint";
+
+// The corrections menu of a misspelled word. `menu-requested` is called with
+// the pointer position and fills `entries` before it returns; an empty list
+// means the word is spelled right and no menu opens.
+export global SpellingUi {
+    in-out property <[ActionMenuEntry]> entries: [];
+    out property <string> no-suggestions-text: @tr("No suggestions");
+    out property <string> ignore-text: @tr("Ignore");
+    out property <string> learn-text: @tr("Add to dictionary");
+    callback menu-requested(float, float);
+    callback action(string);
+}
+
 
 
 // cosmic-text owns visible layout, selection, hit-testing, and caret geometry.
@@ -60,6 +74,12 @@ export component EmailComposer inherits Rectangle {
     in property <color> accent-color;
     in property <color> accent-background;
 
+    // A reply shows the message it answers under the editor.
+    out property <bool> has-quote: ComposeMode.quote-present || ComposeMode.quote-removed;
+    out property <length> quote-top: 14px + root.editor-content-height * 1px + 48px;
+    private property <length> editor-area-height: root.has-quote
+        ? root.editor-content-height * 1px
+        : max(root.editor-viewport-height, root.editor-content-height * 1px);
     out property <length> editor-width: max(1px, body-scroll.visible-width - 36px);
     out property <length> editor-viewport-height: max(1px, body-scroll.visible-height - 28px);
     out property <length> editor-scroll-y: max(0px, -body-scroll.content-y);
@@ -357,7 +377,9 @@ export component EmailComposer inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 content-width: self.visible-width;
-                content-height: max(self.visible-height, root.editor-content-height * 1px + 32px);
+                content-height: root.has-quote
+                    ? max(self.visible-height, root.quote-top + (ComposeMode.quote-present && ComposeMode.quote-expanded ? ComposeMode.quote-height * 1px + 16px : 0px))
+                    : max(self.visible-height, root.editor-content-height * 1px + 32px);
                 horizontal-scrollbar-policy: always-off;
                 mouse-drag-pan-enabled: root.compact;
 
@@ -385,13 +407,105 @@ export component EmailComposer inherits Rectangle {
                     accessible-role: none;
                 }
 
+                // The original under a reply: a row to fold it, and the message itself.
+                if ComposeMode.quote-present : Rectangle {
+                    x: 18px;
+                    y: root.quote-top - 40px;
+                    width: root.editor-width;
+                    height: 32px;
+                    Rectangle { y: 0px; width: parent.width; height: 1px; background: root.subtle-border-color; }
+                    quote-toggle := TouchArea {
+                        x: 0px;
+                        width: parent.width - 240px;
+                        height: parent.height;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            ComposeMode.quote-expanded = !ComposeMode.quote-expanded;
+                            root.editor-layout-changed();
+                        }
+                    }
+                    Text {
+                        x: 4px;
+                        width: parent.width - 250px;
+                        height: parent.height;
+                        text: (ComposeMode.quote-expanded ? "▾  " : "▸  ") + (ComposeMode.quote-forward ? @tr("Forwarded message") : @tr("Quoted message"));
+                        color: quote-toggle.has-hover ? root.body-color : root.secondary-color;
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: button;
+                        accessible-label: ComposeMode.quote-forward
+                            ? (ComposeMode.quote-expanded ? @tr("Hide the forwarded message") : @tr("Show the forwarded message"))
+                            : (ComposeMode.quote-expanded ? @tr("Hide the quoted message") : @tr("Show the quoted message"));
+                        accessible-action-default => {
+                            ComposeMode.quote-expanded = !ComposeMode.quote-expanded;
+                            root.editor-layout-changed();
+                        }
+                    }
+                    Button {
+                        x: parent.width - 236px;
+                        y: 2px;
+                        height: 28px;
+                        width: 114px;
+                        text: @tr("Edit as text");
+                        clicked => { ComposeMode.edit-quote(); }
+                    }
+                    Button {
+                        x: parent.width - 118px;
+                        y: 2px;
+                        height: 28px;
+                        width: 114px;
+                        text: ComposeMode.quote-forward ? @tr("Remove message") : @tr("Remove quote");
+                        clicked => { ComposeMode.remove-quote(); }
+                    }
+                }
+                if ComposeMode.quote-removed && !ComposeMode.quote-present : Rectangle {
+                    x: 18px;
+                    y: root.quote-top - 40px;
+                    width: root.editor-width;
+                    height: 32px;
+                    Rectangle { y: 0px; width: parent.width; height: 1px; background: root.subtle-border-color; }
+                    restore-area := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { ComposeMode.restore-quote(); }
+                    }
+                    Text {
+                        x: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height;
+                        text: ComposeMode.quote-forward ? @tr("Add the forwarded message back") : @tr("Add the quoted message back");
+                        color: restore-area.has-hover ? root.body-color : root.secondary-color;
+                        font-size: TypeScale.caption;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-label: @tr("Add the quoted message back");
+                        accessible-action-default => { ComposeMode.restore-quote(); }
+                    }
+                }
+                if ComposeMode.quote-present && ComposeMode.quote-expanded : Rectangle {
+                    x: 18px;
+                    y: root.quote-top;
+                    width: root.editor-width;
+                    height: ComposeMode.quote-height * 1px;
+                    accessible-role: none;
+                    for tile in ComposeMode.quote-tiles : Image {
+                        y: tile.y * 1px;
+                        width: parent.width;
+                        height: tile.height * 1px;
+                        source: tile.image;
+                        image-fit: fill;
+                        image-rendering: smooth;
+                    }
+                }
+
                 body-input := TextInput {
                     // Keep Slint's native IME candidate rectangle aligned with
                     // the caret from cosmic-text, despite the proxy's plain layout.
                     x: 18px + root.editor-caret-x * 1px - root.input-caret-x;
                     y: 14px + root.editor-caret-y * 1px - root.input-caret-y;
                     width: root.editor-width;
-                    height: max(root.editor-viewport-height, root.editor-content-height * 1px);
+                    height: root.editor-area-height;
                     text <=> root.body;
                     color: transparent;
                     selection-background-color: transparent;
@@ -496,10 +610,26 @@ export component EmailComposer inherits Rectangle {
                     x: 18px;
                     y: 14px;
                     width: root.editor-width;
-                    height: max(root.editor-viewport-height, root.editor-content-height * 1px);
+                    height: root.editor-area-height;
                     mouse-cursor: text;
 
                     pointer-event(event) => {
+                        if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                            body-input.focus();
+                            root.editor-pointer-event(
+                                editor-hit.mouse-x / 1px,
+                                editor-hit.mouse-y / 1px,
+                                "down",
+                                false, false, false, false,
+                            );
+                            body-input.set-selection-offsets(root.selection-start, root.selection-end);
+                            SpellingUi.menu-requested(editor-hit.mouse-x / 1px, editor-hit.mouse-y / 1px);
+                            if (SpellingUi.entries.length > 0) {
+                                spelling-menu.x = 18px + editor-hit.mouse-x;
+                                spelling-menu.y = 14px + editor-hit.mouse-y;
+                                spelling-menu.open-menu();
+                            }
+                        }
                         if (event.button == PointerEventButton.left || event.kind == PointerEventKind.move || event.kind == PointerEventKind.cancel) {
                             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                                 body-input.focus();
@@ -518,6 +648,16 @@ export component EmailComposer inherits Rectangle {
                             body-input.set-selection-offsets(root.selection-start, root.selection-end);
                         }
                     }
+                }
+
+                spelling-menu := ActionMenu {
+                    bare: true;
+                    width: 1px;
+                    height: 1px;
+                    align-right: false;
+                    menu-width: 240px;
+                    entries: SpellingUi.entries;
+                    activated(id) => { SpellingUi.action(id); }
                 }
 
                 Rectangle {

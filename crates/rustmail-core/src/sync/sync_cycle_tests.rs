@@ -246,6 +246,7 @@ async fn courier_cycle_applies_move_and_downloads_sparse_new_uid_without_uidnext
                     is_draft: false,
                     is_outgoing: false,
                     is_automated: false,
+                    importance: 0,
                     has_attachments: false,
                     size: None,
                     snippet: String::new(),

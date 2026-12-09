@@ -8,9 +8,15 @@ export component RustmailTray inherits SystemTrayIcon {
     // Trays draw at 16-44 px. The tray backends keep several decoded copies
     // and Linux sends the pixels over D-Bus, so the full app icon would cost
     // megabytes for the whole time the app sits in the tray.
-    icon: @image-url("../resources/app-icon/rustmail-tray.png");
+    icon: root.unread-text != "" && root.has-badged-icon ? root.badged-icon : @image-url("../resources/app-icon/rustmail-tray.png");
+    // The same icon with an unread dot, drawn by the host (see
+    // `window_controller::badged_tray_icon`); the plain icon is used without it.
+    in property <image> badged-icon;
+    in property <bool> has-badged-icon: false;
     title: @tr("Rustmail");
-    tooltip: @tr("Rustmail");
+    // The unread count of the inboxes ("" when there is none), set by the host.
+    in property <string> unread-text: "";
+    tooltip: root.unread-text == "" ? @tr("Rustmail") : @tr("Rustmail, {} unread", root.unread-text);
 
     callback show_window();
     callback quit_app();

@@ -33,6 +33,11 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/028_task_remote_ical.sql"),
     include_str!("migrations/029_task_caldav_sync_lists.sql"),
     include_str!("migrations/030_task_remote_sync.sql"),
+    include_str!("migrations/031_activesync.sql"),
+    include_str!("migrations/032_activesync_mail.sql"),
+    include_str!("migrations/033_importance_saved_searches.sql"),
+    include_str!("migrations/034_read_receipts.sql"),
+    include_str!("migrations/035_news_read_marks.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -124,6 +129,10 @@ mod tests {
         let conn = fresh();
         let expected = [
             "accounts",
+            "activesync_folder_map",
+            "activesync_folders",
+            "activesync_messages",
+            "activesync_state",
             "ai_usage_events",
             "app_settings",
             "attachment_files_fts",
@@ -163,6 +172,7 @@ mod tests {
             "pending_actions",
             "pop3_seen",
             "route_cache",
+            "saved_searches",
             "sender_identities",
             "snippets",
             "snoozes",
@@ -980,13 +990,14 @@ mod tests {
     #[test]
     fn newer_profiles_are_rejected_without_mutation() {
         let mut conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "user_version", 31).unwrap();
+        let future = LATEST_VERSION + 1;
+        conn.pragma_update(None, "user_version", future).unwrap();
         let error = run(&mut conn).unwrap_err().to_string();
         assert!(error.contains("requires a newer application"));
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            31
+            future
         );
         assert!(application_tables(&conn).is_empty());
     }

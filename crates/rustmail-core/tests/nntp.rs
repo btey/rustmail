@@ -1083,3 +1083,55 @@ async fn wait_posted(shared: &Shared, count: usize) {
     }
     panic!("the article was never posted");
 }
+
+#[tokio::test]
+async fn read_ranges_of_a_pasted_newsrc_are_applied_once_and_exported_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let port = serve(Wire::Plain, basic_server()).await;
+    let core = start(temp.path()).await;
+    let account = core
+        .add_account_password(args(
+            port,
+            "test.group: 1-2\nother.group:\nold.group! 1-99\n",
+            ConnectionSecurity::None,
+        ))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+
+    let all = rows(&core).await;
+    let read = |subject: &str| all.iter().find(|r| r.subject == subject).unwrap().is_read;
+    assert!(read("First post") && read("Re: First post"), "{all:?}");
+    assert!(!read("Dots") && !read("Elsewhere"), "{all:?}");
+
+    // The ranges are used once: a message marked unread stays unread.
+    let first = all.iter().find(|r| r.subject == "First post").unwrap();
+    core.perform_action(PerformActionArgs {
+        kind: ActionKind::MarkUnread,
+        thread_ids: vec![first.thread_id],
+        params: None,
+    })
+    .await
+    .unwrap();
+    settle(&core, account.id).await;
+    assert!(
+        !rows(&core)
+            .await
+            .iter()
+            .find(|r| r.subject == "First post")
+            .unwrap()
+            .is_read
+    );
+
+    // Export: what is read here, and what was passed over below the oldest
+    // article kept (other.group starts at 7).
+    core.perform_action(PerformActionArgs {
+        kind: ActionKind::MarkRead,
+        thread_ids: vec![first.thread_id],
+        params: None,
+    })
+    .await
+    .unwrap();
+    let text = core.export_newsrc().await.unwrap().unwrap();
+    assert_eq!(text, "test.group: 1-2\nother.group: 1-6\n");
+}

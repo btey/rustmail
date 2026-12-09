@@ -52,6 +52,8 @@ use std::collections::HashSet;
 
 pub const PROVIDER_GRAPH: &str = "graph";
 pub const PROVIDER_GOOGLE: &str = "google";
+/// Tasks of an Exchange ActiveSync account (`activesync/tasks.rs`).
+pub const PROVIDER_ACTIVESYNC: &str = "activesync";
 
 /// Dirty tasks sent per cycle; the rest wait for the next one.
 const MAX_PUSH_PER_CYCLE: i64 = 200;
@@ -1080,6 +1082,8 @@ pub async fn store_account_error(db: &Db, account_id: i64, error: String) -> Res
 }
 
 async fn store_error(db: &Db, state_id: i64, error: Option<String>) -> Result<()> {
+    // A "(Sync status 7)" gets its meaning in words (ActiveSync texts).
+    let error = error.map(|text| crate::activesync::errors::explain_status(&text));
     db.write(move |conn| {
         conn.execute(
             "UPDATE task_remote_sync SET last_error = ?2 WHERE id = ?1",

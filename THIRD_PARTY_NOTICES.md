@@ -41,6 +41,13 @@ patched `candle-core` 0.11.0 retains its upstream license in
 source checksum, and removal condition are documented in
 [`patches/candle/README.md`](patches/candle/README.md).
 
+## Spell checking
+
+The composer's spell checker uses [spellbook](https://github.com/helix-editor/spellbook)
+0.4.2, a Rust port of Hunspell, under MPL-2.0 (which names the AGPL as a
+compatible license). It is the unmodified crates.io release; Rustmail ships no
+dictionaries and reads the Hunspell dictionaries installed on the computer.
+
 ## Reader integration dependencies
 
 The reader integration uses these Rust packages under their Apache-2.0

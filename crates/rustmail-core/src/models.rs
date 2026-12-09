@@ -60,6 +60,10 @@ pub enum MailProtocol {
     /// Exchange Online (Microsoft 365) through Microsoft Graph, with no IMAP
     /// or SMTP. Stored as `imap`; `connection.exchange.enabled` marks it.
     Exchange,
+    /// Exchange ActiveSync (on-premises Exchange, Zimbra, Kerio and similar):
+    /// mail, calendar and contacts over one HTTP protocol. Stored as `imap`;
+    /// `connection.activesync.enabled` marks it.
+    ActiveSync,
 }
 
 impl MailProtocol {
@@ -71,6 +75,7 @@ impl MailProtocol {
             Self::News => "news",
             Self::Pop3 => "pop3",
             Self::Exchange => "exchange",
+            Self::ActiveSync => "activesync",
         }
     }
 
@@ -78,7 +83,12 @@ impl MailProtocol {
     pub const fn storage_str(self) -> &'static str {
         match self {
             Self::Jmap => "jmap",
-            Self::Imap | Self::Local | Self::News | Self::Pop3 | Self::Exchange => "imap",
+            Self::Imap
+            | Self::Local
+            | Self::News
+            | Self::Pop3
+            | Self::Exchange
+            | Self::ActiveSync => "imap",
         }
     }
 
@@ -93,6 +103,8 @@ impl MailProtocol {
             Self::Pop3
         } else if value.eq_ignore_ascii_case("exchange") {
             Self::Exchange
+        } else if value.eq_ignore_ascii_case("activesync") {
+            Self::ActiveSync
         } else {
             Self::Imap
         }
@@ -335,6 +347,9 @@ pub enum ProxyKind {
     Socks5,
     /// HTTP proxy using the CONNECT method.
     Http,
+    /// The proxy the computer names (the environment, or the desktop's own
+    /// setting); hosts its `NO_PROXY` list names are reached directly.
+    System,
 }
 
 impl ProxyKind {
@@ -343,6 +358,7 @@ impl ProxyKind {
             Self::None => "none",
             Self::Socks5 => "socks5",
             Self::Http => "http",
+            Self::System => "system",
         }
     }
     pub fn parse(value: &str) -> Option<Self> {
@@ -350,6 +366,7 @@ impl ProxyKind {
             "none" => Some(Self::None),
             "socks5" => Some(Self::Socks5),
             "http" => Some(Self::Http),
+            "system" => Some(Self::System),
             _ => None,
         }
     }
@@ -405,6 +422,14 @@ pub struct MailConnectionSettings {
     pub message_id_fqdn: String,
     /// Most simultaneous IMAP connections for this account; 0 = unlimited.
     pub max_connections: u32,
+    /// Minutes between checks for new mail on this account; 0 follows the
+    /// interval chosen in Settings.
+    #[serde(default)]
+    pub sync_interval_minutes: u32,
+    /// IMAP: sync only the folders the server lists as subscribed (LSUB), as
+    /// most mail programs do. INBOX always syncs. Off by default.
+    #[serde(default)]
+    pub imap_subscribed_only: bool,
     /// Folder names that override automatic Sent/Drafts/Trash/Junk/Archive
     /// detection; empty = detect automatically.
     pub sent_folder: String,
@@ -441,6 +466,10 @@ pub struct MailConnectionSettings {
     pub news: bool,
     /// Subscribed newsgroups, separated by commas, spaces or new lines.
     pub news_groups: String,
+    /// Read ranges taken from an imported `.newsrc`, one `group: 1-40,57` line
+    /// per group. Applied once to a group's articles after its first sync.
+    #[serde(default)]
+    pub news_read_marks: String,
     /// Marks a POP3 account; the server is the account's IMAP host/port and
     /// `imap_security` selects TLS, STLS or none.
     pub pop3: bool,
@@ -459,6 +488,9 @@ pub struct MailConnectionSettings {
     /// Exchange Online over Microsoft Graph; `exchange.enabled` marks the
     /// account. Public configuration only, tokens live in the credential store.
     pub exchange: crate::exchange::ExchangeSettings,
+    /// Exchange ActiveSync; `activesync.enabled` marks the account. Public
+    /// configuration only, the password lives in the credential store.
+    pub activesync: crate::activesync::ActiveSyncSettings,
 }
 
 /// How a POP3 login is made.
@@ -1244,9 +1276,78 @@ pub struct ThreadSummary {
     pub is_starred: bool,
     pub has_attachments: bool,
     pub has_replied: bool,
+    /// Any message in the thread was marked high importance by its sender.
+    pub is_important: bool,
     pub snoozed_until: Option<i64>,
     /// Ids of labels present on any message in the thread.
     pub labels: Vec<i64>,
+}
+
+/// Whether mail lists show conversations or each message on its own, like
+/// JMAP's `Email/query` with and without `collapseThreads`. (Follows Flectar
+/// Mail's `MailGrouping`.)
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MailGrouping {
+    #[default]
+    Conversations,
+    Messages,
+}
+
+/// One message as a mail-list row, for lists that do not group messages into
+/// conversations. Snooze and tab routing belong to the message's conversation.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageSummary {
+    pub id: i64,
+    pub thread_id: i64,
+    pub account_id: i64,
+    pub account_email: String,
+    /// Verified addresses owned by this account, including send-as aliases.
+    pub account_addresses: Vec<String>,
+    pub subject: String,
+    pub snippet: String,
+    pub from: Address,
+    pub to: Vec<Address>,
+    pub date: i64,
+    pub is_read: bool,
+    pub is_starred: bool,
+    pub is_draft: bool,
+    pub is_outgoing: bool,
+    pub has_attachments: bool,
+    /// A sent reply refers to this message.
+    pub has_replied: bool,
+    /// The sender marked this message high importance.
+    pub is_important: bool,
+    /// When the message's conversation is snoozed until.
+    pub snoozed_until: Option<i64>,
+    pub labels: Vec<i64>,
+}
+
+/// Stable keyset cursor for the message timeline (newest first); the message
+/// id breaks ties between messages with the same date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageCursor {
+    pub date: i64,
+    pub message_id: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagePage {
+    pub messages: Vec<MessageSummary>,
+    pub next_cursor: Option<MessageCursor>,
+}
+
+impl Settings {
+    pub fn mail_grouping(&self) -> MailGrouping {
+        if self.conversation_view {
+            MailGrouping::Conversations
+        } else {
+            MailGrouping::Messages
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1313,6 +1414,11 @@ pub struct MessageDetail {
     pub via: Option<String>,
     /// Strongest trusted sender-authentication result available to the UI.
     pub sender_verification: SenderVerification,
+    /// What the sender marked: 0 normal, 1 high, 2 low.
+    pub importance: i64,
+    /// Where to send a read receipt the sender asked for, only when the
+    /// message may be answered with one (see `repo::messages::receipt_offer`).
+    pub receipt_to: Option<String>,
     /// Delivery state for a local draft that has been queued to send:
     /// `"queued"` while its send is still in flight, `"failed"` once a dispatch
     /// attempt errored (e.g. the account needs re-authentication, or SMTP
@@ -1370,6 +1476,21 @@ pub struct SearchCursor {
     pub last_match_at: i64,
     pub thread_id: i64,
     pub relaxed: bool,
+}
+
+/// Position in a chronological message search. Keep the relaxed-query choice
+/// so every page uses the same match semantics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MessageSearchCursor {
+    pub position: MessageCursor,
+    pub relaxed: bool,
+}
+
+/// One page of a search that lists each matching message on its own.
+#[derive(Debug, Clone)]
+pub struct MessageSearchPage {
+    pub messages: Vec<MessageSummary>,
+    pub next_cursor: Option<MessageSearchCursor>,
 }
 
 #[derive(Debug, Clone)]
@@ -2049,6 +2170,44 @@ pub struct Settings {
     /// whole window, for devices whose own setting cannot be changed.
     #[serde(default)]
     pub reverse_scroll: bool,
+    /// How dates are written in the list and reader: `"system"` (what the
+    /// operating system's locale uses), `"mdy"` (Dec 7, 2026), `"dmy"`
+    /// (7 Dec 2026) or `"ymd"` (2026-12-07).
+    #[serde(default = "default_date_order")]
+    pub date_order: String,
+    /// Show times on a 12-hour clock (3:05 PM) instead of 24-hour (15:05).
+    /// Older than `clock_format`: read only while that is `"system"`, so a
+    /// 12-hour clock chosen before it existed is kept.
+    #[serde(default)]
+    pub clock_12h: bool,
+    /// The clock: `"system"` (the locale's), `"24h"` or `"12h"`.
+    #[serde(default = "default_clock_format")]
+    pub clock_format: String,
+    /// Group replies with the messages they answer. Off lists, opens and
+    /// acts on each message on its own.
+    #[serde(default = "default_true")]
+    pub conversation_view: bool,
+    /// Underline misspelled words in the message being written, using the
+    /// Hunspell dictionaries installed on the computer. Nothing happens when
+    /// there are none.
+    #[serde(default = "default_true")]
+    pub spelling_enabled: bool,
+    /// Languages to check spelling in, as dictionary names separated by commas
+    /// (`en_US, de_DE`); empty follows the system's languages.
+    #[serde(default)]
+    pub spelling_languages: String,
+    /// Send every message as plain text only, without the HTML part the
+    /// composer's formatting makes. Drafts keep their formatting.
+    #[serde(default)]
+    pub send_plain_text: bool,
+    /// Turn off the interface's animations and transitions.
+    #[serde(default)]
+    pub reduce_motion: bool,
+    /// Interface text size: `"system"` follows the desktop's font size,
+    /// `"medium"` is 11 pt and `"large"` is 12 pt (the sizes the layout test
+    /// checks).
+    #[serde(default = "default_text_size")]
+    pub text_size: String,
     /// Dropping mail on a Local folders account's folder moves it there (the
     /// original goes to Trash once the copy is filed) instead of copying it.
     #[serde(default)]
@@ -2310,6 +2469,11 @@ pub struct Signature {
     /// The file path or shell command for `File` and `Command` sources.
     #[serde(default)]
     pub source_value: String,
+    /// A picture sent with the signature, as a `data:image/...;base64,...`
+    /// address (up to 256 KB of picture). Empty for none. It is embedded, never
+    /// fetched, so a signature cannot make a request when a message is written.
+    #[serde(default)]
+    pub picture: String,
 }
 
 /// Signature origin. `File` re-reads a text file and `Command` runs a shell
@@ -2351,6 +2515,18 @@ pub struct SignatureDefaults {
     pub new_id: Option<String>,
     #[serde(default)]
     pub reply_id: Option<String>,
+}
+
+fn default_text_size() -> String {
+    "system".into()
+}
+
+fn default_date_order() -> String {
+    "system".into()
+}
+
+fn default_clock_format() -> String {
+    "system".into()
 }
 
 fn default_true() -> bool {
@@ -2452,6 +2628,15 @@ impl Default for Settings {
             window_frame: default_window_frame(),
             monochrome_sidebar_icons: false,
             reverse_scroll: false,
+            conversation_view: true,
+            spelling_enabled: true,
+            spelling_languages: String::new(),
+            send_plain_text: false,
+            reduce_motion: false,
+            text_size: default_text_size(),
+            date_order: default_date_order(),
+            clock_12h: false,
+            clock_format: default_clock_format(),
             cross_account_drop_moves: false,
             language: "system".into(),
             calendar_week_start: default_calendar_week_start(),

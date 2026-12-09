@@ -238,11 +238,11 @@ export component ExchangeSetupFields inherits VerticalBox {
         height: 36px;
         min-width: 0px;
         enabled: root.enabled && ExchangeSetupUi.step == "";
-        model: [@tr("None"), "SOCKS5", "HTTP (CONNECT)"];
-        current-index: ExchangeSetupUi.proxy-kind == "socks5" ? 1 : ExchangeSetupUi.proxy-kind == "http" ? 2 : 0;
-        selected(value) => { ExchangeSetupUi.proxy-kind = self.current-index == 1 ? "socks5" : self.current-index == 2 ? "http" : "none"; }
+        model: [@tr("None"), "SOCKS5", "HTTP (CONNECT)", @tr("System")];
+        current-index: ExchangeSetupUi.proxy-kind == "socks5" ? 1 : ExchangeSetupUi.proxy-kind == "http" ? 2 : ExchangeSetupUi.proxy-kind == "system" ? 3 : 0;
+        selected(value) => { ExchangeSetupUi.proxy-kind = self.current-index == 1 ? "socks5" : self.current-index == 2 ? "http" : self.current-index == 3 ? "system" : "none"; }
     }
-    if ExchangeSetupUi.proxy-kind != "none" : FormField {
+    if ExchangeSetupUi.proxy-kind != "none" && ExchangeSetupUi.proxy-kind != "system" : FormField {
         enabled: root.enabled;
         height: root.field-height;
         label: @tr("Proxy host");
@@ -250,7 +250,7 @@ export component ExchangeSetupFields inherits VerticalBox {
         label-color: root.label-color;
         edited(value) => { ExchangeSetupUi.proxy-host = value; }
     }
-    if ExchangeSetupUi.proxy-kind != "none" : FormField {
+    if ExchangeSetupUi.proxy-kind != "none" && ExchangeSetupUi.proxy-kind != "system" : FormField {
         enabled: root.enabled;
         height: root.field-height;
         label: @tr("Proxy port");
@@ -259,7 +259,7 @@ export component ExchangeSetupFields inherits VerticalBox {
         label-color: root.label-color;
         edited(value) => { ExchangeSetupUi.proxy-port = value; }
     }
-    if ExchangeSetupUi.proxy-kind != "none" : FormField {
+    if ExchangeSetupUi.proxy-kind != "none" && ExchangeSetupUi.proxy-kind != "system" : FormField {
         enabled: root.enabled;
         height: root.field-height;
         label: @tr("Proxy user name (empty = no login)");
@@ -267,7 +267,7 @@ export component ExchangeSetupFields inherits VerticalBox {
         label-color: root.label-color;
         edited(value) => { ExchangeSetupUi.proxy-username = value; }
     }
-    if ExchangeSetupUi.proxy-kind != "none" : FormField {
+    if ExchangeSetupUi.proxy-kind != "none" && ExchangeSetupUi.proxy-kind != "system" : FormField {
         enabled: root.enabled;
         height: root.field-height;
         label: @tr("Proxy password (empty = keep the saved one)");

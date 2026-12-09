@@ -27,23 +27,192 @@ use tokio::net::{TcpListener, TcpStream};
 
 static NETWORK_PROXY: RwLock<Option<String>> = RwLock::new(None);
 
+/// The setting that means "use the proxy the environment names".
+pub const SYSTEM: &str = "system";
+
 /// Check the setting and return it in the form the HTTP clients take: empty
-/// for none, otherwise `http://host:port` or `socks5h://host:port`.
+/// for none, [`SYSTEM`] to follow the environment, otherwise
+/// `http://host:port` or `socks5h://host:port`.
 pub fn validate(value: &str) -> Result<String> {
+    if value.trim().eq_ignore_ascii_case(SYSTEM) {
+        return Ok(SYSTEM.to_owned());
+    }
     crate::proxy_url::validate_proxy_setting(value, "The proxy")
+}
+
+/// The proxy the environment names (`HTTPS_PROXY`, `ALL_PROXY`, `HTTP_PROXY`,
+/// either case), the first one that is a proxy this program can use. `get`
+/// reads a variable.
+pub fn environment_proxy(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+    ]
+    .into_iter()
+    .filter_map(get)
+    .filter_map(|value| validate(&value).ok())
+    .find(|url| !url.is_empty() && url != SYSTEM)
 }
 
 /// Set the proxy from the saved setting (a bad value means none).
 pub fn set(value: &str) {
-    let proxy = validate(value).ok().filter(|url| !url.is_empty());
+    let validated = validate(value).ok();
+    let system = validated.as_deref() == Some(SYSTEM);
+    let proxy = if system {
+        None
+    } else {
+        validated.filter(|url| !url.is_empty())
+    };
     if let Ok(mut slot) = NETWORK_PROXY.write() {
         *slot = proxy;
     }
+    SYSTEM_MODE.store(system, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut cache) = SYSTEM_CACHE.lock() {
+        *cache = None;
+    }
 }
 
-/// The proxy URL, when one is set.
+static SYSTEM_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// What the computer said last, and when: asking the desktop runs a command,
+/// so the answer is kept for a short time.
+static SYSTEM_CACHE: Mutex<Option<(std::time::Instant, crate::network_proxy_system::Found)>> =
+    Mutex::new(None);
+const SYSTEM_CACHE_FOR: Duration = Duration::from_secs(30);
+
+/// What the computer "says" in a test, and the lock the tests that set it
+/// hold so they do not change it under each other.
+#[cfg(test)]
+static TEST_SYSTEM: Mutex<Option<crate::network_proxy_system::Found>> = Mutex::new(None);
+#[cfg(test)]
+pub(crate) static SYSTEM_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[cfg(test)]
+pub(crate) fn set_system_for_tests(found: crate::network_proxy_system::Found) {
+    if let Ok(mut slot) = TEST_SYSTEM.lock() {
+        *slot = Some(found);
+    }
+}
+
+fn system_found() -> crate::network_proxy_system::Found {
+    #[cfg(test)]
+    if let Ok(slot) = TEST_SYSTEM.lock()
+        && let Some(found) = slot.as_ref()
+    {
+        return found.clone();
+    }
+    if let Ok(cache) = SYSTEM_CACHE.lock()
+        && let Some((at, found)) = cache.as_ref()
+        && at.elapsed() < SYSTEM_CACHE_FOR
+    {
+        return found.clone();
+    }
+    let found = crate::network_proxy_system::read(
+        &|name| std::env::var(name).ok(),
+        crate::network_proxy_system::desktop,
+    );
+    // `NO_PROXY=*` says nothing goes through a proxy.
+    let found = if crate::network_proxy_system::no_proxy_means_all(&found.no_proxy) {
+        crate::network_proxy_system::Found { url: None, ..found }
+    } else {
+        found
+    };
+    if let Ok(mut cache) = SYSTEM_CACHE.lock() {
+        *cache = Some((std::time::Instant::now(), found.clone()));
+    }
+    found
+}
+
+/// The proxy URL, when one is set (typed, or what the computer names when the
+/// setting is `system`).
 pub fn url() -> Option<String> {
+    if SYSTEM_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        return system_found().url;
+    }
     NETWORK_PROXY.read().ok().and_then(|slot| slot.clone())
+}
+
+/// Where the computer's proxy is, for an account that uses "System": the kind
+/// (HTTP CONNECT or SOCKS5), host and port. `None` when the computer names no
+/// proxy that can be used.
+pub fn system_endpoint() -> Option<(crate::models::ProxyKind, String, u16)> {
+    let url = url::Url::parse(&system_found().url?).ok()?;
+    let kind = match url.scheme() {
+        "http" => crate::models::ProxyKind::Http,
+        "socks5" | "socks5h" => crate::models::ProxyKind::Socks5,
+        _ => return None,
+    };
+    let host = url.host_str()?.trim_matches(['[', ']']).to_owned();
+    Some((kind, host, url.port()?))
+}
+
+/// The computer's proxy as a URL for an account's HTTP clients.
+pub fn system_url() -> Option<String> {
+    system_found().url
+}
+
+/// Whether `host` is one the computer's `NO_PROXY` list reaches directly: a
+/// listed name or address, a name under a listed domain, or everything (`*`).
+/// Address ranges (`10.0.0.0/8`) are matched for IPv4 and IPv6 literals.
+pub fn system_bypass(host: &str) -> bool {
+    let found = system_found();
+    bypass_matches(&found.no_proxy, host)
+}
+
+pub(crate) fn bypass_matches(entries: &[String], host: &str) -> bool {
+    let host = host.trim().trim_matches(['[', ']']).to_ascii_lowercase();
+    let address: Option<std::net::IpAddr> = host.parse().ok();
+    entries.iter().any(|entry| {
+        let entry = entry.trim().to_ascii_lowercase();
+        if entry == "*" || entry == host {
+            return true;
+        }
+        if entry == "<local>" {
+            return !host.contains('.') && address.is_none();
+        }
+        if let Some((net, bits)) = entry.split_once('/') {
+            return match (net.parse::<std::net::IpAddr>(), bits.parse::<u8>(), address) {
+                (Ok(net), Ok(bits), Some(address)) => in_network(net, bits, address),
+                _ => false,
+            };
+        }
+        // A name matches itself and everything under it; an address only itself.
+        let domain = entry.trim_start_matches("*.").trim_start_matches('.');
+        address.is_none()
+            && !domain.is_empty()
+            && (host == domain || host.ends_with(&format!(".{domain}")))
+    })
+}
+
+fn in_network(net: std::net::IpAddr, bits: u8, address: std::net::IpAddr) -> bool {
+    match (net, address) {
+        (std::net::IpAddr::V4(net), std::net::IpAddr::V4(address)) if bits <= 32 => {
+            let mask = u32::MAX.checked_shl(32 - u32::from(bits)).unwrap_or(0);
+            u32::from(net) & mask == u32::from(address) & mask
+        }
+        (std::net::IpAddr::V6(net), std::net::IpAddr::V6(address)) if bits <= 128 => {
+            let mask = u128::MAX.checked_shl(128 - u32::from(bits)).unwrap_or(0);
+            u128::from(net) & mask == u128::from(address) & mask
+        }
+        _ => false,
+    }
+}
+
+/// Hosts that go direct besides loopback: the computer's `NO_PROXY` list in
+/// `system` mode, as the HTTP client reads it (leading comma included).
+fn extra_no_proxy() -> String {
+    if !SYSTEM_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        return String::new();
+    }
+    let list = crate::network_proxy_system::no_proxy_list(&system_found().no_proxy);
+    if list.is_empty() || list == "*" {
+        String::new()
+    } else {
+        format!(",{list}")
+    }
 }
 
 /// `builder` with the proxy applied to everything except loopback.
@@ -57,7 +226,10 @@ pub fn apply(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder> 
 fn apply_url(builder: reqwest::ClientBuilder, url: &str) -> Result<reqwest::ClientBuilder> {
     let proxy = reqwest::Proxy::all(url)
         .map_err(|error| CoreError::Network(format!("proxy setting: {error}")))?
-        .no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1"));
+        .no_proxy(reqwest::NoProxy::from_string(&format!(
+            "localhost,127.0.0.1,::1{}",
+            extra_no_proxy()
+        )));
     Ok(builder.proxy(proxy))
 }
 
@@ -364,6 +536,82 @@ async fn dial(upstream: &Upstream, target: SocketAddr) -> std::io::Result<TcpStr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_computers_no_proxy_list_says_which_hosts_are_reached_directly() {
+        let list = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let entries = list(&[
+            "localhost",
+            ".corp.example",
+            "*.lan",
+            "10.0.0.0/8",
+            "fd00::/8",
+            "mail.partner.example",
+        ]);
+        for direct in [
+            "localhost",
+            "corp.example",
+            "imap.corp.example",
+            "printer.lan",
+            "10.2.3.4",
+            "fd12::1",
+            "mail.partner.example",
+            "IMAP.Corp.Example",
+        ] {
+            assert!(bypass_matches(&entries, direct), "{direct}");
+        }
+        for proxied in [
+            "example.org",
+            "notcorp.example",
+            "11.0.0.1",
+            "fe80::1",
+            "partner.example",
+            "192.168.1.1",
+        ] {
+            assert!(!bypass_matches(&entries, proxied), "{proxied}");
+        }
+        assert!(bypass_matches(&list(&["*"]), "anything.example"));
+        assert!(bypass_matches(&list(&["<local>"]), "intranet"));
+        assert!(!bypass_matches(&list(&["<local>"]), "host.example"));
+        assert!(!bypass_matches(&[], "host.example"));
+        // A bad range matches nothing instead of everything.
+        assert!(!bypass_matches(&list(&["10.0.0.0/99", "x/8"]), "10.1.1.1"));
+    }
+
+    #[test]
+    fn the_system_setting_follows_the_environment_and_ignores_what_it_cannot_use() {
+        assert_eq!(validate(" System ").unwrap(), SYSTEM);
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| (*value).to_owned())
+            }
+        };
+        assert_eq!(environment_proxy(env(&[])), None);
+        assert_eq!(
+            environment_proxy(env(&[("https_proxy", "http://proxy.example:3128")])).as_deref(),
+            Some("http://proxy.example:3128")
+        );
+        // HTTPS_PROXY comes first; a value that is not a proxy is skipped.
+        assert_eq!(
+            environment_proxy(env(&[
+                ("HTTPS_PROXY", "not a proxy at all"),
+                ("ALL_PROXY", "socks5://10.0.0.2:1080"),
+                ("HTTP_PROXY", "http://other.example:80"),
+            ]))
+            .as_deref(),
+            Some("socks5h://10.0.0.2:1080")
+        );
+        // A login in the address is refused like in the typed setting.
+        assert_eq!(
+            environment_proxy(env(&[("HTTPS_PROXY", "http://user:pw@proxy.example:3128")])),
+            None
+        );
+        // The word itself in the environment does not loop.
+        assert_eq!(environment_proxy(env(&[("HTTPS_PROXY", "system")])), None);
+    }
+
     use super::*;
     use std::sync::Arc;
 

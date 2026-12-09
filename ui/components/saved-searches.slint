@@ -1,0 +1,8 @@
+// Searches the person saved by name. The host fills `rows` (title = the name,
+// value = the id as text) and answers the filter menu's "saved:<id>" and
+// "unsave:<id>" choices.
+import { WorkspaceSearchFilter } from "workspace-layout.slint";
+
+export global SavedSearchesUi {
+    in-out property <[WorkspaceSearchFilter]> rows: [];
+}

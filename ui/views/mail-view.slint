@@ -80,6 +80,7 @@ export component MailView inherits FocusScope {
     in property <int> next-email-id: -1;
     in property <bool> selected_starred: false;
     in property <bool> selected_unread: false;
+    in property <bool> selected_important: false;
     in property <bool> selected_is_draft: false;
     in property <string> selected_sender_verification: "";
     in property <bool> remote-images-blocked: false;
@@ -137,6 +138,7 @@ export component MailView inherits FocusScope {
     callback select_thread_message(int);
     callback search_changed(string);
     callback set_search_filter(string);
+    callback rename_saved_search(string, string);
     callback select_scope(string);
     callback toggle_folder(int, bool);
     callback toggle_sidebar_section(string, bool);
@@ -154,6 +156,8 @@ export component MailView inherits FocusScope {
     callback bulk_message_action(string);
     callback toggle_mail_group(string);
     callback request_empty_trash(int);
+    callback mark_folder_read(int);
+    callback import_mail_files(int);
     callback set_email_checked(int, bool);
     callback set_all_emails_checked(bool);
     callback toggle_mail_label(int, bool);
@@ -163,6 +167,7 @@ export component MailView inherits FocusScope {
     callback close_preview();
     callback print_message();
     callback open_message_in_browser();
+    callback block_sender();
     callback open_compose();
     callback open_email_link(string);
     callback copy_email_status(string);
@@ -288,6 +293,8 @@ export component MailView inherits FocusScope {
                 request-rename-folder(id, name) => { root.request_folder_rename(id, name); }
                 request-delete-folder(id, name) => { root.request_folder_delete(id, name); }
                 request-empty-trash(account-id) => { root.request_empty_trash(account-id); }
+                request-mark-read(folder-id) => { root.mark_folder_read(folder-id); }
+                request-import-mail(folder-id) => { root.import_mail_files(folder-id); }
                 request-rename-label(id, name, color, account, global) => { root.request_label_rename(id, name, color, account, global); }
                 request-delete-label(id, name, account, global, has-children) => {
                     root.request_label_delete(id, name, account, global, has-children);
@@ -346,6 +353,7 @@ export component MailView inherits FocusScope {
                 open_email(id) => { root.select_email(id); root.focus-reader(); }
                 search_changed(query) => { root.search_changed(query); }
                 set_search_filter(filter) => { root.set_search_filter(filter); }
+                rename_saved_search(id, title) => { root.rename_saved_search(id, title); }
                 load_more => { root.load_more(); }
                 sync_mail => { root.sync_mail(); }
                 retry_failed_changes => { root.retry_failed_changes(); }
@@ -414,6 +422,7 @@ export component MailView inherits FocusScope {
                 next-email-id: root.next-email-id;
                 selected_starred: root.selected_starred;
                 selected_unread: root.selected_unread;
+                selected_important: root.selected_important;
                 selected_is_draft: root.selected_is_draft;
                 trash_view: root.trash_view;
                 request_empty_trash => { root.request_empty_trash(-1); }
@@ -446,6 +455,7 @@ export component MailView inherits FocusScope {
                 close_preview => { root.close_preview(); root.focus-list(false); }
                 print_message => { root.print_message(); }
                 open_message_in_browser => { root.open_message_in_browser(); }
+                block_sender => { root.block_sender(); }
                 open_email_link(url) => { root.open_email_link(url); }
                 copy_email_status(status) => { root.copy_email_status(status); }
                 load-remote-images-for-message => { root.load-remote-images-for-message(); }
@@ -596,6 +606,7 @@ export component MailView inherits FocusScope {
                 }
                 search_changed(query) => { root.search_changed(query); }
                 set_search_filter(filter) => { root.set_search_filter(filter); }
+                rename_saved_search(id, title) => { root.rename_saved_search(id, title); }
                 load_more => { root.load_more(); }
                 sync_mail => { root.sync_mail(); }
                 retry_failed_changes => { root.retry_failed_changes(); }
@@ -655,6 +666,7 @@ export component MailView inherits FocusScope {
                 next-email-id: root.next-email-id;
                 selected_starred: root.selected_starred;
                 selected_unread: root.selected_unread;
+                selected_important: root.selected_important;
                 selected_is_draft: root.selected_is_draft;
                 trash_view: root.trash_view;
                 request_empty_trash => { root.request_empty_trash(-1); }
@@ -690,6 +702,7 @@ export component MailView inherits FocusScope {
                 }
                 print_message => { root.print_message(); }
                 open_message_in_browser => { root.open_message_in_browser(); }
+                block_sender => { root.block_sender(); }
                 open_email_link(url) => { root.open_email_link(url); }
                 copy_email_status(status) => { root.copy_email_status(status); }
                 load-remote-images-for-message => { root.load-remote-images-for-message(); }
@@ -767,6 +780,8 @@ export component MailView inherits FocusScope {
                 request-rename-folder(id, name) => { root.request_folder_rename(id, name); }
                 request-delete-folder(id, name) => { root.request_folder_delete(id, name); }
                 request-empty-trash(account-id) => { root.request_empty_trash(account-id); }
+                request-mark-read(folder-id) => { root.mark_folder_read(folder-id); }
+                request-import-mail(folder-id) => { root.import_mail_files(folder-id); }
                 request-rename-label(id, name, color, account, global) => { root.request_label_rename(id, name, color, account, global); }
                 request-delete-label(id, name, account, global, has-children) => {
                     root.request_label_delete(id, name, account, global, has-children);

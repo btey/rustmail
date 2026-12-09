@@ -2,10 +2,11 @@
 Name=Rustmail
 GenericName=Email Client
 Comment=Native email client built with Slint and Blitz
-Exec=rustmail
+Exec=rustmail %u
 Icon=org.rustmail.mail
 Type=Application
 Categories=Office;Email;
+MimeType=x-scheme-handler/mailto;
 Keywords=Mail;Email;IMAP;Gmail;Outlook;Calendar;
 Terminal=false
 StartupNotify=true

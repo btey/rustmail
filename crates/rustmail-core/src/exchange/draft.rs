@@ -23,75 +23,82 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 /// Everything the local database knows about an outgoing message.
-struct Parts {
+pub(crate) struct Parts {
     detail: crate::models::MessageDetail,
     reply_to: Option<Address>,
     bcc: Vec<Address>,
     references: Vec<String>,
     in_reply_to: Option<String>,
     stored_message_id: Option<String>,
+    importance: crate::mime::MailImportance,
     /// (staged file, display name)
     attachments: Vec<(std::path::PathBuf, String)>,
 }
 
-async fn load_parts(ctx: &SyncCtx, draft_id: i64) -> Result<Parts> {
+pub(crate) async fn load_parts(ctx: &SyncCtx, draft_id: i64) -> Result<Parts> {
     let staging_root = tokio::fs::canonicalize(ctx.paths.draft_attachments_dir())
         .await
         .ok();
-    let (detail, reply_to, bcc, mut references, in_reply_to, stored_message_id, files) = ctx
-        .db
-        .read(move |conn| {
-            let detail = repo::messages::detail(conn, draft_id)?;
-            let reply_to =
-                repo::sender_identities::get_verified(conn, detail.account_id, &detail.from.email)?
-                    .and_then(|identity| identity.reply_to());
-            let (bcc_json, stored_message_id): (String, Option<String>) = conn.query_row(
-                "SELECT bcc_json,message_id FROM messages WHERE id=?1 AND is_draft=1",
-                params![draft_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
-            let parent_id = conn
-                .query_row(
-                    "SELECT in_reply_to_message_id FROM drafts_meta WHERE message_id=?1",
+    let (detail, reply_to, bcc, mut references, in_reply_to, stored_message_id, files, importance) =
+        ctx.db
+            .read(move |conn| {
+                let detail = repo::messages::detail(conn, draft_id)?;
+                let reply_to = repo::sender_identities::get_verified(
+                    conn,
+                    detail.account_id,
+                    &detail.from.email,
+                )?
+                .and_then(|identity| identity.reply_to());
+                let (bcc_json, stored_message_id): (String, Option<String>) = conn.query_row(
+                    "SELECT bcc_json,message_id FROM messages WHERE id=?1 AND is_draft=1",
                     params![draft_id],
-                    |row| row.get::<_, Option<i64>>(0),
-                )
-                .optional()?
-                .flatten();
-            let mut references = Vec::new();
-            let mut in_reply_to = None;
-            if let Some(parent_id) = parent_id {
-                let mut stmt =
-                    conn.prepare("SELECT ref_message_id FROM message_refs WHERE message_id=?1")?;
-                references = stmt
-                    .query_map(params![parent_id], |row| row.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                if let Some(parent) = repo::messages::get_row(conn, parent_id)?
-                    && let Some(message_id) = parent.message_id
-                {
-                    references.push(message_id.clone());
-                    in_reply_to = Some(message_id);
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?;
+                let parent_id = conn
+                    .query_row(
+                        "SELECT in_reply_to_message_id FROM drafts_meta WHERE message_id=?1",
+                        params![draft_id],
+                        |row| row.get::<_, Option<i64>>(0),
+                    )
+                    .optional()?
+                    .flatten();
+                let mut references = Vec::new();
+                let mut in_reply_to = None;
+                if let Some(parent_id) = parent_id {
+                    let mut stmt = conn
+                        .prepare("SELECT ref_message_id FROM message_refs WHERE message_id=?1")?;
+                    references = stmt
+                        .query_map(params![parent_id], |row| row.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    if let Some(parent) = repo::messages::get_row(conn, parent_id)?
+                        && let Some(message_id) = parent.message_id
+                    {
+                        references.push(message_id.clone());
+                        in_reply_to = Some(message_id);
+                    }
                 }
-            }
-            let mut stmt =
-                conn.prepare("SELECT file_path,filename FROM draft_attachments WHERE draft_id=?1")?;
-            let files = stmt
-                .query_map(params![draft_id], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let bcc = serde_json::from_str::<Vec<Address>>(&bcc_json)?;
-            Ok((
-                detail,
-                reply_to,
-                bcc,
-                references,
-                in_reply_to,
-                stored_message_id,
-                files,
-            ))
-        })
-        .await?;
+                let mut stmt = conn.prepare(
+                    "SELECT file_path,filename FROM draft_attachments WHERE draft_id=?1",
+                )?;
+                let files = stmt
+                    .query_map(params![draft_id], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let bcc = serde_json::from_str::<Vec<Address>>(&bcc_json)?;
+                let importance = repo::messages::draft_importance(conn, draft_id)?;
+                Ok((
+                    detail,
+                    reply_to,
+                    bcc,
+                    references,
+                    in_reply_to,
+                    stored_message_id,
+                    files,
+                    importance,
+                ))
+            })
+            .await?;
     references.sort();
     references.dedup();
     let mut attachments = Vec::new();
@@ -117,12 +124,13 @@ async fn load_parts(ctx: &SyncCtx, draft_id: i64) -> Result<Parts> {
         references,
         in_reply_to,
         stored_message_id,
+        importance,
         attachments,
     })
 }
 
 /// The whole message as MIME, with the Message-ID it will carry.
-async fn build_raw(parts: &Parts) -> Result<(String, Vec<u8>)> {
+pub(crate) async fn build_raw(parts: &Parts) -> Result<(String, Vec<u8>)> {
     build_raw_with(parts, parts.stored_message_id.as_deref(), true).await
 }
 
@@ -174,6 +182,7 @@ async fn build_raw_with(
         message_id_domain: domain,
         attachments: outgoing_attachments,
     })?;
+    let raw = crate::mime::insert_headers(raw, &parts.importance.headers());
     Ok((message_id.trim_matches(['<', '>']).to_owned(), raw))
 }
 
@@ -203,6 +212,11 @@ fn json_draft(parts: &Parts, message_id: &str) -> Value {
         "bccRecipients": recipients(&parts.bcc),
         "internetMessageId": format!("<{message_id}>"),
     });
+    match parts.importance {
+        crate::mime::MailImportance::High => draft["importance"] = json!("high"),
+        crate::mime::MailImportance::Low => draft["importance"] = json!("low"),
+        crate::mime::MailImportance::Normal => {}
+    }
     if let Some(reply_to) = &parts.reply_to {
         draft["replyTo"] = json!(recipients(std::slice::from_ref(reply_to)));
     }

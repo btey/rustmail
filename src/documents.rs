@@ -117,8 +117,11 @@ pub fn default_provider() -> std::sync::Arc<dyn DocumentProvider> {
     std::sync::Arc::new(DesktopDocuments)
 }
 pub(crate) fn safe_name(name: &str) -> String {
-    if rustmail_core::files::validate_name(name).is_ok() {
-        name.into()
+    // Bidirectional controls would make the saved file read as another, an
+    // `.exe` as `invoice_exe.pdf`.
+    let name = rustmail_core::mime::without_bidi_controls(name);
+    if rustmail_core::files::validate_name(&name).is_ok() {
+        name.into_owned()
     } else {
         "download".into()
     }
@@ -189,6 +192,13 @@ impl DocumentProvider for DesktopDocuments {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn saved_names_keep_no_bidirectional_controls() {
+        assert_eq!(safe_name("invoice_\u{202E}fdp.exe"), "invoice_fdp.exe");
+        assert_eq!(safe_name("\u{2067}report\u{2069}.pdf"), "report.pdf");
+        assert_eq!(safe_name("\u{202E}"), "download");
+    }
+
     use super::*;
     use std::sync::{
         Arc,

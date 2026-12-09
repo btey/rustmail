@@ -2,6 +2,20 @@
 
 use super::*;
 
+thread_local! {
+    /// Messages whose read receipt was sent in this session.
+    static RECEIPTS_SENT: std::cell::RefCell<std::collections::HashSet<i64>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+/// Remember that the receipt for `message_id` was sent, so the reader does
+/// not offer it again from a row loaded before that.
+pub(crate) fn note_receipt_sent(message_id: i64) {
+    RECEIPTS_SENT.with(|sent| {
+        sent.borrow_mut().insert(message_id);
+    });
+}
+
 /// Account headings and standard mailboxes for fixture rows. Fixtures carry
 /// folder names rather than folder ids, so custom folders are not projected.
 #[cfg(test)]
@@ -154,6 +168,7 @@ pub(super) fn apply_email(
     app.set_selected_initials(email.initials.clone().into());
     app.set_selected_starred(email.starred);
     app.set_selected_unread(email.unread);
+    app.set_selected_important(email.is_important);
     app.set_selected_sender_verification(email.sender_verification.clone().into());
     let reader = app.global::<EmailReader>();
     reader.set_body_pending(email.body_pending);
@@ -163,6 +178,26 @@ pub(super) fn apply_email(
     // Only a single message of an open conversation can be downloaded (a
     // conversation row's id is the thread's).
     reader.set_stub_message_id(i32::try_from(email.message_id.max(0)).unwrap_or(0));
+    // The sender's read-receipt request, unless it was answered in this
+    // session (the cached row may not know yet).
+    let answered = RECEIPTS_SENT.with(|sent| sent.borrow().contains(&email.message_id));
+    reader.set_receipt_to(if answered { "".into() } else { email.receipt_to.clone().into() });
+    reader.set_receipt_message_id(i32::try_from(email.message_id.max(0)).unwrap_or(0));
+    // The meeting invitation the message carries, with our answer to it.
+    match email.invitation.as_ref() {
+        Some(invitation) => {
+            reader.set_invite_event_id(i32::try_from(invitation.event_id).unwrap_or(0));
+            reader.set_invite_title(invitation.title.clone().into());
+            reader.set_invite_when(invitation.when.clone().into());
+            reader.set_invite_place(invitation.place.clone().into());
+            reader.set_invite_organizer(invitation.organizer.clone().into());
+            reader.set_invite_answer(invitation.answer.clone().into());
+        }
+        None => {
+            reader.set_invite_event_id(0);
+            reader.set_invite_answer("".into());
+        }
+    }
     let same_message = reader.get_message_id() == email.id;
     let mut scroll = if same_message {
         app.get_email_scroll_y()

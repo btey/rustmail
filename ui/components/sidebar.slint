@@ -39,6 +39,8 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
     callback request-rename-folder(int, string);
     callback request-delete-folder(int, string);
     callback request-empty-trash(int);
+    callback request-mark-read(int);
+    callback request-import-mail(int);
     callback request-rename-label(int, string, color, string, bool);
     callback request-delete-label(int, string, string, bool, bool);
 
@@ -477,7 +479,11 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
                             && !(entry.mailbox.is_standard && entry.mailbox.label == "Trash")
                             && (entry.mailbox.can_create_children
                             || (!entry.mailbox.is_standard && entry.mailbox.can_rename)
-                            || (!entry.mailbox.is_standard && entry.mailbox.can_delete));
+                            || (!entry.mailbox.is_standard && entry.mailbox.can_delete)
+                            || entry.mailbox.is_selectable);
+                        can-mark-read: entry.mailbox.is_selectable && entry.mailbox.label != "Drafts"
+                            && entry.mailbox.label != "Sent" && entry.mailbox.label != "Starred";
+                        can-import-mail: entry.mailbox.is_selectable && entry.mailbox.folder_id >= 0;
                         can-create-child: entry.mailbox.can_create_children;
                         can-rename: !entry.mailbox.is_standard && entry.mailbox.can_rename;
                         can-delete: !entry.mailbox.is_standard && entry.mailbox.can_delete;
@@ -531,6 +537,8 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
                         rename-folder(folder-id, name) => { root.request-rename-folder(folder-id, name); }
                         delete-folder(folder-id, name) => { root.request-delete-folder(folder-id, name); }
                         empty-trash(account-id) => { root.request-empty-trash(account-id); }
+                        mark-read(folder-id) => { root.request-mark-read(folder-id); }
+                        import-mail(folder-id) => { root.request-import-mail(folder-id); }
                     }
 
                     if entry.kind == SidebarRowKind.account-labels-section: SidebarSectionHeader {

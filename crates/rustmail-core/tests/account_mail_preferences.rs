@@ -23,6 +23,7 @@ async fn signature_ownership_defaults_sanitization_and_persistence() {
                 .into(),
             source: Default::default(),
             source_value: String::new(),
+            picture: String::new(),
         })
         .await
         .unwrap();
@@ -158,6 +159,7 @@ async fn file_and_command_signatures_are_validated_and_persist_their_source() {
         html: "<b>stale body</b>".into(),
         source,
         source_value: value.into(),
+        picture: String::new(),
     };
     // A file or command signature needs something to read or run.
     assert!(

@@ -992,6 +992,11 @@ fn states() -> Vec<State> {
             app.set_connected_accounts(model(Vec::new()));
             app.set_account_protocol("pop3".into());
         }),
+        state("onboarding activesync account", |app| {
+            app.set_connected_accounts(model(Vec::new()));
+            app.set_account_protocol("activesync".into());
+            app.set_imap_host("mail.example.org".into());
+        }),
         state("onboarding news account with the server's groups", |app| {
             app.set_connected_accounts(model(Vec::new()));
             app.set_account_protocol("news".into());

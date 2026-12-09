@@ -11,6 +11,170 @@ pub(super) struct ComposeIntent {
     /// Set when the message is written from a task: once delivered, the sent
     /// mail is linked to the task.
     pub task: Option<TaskSend>,
+    /// The original a reply answers, shown under the editor and sent with
+    /// the reply in its own formatting. It is not part of the editor's text.
+    pub quote: Option<OriginalQuote>,
+    /// A quote the writer removed; it can be added back.
+    pub removed_quote: Option<OriginalQuote>,
+}
+
+/// The original message a reply quotes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct OriginalQuote {
+    /// The quote as plain text: the attribution line and the `> ` lines, which
+    /// follow what was typed in the text part of the message (and go into the
+    /// editor if the writer chooses to edit the quote as text).
+    pub text: String,
+    /// "On <date>, <sender> wrote:"; for a forward, the lines that head it
+    /// ("---------- Forwarded message ----------", From, Date, Subject, To).
+    pub attribution: String,
+    /// The original's HTML, already made fit to quote.
+    pub html: String,
+    /// A forwarded message, not an answered one.
+    pub forward: bool,
+}
+
+/// The HTML a message goes out with: what was typed, the signature's picture,
+/// and for a reply the original, in its own formatting, as a quote.
+pub(super) fn html_to_send(
+    document: &RichComposeDocument,
+    intent: &ComposeIntent,
+    signature_picture: &str,
+) -> Option<String> {
+    // The signature's picture goes right after what was typed (the signature
+    // text is the end of it), before any quote. Only a checked, embedded
+    // picture is ever written.
+    let picture = rustmail_core::signatures::checked_picture_uri(signature_picture)
+        .map(|uri| format!("<div><img src=\"{uri}\" alt=\"\"></div>"))
+        .unwrap_or_default();
+    let mut html = document.body_html().unwrap_or_default();
+    html.push_str(&picture);
+    if let Some(quote) = intent.quote.as_ref().filter(|quote| !quote.html.trim().is_empty()) {
+        if quote.forward {
+            // A forwarded message is not indented: its heading, then the
+            // message as it was.
+            html.push_str(FORWARD_OPEN);
+            html.push_str("<div>");
+            html.push_str(&escape_html(&quote.attribution).replace('\n', "<br>"));
+            html.push_str(FORWARD_BODY);
+            html.push_str(&quote.html);
+            html.push_str("</div></div>");
+        } else {
+            html.push_str("<div>");
+            html.push_str(&escape_html(&quote.attribution));
+            html.push_str("</div>");
+            html.push_str(QUOTE_OPEN);
+            html.push_str(&quote.html);
+            html.push_str("</blockquote>");
+        }
+    }
+    (!html.is_empty()).then_some(html)
+}
+
+/// The plain-text part of a message: what was typed, then the reply's quote.
+pub(super) fn text_to_send(typed: &str, intent: &ComposeIntent) -> String {
+    match intent.quote.as_ref() {
+        Some(quote) if typed.trim().is_empty() => quote.text.trim_start().to_owned(),
+        Some(quote) => format!("{}{}", typed.trim_end(), quote.text),
+        None => typed.to_owned(),
+    }
+}
+
+/// The quote's opening tag as `html_to_send` writes it.
+const QUOTE_OPEN: &str = "<blockquote type=\"cite\" style=\"margin:0 0 0 0.8ex;padding-left:1ex;border-left:1px solid #ccc\">";
+
+/// The opening of a forwarded message, and where its heading ends.
+const FORWARD_OPEN: &str = "<div class=\"forwarded-message\" style=\"margin-top:1em\">";
+const FORWARD_BODY: &str = "</div><div style=\"margin-top:0.8em\">";
+
+/// A saved reply or forward taken apart again: what was typed (as HTML) and
+/// the original it answers or forwards. `None` unless `html` is exactly what
+/// `html_to_send` writes, so a draft is never changed by being opened.
+pub(super) fn split_quoted_draft(html: &str, body_text: &str) -> Option<(String, OriginalQuote)> {
+    if let Some(open) = html.find(FORWARD_OPEN) {
+        return split_forward_draft(html, open, body_text);
+    }
+    let open = html.find(QUOTE_OPEN)?;
+    let quote_html = html[open + QUOTE_OPEN.len()..].strip_suffix("</blockquote>")?;
+    let before = &html[..open];
+    let attribution_div = before.rfind("<div>")?;
+    let attribution = before[attribution_div + "<div>".len()..].strip_suffix("</div>")?;
+    let typed_html = &before[..attribution_div];
+    // The attribution as written has no markup of its own.
+    if attribution.contains('<') || !attribution.ends_with("wrote:") {
+        return None;
+    }
+    let attribution = attribution
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    Some((
+        typed_html.to_owned(),
+        OriginalQuote {
+            // Filled in by `reply_quote_text`, which knows the typed text.
+            text: body_text.to_owned(),
+            attribution,
+            html: quote_html.to_owned(),
+            forward: false,
+        },
+    ))
+}
+
+fn split_forward_draft(html: &str, open: usize, body_text: &str) -> Option<(String, OriginalQuote)> {
+    let inner = html[open + FORWARD_OPEN.len()..]
+        .strip_suffix("</div></div>")?
+        .strip_prefix("<div>")?;
+    let (heading, quote_html) = inner.split_once(FORWARD_BODY)?;
+    if heading.contains(['<', '>']) && heading.replace("<br>", "").contains(['<', '>']) {
+        return None;
+    }
+    let attribution = heading
+        .split("<br>")
+        .map(|line| {
+            line.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if !attribution.starts_with("---------- Forwarded message") {
+        return None;
+    }
+    Some((
+        html[..open].to_owned(),
+        OriginalQuote {
+            text: body_text.to_owned(),
+            attribution,
+            html: quote_html.to_owned(),
+            forward: true,
+        },
+    ))
+}
+
+/// The quote's plain text inside a saved reply's text part: everything after
+/// what was typed, with the blank lines `text_to_send` puts before it.
+pub(super) fn reply_quote_text(body_text: &str, typed: &str, attribution: &str) -> Option<String> {
+    let rest = if typed.trim().is_empty() {
+        format!("\n\n{}", body_text.trim_start())
+    } else {
+        body_text.strip_prefix(typed.trim_end())?.to_owned()
+    };
+    rest.contains(attribution.lines().next().unwrap_or(attribution))
+        .then_some(rest)
+}
+
+/// An original that has no HTML of its own, as HTML for a quote.
+fn plain_quote_html(text: &str) -> String {
+    format!(
+        "<div style=\"white-space:pre-wrap\">{}</div>",
+        escape_html(text)
+    )
+}
+
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +289,8 @@ impl Default for ComposeIntent {
             in_reply_to_message_id: None,
             draft_id: None,
             task: None,
+            quote: None,
+            removed_quote: None,
         }
     }
 }
@@ -170,17 +336,15 @@ pub(super) fn prepare_message_compose(
                 address.email.len() + address.name.as_deref().map_or(0, |name| name.len() + 3) + 2
             })
             .sum::<usize>();
-        let mut body = String::with_capacity(
-            "\n\n---------- Forwarded message ----------\nFrom: \nDate: \nSubject: \nTo: \n\n"
-                .len()
+        let mut heading = String::with_capacity(
+            "---------- Forwarded message ----------\nFrom: \nDate: \nSubject: \nTo: ".len()
                 + sender.len()
                 + sent_at.len()
                 + source.subject.len()
-                + recipient_capacity
-                + original_body.len(),
+                + recipient_capacity,
         );
         for part in [
-            "\n\n---------- Forwarded message ----------\nFrom: ",
+            "---------- Forwarded message ----------\nFrom: ",
             &sender,
             "\nDate: ",
             &sent_at,
@@ -188,11 +352,25 @@ pub(super) fn prepare_message_compose(
             &source.subject,
             "\nTo: ",
         ] {
-            body.push_str(part);
+            heading.push_str(part);
         }
-        append_addresses(&mut body, &source.to);
-        body.push_str("\n\n");
-        body.push_str(original_body);
+        append_addresses(&mut heading, &source.to);
+        let body = format!("\n\n{heading}\n\n{original_body}");
+        // The forwarded message is held under the editor, in its own
+        // formatting when the whole message is forwarded and it has any.
+        let html = source
+            .html_body
+            .as_deref()
+            .filter(|_| rendered_plain_text.trim().is_empty())
+            .map(rustmail_core::mime::quotable_html)
+            .filter(|html| !html.is_empty())
+            .unwrap_or_else(|| plain_quote_html(original_body));
+        let quote = Some(OriginalQuote {
+            text: body.clone(),
+            attribution: heading,
+            html,
+            forward: true,
+        });
         // Like a reply, forward from the address the message reached.
         let sender_email = reply_sender(
             &source.sender_identities,
@@ -211,6 +389,8 @@ pub(super) fn prepare_message_compose(
                 in_reply_to_message_id: None,
                 draft_id: None,
                 task: None,
+                quote,
+                removed_quote: None,
             },
         });
     }
@@ -250,6 +430,7 @@ pub(super) fn prepare_message_compose(
     for part in ["\n\nOn ", &sent_at, ", ", &sender, " wrote:\n"] {
         body.push_str(part);
     }
+    let attribution = format!("On {sent_at}, {sender} wrote:");
     for (index, line) in text.lines().enumerate() {
         if index > 0 {
             body.push('\n');
@@ -258,6 +439,21 @@ pub(super) fn prepare_message_compose(
         body.push_str(line);
     }
 
+    // The original's own formatting goes along when the whole message is
+    // quoted (not a selection of it) and it has any; otherwise its text.
+    let html = source
+        .html_body
+        .as_deref()
+        .filter(|_| rendered_plain_text.trim().is_empty())
+        .map(rustmail_core::mime::quotable_html)
+        .filter(|html| !html.is_empty())
+        .unwrap_or_else(|| plain_quote_html(text));
+    let quote = Some(OriginalQuote {
+        text: body.clone(),
+        attribution,
+        html,
+        forward: false,
+    });
     Ok(PreparedMessageCompose {
         account_id: source.account_id,
         sender_email,
@@ -270,6 +466,8 @@ pub(super) fn prepare_message_compose(
             in_reply_to_message_id: Some(source.message_id),
             draft_id: None,
             task: None,
+            quote,
+            removed_quote: None,
         },
     })
 }
@@ -389,7 +587,7 @@ pub(super) fn perform_selected_action(
             .and_then(|id| state.messages.iter().find(|message| message.id == id));
         (
             state.selected_id,
-            selected.and_then(|message| message.thread_id),
+            selected.and_then(|message| message.target()),
             state.core.clone(),
             state.using_core,
         )
@@ -419,6 +617,89 @@ pub(super) fn format_file_size(size: u64) -> String {
         format!("{:.1} KB", size as f64 / KB)
     } else {
         format!("{:.1} MB", size as f64 / MB)
+    }
+}
+
+/// Add `items` (a path and the host's import copy behind it, if any) to the
+/// attachments of the composer. A file is skipped when it is already attached,
+/// is not a regular readable file, would take the total over the size limit or
+/// the number of attachments over the file limit. Returns (added, skipped).
+pub(super) fn admit_compose_files(
+    compose_files: &mut Vec<ComposeFile>,
+    items: Vec<(PathBuf, Option<Rc<documents::ImportedDocument>>)>,
+) -> (usize, usize) {
+    let mut total_size = compose_files.iter().map(|file| file.size).sum::<u64>();
+    let (mut added, mut skipped) = (0usize, 0usize);
+    for (path, import) in items {
+        let path = std::fs::canonicalize(&path).unwrap_or(path);
+        if compose_files.iter().any(|file| file.path == path)
+            || compose_files.len() >= MAX_COMPOSE_ATTACHMENT_FILES
+        {
+            skipped += 1;
+            continue;
+        }
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            skipped += 1;
+            continue;
+        };
+        if !metadata.is_file()
+            || total_size.saturating_add(metadata.len()) > MAX_COMPOSE_ATTACHMENT_BYTES
+        {
+            skipped += 1;
+            continue;
+        }
+        let Some(filename) = path.file_name().map(|name| name.to_string_lossy().into_owned())
+        else {
+            skipped += 1;
+            continue;
+        };
+        total_size += metadata.len();
+        compose_files.push(ComposeFile {
+            path,
+            filename,
+            size: metadata.len(),
+            _import: import,
+        });
+        added += 1;
+    }
+    (added, skipped)
+}
+
+/// Say what [`admit_compose_files`] did in the composer's notice line.
+/// The attachments of a forwarded message to bring along: the ones that are
+/// files (not pictures inside the text), as many as a message may carry and
+/// as fit its size limit. Their ids, in order.
+pub(super) fn attachments_to_forward(
+    attachments: &[rustmail_core::models::AttachmentMeta],
+) -> Vec<i64> {
+    let mut total = 0u64;
+    let mut ids = Vec::new();
+    for attachment in attachments.iter().filter(|a| !a.is_inline) {
+        let size = u64::try_from(attachment.size.unwrap_or(0)).unwrap_or(0);
+        if ids.len() >= MAX_COMPOSE_ATTACHMENT_FILES || total.saturating_add(size) > MAX_COMPOSE_ATTACHMENT_BYTES {
+            continue;
+        }
+        total += size;
+        ids.push(attachment.id);
+    }
+    ids
+}
+
+pub(super) fn announce_added_files(app: &AppWindow, added: usize, skipped: usize) {
+    if skipped == 0 {
+        app.set_compose_notice(if added == 1 {
+            UiMessage::plain("Added 1 attachment.")
+        } else {
+            UiMessage::detail("Added {} attachments.", added)
+        });
+        app.set_compose_notice_is_error(false);
+    } else {
+        app.set_compose_notice(UiMessage::arguments(
+            "Attachments added: {}. Skipped: {} (duplicate, unreadable, or over the 25 MB total limit).",
+            added,
+            skipped,
+        ));
+        app.set_compose_notice_is_error(added == 0);
     }
 }
 
@@ -476,6 +757,8 @@ pub(super) fn apply_compose_editor_surface(
     if app.get_render_suspended() || !app.get_compose_open() {
         return;
     }
+    crate::spelling::note_document(document.text());
+    editor.set_fixed_width(app.global::<crate::ComposeMode>().get_plain());
     let width = app.get_compose_editor_width().max(1.0);
     let viewport_height = app.get_compose_editor_viewport_height().max(1.0);
     let (width, viewport_height) = if width <= 1.0 || viewport_height <= 1.0 {
@@ -497,6 +780,7 @@ pub(super) fn apply_compose_editor_surface(
 }
 
 pub(super) fn apply_rendered_compose_editor(app: &AppWindow, rendered: RenderedComposeEditor) {
+    let content_height = rendered.content_height;
     let started = crate::renderer::render_timings_enabled().then(std::time::Instant::now);
     let tiles = rendered
         .tiles
@@ -520,6 +804,8 @@ pub(super) fn apply_rendered_compose_editor(app: &AppWindow, rendered: RenderedC
         true
     };
     app.set_compose_editor_content_height(rendered.content_height);
+    // The original under a reply is placed by the editor's height.
+    crate::composer_quote::render(app, content_height);
     app.set_compose_editor_caret_x(rendered.caret_x);
     app.set_compose_editor_caret_y(rendered.caret_y);
     app.set_compose_editor_caret_height(rendered.caret_height);
@@ -665,6 +951,8 @@ pub(super) fn clear_compose(
     options.set_follow_up_event(false);
     options.set_checklist_menu(ModelRc::new(VecModel::from(Vec::new())));
     options.set_tick_item(-1);
+    // The next composer starts with normal importance.
+    app.global::<ComposeScheduleUi>().set_importance("".into());
     files.borrow_mut().clear();
     // A picker still open for this composer must not attach to the next one.
     session.set(session.get().wrapping_add(1));
@@ -672,6 +960,10 @@ pub(super) fn clear_compose(
         .invoke_composer_reset();
     document.borrow_mut().reset();
     editor.borrow_mut().release();
+    crate::spelling::release();
+    // The next composer follows the setting again.
+    app.global::<crate::ComposeMode>().set_mode("default".into());
+    crate::composer_quote::clear(app);
     app.set_compose_editor_tiles(ModelRc::default());
     contacts.borrow_mut().clear();
     apply_compose_files(app, &[]);
@@ -695,6 +987,60 @@ mod tests {
     use rustmail_core::models::{
         Address, SenderDeliveryStatus, SenderIdentity, SenderIdentitySource,
     };
+
+    #[test]
+    fn dropped_files_are_attached_once_and_only_when_they_are_ordinary_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: usize| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, vec![b'x'; bytes]).unwrap();
+            path
+        };
+        let (a, b) = (file("a.txt", 10), file("b.txt", 20));
+        let folder = dir.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        let mut files = Vec::new();
+
+        let items = |paths: Vec<PathBuf>| paths.into_iter().map(|p| (p, None)).collect::<Vec<_>>();
+        // Two files, a folder, a file that is not there, and the first file again.
+        let (added, skipped) = admit_compose_files(
+            &mut files,
+            items(vec![a.clone(), b, folder, dir.path().join("gone"), a.clone()]),
+        );
+        assert_eq!((added, skipped), (2, 3));
+        assert_eq!(
+            files.iter().map(|f| f.filename.as_str()).collect::<Vec<_>>(),
+            ["a.txt", "b.txt"]
+        );
+        assert_eq!(files[0].size, 10);
+        // Dropped again later: already attached.
+        assert_eq!(admit_compose_files(&mut files, items(vec![a])), (0, 1));
+    }
+
+    #[test]
+    fn dropped_files_stop_at_the_size_and_count_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let small = dir.path().join("small.txt");
+        std::fs::write(&small, b"x").unwrap();
+        let attached = |size: u64, name: &str| ComposeFile {
+            path: PathBuf::from(name),
+            filename: name.into(),
+            size,
+            _import: None,
+        };
+        // One byte over the total limit.
+        let mut files = vec![attached(MAX_COMPOSE_ATTACHMENT_BYTES, "big")];
+        assert_eq!(
+            admit_compose_files(&mut files, vec![(small.clone(), None)]),
+            (0, 1)
+        );
+        // The file count limit.
+        let mut files: Vec<_> = (0..MAX_COMPOSE_ATTACHMENT_FILES)
+            .map(|n| attached(0, &format!("f{n}")))
+            .collect();
+        assert_eq!(admit_compose_files(&mut files, vec![(small, None)]), (0, 1));
+        assert_eq!(files.len(), MAX_COMPOSE_ATTACHMENT_FILES);
+    }
 
     fn address(name: &str, email: &str) -> Address {
         Address {
@@ -741,6 +1087,181 @@ mod tests {
             subject: "Launch plan".to_owned(),
             date: 1_777_000_000_000,
             text_body: "First line\nSecond line".to_owned(),
+            html_body: Some("<p>First <b>line</b></p><p>Second line</p>".to_owned()),
+            attachments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_reply_goes_out_with_what_was_typed_then_the_original_in_its_own_formatting() {
+        let prepared = prepare_message_compose(&source(), "reply", "").unwrap();
+        let quote = prepared.intent.quote.clone().expect("a reply holds its original");
+        assert!(quote.text.contains("> First line\n> Second line"), "{}", quote.text);
+        assert!(quote.attribution.ends_with("wrote:"), "{}", quote.attribution);
+        let mut document = RichComposeDocument::default();
+        document.synchronize("Thanks, will do.", 0, 0);
+        let html = html_to_send(&document, &prepared.intent, "").unwrap();
+        assert!(html.starts_with("<div>Thanks, will do.</div>"), "{html}");
+        assert!(html.contains("<p>First <b>line</b></p>"), "{html}");
+        assert!(html.contains("wrote:</div><blockquote type=\"cite\""), "{html}");
+        assert!(!html.contains("> First line"), "{html}");
+        // The text part is what was typed, then the plain quote.
+        let text = text_to_send("Thanks, will do.", &prepared.intent);
+        assert!(text.starts_with("Thanks, will do.\n\nOn "), "{text}");
+        assert!(text.ends_with("> First line\n> Second line"), "{text}");
+        // Nothing typed: the quote alone, without the blank lines before it.
+        assert!(text_to_send("  ", &prepared.intent).starts_with("On "));
+
+        // A quote of a selection, or of an original with no HTML, goes as text.
+        let selected = prepare_message_compose(&source(), "reply", "just this").unwrap();
+        let selected_quote = selected.intent.quote.unwrap();
+        assert!(selected_quote.html.contains("white-space:pre-wrap"), "{}", selected_quote.html);
+        assert!(selected_quote.text.contains("> just this"), "{}", selected_quote.text);
+        let mut plain_source = source();
+        plain_source.html_body = None;
+        let plain = prepare_message_compose(&plain_source, "reply", "").unwrap();
+        let plain_quote = plain.intent.quote.unwrap();
+        assert!(plain_quote.html.contains("First line\nSecond line"), "{}", plain_quote.html);
+        // Markup in the original's text is escaped, not written.
+        let mut hostile = source();
+        hostile.html_body = None;
+        hostile.text_body = "<script>x()</script> & more".into();
+        let hostile_quote = prepare_message_compose(&hostile, "reply", "").unwrap().intent.quote.unwrap();
+        assert!(!hostile_quote.html.contains("<script"), "{}", hostile_quote.html);
+        assert!(hostile_quote.html.contains("&lt;script&gt;"), "{}", hostile_quote.html);
+
+        // A removed quote is not sent; a new message has none to begin with.
+        let mut removed = prepared.intent.clone();
+        removed.removed_quote = removed.quote.take();
+        assert_eq!(
+            html_to_send(&document, &removed, ""),
+            document.body_html()
+        );
+        assert_eq!(text_to_send("Thanks", &removed), "Thanks");
+        assert_eq!(
+            html_to_send(&document, &ComposeIntent::default(), ""),
+            document.body_html()
+        );
+    }
+
+    #[test]
+    fn a_saved_reply_is_taken_apart_into_what_was_typed_and_the_original() {
+        let prepared = prepare_message_compose(&source(), "reply", "").unwrap();
+        let mut document = RichComposeDocument::default();
+        document.synchronize("Thanks & see you", 0, 0);
+        let html = html_to_send(&document, &prepared.intent, "").unwrap();
+        let text = text_to_send("Thanks & see you", &prepared.intent);
+        let (typed_html, mut quote) = split_quoted_draft(&html, &text).unwrap();
+        assert_eq!(typed_html, "<div>Thanks &amp; see you</div>");
+        quote.text = reply_quote_text(&text, "Thanks & see you", &quote.attribution).unwrap();
+        let original = prepared.intent.quote.clone().unwrap();
+        assert_eq!(quote, original);
+        // The same through a document, ending where it started.
+        let mut reopened = RichComposeDocument::default();
+        reopened.load_html(&typed_html).unwrap();
+        let intent = ComposeIntent {
+            quote: Some(quote),
+            ..ComposeIntent::default()
+        };
+        assert_eq!(html_to_send(&reopened, &intent, "").unwrap(), html);
+        assert_eq!(text_to_send(reopened.text(), &intent), text);
+
+        // Nothing typed.
+        let empty = RichComposeDocument::default();
+        let html = html_to_send(&empty, &prepared.intent, "").unwrap();
+        let text = text_to_send("", &prepared.intent);
+        let (typed_html, mut quote) = split_quoted_draft(&html, &text).unwrap();
+        assert_eq!(typed_html, "");
+        quote.text = reply_quote_text(&text, "", &quote.attribution).unwrap();
+        assert_eq!(quote.text.trim_start(), original.text.trim_start());
+
+        // Anything else is left alone.
+        assert!(split_quoted_draft("<div>just text</div>", "just text").is_none());
+        assert!(split_quoted_draft(&format!("<div>On x</div>{QUOTE_OPEN}q"), "x").is_none());
+        assert!(reply_quote_text("Different", "Thanks", "On x wrote:").is_none());
+    }
+
+    #[test]
+    fn a_forward_brings_the_files_of_the_original_within_the_limits() {
+        use rustmail_core::models::AttachmentMeta;
+        let file = |id: i64, size: i64, inline: bool| AttachmentMeta {
+            id,
+            filename: Some(format!("f{id}")),
+            mime_type: None,
+            size: Some(size),
+            is_inline: inline,
+        };
+        let limit = MAX_COMPOSE_ATTACHMENT_BYTES as i64;
+        // Pictures inside the text stay in the text; a file too big for what
+        // is left is skipped and the next that fits is still taken.
+        let list = [
+            file(1, 100, false),
+            file(2, 5, true),
+            file(3, limit, false),
+            file(4, 50, false),
+        ];
+        assert_eq!(attachments_to_forward(&list), vec![1, 4]);
+        assert!(attachments_to_forward(&[]).is_empty());
+        let many: Vec<_> = (0..MAX_COMPOSE_ATTACHMENT_FILES as i64 + 5).map(|id| file(id, 1, false)).collect();
+        assert_eq!(attachments_to_forward(&many).len(), MAX_COMPOSE_ATTACHMENT_FILES);
+        // An unknown size counts as nothing; the real size is checked on arrival.
+        let unknown = AttachmentMeta { size: None, ..file(9, 0, false) };
+        assert_eq!(attachments_to_forward(&[unknown]), vec![9]);
+    }
+
+    #[test]
+    fn a_forward_holds_the_original_under_the_editor_and_sends_it_whole() {
+        let prepared = prepare_message_compose(&source(), "forward", "").unwrap();
+        let quote = prepared.intent.quote.clone().expect("a forward holds its original");
+        assert!(quote.forward);
+        assert!(quote.attribution.starts_with("---------- Forwarded message ----------\nFrom: "));
+        assert!(quote.attribution.contains("\nSubject: Launch plan\nTo: "), "{}", quote.attribution);
+        assert!(quote.html.contains("<p>First <b>line</b></p>"), "{}", quote.html);
+        assert!(prepared.body.contains("---------- Forwarded message ----------"));
+        let mut document = RichComposeDocument::default();
+        document.synchronize("FYI & see below", 0, 0);
+        let html = html_to_send(&document, &prepared.intent, "").unwrap();
+        assert!(html.starts_with("<div>FYI &amp; see below</div><div class=\"forwarded-message\""), "{html}");
+        // The heading keeps its lines; the message is not indented as a quote.
+        assert!(html.contains("Forwarded message ----------<br>From: "), "{html}");
+        assert!(html.contains("<p>First <b>line</b></p>"), "{html}");
+        assert!(!html.contains("<blockquote"), "{html}");
+        let text = text_to_send("FYI & see below", &prepared.intent);
+        assert!(text.starts_with("FYI & see below\n\n---------- Forwarded message"), "{text}");
+        assert!(text.ends_with("First line\nSecond line"), "{text}");
+
+        // A saved forward opens again as what was typed and the message under it.
+        let (typed_html, mut again) = split_quoted_draft(&html, &text).unwrap();
+        assert_eq!(typed_html, "<div>FYI &amp; see below</div>");
+        again.text = reply_quote_text(&text, "FYI & see below", &again.attribution).unwrap();
+        assert_eq!(again, quote);
+
+        // A forward of a selection, or of a message with no HTML, goes as text.
+        let selected = prepare_message_compose(&source(), "forward", "just this").unwrap();
+        assert!(selected.intent.quote.unwrap().html.contains("white-space:pre-wrap"));
+    }
+
+    #[test]
+    fn a_signature_picture_follows_the_typed_text_before_the_quote_and_only_if_checked() {
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+        let uri = rustmail_core::signatures::picture_data_uri(&png).unwrap();
+        // A new message: after the text.
+        let mut document = RichComposeDocument::default();
+        document.synchronize("Hello\n\n-- \nMe", 0, 0);
+        let html = html_to_send(&document, &ComposeIntent::default(), &uri).unwrap();
+        assert!(html.ends_with(&format!("<div>Me</div><div><img src=\"{uri}\" alt=\"\"></div>")), "{html}");
+        // A reply: between the typed text and the quote.
+        let prepared = prepare_message_compose(&source(), "reply", "").unwrap();
+        let mut document = RichComposeDocument::default();
+        document.synchronize("Thanks\n\n-- \nMe", 0, 0);
+        let html = html_to_send(&document, &prepared.intent, &uri).unwrap();
+        let picture = html.find("<img src=\"data:image/png").unwrap();
+        assert!(html.find("Thanks").unwrap() < picture, "{html}");
+        assert!(picture < html.find("wrote:").unwrap(), "{html}");
+        // Anything that is not an embedded picture is never written.
+        for bad in ["https://track.example/p.png", "data:image/png;base64,\"onerror=x", ""] {
+            let html = html_to_send(&document, &prepared.intent, bad).unwrap();
+            assert!(!html.contains("<img src=\"data:image/png") && !html.contains("track.example"), "{html}");
         }
     }
 

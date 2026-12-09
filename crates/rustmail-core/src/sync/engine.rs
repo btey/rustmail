@@ -295,6 +295,9 @@ pub fn spawn_account(ctx: SyncCtx, config: AccountConfig) -> AccountHandle {
             // Exchange Online sends through Microsoft Graph via the same
             // durable dispatcher.
             MailProtocol::Exchange => true,
+            // ActiveSync sends through its own `SendMail` command, run by the
+            // same durable dispatcher.
+            MailProtocol::ActiveSync => true,
             MailProtocol::Jmap => false,
         };
     let (tx, rx) = mpsc::channel(SYNC_COMMAND_QUEUE_CAPACITY);
@@ -349,6 +352,16 @@ pub fn spawn_account(ctx: SyncCtx, config: AccountConfig) -> AccountHandle {
     } else if config.mail_protocol == MailProtocol::Exchange {
         let mut tasks =
             crate::exchange::sync::spawn(ctx.clone(), config.clone(), rx, body_rx, settings_rx);
+        tasks.push(tokio::spawn(run_send_dispatcher(
+            ctx,
+            config,
+            send_rx,
+            tx.clone(),
+        )));
+        tasks
+    } else if config.mail_protocol == MailProtocol::ActiveSync {
+        let mut tasks =
+            crate::activesync::sync::spawn(ctx.clone(), config.clone(), rx, body_rx, settings_rx);
         tasks.push(tokio::spawn(run_send_dispatcher(
             ctx,
             config,
@@ -480,6 +493,25 @@ async fn run_send_dispatcher(
                 }
             }
         }
+    }
+}
+
+/// The pause between checks for one account: its own interval when it has
+/// one (1 to 1440 minutes), else the one chosen in Settings.
+pub(crate) async fn account_sync_interval(db: &Db, account_id: i64) -> std::time::Duration {
+    let own = db
+        .read(move |conn| {
+            Ok(repo::accounts::get_config(conn, account_id)?
+                .map(|config| config.settings.connection.sync_interval_minutes))
+        })
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(0);
+    if (1..=1440).contains(&own) {
+        std::time::Duration::from_secs(u64::from(own) * 60)
+    } else {
+        configured_sync_interval(db).await
     }
 }
 
@@ -1055,7 +1087,7 @@ async fn run_actor(
         );
         // Pacing for the next cycle; also applies after errors so a flaky
         // server isn't hammered.
-        cycle_due = tokio::time::Instant::now() + configured_sync_interval(&ctx.db).await;
+        cycle_due = tokio::time::Instant::now() + account_sync_interval(&ctx.db, account_id).await;
         let mut rerun_immediately = false;
         match cycle_result {
             Ok(work_remaining) => {
@@ -1563,6 +1595,11 @@ async fn discover_folders(
     }));
     let remote = imap::list_folders(session).await?;
     let connection_settings = config.settings.connection.clone();
+    let subscribed = if connection_settings.imap_subscribed_only {
+        imap::list_subscribed(session).await
+    } else {
+        None
+    };
     ctx.db
         .write(move |conn| {
             let tx = conn.transaction()?;
@@ -1573,7 +1610,8 @@ async fn discover_folders(
                 .collect::<std::collections::HashSet<_>>();
             for rf in &remote {
                 let role = crate::sync::folder_map::resolve_role(rf, &connection_settings);
-                let selectable = crate::sync::folder_map::should_sync(rf, role);
+                let selectable =
+                    crate::sync::folder_map::should_sync_subscribed(rf, role, subscribed.as_ref());
                 let permissions = crate::sync::folder_map::permissions(rf, role);
                 let id = repo::folders::upsert_discovered(
                     &tx,
@@ -2449,6 +2487,7 @@ async fn store_headers(
                     is_draft: fh.flags.draft || folder_role.as_deref() == Some(roles::DRAFTS),
                     is_outgoing,
                     is_automated: parsed.is_automated,
+                    importance: parsed.importance,
                     has_attachments: fh.has_attachments,
                     size: fh.size.map(|s| s as i64),
                     snippet: String::new(),
@@ -2851,6 +2890,49 @@ fn selective_fetch_batches(
         batches.push(batch);
     }
     batches
+}
+
+#[cfg(test)]
+mod interval_tests {
+    use super::*;
+    use crate::db::testutil;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn an_account_with_its_own_interval_uses_it_and_the_others_follow_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("mail.db")).unwrap();
+        db.write(|conn| {
+            testutil::seed_account(conn);
+            Ok(())
+        })
+        .await
+        .unwrap();
+        // Settings say 5 minutes by default.
+        assert_eq!(
+            account_sync_interval(&db, 1).await,
+            Duration::from_secs(300)
+        );
+        for (own, wanted) in [(20, 1200), (1, 60), (1440, 86_400), (0, 300), (1441, 300)] {
+            db.write(move |conn| {
+                let mut settings = repo::accounts::get_config(conn, 1)?.unwrap().settings;
+                settings.connection.sync_interval_minutes = own;
+                repo::accounts::set_settings(conn, 1, &settings)
+            })
+            .await
+            .unwrap();
+            assert_eq!(
+                account_sync_interval(&db, 1).await,
+                Duration::from_secs(wanted),
+                "own interval {own}"
+            );
+        }
+        // An unknown account follows Settings.
+        assert_eq!(
+            account_sync_interval(&db, 99).await,
+            Duration::from_secs(300)
+        );
+    }
 }
 
 #[cfg(test)]
@@ -4236,6 +4318,12 @@ async fn persist_body(
                 &tx,
                 message_id,
                 parsed.headers.sender_verification,
+            )?;
+            repo::messages::set_importance(&tx, message_id, parsed.headers.importance)?;
+            repo::messages::set_receipt_request(
+                &tx,
+                message_id,
+                parsed.headers.receipt_to.as_deref(),
             )?;
             let atts: Vec<repo::messages::NewAttachment> = parsed
                 .attachments

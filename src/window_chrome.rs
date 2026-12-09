@@ -162,6 +162,10 @@ fn register_desktop_events(app: &AppWindow) {
     let weak = app.as_weak();
     let pointer = Cell::new((0.0_f64, 0.0_f64));
     let modifiers = Cell::new(winit::keyboard::ModifiersState::empty());
+    // Files dropped on the window arrive one event each; they are gathered and
+    // handed to the composer once, a moment after the last one.
+    let dropped = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let drop_timer = std::rc::Rc::new(slint::Timer::default());
     app.window().on_winit_window_event(move |_, event| {
         let Some(app) = weak.upgrade() else {
             return EventResult::Propagate;
@@ -201,6 +205,25 @@ fn register_desktop_events(app: &AppWindow) {
                         .invoke_command(command.key().into());
                     return EventResult::PreventDefault;
                 }
+            }
+            winit::event::WindowEvent::DroppedFile(path) if app.get_compose_open() => {
+                // A name with a line break cannot be passed on in a list of
+                // lines; such a file is not attached.
+                if let Some(path) = path.to_str().filter(|path| !path.contains(['\n', '\r'])) {
+                    dropped.borrow_mut().push(path.to_owned());
+                }
+                let (weak, dropped) = (app.as_weak(), dropped.clone());
+                drop_timer.start(
+                    slint::TimerMode::SingleShot,
+                    std::time::Duration::from_millis(80),
+                    move || {
+                        let paths = dropped.borrow_mut().drain(..).collect::<Vec<_>>().join("\n");
+                        if let Some(app) = weak.upgrade() {
+                            app.invoke_drop_compose_attachments(paths.into());
+                        }
+                    },
+                );
+                return EventResult::PreventDefault;
             }
             winit::event::WindowEvent::Focused(focused) => {
                 let chrome = app.global::<WindowChrome>();

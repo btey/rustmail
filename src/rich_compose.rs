@@ -5,6 +5,8 @@ use std::{
     sync::Arc,
 };
 
+mod html_in;
+
 pub(crate) const BOLD: u8 = 1 << 0;
 pub(crate) const ITALIC: u8 = 1 << 1;
 pub(crate) const UNDERLINE: u8 = 1 << 2;
@@ -20,6 +22,93 @@ pub(crate) struct CharacterStyle {
     pub(crate) marks: u8,
     pub(crate) link: Option<Arc<str>>,
     link_is_auto: bool,
+    /// 0 is the default; 1 to 6 index [`PALETTE`].
+    pub(crate) color: u8,
+    /// 0 is the normal size; 1 small, 2 large, 3 huge ([`SIZE_FACTORS`]).
+    pub(crate) size: u8,
+    /// 0 is the default font; 1 serif, 2 fixed-width.
+    pub(crate) family: u8,
+    /// A picture placed in the text: the run holds its label (`[image: name]`)
+    /// and is written as the picture while its text is still exactly that.
+    pub(crate) image: Option<Arc<InlineImage>>,
+}
+
+/// A picture inserted into the message text.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct InlineImage {
+    /// Different for every insertion, so two pictures next to each other are
+    /// never merged into one run, even when they are the same file.
+    pub(crate) id: u64,
+    pub(crate) name: String,
+    pub(crate) mime: &'static str,
+    pub(crate) bytes: Vec<u8>,
+    /// What the editor shows in its place.
+    pub(crate) label: String,
+}
+
+static NEXT_IMAGE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// The largest picture put into a message, and how many.
+pub(crate) const MAX_INLINE_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const MAX_INLINE_IMAGES: usize = 10;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum InlineImageError {
+    NotAPicture,
+    TooLarge,
+    TooMany,
+}
+
+/// The picture type of `bytes` from its first bytes (see the core's check).
+pub(crate) fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
+    rustmail_core::mime::sniff_image(bytes)
+}
+
+/// The text colours the toolbar offers (and the HTML carries): red, orange,
+/// green, blue, purple and gray. Fixed, so no one can put arbitrary CSS in a
+/// message through a colour.
+pub(crate) const PALETTE: [(u8, u8, u8); 6] = [
+    (0xc6, 0x28, 0x28),
+    (0xe6, 0x51, 0x00),
+    (0x2e, 0x7d, 0x32),
+    (0x15, 0x65, 0xc0),
+    (0x6a, 0x1b, 0x9a),
+    (0x61, 0x61, 0x61),
+];
+/// Size of small, large and huge text relative to the normal size.
+pub(crate) const SIZE_FACTORS: [f32; 4] = [1.0, 0.85, 1.25, 1.6];
+const SIZE_CSS: [&str; 4] = ["", "0.85em", "1.25em", "1.6em"];
+const FAMILY_CSS: [&str; 3] = ["", "Georgia,'Times New Roman',serif", "'Courier New',Courier,monospace"];
+
+/// Invisible characters at the start of a line that say how it is aligned:
+/// they move with the line when text is cut, pasted or undone, and the plain
+/// text of a message leaves them out (see [`without_alignment_marks`]).
+const CENTER_MARK: char = '\u{2062}';
+const RIGHT_MARK: char = '\u{2063}';
+
+/// How a line is aligned and how many bytes of its start say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineAlign {
+    Left,
+    Center,
+    Right,
+}
+
+pub(crate) fn line_alignment(line: &str) -> (LineAlign, usize) {
+    match line.chars().next() {
+        Some(CENTER_MARK) => (LineAlign::Center, CENTER_MARK.len_utf8()),
+        Some(RIGHT_MARK) => (LineAlign::Right, RIGHT_MARK.len_utf8()),
+        _ => (LineAlign::Left, 0),
+    }
+}
+
+/// `text` without the alignment marks, for the plain-text part of a message.
+pub(crate) fn without_alignment_marks(text: &str) -> Cow<'_, str> {
+    if text.contains([CENTER_MARK, RIGHT_MARK]) {
+        Cow::Owned(text.replace([CENTER_MARK, RIGHT_MARK], ""))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +165,13 @@ pub(crate) struct ComposeMemoryUsage {
     pub(crate) undo_bytes: usize,
     pub(crate) redo_bytes: usize,
     pub(crate) total_bytes: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Look {
+    Color,
+    Size,
+    Family,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -275,6 +371,8 @@ impl RichComposeDocument {
             } else {
                 self.style_at(cursor).cloned().unwrap_or_default()
             };
+            // What is typed next to a picture is text, not another picture.
+            self.typing_style.image = None;
             self.typing_override = None;
         } else if anchor != cursor {
             self.typing_override = None;
@@ -287,6 +385,51 @@ impl RichComposeDocument {
     }
 
     pub fn insert_text(&mut self, value: &str) -> ComposeSelection {
+        let style = self.typing_style.clone();
+        self.insert_styled(value, style)
+    }
+
+    /// Put a picture at the caret (or over the selection): the editor shows
+    /// its label, the message carries the picture. The type is read from the
+    /// file's own bytes.
+    pub(crate) fn insert_image(
+        &mut self,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<ComposeSelection, InlineImageError> {
+        let mime = sniff_image(&bytes).ok_or(InlineImageError::NotAPicture)?;
+        if bytes.len() > MAX_INLINE_IMAGE_BYTES {
+            return Err(InlineImageError::TooLarge);
+        }
+        let held = self.styles.iter().filter(|run| run.style.image.is_some()).count();
+        if held >= MAX_INLINE_IMAGES {
+            return Err(InlineImageError::TooMany);
+        }
+        let clean: String = name
+            .chars()
+            .filter(|c| !c.is_control() && !matches!(c, '[' | ']' | '<' | '>' | '"' | '&'))
+            .take(40)
+            .collect();
+        let clean = if clean.trim().is_empty() {
+            "picture".to_owned()
+        } else {
+            clean.trim().to_owned()
+        };
+        let label = format!("[image: {clean}]");
+        let style = CharacterStyle {
+            image: Some(Arc::new(InlineImage {
+                id: NEXT_IMAGE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                name: clean,
+                mime,
+                bytes,
+                label: label.clone(),
+            })),
+            ..Default::default()
+        };
+        Ok(self.insert_styled(&label, style))
+    }
+
+    fn insert_styled(&mut self, value: &str, style: CharacterStyle) -> ComposeSelection {
         let anchor = valid_offset(&self.text, self.selection.0);
         let cursor = valid_offset(&self.text, self.selection.1);
         let (start, end) = ordered(anchor, cursor);
@@ -294,7 +437,6 @@ impl RichComposeDocument {
             return self.update_selection(to_i32(start), to_i32(end));
         }
 
-        let style = self.typing_style.clone();
         let inserted = ComposeStyleRun {
             range: 0..value.len(),
             style,
@@ -340,6 +482,21 @@ impl RichComposeDocument {
             "underline" => self.toggle_mark(UNDERLINE, start, end),
             "strike" => self.toggle_mark(STRIKE, start, end),
             "code" => self.toggle_mark(CODE, start, end),
+            kind if kind.starts_with("color:") => {
+                let value = kind["color:".len()..].parse::<u8>().unwrap_or(0);
+                self.set_look(Look::Color, value.min(PALETTE.len() as u8), start, end);
+            }
+            kind if kind.starts_with("size:") => {
+                let value = kind["size:".len()..].parse::<u8>().unwrap_or(0);
+                self.set_look(Look::Size, value.min(SIZE_FACTORS.len() as u8 - 1), start, end);
+            }
+            kind if kind.starts_with("family:") => {
+                let value = kind["family:".len()..].parse::<u8>().unwrap_or(0);
+                self.set_look(Look::Family, value.min(FAMILY_CSS.len() as u8 - 1), start, end);
+            }
+            "align:left" => return self.set_alignment(LineAlign::Left, start, end),
+            "align:center" => return self.set_alignment(LineAlign::Center, start, end),
+            "align:right" => return self.set_alignment(LineAlign::Right, start, end),
             "bullet" => return self.toggle_block(BlockKind::Bullet, start, end),
             "number" => return self.toggle_block(BlockKind::Number, start, end),
             "quote" => return self.toggle_block(BlockKind::Quote, start, end),
@@ -473,17 +630,29 @@ impl RichComposeDocument {
     }
 
     pub fn body_html(&self) -> Option<String> {
-        if self.text.trim().is_empty() {
+        self.body_html_before(self.text.len())
+    }
+
+    /// The HTML of the text up to byte `end` (rounded down to a character
+    /// boundary); what follows is left out. A reply uses it to send what its
+    /// writer typed above the quote, with the original's own HTML after it.
+    pub fn body_html_before(&self, end: usize) -> Option<String> {
+        let mut end = end.min(self.text.len());
+        while !self.text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let text = &self.text[..end];
+        if text.trim().is_empty() {
             return None;
         }
 
-        let mut html = String::with_capacity(self.text.len());
+        let mut html = String::with_capacity(text.len());
         // One entry per open list level; each level's last `<li>` stays open
         // until the next item shows whether a deeper list nests inside it.
         let mut open_lists: Vec<BlockKind> = Vec::new();
         let mut line_start = 0;
 
-        for line in self.text.split('\n') {
+        for line in text.split('\n') {
             let prefix = block_prefix_text(line);
             let block = prefix.map(|(kind, _)| kind);
             if !matches!(block, Some(BlockKind::Bullet | BlockKind::Number)) {
@@ -519,7 +688,13 @@ impl RichComposeDocument {
                     html.push_str("</blockquote>");
                 }
                 None => {
-                    html.push_str("<div>");
+                    let (align, mark_len) = line_alignment(line);
+                    let content = content.start + mark_len..content.end;
+                    match align {
+                        LineAlign::Left => html.push_str("<div>"),
+                        LineAlign::Center => html.push_str("<div style=\"text-align:center\">"),
+                        LineAlign::Right => html.push_str("<div style=\"text-align:right\">"),
+                    }
                     if content.is_empty() {
                         html.push_str("<br>");
                     } else {
@@ -532,6 +707,105 @@ impl RichComposeDocument {
         }
         close_lists(&mut html, &mut open_lists, 0);
         Some(html)
+    }
+
+    /// Set a colour, size or font on the selection, or on what is typed next
+    /// when nothing is selected.
+    fn set_look(&mut self, look: Look, value: u8, start_byte: usize, end_byte: usize) {
+        let apply = |style: &mut CharacterStyle| match look {
+            Look::Color => style.color = value,
+            Look::Size => style.size = value,
+            Look::Family => style.family = value,
+        };
+        if start_byte == end_byte {
+            apply(&mut self.typing_style);
+            self.typing_override = Some(start_byte);
+            self.bump_revision();
+            return;
+        }
+        let before = self.begin_style_edit(start_byte..end_byte);
+        self.typing_override = None;
+        self.edit_styles(start_byte, end_byte, apply);
+        self.bump_revision();
+        self.commit_style_edit(start_byte, before);
+    }
+
+    /// Align the lines the selection touches. Lines that are list items or
+    /// quotes keep their own layout and are left alone.
+    fn set_alignment(&mut self, align: LineAlign, start_byte: usize, end_byte: usize) -> ComposeSelection {
+        let start_line = self.text.as_bytes()[..start_byte]
+            .iter()
+            .filter(|&&byte| byte == b'\n')
+            .count();
+        let end_probe = if end_byte > start_byte { end_byte - 1 } else { end_byte };
+        let end_line = self.text.as_bytes()[..end_probe]
+            .iter()
+            .filter(|&&byte| byte == b'\n')
+            .count();
+        let mut lines = Vec::new();
+        let mut offset = 0;
+        for (index, line) in self.text.split('\n').enumerate() {
+            if (start_line..=end_line).contains(&index) && block_prefix_text(line).is_none() {
+                lines.push((offset, line_alignment(line)));
+            }
+            offset += line.len() + 1;
+        }
+        let wanted = match align {
+            LineAlign::Left => None,
+            LineAlign::Center => Some(CENTER_MARK),
+            LineAlign::Right => Some(RIGHT_MARK),
+        };
+        let mut text = self.text.clone();
+        let mut styles = self.styles.clone();
+        let (mut start, mut end) = (start_byte, end_byte);
+        let mut changed = false;
+        for &(line_start, (current, current_len)) in lines.iter().rev() {
+            if current == align {
+                continue;
+            }
+            if current_len > 0 {
+                text.replace_range(line_start..line_start + current_len, "");
+                styles = replaced_style_runs(&styles, line_start, line_start + current_len, &[]);
+                if line_start <= start {
+                    start = start.saturating_sub(current_len).max(line_start);
+                }
+                if line_start <= end {
+                    end = end.saturating_sub(current_len).max(line_start);
+                }
+            }
+            if let Some(mark) = wanted {
+                text.insert(line_start, mark);
+                let inserted = ComposeStyleRun {
+                    range: 0..mark.len_utf8(),
+                    style: CharacterStyle::default(),
+                };
+                styles = replaced_style_runs(&styles, line_start, line_start, std::slice::from_ref(&inserted));
+                if line_start <= start {
+                    start += mark.len_utf8();
+                }
+                if line_start <= end {
+                    end += mark.len_utf8();
+                }
+            }
+            changed = true;
+        }
+        if !changed {
+            return ComposeSelection {
+                start: to_i32(start_byte),
+                end: to_i32(end_byte),
+            };
+        }
+        let before = self.take_snapshot();
+        self.typing_override = None;
+        self.text = text;
+        self.styles = styles;
+        self.bump_revision();
+        self.selection = (to_i32(start), to_i32(end));
+        self.commit_edit(before);
+        ComposeSelection {
+            start: to_i32(start),
+            end: to_i32(end),
+        }
     }
 
     fn toggle_mark(&mut self, mark: u8, start_byte: usize, end_byte: usize) {
@@ -1404,10 +1678,39 @@ fn append_html_run(output: &mut String, text: &str, style: &CharacterStyle) {
     if text.is_empty() {
         return;
     }
+    // A picture is written as the picture while its label is untouched; if
+    // the writer edited the label it is only text.
+    if let Some(image) = style.image.as_deref().filter(|image| image.label == text) {
+        use base64::Engine;
+        output.push_str("<img src=\"data:");
+        output.push_str(image.mime);
+        output.push_str(";base64,");
+        output.push_str(&base64::engine::general_purpose::STANDARD.encode(&image.bytes));
+        output.push_str("\" alt=\"");
+        for character in image.name.chars() {
+            append_html_char(output, character);
+        }
+        output.push_str("\">");
+        return;
+    }
     if let Some(url) = style.link.as_deref() {
         output.push_str("<a href=\"");
         for character in url.chars() {
             append_html_char(output, character);
+        }
+        output.push_str("\">");
+    }
+    let span = style.color != 0 || style.size != 0 || style.family != 0;
+    if span {
+        output.push_str("<span style=\"");
+        if let Some(&(r, g, b)) = style.color.checked_sub(1).and_then(|i| PALETTE.get(usize::from(i))) {
+            output.push_str(&format!("color:#{r:02x}{g:02x}{b:02x};"));
+        }
+        if let Some(css) = SIZE_CSS.get(usize::from(style.size)).filter(|css| !css.is_empty()) {
+            output.push_str(&format!("font-size:{css};"));
+        }
+        if let Some(css) = FAMILY_CSS.get(usize::from(style.family)).filter(|css| !css.is_empty()) {
+            output.push_str(&format!("font-family:{css};"));
         }
         output.push_str("\">");
     }
@@ -1434,6 +1737,9 @@ fn append_html_run(output: &mut String, text: &str, style: &CharacterStyle) {
             output.push_str(tag);
             output.push('>');
         }
+    }
+    if span {
+        output.push_str("</span>");
     }
     if style.link.is_some() {
         output.push_str("</a>");
@@ -1469,6 +1775,132 @@ fn to_i32(value: usize) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    const PNG: &[u8] = &[
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, b'I', b'H', b'D', b'R',
+    ];
+
+    #[test]
+    fn a_picture_is_a_labelled_run_in_the_editor_and_an_img_in_the_html() {
+        let mut document = RichComposeDocument::default();
+        document.synchronize("before  after", 7, 7);
+        document.insert_image("logo.png", PNG.to_vec()).unwrap();
+        assert_eq!(document.text(), "before [image: logo.png] after");
+        let html = document.body_html().unwrap();
+        assert!(
+            html.starts_with("<div>before <img src=\"data:image/png;base64,iVBORw0KGgo"),
+            "{html}"
+        );
+        assert!(html.contains("alt=\"logo.png\"> after</div>"), "{html}");
+        assert!(!html.contains("[image:"), "{html}");
+
+        // What is typed right after the picture is text, not another picture.
+        let end = document.selection().end as usize;
+        document.synchronize(&format!("{}X{}", &document.text()[..end], &document.text()[end..]), end as i32 + 1, end as i32 + 1);
+        let html = document.body_html().unwrap();
+        assert!(html.contains("\">X after"), "{html}");
+
+        // Editing the label turns it back into text; undo brings the picture back.
+        let edited = document.text().replace("logo", "logO");
+        document.synchronize(&edited, 0, 0);
+        let html = document.body_html().unwrap();
+        assert!(!html.contains("<img"), "{html}");
+        assert!(html.contains("[image: logO.png]"), "{html}");
+        // The label is also what a plain-text reader sees.
+        assert!(document.text().contains("[image: logO.png]"));
+    }
+
+    #[test]
+    fn only_real_small_pictures_are_accepted_and_only_a_few() {
+        let mut document = RichComposeDocument::default();
+        assert_eq!(
+            document.insert_image("x.png", b"just text".to_vec()),
+            Err(InlineImageError::NotAPicture)
+        );
+        let mut big = PNG.to_vec();
+        big.resize(MAX_INLINE_IMAGE_BYTES + 1, 0);
+        assert_eq!(document.insert_image("big.png", big), Err(InlineImageError::TooLarge));
+        for _ in 0..MAX_INLINE_IMAGES {
+            document.insert_image("a\nb[1]<x>.png", PNG.to_vec()).unwrap();
+        }
+        assert_eq!(document.insert_image("late.png", PNG.to_vec()), Err(InlineImageError::TooMany));
+        // Odd names cannot carry markup or break lines.
+        assert!(document.text().contains("[image: ab1x.png]"), "{}", document.text());
+        assert_eq!(sniff_image(b"GIF89a.."), Some("image/gif"));
+        assert_eq!(sniff_image(&[0xff, 0xd8, 0xff, 0xe0]), Some("image/jpeg"));
+        assert_eq!(sniff_image(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(sniff_image(b"<svg>"), None);
+    }
+
+    #[test]
+    fn colour_size_and_font_are_applied_to_the_selection_and_written_as_css() {
+        let mut document = RichComposeDocument::default();
+        document.synchronize("plain loud end", 0, 0);
+        document.format("color:1", "plain loud end", 6, 10);
+        document.format("size:2", "plain loud end", 6, 10);
+        document.format("family:1", "plain loud end", 6, 10);
+        let html = document.body_html().unwrap();
+        assert_eq!(
+            html,
+            "<div>plain <span style=\"color:#c62828;font-size:1.25em;font-family:Georgia,'Times New Roman',serif;\">loud</span> end</div>"
+        );
+        // Back to the default look.
+        document.format("color:0", "plain loud end", 6, 10);
+        document.format("size:0", "plain loud end", 6, 10);
+        document.format("family:0", "plain loud end", 6, 10);
+        assert_eq!(document.body_html().unwrap(), "<div>plain loud end</div>");
+        // Nothing outside the table is written: a made-up colour is clamped.
+        document.format("color:200", "plain loud end", 0, 5);
+        assert!(document.body_html().unwrap().contains("color:#616161"));
+        // A colour chosen with nothing selected applies to what is typed next.
+        let mut typing = RichComposeDocument::default();
+        typing.format("color:4", "", 0, 0);
+        typing.insert_text("blue");
+        assert_eq!(
+            typing.body_html().unwrap(),
+            "<div><span style=\"color:#1565c0;\">blue</span></div>"
+        );
+        // Undo takes the colour back.
+        document.history("undo");
+        assert!(!document.body_html().unwrap().contains("color:"));
+    }
+
+    #[test]
+    fn alignment_is_kept_with_its_line_written_as_css_and_left_out_of_the_text() {
+        let mut document = RichComposeDocument::default();
+        let text = "one\ntwo\n• item\nthree";
+        document.synchronize(text, 0, text.len() as i32);
+        // Two lines centred, the list line is left alone.
+        let selection = document.format("align:center", text, 0, text.len() as i32);
+        assert!(selection.end > selection.start);
+        let marked = document.text().to_owned();
+        assert_eq!(marked.matches('\u{2062}').count(), 3, "{marked:?}");
+        let html = document.body_html().unwrap();
+        assert!(html.starts_with("<div style=\"text-align:center\">one</div>"), "{html}");
+        assert!(html.contains("<ul><li>item"), "{html}");
+        assert!(html.ends_with("<div style=\"text-align:center\">three</div>"), "{html}");
+        assert!(!html.contains('\u{2062}'));
+        assert_eq!(without_alignment_marks(&marked), "one\ntwo\n• item\nthree");
+        // Right replaces centre; left takes the mark off.
+        let end = document.text().len() as i32;
+        document.format("align:right", &marked, 0, end);
+        assert!(document.body_html().unwrap().contains("text-align:right\">two"));
+        assert!(!document.text().contains('\u{2062}'));
+        let end = document.text().len() as i32;
+        let current = document.text().to_owned();
+        document.format("align:left", &current, 0, end);
+        assert_eq!(document.text(), "one\ntwo\n• item\nthree");
+        // Undo restores the last alignment.
+        document.history("undo");
+        assert!(document.text().contains('\u{2063}'));
+    }
+
+    #[test]
+    fn a_plain_text_without_marks_is_borrowed_not_copied() {
+        assert!(matches!(without_alignment_marks("abc"), Cow::Borrowed("abc")));
+        assert_eq!(line_alignment("\u{2063}x"), (LineAlign::Right, 3));
+        assert_eq!(line_alignment("x"), (LineAlign::Left, 0));
+    }
+
     use super::*;
 
     fn assert_style_coverage(document: &RichComposeDocument) {
@@ -2089,6 +2521,7 @@ mod tests {
                     marks: BOLD,
                     link: Some(link.clone()),
                     link_is_auto: false,
+                    ..Default::default()
                 },
             },
             ComposeStyleRun {
@@ -2097,6 +2530,7 @@ mod tests {
                     marks: ITALIC,
                     link: Some(link.clone()),
                     link_is_auto: false,
+                    ..Default::default()
                 },
             },
         ];

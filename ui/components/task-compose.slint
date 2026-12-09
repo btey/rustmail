@@ -77,6 +77,8 @@ export global ComposeScheduleUi {
     in-out property <bool> picking: false;
     in-out property <string> date: "";
     in-out property <string> time: "09:00";
+    // Importance chosen for the next send: "" (normal), "high" or "low".
+    in-out property <string> importance: "";
 }
 
 export struct ScheduledRow {

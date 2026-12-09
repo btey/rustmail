@@ -141,25 +141,26 @@ fn percent_decode(s: &str) -> String {
     }
 }
 
-/// Perform the RFC 8058 one-click POST. Success is a 2xx only: no redirects
-/// are followed (the endpoint must not require them) and no cookies are sent.
-pub async fn post_one_click(url: &str) -> Result<()> {
-    let url = validated_public_https_url(url)?;
+/// A client for one public HTTPS endpoint, with the name resolved here and
+/// pinned so it cannot be pointed at a private address afterwards, no
+/// redirects, no cookies and no system proxy; a configured proxy is reached
+/// through the local relay, which checks the addresses again.
+pub(crate) async fn guarded_https_client(url: &url::Url) -> Result<reqwest::Client> {
     let (addresses, resolve_host): (Vec<SocketAddr>, Option<String>) = match url.host() {
         Some(url::Host::Domain(host)) => (
             tokio::net::lookup_host((host, 443))
                 .await
-                .map_err(|error| CoreError::Network(format!("unsubscribe DNS lookup: {error}")))?
+                .map_err(|error| CoreError::Network(format!("DNS lookup: {error}")))?
                 .collect(),
             Some(host.to_owned()),
         ),
         Some(url::Host::Ipv4(address)) => (vec![SocketAddr::new(address.into(), 443)], None),
         Some(url::Host::Ipv6(address)) => (vec![SocketAddr::new(address.into(), 443)], None),
-        None => return Err(CoreError::Network("unsubscribe URL has no host".into())),
+        None => return Err(CoreError::Network("URL has no host".into())),
     };
     if addresses.is_empty() || addresses.iter().any(|address| !is_public_ip(address.ip())) {
         return Err(CoreError::Network(
-            "unsubscribe endpoint resolved to a non-public address".into(),
+            "endpoint resolved to a non-public address".into(),
         ));
     }
     let mut client = reqwest::Client::builder()
@@ -168,9 +169,6 @@ pub async fn post_one_click(url: &str) -> Result<()> {
         .timeout(Duration::from_secs(20))
         .user_agent(concat!("rustmail/", env!("CARGO_PKG_VERSION")));
     match crate::network_proxy::guarded_proxy_url().await {
-        // With a proxy the name must not be resolved by the proxy: the request
-        // goes through the local relay, which re-checks the addresses and asks
-        // the proxy for the validated one.
         Some(relay) => {
             client = client.proxy(
                 reqwest::Proxy::all(relay?)
@@ -178,16 +176,22 @@ pub async fn post_one_click(url: &str) -> Result<()> {
             );
         }
         None => {
-            // The account-less client must not pick up a system proxy either.
             client = client.no_proxy();
             if let Some(host) = resolve_host {
                 client = client.resolve(&host, addresses[0]);
             }
         }
     }
-    let client = client
+    client
         .build()
-        .map_err(|e| CoreError::Network(e.to_string()))?;
+        .map_err(|e| CoreError::Network(e.to_string()))
+}
+
+/// Perform the RFC 8058 one-click POST. Success is a 2xx only: no redirects
+/// are followed (the endpoint must not require them) and no cookies are sent.
+pub async fn post_one_click(url: &str) -> Result<()> {
+    let url = validated_public_https_url(url)?;
+    let client = guarded_https_client(&url).await?;
     let resp = client
         .post(url)
         .header(
@@ -208,7 +212,7 @@ pub async fn post_one_click(url: &str) -> Result<()> {
     }
 }
 
-fn validated_public_https_url(value: &str) -> Result<url::Url> {
+pub(crate) fn validated_public_https_url(value: &str) -> Result<url::Url> {
     if value.len() > MAX_UNSUBSCRIBE_URL_BYTES {
         return Err(CoreError::Network("unsubscribe URL is too long".into()));
     }

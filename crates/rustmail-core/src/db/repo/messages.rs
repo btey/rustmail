@@ -26,6 +26,8 @@ pub struct NewMessage {
     pub is_draft: bool,
     pub is_outgoing: bool,
     pub is_automated: bool,
+    /// 0 normal, 1 high, 2 low.
+    pub importance: i64,
     pub has_attachments: bool,
     pub size: Option<i64>,
     pub snippet: String,
@@ -213,8 +215,8 @@ pub fn insert(conn: &Connection, m: &NewMessage, thread_id: i64) -> Result<i64> 
         "INSERT INTO messages (account_id, thread_id, folder_id, uid, message_id, gm_msgid, gm_thrid,
             subject, from_name, from_addr, to_json, cc_json, bcc_json, date, internal_date,
             is_read, is_starred, is_draft, is_outgoing, is_automated, has_attachments, size, snippet,
-            list_unsubscribe, list_unsubscribe_post, sender_addr, sender_verification)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27)",
+            list_unsubscribe, list_unsubscribe_post, sender_addr, sender_verification, importance)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)",
         params![
             m.account_id,
             thread_id,
@@ -243,6 +245,7 @@ pub fn insert(conn: &Connection, m: &NewMessage, thread_id: i64) -> Result<i64> 
             m.list_unsubscribe_post,
             m.sender_addr,
             m.sender_verification.as_str(),
+            m.importance,
         ],
     )?;
     let id = conn.last_insert_rowid();
@@ -477,6 +480,56 @@ pub fn set_list_unsubscribe(
         params![id, list_unsubscribe, list_unsubscribe_post],
     )?;
     Ok(())
+}
+
+/// What the sender marked (0 normal, 1 high, 2 low), read from a message
+/// whose headers were not part of the first sync. The thread's flag follows
+/// on the next `threads::recompute`.
+pub fn set_importance(conn: &Connection, id: i64, importance: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE messages SET importance = ?2 WHERE id = ?1 AND importance IS NOT ?2",
+        params![id, importance],
+    )?;
+    Ok(())
+}
+
+/// Message ids grouped by their conversation, in the order the conversations
+/// first appear. Ids that are gone, or have no conversation yet, are left out.
+pub fn ids_by_thread(conn: &Connection, message_ids: &[i64]) -> Result<Vec<(i64, Vec<i64>)>> {
+    let mut groups: Vec<(i64, Vec<i64>)> = Vec::new();
+    for id in message_ids {
+        let thread: Option<i64> = conn
+            .query_row(
+                "SELECT thread_id FROM messages WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        let Some(thread) = thread else { continue };
+        match groups.iter_mut().find(|(t, _)| *t == thread) {
+            Some((_, ids)) => {
+                if !ids.contains(id) {
+                    ids.push(*id);
+                }
+            }
+            None => groups.push((thread, vec![*id])),
+        }
+    }
+    Ok(groups)
+}
+
+/// The importance a draft was saved with (normal when it has none), for the
+/// backends that keep a server copy of the draft.
+pub fn draft_importance(conn: &Connection, id: i64) -> Result<crate::mime::MailImportance> {
+    let code: Option<i64> = conn
+        .query_row(
+            "SELECT importance FROM messages WHERE id = ?1 AND is_draft = 1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(crate::mime::MailImportance::from_code(code.unwrap_or(0)))
 }
 
 pub fn set_sender_verification(
@@ -755,10 +808,86 @@ pub fn delete(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Whether a sender's read-receipt request may be offered to the person, and
+/// to which address. The rules keep a receipt from leaking where it should not:
+/// the request must still be unanswered; the message must be received mail, not
+/// in Trash, Spam, Sent or Drafts; the receipt address must be in the sender's
+/// own domain (a receipt to a third party is a tracking channel); and the
+/// account's own address must be a To or Cc recipient (not a Bcc copy, not a
+/// list).
+pub fn receipt_offer(
+    receipt_to: Option<&str>,
+    answered: bool,
+    from: &str,
+    to: &[Address],
+    cc: &[Address],
+    own_email: Option<&str>,
+    folder_role: Option<&str>,
+) -> Option<String> {
+    let receipt_to = receipt_to?;
+    let own_email = own_email?;
+    let domain = |address: &str| {
+        address
+            .rsplit_once('@')
+            .map(|(_, domain)| domain.to_ascii_lowercase())
+    };
+    let allowed_folder = !matches!(
+        folder_role,
+        Some("trash" | "spam" | "junk" | "sent" | "drafts")
+    );
+    let addressed = to
+        .iter()
+        .chain(cc)
+        .any(|address| address.email.eq_ignore_ascii_case(own_email));
+    (!answered
+        && allowed_folder
+        && addressed
+        && domain(receipt_to).is_some()
+        && domain(receipt_to) == domain(from))
+    .then(|| receipt_to.to_owned())
+}
+
+/// Remember (or clear) the request found in a fetched body's headers.
+pub fn set_receipt_request(conn: &Connection, id: i64, receipt_to: Option<&str>) -> Result<()> {
+    conn.execute(
+        "UPDATE messages SET receipt_to = ?2 WHERE id = ?1 AND receipt_to IS NOT ?2",
+        params![id, receipt_to],
+    )?;
+    Ok(())
+}
+
+/// The person answered the request; it is not offered again.
+pub fn mark_receipt_sent(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE messages SET receipt_state = 1 WHERE id = ?1",
+        params![id],
+    )?;
+    Ok(())
+}
+
 fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
     let subject: String = row.get("subject")?;
     let prefix: String = row.get("local_subject_prefix")?;
     let automation_note = row.get::<_, String>("local_body_note")?;
+    let to = parse_addrs(&row.get::<_, String>("to_json")?, 5)?;
+    let cc = parse_addrs(&row.get::<_, String>("cc_json")?, 6)?;
+    let from_addr: String = row
+        .get::<_, Option<String>>("from_addr")?
+        .unwrap_or_default();
+    let receipt_to =
+        if row.get::<_, i64>("is_draft")? == 0 && row.get::<_, i64>("is_outgoing")? == 0 {
+            receipt_offer(
+                row.get::<_, Option<String>>("receipt_to")?.as_deref(),
+                row.get::<_, i64>("receipt_state")? != 0,
+                &from_addr,
+                &to,
+                &cc,
+                row.get::<_, Option<String>>("own_email")?.as_deref(),
+                row.get::<_, Option<String>>("folder_role")?.as_deref(),
+            )
+        } else {
+            None
+        };
     Ok(MessageDetail {
         id: row.get("id")?,
         thread_id: row.get::<_, Option<i64>>("thread_id")?.unwrap_or(0),
@@ -769,8 +898,8 @@ fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
                 .get::<_, Option<String>>("from_addr")?
                 .unwrap_or_default(),
         },
-        to: parse_addrs(&row.get::<_, String>("to_json")?, 5)?,
-        cc: parse_addrs(&row.get::<_, String>("cc_json")?, 6)?,
+        to,
+        cc,
         bcc: parse_addrs(&row.get::<_, String>("bcc_json")?, 7)?,
         subject: if prefix.is_empty() {
             subject
@@ -794,6 +923,8 @@ fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
         sender_verification: SenderVerification::from_storage(
             &row.get::<_, String>("sender_verification")?,
         ),
+        importance: row.get("importance")?,
+        receipt_to,
         send_state: row.get("send_state")?,
         send_error: row.get("send_error")?,
     })
@@ -830,7 +961,10 @@ const DETAIL_MESSAGE_COLS: &str = "
     m.is_outgoing AS is_outgoing, m.snippet AS snippet, m.body_state AS body_state,
     m.local_body_note AS local_body_note, m.list_unsubscribe AS list_unsubscribe,
     m.list_unsubscribe_post AS list_unsubscribe_post, m.sender_addr AS sender_addr,
-    m.sender_verification AS sender_verification";
+    m.sender_verification AS sender_verification, m.importance AS importance,
+    m.receipt_to AS receipt_to, m.receipt_state AS receipt_state,
+    (SELECT a.email FROM accounts a WHERE a.id = m.account_id) AS own_email,
+    (SELECT f.role FROM folders f WHERE f.id = m.folder_id) AS folder_role";
 
 fn attachment_meta_from_row(
     row: &rusqlite::Row,
@@ -1111,6 +1245,120 @@ fn missing_bodies_at(
 mod tests {
     use super::*;
     use crate::db::{repo::sync_failures, testutil};
+
+    fn address(email: &str) -> Address {
+        Address {
+            name: None,
+            email: email.into(),
+        }
+    }
+
+    #[test]
+    fn a_receipt_request_is_offered_only_where_it_is_safe_to_answer() {
+        let to = [address("me@test.dev")];
+        let offer = |receipt: Option<&str>,
+                     answered: bool,
+                     from: &str,
+                     to: &[Address],
+                     cc: &[Address],
+                     role: Option<&str>| {
+            receipt_offer(receipt, answered, from, to, cc, Some("me@test.dev"), role)
+        };
+        let ok = offer(
+            Some("boss@example.org"),
+            false,
+            "Boss@Example.org",
+            &to,
+            &[],
+            Some("inbox"),
+        );
+        assert_eq!(ok.as_deref(), Some("boss@example.org"));
+        // A Cc recipient may answer too.
+        assert!(
+            offer(
+                Some("boss@example.org"),
+                false,
+                "boss@example.org",
+                &[],
+                &to,
+                None
+            )
+            .is_some()
+        );
+        // No request, already answered, or a receipt address outside the
+        // sender's own domain (a tracking channel).
+        assert!(offer(None, false, "boss@example.org", &to, &[], None).is_none());
+        assert!(
+            offer(
+                Some("boss@example.org"),
+                true,
+                "boss@example.org",
+                &to,
+                &[],
+                None
+            )
+            .is_none()
+        );
+        assert!(
+            offer(
+                Some("track@tracker.example"),
+                false,
+                "boss@example.org",
+                &to,
+                &[],
+                None
+            )
+            .is_none()
+        );
+        // A Bcc copy or a list: the account's address is in neither To nor Cc.
+        let others = [address("list@example.org")];
+        assert!(
+            offer(
+                Some("boss@example.org"),
+                false,
+                "boss@example.org",
+                &others,
+                &[],
+                None
+            )
+            .is_none()
+        );
+        // Mail that was thrown away or is the person's own.
+        for role in ["trash", "spam", "sent", "drafts"] {
+            assert!(
+                offer(
+                    Some("boss@example.org"),
+                    false,
+                    "boss@example.org",
+                    &to,
+                    &[],
+                    Some(role)
+                )
+                .is_none(),
+                "{role}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stored_request_shows_in_the_detail_until_a_receipt_is_sent() {
+        let conn = testutil::conn();
+        testutil::seed_account(&conn);
+        let (_, id) = testutil::seed_message(&conn, "boss@example.org", "Report", false);
+        conn.execute(
+            "UPDATE messages SET to_json = ?2 WHERE id = ?1",
+            params![id, r#"[{"name":null,"email":"me@test.dev"}]"#],
+        )
+        .unwrap();
+        assert!(detail(&conn, id).unwrap().receipt_to.is_none());
+        set_receipt_request(&conn, id, Some("boss@example.org")).unwrap();
+        assert_eq!(
+            detail(&conn, id).unwrap().receipt_to.as_deref(),
+            Some("boss@example.org")
+        );
+        mark_receipt_sent(&conn, id).unwrap();
+        assert!(detail(&conn, id).unwrap().receipt_to.is_none());
+    }
 
     #[test]
     fn missing_body_pages_cover_equal_timestamps_without_repeating_ids() {

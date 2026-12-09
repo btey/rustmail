@@ -1430,8 +1430,9 @@ fn size(bytes: u64) -> String {
     }
 }
 fn safe_name(name: &str) -> String {
-    if files::validate_name(name).is_ok() {
-        name.into()
+    let name = crate::mime::without_bidi_controls(name);
+    if files::validate_name(&name).is_ok() {
+        name.into_owned()
     } else {
         "download".into()
     }

@@ -7,7 +7,7 @@ import { LineEdit } from "controls.slint";
 import { OnScreenSurface } from "on-screen-surface.slint";
 import { SettingsSelectRow, SettingsSwitchRow } from "settings-components.slint";
 
-export struct SignatureChoice { id: string, name: string, text: string, source: string, source_value: string }
+export struct SignatureChoice { id: string, name: string, text: string, source: string, source_value: string, picture: string }
 export struct SenderIdentityChoice { email: string, label: string }
 export struct SenderIdentityRow {
     email: string,
@@ -34,6 +34,16 @@ export global AccountMailPreferences {
     // "text", "file" or "command": where the signature comes from.
     in-out property <string> signature-source: "text";
     in-out property <string> signature-source-value;
+    // A picture sent with the signature (a data: address) and what to say about it.
+    in-out property <string> signature-picture;
+    in-out property <string> signature-picture-note;
+    // The picture of the signature chosen in the composer (empty for none).
+    in-out property <string> composer-signature-picture;
+    callback pick-signature-picture;
+    // Texts the host shows (translated here with the rest).
+    out property <string> picture-title-text: @tr("Choose a picture for the signature");
+    out property <string> picture-type-text: @tr("The picture must be a PNG, JPEG, GIF or WebP file.");
+    out property <string> picture-size-text: @tr("The picture must be 256 KB or smaller.");
     in-out property <int> new-index: 0;
     in-out property <int> reply-index: 0;
     in-out property <string> fingerprint;
@@ -206,6 +216,12 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
                 if AccountMailPreferences.signature-source != "text" : LineEdit { text <=> AccountMailPreferences.signature-source-value; input-label: AccountMailPreferences.signature-source == "file" ? @tr("File path") : @tr("Command"); placeholder-text: AccountMailPreferences.signature-source == "file" ? @tr("~/.signature") : @tr("fortune -s"); enabled: !AccountMailPreferences.busy; }
                 if AccountMailPreferences.signature-source != "text" : Text { min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.signature-source == "file" ? @tr("The file is read again each time you write a message. Use plain text up to 32 KiB.") : @tr("The command runs through your shell each time you write a message, with no input and a 3 second limit. Only enter commands you trust."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
                 Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Plain text works in every email client. You can format the inserted signature in the composer."); color: AppTheme.secondary; wrap: word-wrap; }
+                HorizontalBox {
+                    Button { text: @tr("Choose picture…"); enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.pick-signature-picture(); } }
+                    Button { text: @tr("Remove picture"); enabled: !AccountMailPreferences.busy && AccountMailPreferences.signature-picture != ""; clicked => { AccountMailPreferences.signature-picture = ""; AccountMailPreferences.signature-picture-note = ""; } }
+                }
+                Text { visible: AccountMailPreferences.signature-picture-note != ""; min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.signature-picture-note; color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("The picture (PNG, JPEG, GIF or WebP, up to 256 KB) is sent inside the message below the signature text, only in formatted messages."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
                 HorizontalBox {
                     Button { text: @tr("Save signature"); primary: true; enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.save-signature(); } }
                     Button { text: @tr("Delete"); enabled: !AccountMailPreferences.busy && AccountMailPreferences.editing-id != ""; clicked => { AccountMailPreferences.delete-signature(); } }

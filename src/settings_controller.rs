@@ -805,6 +805,181 @@ pub(super) fn register_settings_preference_callbacks(
     });
 
     let app_weak = app.as_weak();
+    let state_for_dates = Rc::clone(state);
+    let runtime_for_dates = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_date_style(move |order, clock_format| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let order = if ["system", "mdy", "dmy", "ymd"].contains(&order.as_str()) {
+            order.to_string()
+        } else {
+            "system".to_owned()
+        };
+        let clock_format = if ["system", "24h", "12h"].contains(&clock_format.as_str()) {
+            clock_format.to_string()
+        } else {
+            "system".to_owned()
+        };
+        crate::date_style::set(&order, &clock_format, false);
+        crate::mail_view_model::refresh_rows_only(&app, &state_for_dates, &runtime_for_dates);
+        let Some(core) = state_for_dates.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Date format changed for this session."));
+            return;
+        };
+        match runtime_for_dates.block_on(core.set_date_style(&order, &clock_format)) {
+            Ok(()) => app.set_sync_status(UiMessage::plain("Date format saved.")),
+            Err(error) => app.set_sync_status(UiMessage::detail(
+                "Could not save the date format: {}",
+                error,
+            )),
+        }
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_text_size = Rc::clone(state);
+    let runtime_for_text_size = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_text_size(move |size| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let size = if ["system", "medium", "large"].contains(&size.as_str()) {
+            size.to_string()
+        } else {
+            "system".to_owned()
+        };
+        app.global::<crate::WindowChrome>().set_text_size(size.clone().into());
+        let Some(core) = state_for_text_size.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Text size changed for this session."));
+            return;
+        };
+        match runtime_for_text_size.block_on(core.set_text_size(&size)) {
+            Ok(()) => app.set_sync_status(UiMessage::plain("Text size saved.")),
+            Err(error) => app.set_sync_status(UiMessage::detail(
+                "Could not save the text size: {}",
+                error,
+            )),
+        }
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_motion = Rc::clone(state);
+    let runtime_for_motion = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_reduce_motion(move |enabled| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        app.global::<crate::MotionSettings>().set_enabled(!enabled);
+        let Some(core) = state_for_motion.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Motion setting changed for this session."));
+            return;
+        };
+        match runtime_for_motion.block_on(core.set_reduce_motion(enabled)) {
+            Ok(()) => app.set_sync_status(UiMessage::plain("Motion setting saved.")),
+            Err(error) => app.set_sync_status(UiMessage::detail(
+                "Could not save the motion setting: {}",
+                error,
+            )),
+        }
+    });
+
+    // "Send as plain text".
+    let app_weak = app.as_weak();
+    let state_for_plain = Rc::clone(state);
+    let runtime_for_plain = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_send_plain_text(move |enabled| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_plain.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Sending setting changed for this session."));
+            return;
+        };
+        if let Err(error) = runtime_for_plain.block_on(core.set_send_plain_text(enabled)) {
+            app.global::<crate::WindowChrome>().set_send_plain_text(!enabled);
+            app.set_sync_status(UiMessage::detail(
+                "Could not save the sending setting: {}",
+                error,
+            ));
+        }
+    });
+
+    // The languages to check spelling in.
+    let app_weak = app.as_weak();
+    let state_for_languages = Rc::clone(state);
+    let runtime_for_languages = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_spelling_languages(move |text| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        crate::spelling::set_languages(text.as_str());
+        crate::spelling::languages_changed();
+        if let Some(core) = state_for_languages.borrow().core.clone()
+            && let Err(error) = runtime_for_languages.block_on(core.set_spelling_languages(text.as_str()))
+        {
+            app.set_sync_status(UiMessage::detail("Could not save the spelling setting: {}", error));
+        }
+    });
+
+    // "Check spelling" in the composer.
+    let app_weak = app.as_weak();
+    let state_for_spelling = Rc::clone(state);
+    let runtime_for_spelling = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_spelling_enabled(move |enabled| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        crate::spelling::set_enabled(enabled);
+        crate::spelling::recheck_now();
+        let Some(core) = state_for_spelling.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Spelling setting changed for this session."));
+            return;
+        };
+        if let Err(error) = runtime_for_spelling.block_on(core.set_spelling_enabled(enabled)) {
+            app.set_sync_status(UiMessage::detail(
+                "Could not save the spelling setting: {}",
+                error,
+            ));
+        }
+    });
+
+    // "Conversation view": switch the mail list between conversations and
+    // single messages, and load it again in the new shape.
+    let app_weak = app.as_weak();
+    let state_for_grouping = Rc::clone(state);
+    let runtime_for_grouping = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>().on_save_conversation_view(move |enabled| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_grouping.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Conversation view changed for this session."));
+            return;
+        };
+        match runtime_for_grouping.block_on(core.set_conversation_view(enabled)) {
+            Ok(()) => {
+                // Rows, cursors and the selection belong to the old shape.
+                if let Err(error) = crate::mail_view_model::refresh_from_source(
+                    &app,
+                    &state_for_grouping,
+                    &runtime_for_grouping,
+                    false,
+                    &[],
+                ) {
+                    app.set_render_status(UiMessage::detail("Mail refresh failed: {}", error));
+                }
+            }
+            Err(error) => {
+                app.global::<crate::WindowChrome>().set_conversation_view(!enabled);
+                app.set_sync_status(UiMessage::detail(
+                    "Could not save the conversation view: {}",
+                    error,
+                ));
+            }
+        }
+    });
+
+    let app_weak = app.as_weak();
     let state_for_drop = Rc::clone(state);
     let runtime_for_drop = Rc::clone(runtime);
     app.global::<crate::WindowChrome>()

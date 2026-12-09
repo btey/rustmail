@@ -20,6 +20,8 @@ export component MailSecurityFields inherits VerticalBox {
     in property <bool> news: false;
     // POP3 accounts use the IMAP encryption setting for the POP3 server.
     in property <bool> pop3: false;
+    // ActiveSync accounts talk HTTPS only: no IMAP or SMTP encryption choices.
+    in property <bool> activesync: false;
     callback import-certificate();
     private property <bool> certificate-expanded: false;
     spacing: 8px;
@@ -29,7 +31,7 @@ export component MailSecurityFields inherits VerticalBox {
         padding: 0px;
         spacing: 8px;
         Text { text: @tr("Connection security"); color: AppTheme.heading; font-size: TypeScale.secondary; font-weight: 600; }
-        HorizontalBox {
+        if !root.activesync : HorizontalBox {
             height: 58px;
             min-width: 0px;
             padding: 0px;
@@ -71,7 +73,7 @@ export component MailSecurityFields inherits VerticalBox {
             text: @tr("Automatic: POP3 uses STLS on port 110, SSL/TLS otherwise (usually 995). SMTP uses SSL/TLS on 465, STARTTLS otherwise.");
             color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
         }
-        if !root.news && !root.pop3 : Text {
+        if !root.news && !root.pop3 && !root.activesync : Text {
             text: @tr("Automatic: IMAP uses STARTTLS on 143, SSL/TLS otherwise. SMTP uses SSL/TLS on 465, STARTTLS otherwise.");
             color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
         }
@@ -158,6 +160,12 @@ export component MailSecurityFields inherits VerticalBox {
     if root.section == "folders" : VerticalBox {
         padding: 0px;
         spacing: 8px;
+            if !root.local && !root.news && !root.pop3 && !root.activesync : CheckBox {
+                text: @tr("Only sync subscribed folders");
+                enabled: root.enabled;
+                checked: root.advanced.subscribed-only;
+                toggled => { root.advanced.subscribed-only = self.checked; }
+            }
             Text { text: @tr("Type an existing IMAP folder name to override automatic detection, e.g. \"INBOX.Sent\". Leave empty to detect automatically."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             Text { text: @tr("Sent folder"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             LineEdit { height: 36px; enabled: root.enabled; text: root.advanced.sent-folder; edited(value) => { root.advanced.sent-folder = value; } }
@@ -175,16 +183,18 @@ export component MailSecurityFields inherits VerticalBox {
         spacing: 8px;
             Text { text: @tr("Connection timeout in seconds (empty = 30)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             LineEdit { height: 36px; enabled: root.enabled; input-type: number; text: root.advanced.timeout-secs; edited(value) => { root.advanced.timeout-secs = value; } }
-            if !root.local && !root.news && !root.pop3 : Text { text: @tr("Maximum simultaneous IMAP connections (empty = unlimited; 1–20)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
-            if !root.local && !root.news && !root.pop3 : LineEdit { height: 36px; enabled: root.enabled; input-type: number; text: root.advanced.max-connections; edited(value) => { root.advanced.max-connections = value; } }
+            Text { text: @tr("Check for new mail every … minutes (empty = the interval chosen in Settings; 1–1440)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+            LineEdit { height: 36px; enabled: root.enabled; input-type: number; text: root.advanced.sync-interval; edited(value) => { root.advanced.sync-interval = value; } }
+            if !root.local && !root.news && !root.pop3 && !root.activesync : Text { text: @tr("Maximum simultaneous IMAP connections (empty = unlimited; 1–20)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+            if !root.local && !root.news && !root.pop3 && !root.activesync : LineEdit { height: 36px; enabled: root.enabled; input-type: number; text: root.advanced.max-connections; edited(value) => { root.advanced.max-connections = value; } }
             Text { text: @tr("Proxy"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             ComboBox {
                 height: 36px;
                 min-width: 0px;
                 enabled: root.enabled;
-                model: [@tr("None"), "SOCKS5", "HTTP (CONNECT)"];
-                current-index: root.advanced.proxy == "socks5" ? 1 : root.advanced.proxy == "http" ? 2 : 0;
-                selected(value) => { root.advanced.proxy = self.current-index == 1 ? "socks5" : self.current-index == 2 ? "http" : "none"; }
+                model: [@tr("None"), "SOCKS5", "HTTP (CONNECT)", @tr("System")];
+                current-index: root.advanced.proxy == "socks5" ? 1 : root.advanced.proxy == "http" ? 2 : root.advanced.proxy == "system" ? 3 : 0;
+                selected(value) => { root.advanced.proxy = self.current-index == 1 ? "socks5" : self.current-index == 2 ? "http" : self.current-index == 3 ? "system" : "none"; }
             }
             Text { text: @tr("Proxy host"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             LineEdit { height: 36px; enabled: root.enabled; text: root.advanced.proxy-host; edited(value) => { root.advanced.proxy-host = value; } }
@@ -195,5 +205,6 @@ export component MailSecurityFields inherits VerticalBox {
             Text { text: @tr("Proxy password (empty = keep the saved one)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             LineEdit { height: 36px; enabled: root.enabled; input-type: password; text: root.advanced.proxy-password; edited(value) => { root.advanced.proxy-password = value; } }
             Text { text: @tr("The proxy applies to mail (IMAP, SMTP) and Exchange. SOCKS5 and HTTP logins are supported."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+            if root.advanced.proxy == "system" : Text { text: @tr("System: the proxy this computer names (HTTPS_PROXY, ALL_PROXY, or the desktop's own setting) is used, except for the hosts its NO_PROXY list reaches directly. The host, port and login above are not used. A proxy set by a script (PAC) is not supported."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
     }
 }

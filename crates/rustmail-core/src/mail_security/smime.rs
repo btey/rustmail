@@ -32,6 +32,7 @@ impl Smime {
             return Err(error("Message exceeds the 100 MiB S/MIME limit"));
         }
         let mut cmd = tokio::process::Command::new("gpgsm");
+        super::limit_open_files(&mut cmd);
         cmd.args([
             "--no-options",
             "--batch",
@@ -687,16 +688,32 @@ mod tests {
     /// Requires GnuPG's gpgsm and the openssl CLI; never touches the
     /// developer's keybox. Returns None (test skipped) when a tool is missing.
     #[cfg(unix)]
+    /// A fixture with fresh keys. `gpgsm` 2.5.21 failed to read the key bag of
+    /// a few percent of the PKCS#12 files `openssl` made ("Decryption failed"
+    /// although it had the passphrase); trying the same file three more times
+    /// failed every time, so it looks tied to the generated key, not to load.
+    /// A set of keys it refuses is thrown away and made again.
     async fn fixture() -> Option<Fixture> {
+        let mut last = String::new();
+        for _ in 0..5 {
+            match try_fixture().await {
+                Ok(fixture) => return fixture,
+                Err(error) => last = error,
+            }
+        }
+        panic!("importing the test keys failed five times: {last}");
+    }
+
+    async fn try_fixture() -> std::result::Result<Option<Fixture>, String> {
         use std::os::unix::fs::PermissionsExt;
         if Command::new("gpgsm").arg("--version").output().is_err() {
             eprintln!("skipped: gpgsm not installed");
-            return None;
+            return Ok(None);
         }
         let work = tempfile::tempdir().unwrap();
         let Some(root) = ca(work.path(), "trusted-root") else {
             eprintln!("skipped: openssl not available");
-            return None;
+            return Ok(None);
         };
         ca(work.path(), "rogue-root").unwrap();
         let (alice_p12, alice) = issue(work.path(), "trusted-root", "alice").unwrap();
@@ -725,16 +742,16 @@ mod tests {
             smime
                 .import_key(&std::fs::read(p12).unwrap())
                 .await
-                .unwrap();
+                .map_err(|error| error.to_string())?;
         }
-        Some(Fixture {
+        Ok(Some(Fixture {
             smime,
             alice,
             bob,
             mallory,
             _home: home,
             _work: work,
-        })
+        }))
     }
 
     fn bob() -> Vec<Address> {

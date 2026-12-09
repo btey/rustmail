@@ -139,6 +139,21 @@ fn preferred_mail_row(conn: &Connection, account_id: i64, uid: &str) -> Result<O
 /// details only when its SEQUENCE is not older than the stored one, and never
 /// revives a CANCELLED event without a strictly newer SEQUENCE. Our own RSVP
 /// state, the is_local flag, and CalDAV sync bookkeeping survive updates.
+/// The invitation (a `REQUEST` that is not cancelled) that came with a message.
+pub fn invitation_for_message(conn: &Connection, message_id: i64) -> Result<Option<CalendarEvent>> {
+    Ok(conn
+        .query_row(
+            event_select!(
+                "WHERE message_id = ?1 AND method = 'REQUEST' AND COALESCE(status, '') != 'CANCELLED'
+                   AND COALESCE(deleted, 0) = 0
+                 ORDER BY id LIMIT 1"
+            ),
+            params![message_id],
+            from_row,
+        )
+        .optional()?)
+}
+
 pub fn upsert(conn: &Connection, account_id: i64, message_id: i64, ev: &IcsEvent) -> Result<()> {
     if ev.method.as_deref() == Some("CANCEL") {
         if let Some(id) = preferred_mail_row(conn, account_id, &ev.uid)? {

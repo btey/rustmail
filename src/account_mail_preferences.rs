@@ -90,6 +90,16 @@ fn choices(settings: &Settings, account_id: i64) -> Vec<Signature> {
         .cloned()
         .collect()
 }
+/// What the signature form says about its picture.
+fn picture_note(uri: &str) -> String {
+    if uri.is_empty() {
+        return String::new();
+    }
+    // Four characters of the address hold three bytes of picture.
+    let kb = uri.len().saturating_sub(30) / 4 * 3 / 1024;
+    format!("Picture set (about {} KB)", kb.max(1))
+}
+
 fn project(app: &AppWindow, settings: &Settings, account_id: i64) {
     let ui = app.global::<AccountMailPreferences>();
     let signatures = choices(settings, account_id);
@@ -102,6 +112,7 @@ fn project(app: &AppWindow, settings: &Settings, account_id: i64) {
                 text: rustmail_core::signatures::plain_text(s).into(),
                 source: s.source.as_str().into(),
                 source_value: s.source_value.clone().into(),
+                picture: s.picture.clone().into(),
             })
             .collect::<Vec<_>>(),
     )));
@@ -302,9 +313,64 @@ pub(super) fn register(
     runtime: &Rc<tokio::runtime::Runtime>,
     document: &Rc<RefCell<RichComposeDocument>>,
     editor: &Rc<RefCell<LazyComposeEditor>>,
+    documents: &std::sync::Arc<dyn crate::documents::DocumentProvider>,
 ) {
     let ui = app.global::<AccountMailPreferences>();
     ui.set_desktop_supported(true);
+    // "Choose picture…" in the signature form.
+    let weak = app.as_weak();
+    let documents = documents.clone();
+    let runtime_for_picture = runtime.clone();
+    ui.on_pick_signature_picture(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let request = documents.import_with(crate::documents::DocumentDialog {
+            title: app
+                .global::<AccountMailPreferences>()
+                .get_picture_title_text()
+                .to_string(),
+            filter: Some(("Pictures".to_owned(), &["png", "jpg", "jpeg", "gif", "webp"])),
+        });
+        let weak = app.as_weak();
+        crate::documents::run_request(&runtime_for_picture, request, move |picked| {
+            let Some(app) = weak.upgrade() else { return };
+            let ui = app.global::<AccountMailPreferences>();
+            let picked = match picked {
+                Ok(Some(picked)) => picked,
+                Ok(None) => return,
+                Err(error) => {
+                    ui.set_status(error.into());
+                    return;
+                }
+            };
+            let bytes = {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                std::fs::File::open(picked.path())
+                    .and_then(|file| {
+                        file.take(rustmail_core::signatures::MAX_SIGNATURE_PICTURE_BYTES as u64 + 1)
+                            .read_to_end(&mut bytes)
+                    })
+                    .map(|_| bytes)
+            };
+            // The reasons are told in the interface's language.
+            let checked = bytes.map_err(|error| error.to_string()).and_then(|bytes| {
+                if rustmail_core::mime::sniff_image(&bytes).is_none() {
+                    Err(ui.get_picture_type_text().to_string())
+                } else if bytes.len() > rustmail_core::signatures::MAX_SIGNATURE_PICTURE_BYTES {
+                    Err(ui.get_picture_size_text().to_string())
+                } else {
+                    rustmail_core::signatures::picture_data_uri(&bytes)
+                }
+            });
+            match checked {
+                Ok(uri) => {
+                    ui.set_signature_picture_note(picture_note(&uri).into());
+                    ui.set_signature_picture(uri.into());
+                }
+                Err(error) => ui.set_status(error.into()),
+            }
+        });
+    });
     let tasks = UiWork {
         runtime: runtime.clone(),
         generation: Rc::new(Cell::new(0)),
@@ -621,6 +687,12 @@ pub(super) fn register(
                 .map(|s| s.source_value.clone())
                 .unwrap_or_default(),
         );
+        let picture = signature
+            .as_ref()
+            .map(|s| s.picture.clone())
+            .unwrap_or_default();
+        ui.set_signature_picture_note(picture_note(picture.as_str()).into());
+        ui.set_signature_picture(picture);
         ui.set_signature_text(signature.map(|s| s.text).unwrap_or_default());
     });
     let weak = app.as_weak();
@@ -645,6 +717,7 @@ pub(super) fn register(
             )
             .unwrap_or_default(),
             source_value: ui.get_signature_source_value().to_string(),
+            picture: ui.get_signature_picture().to_string(),
         };
         work.spawn(
             &app,
@@ -852,12 +925,12 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
     ui.on_read_message(move || {
         let Some(app) = weak.upgrade() else { return };
         let Some(core) = core(&state) else { return };
-        let Some((selected_id, thread_id)) = ({
+        let Some((selected_id, thread_id, row_message)) = ({
             let state = state.borrow();
             state
                 .selected_id
                 .and_then(|id| state.messages.iter().find(|m| m.id == id))
-                .and_then(|m| m.thread_id.map(|thread| (m.id, thread)))
+                .and_then(|m| m.thread_id.map(|thread| (m.id, thread, m.message_id)))
         }) else {
             return;
         };
@@ -877,11 +950,16 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
             &app,
             true,
             async move {
-                let detail = core
-                    .get_latest_thread_body(thread_id)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                core.open_openpgp_message(detail.id)
+                // A row of the list without conversations is one message.
+                let message_id = if row_message != 0 {
+                    row_message
+                } else {
+                    core.get_latest_thread_body(thread_id)
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .id
+                };
+                core.open_openpgp_message(message_id)
                     .await
                     .map_err(|e| e.to_string())
             },
@@ -905,12 +983,12 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
     ui.on_auto_read_message(move || {
         let Some(app) = weak.upgrade() else { return };
         let Some(core) = core(&state_auto) else { return };
-        let Some((selected_id, thread_id)) = ({
+        let Some((selected_id, thread_id, row_message)) = ({
             let state = state_auto.borrow();
             state
                 .selected_id
                 .and_then(|id| state.messages.iter().find(|m| m.id == id))
-                .and_then(|m| m.thread_id.map(|thread| (m.id, thread)))
+                .and_then(|m| m.thread_id.map(|thread| (m.id, thread, m.message_id)))
         }) else {
             return;
         };
@@ -926,11 +1004,15 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
             &app,
             false,
             async move {
-                let detail = core
-                    .get_latest_thread_body(thread_id)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                core.auto_open_openpgp(detail.id)
+                let message_id = if row_message != 0 {
+                    row_message
+                } else {
+                    core.get_latest_thread_body(thread_id)
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .id
+                };
+                core.auto_open_openpgp(message_id)
                     .await
                     .map_err(|e| e.to_string())
             },
@@ -1178,6 +1260,7 @@ fn register_composer(
             let ui = app.global::<AccountMailPreferences>();
             ui.set_composer_signature_names(ModelRc::default());
             ui.set_composer_signature_index(0);
+            ui.set_composer_signature_picture("".into());
             ui.set_composer_sender_identities(ModelRc::default());
             ui.set_composer_sender_names(ModelRc::default());
             ui.set_composer_sender_index(0);
@@ -1373,8 +1456,12 @@ fn register_composer(
             let document = document.clone();
             let editor = editor.clone();
             let inserted = inserted.clone();
+            let picture = signature
+                .as_ref()
+                .map(|s| s.picture.clone())
+                .unwrap_or_default();
             move |app: AppWindow, text: String| {
-                apply_composer_signature(&app, &document, &editor, &inserted, index, text)
+                apply_composer_signature(&app, &document, &editor, &inserted, index, text, &picture)
             }
         };
         let Some(signature) = signature else {
@@ -1411,6 +1498,7 @@ fn apply_composer_signature(
     inserted: &Rc<RefCell<Option<String>>>,
     index: i32,
     text: String,
+    picture: &str,
 ) {
     let mut document = document.borrow_mut();
     let current = document.text().to_owned();
@@ -1420,6 +1508,7 @@ fn apply_composer_signature(
         Err(()) if index == 0 => {
             *inserted.borrow_mut() = None;
             app.global::<AccountMailPreferences>().set_composer_signature_index(0);
+            app.global::<AccountMailPreferences>().set_composer_signature_picture("".into());
             return;
         }
         Err(()) => {
@@ -1433,6 +1522,8 @@ fn apply_composer_signature(
     let selection = document.synchronize(&new_body, 0, 0);
     apply_rich_compose(app, &document, selection, &mut editor.borrow_mut());
     app.global::<AccountMailPreferences>().set_composer_signature_index(index);
+    app.global::<AccountMailPreferences>()
+        .set_composer_signature_picture(picture.into());
 }
 
 fn remove_managed_signature(body: &str, managed: Option<&str>) -> Result<String, ()> {

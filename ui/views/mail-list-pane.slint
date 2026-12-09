@@ -13,6 +13,7 @@ import { WorkspaceListLoadingRow, WorkspaceListTransition } from "../components/
 import { TabsUi } from "../components/workspace-navigation.slint";
 import { TaskBadge, TaskChips } from "../components/linked-task-banner.slint";
 import { FailedChangesUi } from "../components/failed-changes.slint";
+import { SavedSearchesUi } from "../components/saved-searches.slint";
 import { LocalFolderPickerUi } from "../components/local-folder-picker.slint";
 
 component MailListLabelChip inherits Rectangle {
@@ -232,6 +233,7 @@ export component MailListPane inherits Rectangle {
     callback open_email(int);
     callback search_changed(string);
     callback set_search_filter(string);
+    callback rename_saved_search(string, string);
     callback load_more();
     callback sync_mail();
     callback open_folders();
@@ -460,7 +462,10 @@ export component MailListPane inherits Rectangle {
                                 { title: @tr("Unread"), value: "Unread" },
                                 { title: @tr("Starred"), value: "Starred" },
                                 { title: @tr("Has attachments"), value: "Has attachments" },
+                                { title: @tr("Save this search"), value: "__save" },
+                                { title: @tr("Search tips"), value: "__tips" },
                             ];
+                            extra-filters: SavedSearchesUi.rows;
                             filter-active: root.search_filter != "All mail";
                             filter-tooltip: @tr("Filter mail");
                             filter-accessible-id: "mail-filter-button";
@@ -475,8 +480,81 @@ export component MailListPane inherits Rectangle {
                                 }
                             }
                             edited(text) => { root.search_changed(text); }
-                            filter-selected(value) => { root.set_search_filter(value); }
+                            filter-selected(value) => {
+                                if (value == "__tips") {
+                                    search-help-popup.show();
+                                } else {
+                                    root.set_search_filter(value);
+                                }
+                            }
+                            extra-selected(id) => { root.set_search_filter("saved:" + id); }
+                            extra-removed(id) => { root.set_search_filter("unsave:" + id); }
+                            extra-renamed(id, title) => { root.rename_saved_search(id, title); }
+                            extra-requeried(id) => { root.set_search_filter("requery:" + id); }
                             refresh => { root.sync_mail(); }
+                        }
+                        search-help-popup := PopupWindow {
+                            x: root.compact ? LayoutMetrics.compact-inset : LayoutMetrics.content-inset;
+                            y: parent.height;
+                            width: max(260px, min(460px, root.width - 16px));
+                            height: 396px;
+                            close-policy: close-on-click-outside;
+                            Rectangle {
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border;
+                                clip: true;
+                                accessible-role: groupbox;
+                                accessible-label: @tr("Search tips");
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 2px;
+                                    Text {
+                                        height: 28px;
+                                        text: @tr("Search tips");
+                                        color: root.heading;
+                                        font-size: TypeScale.body;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    for tip in [
+                                        { operator: "from:alice", meaning: @tr("Sender contains") },
+                                        { operator: "to:bob", meaning: @tr("Recipient contains") },
+                                        { operator: "subject:invoice", meaning: @tr("Word in the subject") },
+                                        { operator: "in:sent", meaning: @tr("In inbox, sent, drafts, trash, spam or archive") },
+                                        { operator: "is:unread", meaning: @tr("Also is:read, is:starred, is:important") },
+                                        { operator: "has:attachment", meaning: @tr("Has an attachment") },
+                                        { operator: "after:2026-01-31", meaning: @tr("Dated on or after a day") },
+                                        { operator: "before:2026-02-01", meaning: @tr("Dated before a day") },
+                                        { operator: "newer_than:7d", meaning: @tr("Newer than 12h, 7d, 2w, 3m or 1y") },
+                                        { operator: "older_than:1y", meaning: @tr("Older than that age") },
+                                        { operator: "larger:5M", meaning: @tr("At least this size (k, M, G)") },
+                                        { operator: "smaller:200k", meaning: @tr("At most this size") },
+                                        { operator: "-word", meaning: @tr("Leave out a word") },
+                                    ] : HorizontalLayout {
+                                        height: 26px;
+                                        spacing: 10px;
+                                        Text {
+                                            width: 140px;
+                                            text: tip.operator;
+                                            color: root.heading;
+                                            font-size: TypeScale.caption;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: tip.meaning;
+                                            color: root.secondary-text;
+                                            font-size: TypeScale.caption;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -830,7 +908,8 @@ export component MailListPane inherits Rectangle {
                                         + (mail-data.message_count > 1 ? ", " + @tr("{} messages", mail-data.message_count) : "")
                                         + (mail-data.label_summary == "" ? "" : ", " + mail-data.label_summary)
                                         + (mail-data.has_attachments ? ", " + @tr("Has attachments") : "")
-                                        + (mail-data.has_replied ? ", " + @tr("Replied") : "");
+                                        + (mail-data.has_replied ? ", " + @tr("Replied") : "")
+                                        + (mail-data.is_important ? ", " + @tr("High importance") : "");
                                     accessible-id: "mail-row-" + mail-data.id;
                                     accessible-item-index: entry.email_index;
                                     accessible-item-selectable: true;
@@ -924,16 +1003,26 @@ export component MailListPane inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     sender-indicators := HorizontalBox {
+                                        property <int> indicator-count: (mail-data.is_important ? 1 : 0)
+                                            + (mail-data.has_attachments ? 1 : 0)
+                                            + (mail-data.has_replied && mail-data.message_count <= 1 ? 1 : 0);
                                         x: mail-data.message_count > 1
                                             ? thread-count.x - self.width - (self.width > 0px ? 8px : 0px)
                                             : sender-time.x - self.width - 8px;
                                         y: 0px;
-                                        width: mail-data.has_attachments && mail-data.has_replied && mail-data.message_count <= 1 ? 32px
-                                            : mail-data.has_attachments || (mail-data.has_replied && mail-data.message_count <= 1) ? 14px : 0px;
+                                        width: indicator-count * 14px + max(0, indicator-count - 1) * 4px;
                                         height: root.dense ? 44px : root.sender-line;
                                         spacing: 4px;
                                         cross-axis-alignment: center;
 
+                                        if mail-data.is_important : Image {
+                                            width: 14px;
+                                            height: 14px;
+                                            source: @image-url("../icons/lucide/outline/alert.svg");
+                                            colorize: root.accent;
+                                            image-fit: contain;
+                                            accessible-role: none;
+                                        }
                                         if mail-data.has_attachments : Image {
                                             width: 14px;
                                             height: 14px;
@@ -990,7 +1079,7 @@ export component MailListPane inherits Rectangle {
                                         width: root.dense ? min(170px, max(0px, parent.width - 190px))
                                             : mail-data.message_count > 1
                                                 ? max(0px, (sender-indicators.width > 0px ? sender-indicators.x : thread-count.x) - 8px)
-                                            : mail-data.has_attachments || mail-data.has_replied
+                                            : sender-indicators.width > 0px
                                                 ? max(0px, sender-indicators.x - 8px)
                                                 : max(0px, sender-time.x - 22px);
                                         height: root.dense ? 44px : root.sender-line;

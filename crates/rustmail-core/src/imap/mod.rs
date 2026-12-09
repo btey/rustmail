@@ -434,6 +434,24 @@ pub(crate) async fn open_tcp(
     use crate::models::ProxyKind;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let fail = |what: &str| CoreError::Imap(format!("proxy {what}"));
+    // "System": the computer's proxy, unless its list says this host is direct.
+    let resolved;
+    let settings = if settings.proxy == ProxyKind::System {
+        let mut direct = settings.clone();
+        match crate::network_proxy::system_endpoint() {
+            Some((kind, proxy_host, proxy_port)) if !crate::network_proxy::system_bypass(host) => {
+                direct.proxy = kind;
+                direct.proxy_host = proxy_host;
+                direct.proxy_port = proxy_port;
+                direct.proxy_username.clear();
+            }
+            _ => direct.proxy = ProxyKind::None,
+        }
+        resolved = direct;
+        &resolved
+    } else {
+        settings
+    };
     if settings.proxy == ProxyKind::None {
         return TcpStream::connect((host, port))
             .await
@@ -456,7 +474,7 @@ pub(crate) async fn open_tcp(
         .map_err(|e| CoreError::Imap(format!("connect to proxy {}:{}: {e}", proxy.0, proxy.1)))?;
     stream.set_nodelay(true).ok();
     match settings.proxy {
-        ProxyKind::None => unreachable!(),
+        ProxyKind::None | ProxyKind::System => unreachable!(),
         ProxyKind::Socks5 => {
             let login = !settings.proxy_username.is_empty();
             let greeting: &[u8] = if login { &[5, 2, 0, 2] } else { &[5, 1, 0] };
@@ -1002,6 +1020,30 @@ async fn list_folders_inner(session: &mut Session) -> Result<Vec<RemoteFolder>> 
     Ok(out)
 }
 
+/// The names of the folders the user subscribed to (`LSUB`). `None` when the
+/// server answers an error or lists none, so a server without subscriptions
+/// never ends up syncing nothing.
+pub async fn list_subscribed(session: &mut Session) -> Option<std::collections::HashSet<String>> {
+    with_deadline("LSUB", METADATA_TIMEOUT, async {
+        let mut names = std::collections::HashSet::new();
+        let mut stream = session
+            .lsub(Some(""), Some("*"))
+            .await
+            .map_err(|e| CoreError::Imap(e.to_string()))?;
+        while let Some(item) = stream.next().await {
+            names.insert(
+                item.map_err(|e| CoreError::Imap(e.to_string()))?
+                    .name()
+                    .to_string(),
+            );
+        }
+        Ok(names)
+    })
+    .await
+    .ok()
+    .filter(|names: &std::collections::HashSet<String>| !names.is_empty())
+}
+
 #[derive(Debug, Clone)]
 pub struct SelectedFolder {
     pub uid_validity: Option<i64>,
@@ -1066,7 +1108,7 @@ fn flags_of(fetch: &async_imap::types::Fetch) -> FetchedFlags {
     f
 }
 
-const HEADER_FIELDS: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID X-RUSTMAIL-SUBMISSION-ID IN-REPLY-TO REFERENCES SUBJECT FROM TO CC BCC DATE LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS)]";
+const HEADER_FIELDS: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID X-RUSTMAIL-SUBMISSION-ID IN-REPLY-TO REFERENCES SUBJECT FROM TO CC BCC DATE LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS IMPORTANCE X-PRIORITY X-MSMAIL-PRIORITY)]";
 
 /// Fetch envelope headers + flags for a UID set (e.g. "100:200" or "5,7,9").
 pub async fn fetch_headers(session: &mut Session, uid_set: &str) -> Result<Vec<FetchedHeader>> {
@@ -2178,6 +2220,62 @@ mod transport_option_tests {
         stream.read_exact(&mut buffer).await.unwrap();
         assert_eq!(&buffer, b"ready");
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_account_set_to_the_system_proxy_uses_it_except_for_hosts_on_its_no_proxy_list() {
+        use crate::network_proxy_system::Found;
+        let _guard = crate::network_proxy::SYSTEM_TEST_LOCK.lock().await;
+        // The computer names a SOCKS5 proxy and lists one host as direct.
+        let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_port = proxy.local_addr().unwrap().port();
+        let direct = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let direct_port = direct.local_addr().unwrap().port();
+        crate::network_proxy::set_system_for_tests(Found {
+            url: Some(format!("socks5h://127.0.0.1:{proxy_port}")),
+            no_proxy: vec!["127.0.0.1".into()],
+        });
+        let settings = crate::models::MailConnectionSettings {
+            proxy: ProxyKind::System,
+            ..Default::default()
+        };
+        // On the list: straight to the host, the proxy is not asked.
+        let accepted = tokio::spawn(async move { direct.accept().await.is_ok() });
+        open_tcp("127.0.0.1", direct_port, &settings).await.unwrap();
+        assert!(accepted.await.unwrap());
+
+        // Not on the list: through the proxy, asking it for the name.
+        crate::network_proxy::set_system_for_tests(Found {
+            url: Some(format!("socks5h://127.0.0.1:{proxy_port}")),
+            no_proxy: vec![],
+        });
+        let server = tokio::spawn(async move {
+            let (mut s, _) = proxy.accept().await.unwrap();
+            let mut greeting = [0u8; 3];
+            s.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(greeting, [5, 1, 0]);
+            s.write_all(&[5, 0]).await.unwrap();
+            let mut head = [0u8; 5];
+            s.read_exact(&mut head).await.unwrap();
+            let mut rest = vec![0u8; usize::from(head[4]) + 2];
+            s.read_exact(&mut rest).await.unwrap();
+            assert_eq!(&rest[..rest.len() - 2], b"imap.example.com");
+            s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+            s.write_all(b"ok").await.unwrap();
+        });
+        let mut stream = open_tcp("imap.example.com", 993, &settings).await.unwrap();
+        let mut buffer = [0u8; 2];
+        stream.read_exact(&mut buffer).await.unwrap();
+        assert_eq!(&buffer, b"ok");
+        server.await.unwrap();
+
+        // The computer names no proxy: a direct connection.
+        crate::network_proxy::set_system_for_tests(Found::default());
+        let direct = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let direct_port = direct.local_addr().unwrap().port();
+        let accepted = tokio::spawn(async move { direct.accept().await.is_ok() });
+        open_tcp("127.0.0.1", direct_port, &settings).await.unwrap();
+        assert!(accepted.await.unwrap());
     }
 
     #[tokio::test]

@@ -25,7 +25,7 @@ use crate::models::{
     ActionKind, AddPasswordAccountArgs, MailProtocol, PerformActionArgs, PortableAccountConfig,
     now_ms,
 };
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -53,6 +53,11 @@ pub struct CopyReport {
     pub already_there: usize,
     /// Messages that were not copied, each with its subject and the reason.
     pub skipped: Vec<String>,
+    /// Subjects of messages that were copied as a *rebuilt* message: an
+    /// ActiveSync server without MIME gave only fields, so the copy has a
+    /// made-up Message-ID and none of the original headers or layout. In a
+    /// move the original of such a message is kept, not trashed.
+    pub rebuilt: Vec<String>,
     /// Messages still queued when the wait ended (the target account is busy
     /// or offline); they are filed later and the source is kept.
     pub waiting: usize,
@@ -78,10 +83,22 @@ pub struct MoveUndo {
 impl CopyReport {
     /// One line saying what went wrong, or `None` when everything was copied.
     pub fn problem(&self) -> Option<String> {
-        if self.skipped.is_empty() && self.waiting == 0 {
+        if self.skipped.is_empty() && self.waiting == 0 && self.rebuilt.is_empty() {
             return None;
         }
         let mut text = format!("Copied {}", self.copied);
+        if !self.rebuilt.is_empty() {
+            text.push_str(&format!(
+                "; {} copied as a rebuilt message because the server gave no original ({}), so its original headers and layout are not kept{}",
+                self.rebuilt.len(),
+                self.rebuilt[0],
+                if self.source_removed || self.undo.is_some() {
+                    ""
+                } else {
+                    "; the original stays in the mail account"
+                }
+            ));
+        }
         if !self.skipped.is_empty() {
             text.push_str(&format!(
                 "; {} could not be copied ({})",
@@ -268,6 +285,17 @@ struct SourceMessage {
     is_starred: bool,
 }
 
+/// An ActiveSync message made from the server's fields (a server without
+/// MIME) carries the synthetic Message-ID of `activesync::mail`; a message whose
+/// MIME the server gave has its own.
+fn is_rebuilt_activesync(header_id: Option<&str>) -> bool {
+    header_id.is_some_and(|id| {
+        id.trim()
+            .trim_end_matches('>')
+            .ends_with("@activesync.invalid")
+    })
+}
+
 fn partial_reason(
     account_is_exchange: bool,
     text: Option<&str>,
@@ -426,7 +454,15 @@ impl Core {
             }
             match self.read_original(&message).await {
                 Ok(raw) => match self.stage_message(&raw).await {
-                    Ok(path) => staged.push((message, path)),
+                    Ok(path) => {
+                        if is_rebuilt_activesync(message.header_id.as_deref()) {
+                            report.rebuilt.push(shorten(&message.subject));
+                            if remove_source {
+                                incomplete.insert(message.thread_id);
+                            }
+                        }
+                        staged.push((message, path));
+                    }
                     Err(error) => {
                         report
                             .skipped
@@ -654,7 +690,7 @@ impl Core {
     }
 
     /// Whether a message with this Message-ID is already in the folder.
-    async fn is_in_folder(&self, folder_id: i64, header_id: Option<String>) -> bool {
+    pub(crate) async fn is_in_folder(&self, folder_id: i64, header_id: Option<String>) -> bool {
         let Some(header_id) = header_id.filter(|id| !id.trim().is_empty()) else {
             return false;
         };
@@ -669,6 +705,51 @@ impl Core {
             })
             .await
             .unwrap_or(false)
+    }
+
+    /// The complete original of one message, for "Forward as attachment": what
+    /// this app keeps, or a download from the mail server (IMAP, Gmail,
+    /// Microsoft 365, POP3). Refuses one larger than 25 MB.
+    pub async fn forwardable_original(&self, message_id: i64) -> Result<Vec<u8>> {
+        const MAX_FORWARD_BYTES: usize = 25 * 1024 * 1024;
+        let bytes = match self.original_message(message_id).await {
+            Ok(bytes) => bytes,
+            Err(first) => {
+                let message = self
+                    .db
+                    .read(move |conn| {
+                        Ok(conn
+                            .query_row(
+                                "SELECT account_id, thread_id, subject, message_id, is_read, is_starred
+                                 FROM messages WHERE id = ?1",
+                                params![message_id],
+                                |row| {
+                                    Ok(SourceMessage {
+                                        id: message_id,
+                                        account_id: row.get(0)?,
+                                        thread_id: row.get::<_, Option<i64>>(1)?.unwrap_or_default(),
+                                        subject: row.get(2)?,
+                                        header_id: row.get(3)?,
+                                        is_read: row.get::<_, i64>(4)? != 0,
+                                        is_starred: row.get::<_, i64>(5)? != 0,
+                                    })
+                                },
+                            )
+                            .optional()?)
+                    })
+                    .await?
+                    .ok_or(first)?;
+                self.read_original(&message)
+                    .await
+                    .map_err(CoreError::Other)?
+            }
+        };
+        if bytes.len() > MAX_FORWARD_BYTES {
+            return Err(CoreError::Other(
+                "The message is larger than 25 MB and cannot be attached".into(),
+            ));
+        }
+        Ok(bytes)
     }
 
     /// The complete original of a message, downloading it first when needed.
@@ -765,7 +846,7 @@ impl Core {
     }
 
     /// Write a message into the staging folder of the local import queue.
-    async fn stage_message(&self, raw: &[u8]) -> std::result::Result<PathBuf, String> {
+    pub(crate) async fn stage_message(&self, raw: &[u8]) -> std::result::Result<PathBuf, String> {
         use tokio::io::AsyncWriteExt;
         let dir = local::staging_dir(&self.paths);
         tokio::fs::create_dir_all(&dir)
@@ -792,7 +873,7 @@ impl Core {
 
     /// Wait until every queued action is done, failed or cancelled, or the
     /// timeout passes. Returns each action's last state and error.
-    async fn wait_for_actions(
+    pub(crate) async fn wait_for_actions(
         &self,
         ids: &[i64],
     ) -> Result<HashMap<i64, (String, Option<String>)>> {
@@ -1379,7 +1460,7 @@ fn io(error: std::io::Error) -> CoreError {
     CoreError::Other(format!("backup: {error}"))
 }
 
-fn shorten(subject: &str) -> String {
+pub(crate) fn shorten(subject: &str) -> String {
     let line = subject.split_whitespace().collect::<Vec<_>>().join(" ");
     let line = if line.is_empty() {
         "(no subject)".to_owned()

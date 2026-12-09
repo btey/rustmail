@@ -42,6 +42,15 @@ mod tests {
         assert!(!d.load_remote_images);
         assert!(!d.monochrome_sidebar_icons);
         assert!(!d.reverse_scroll);
+        assert!(d.conversation_view);
+        assert!(d.spelling_enabled);
+        assert!(d.spelling_languages.is_empty());
+        assert!(!d.send_plain_text);
+        assert!(!d.reduce_motion);
+        assert_eq!(d.text_size, "system");
+        assert_eq!(d.date_order, "system");
+        assert!(!d.clock_12h);
+        assert_eq!(d.clock_format, "system");
         assert!(!d.cross_account_drop_moves);
         assert!(d.show_avatars);
         assert!(d.group_mail_by_date);
@@ -78,6 +87,15 @@ mod tests {
         s.task_table_view = true;
         s.task_timeline_hidden_calendars = vec![0, 7];
         s.reverse_scroll = true;
+        s.conversation_view = false;
+        s.spelling_enabled = false;
+        s.spelling_languages = "en_US, de_DE".into();
+        s.send_plain_text = true;
+        s.reduce_motion = true;
+        s.text_size = "large".into();
+        s.date_order = "dmy".into();
+        s.clock_12h = true;
+        s.clock_format = "24h".into();
         s.cross_account_drop_moves = true;
         s.show_avatars = false;
         s.group_mail_by_date = false;
@@ -92,6 +110,7 @@ mod tests {
             account_id: 1,
             name: "Work".into(),
             html: "<b>Dean</b>".into(),
+            picture: String::new(),
         });
         s.signature_defaults.insert(
             "1".into(),
@@ -138,6 +157,15 @@ mod tests {
         assert!(back.task_hide_completed && back.task_compact_cards && back.task_table_view);
         assert_eq!(back.task_timeline_hidden_calendars, vec![0, 7]);
         assert!(back.reverse_scroll);
+        assert!(!back.conversation_view);
+        assert!(!back.spelling_enabled);
+        assert_eq!(back.spelling_languages, "en_US, de_DE");
+        assert!(back.send_plain_text);
+        assert!(back.reduce_motion);
+        assert_eq!(back.text_size, "large");
+        assert_eq!(back.date_order, "dmy");
+        assert!(back.clock_12h);
+        assert_eq!(back.clock_format, "24h");
         assert!(back.cross_account_drop_moves);
         assert!(!back.show_avatars);
         assert!(!back.group_mail_by_date);

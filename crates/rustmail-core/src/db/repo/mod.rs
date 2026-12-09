@@ -12,6 +12,7 @@ pub mod folders;
 pub mod gmail;
 pub mod labels;
 pub mod messages;
+pub mod nntp;
 pub mod notifications;
 pub mod search;
 pub mod sender_identities;

@@ -491,7 +491,95 @@ pub struct FilterRunSummary {
     pub matched: usize,
 }
 
+/// The rule "Block <address>": mail from exactly that address goes to Spam
+/// and no later rule looks at it. The address must stand alone in the sender
+/// text (`Name <address>` or `address`), so `bob@example.com` does not catch
+/// `rob@example.com` or `bob@example.com.evil.test`.
+fn block_rule(address: &str) -> FilterRule {
+    FilterRule {
+        id: String::new(),
+        name: format!("Block {address}")
+            .chars()
+            .take(MAX_NAME_BYTES)
+            .collect(),
+        enabled: true,
+        match_all: true,
+        conditions: vec![FilterCondition {
+            field: FilterField::From,
+            op: FilterOp::Regex,
+            value: format!(r"(^|<){}(>|$)", regex::escape(address)),
+            name: String::new(),
+        }],
+        actions: vec![FilterAction {
+            kind: "spam".into(),
+            value: String::new(),
+        }],
+        stop: true,
+    }
+}
+
 impl Core {
+    /// Send mail from the sender of `message_id` to Spam from now on: add a
+    /// filter rule at the top of the list (once) and move the open
+    /// conversation to Spam. Returns the blocked address. Refuses a message
+    /// that has no sender, one the person sent, and the person's own addresses.
+    pub async fn block_sender(&self, message_id: i64) -> Result<String> {
+        let (address, thread_id) = self
+            .db
+            .read(move |conn| {
+                use rusqlite::OptionalExtension;
+                let (account_id, thread_id, from_addr, is_outgoing): (
+                    i64,
+                    Option<i64>,
+                    Option<String>,
+                    bool,
+                ) = conn
+                    .query_row(
+                        "SELECT account_id, thread_id, from_addr, is_outgoing FROM messages WHERE id = ?1",
+                        params![message_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)),
+                    )
+                    .optional()?
+                    .ok_or_else(|| CoreError::NotFound("message".into()))?;
+                let address = from_addr
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|a| !a.is_empty() && a.contains('@'))
+                    .ok_or_else(|| CoreError::Other("The message has no sender address".into()))?
+                    .to_owned();
+                let own = is_outgoing
+                    || repo::sender_identities::get_verified(conn, account_id, &address)?.is_some();
+                if own {
+                    return Err(CoreError::Other(
+                        "That is one of your own addresses and cannot be blocked".into(),
+                    ));
+                }
+                Ok((address, thread_id))
+            })
+            .await?;
+        let wanted = block_rule(&address);
+        let mut rules = self
+            .db
+            .read(|conn| Ok(repo::settings::get(conn)?.filter_rules))
+            .await?;
+        let already = rules
+            .iter()
+            .any(|rule| rule.conditions == wanted.conditions && rule.actions == wanted.actions);
+        if !already {
+            rules.insert(0, wanted);
+            self.save_filter_rules(rules).await?;
+        }
+        if let Some(thread_id) = thread_id {
+            self.perform_action(crate::models::PerformActionArgs {
+                kind: crate::models::ActionKind::Spam,
+                thread_ids: vec![thread_id],
+                params: None,
+            })
+            .await?;
+        }
+        Ok(address)
+    }
+
     pub async fn save_filter_rules(&self, mut rules: Vec<FilterRule>) -> Result<Vec<FilterRule>> {
         if rules.len() > MAX_RULES {
             return Err(CoreError::Other(format!("Use at most {MAX_RULES} rules")));
@@ -1203,6 +1291,30 @@ mod tests {
             parse_body(raw).as_deref().map(str::trim),
             Some("Hello body")
         );
+    }
+
+    #[test]
+    fn a_block_rule_matches_that_address_only() {
+        let rule = block_rule("bob@example.com");
+        let mut f = facts();
+        for (from, blocked) in [
+            ("bob@example.com", true),
+            ("Bob B <BOB@example.com>", true),
+            ("rob@example.com", false),
+            ("bob@example.com.evil.test", false),
+            ("xbob@example.com", false),
+        ] {
+            f.from = from.into();
+            assert_eq!(rule_matches(&rule, &f), blocked, "{from}");
+        }
+        // Odd characters in an address cannot turn into regex syntax.
+        let odd = block_rule("a+b(c)@example.com");
+        f.from = "a+b(c)@example.com".into();
+        assert!(rule_matches(&odd, &f));
+        f.from = "aab(c)@example.com".into();
+        assert!(!rule_matches(&odd, &f));
+        let mut checked = block_rule("bob@example.com");
+        validate_rule(&mut checked).unwrap();
     }
 
     #[test]

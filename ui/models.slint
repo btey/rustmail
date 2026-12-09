@@ -115,6 +115,7 @@ export struct EmailRow {
     starred: bool,
     has_attachments: bool,
     has_replied: bool,
+    is_important: bool,
     message_count: int,
     label_summary: string,
     labels: [MailLabelRow],
@@ -215,6 +216,10 @@ export struct AdvancedOptions {
     extra_headers: string,
     message_id_fqdn: string,
     max_connections: string,
+    // Minutes between mail checks for this account; empty follows Settings.
+    sync_interval: string,
+    // IMAP: only sync the folders the server lists as subscribed.
+    subscribed_only: bool,
     sent_folder: string,
     drafts_folder: string,
     trash_folder: string,
@@ -482,6 +487,22 @@ export global EmailReader {
     // message. `download-full` fetches the whole message by its stored id.
     in-out property <string> stub-kind;
     in-out property <int> stub-message-id: 0;
+    // The sender asked for a read receipt and it may be sent: the address, and
+    // the message it answers. Nothing is sent unless the person chooses.
+    in-out property <string> receipt-to;
+    in-out property <int> receipt-message-id: 0;
+    in-out property <bool> receipt-busy: false;
+    callback send-receipt(int);
+    // A meeting invitation in the open message: the event, what to show, and
+    // what was answered ("", "accepted", "tentative" or "declined").
+    in-out property <int> invite-event-id: 0;
+    in-out property <string> invite-title;
+    in-out property <string> invite-when;
+    in-out property <string> invite-place;
+    in-out property <string> invite-organizer;
+    in-out property <string> invite-answer;
+    in-out property <bool> invite-busy: false;
+    callback answer-invite(string);
     in-out property <bool> stub-busy: false;
     callback download-full(int);
     callback retry-images();

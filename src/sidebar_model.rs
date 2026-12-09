@@ -1789,11 +1789,12 @@ mod interaction_tests {
             *selected_for_click.borrow_mut() = scope.to_string()
         });
         draw();
-        const CONTACT_FAVORITES_CENTER_Y: f32 = 182. + TOP_BAR_HEIGHT;
+        // One row of import and export buttons (34 px and 8 px spacing) sits above.
+        const CONTACT_FAVORITES_CENTER_Y: f32 = 182. + 42. + TOP_BAR_HEIGHT;
         // The account disclosure follows the unified heading/section, three
         // unified scopes, and the accounts heading. Keep the click centered
         // in the 45 px Account 1 row rather than on the heading above it.
-        const CONTACT_ACCOUNT_SECTION_CENTER_Y: f32 = 303. + TOP_BAR_HEIGHT;
+        const CONTACT_ACCOUNT_SECTION_CENTER_Y: f32 = 303. + 42. + TOP_BAR_HEIGHT;
         click(140., CONTACT_FAVORITES_CENTER_Y);
         assert_eq!(*selected_scope.borrow(), "Favorites");
         click(140., CONTACT_ACCOUNT_SECTION_CENTER_Y);

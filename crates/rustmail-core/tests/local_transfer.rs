@@ -1224,3 +1224,72 @@ async fn events_of_the_local_calendar_travel_with_a_local_backup() {
         1
     );
 }
+
+#[tokio::test]
+async fn mail_files_are_imported_once_into_a_local_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+
+    let eml = temp.path().join("one.eml");
+    std::fs::write(&eml, plain("From a file", "eml1", "hello")).unwrap();
+    let mbox = temp.path().join("box.mbox");
+    let mut text = String::new();
+    for (subject, id, status) in [("Boxed one", "mb1", "RO"), ("Boxed two", "mb2", "")] {
+        text.push_str("From alice@example.org Mon Jan  1 10:00:00 2024\n");
+        text.push_str(&format!("Status: {status}\n"));
+        text.push_str(&plain(subject, id, "From the box").replace("\r\n", "\n"));
+        text.push('\n');
+    }
+    // The same message again, and a message that is also in the .eml.
+    text.push_str("From alice@example.org Mon Jan  1 10:00:00 2024\n");
+    text.push_str(&plain("Boxed one", "mb1", "dup").replace("\r\n", "\n"));
+    text.push('\n');
+    std::fs::write(&mbox, text).unwrap();
+    let junk = temp.path().join("notes.txt");
+    std::fs::write(&junk, "just some notes, not mail").unwrap();
+
+    let report = s
+        .core
+        .import_mail_files(inbox, vec![eml.clone(), mbox.clone(), junk])
+        .await
+        .unwrap();
+    assert_eq!(report.imported, 3, "{report:?}");
+    assert_eq!(report.already_there, 1, "{report:?}");
+    assert_eq!(report.skipped.len(), 1, "{report:?}");
+    settle(&s.core, s.target).await;
+    assert_eq!(found(&s.core, s.target, "From a file").await.len(), 1);
+    assert_eq!(found(&s.core, s.target, "Boxed one").await.len(), 1);
+    assert_eq!(found(&s.core, s.target, "Boxed two").await.len(), 1);
+
+    // Importing the same files again files nothing.
+    let again = s
+        .core
+        .import_mail_files(inbox, vec![eml, mbox])
+        .await
+        .unwrap();
+    assert_eq!(again.imported, 0, "{again:?}");
+    assert_eq!(again.already_there, 4, "{again:?}");
+    settle(&s.core, s.target).await;
+    assert_eq!(found(&s.core, s.target, "Boxed one").await.len(), 1);
+
+    // A folder of a non-local account is refused.
+    let source_inbox = folder_id(&s.core, s.source, "INBOX").await;
+    assert!(
+        s.core
+            .import_mail_files(source_inbox, vec![temp.path().join("one.eml")])
+            .await
+            .is_ok(),
+        "the source is a local account too"
+    );
+    assert!(
+        s.core
+            .import_mail_files(999_999, vec![temp.path().join("one.eml")])
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        s.core.import_mail_files(inbox, Vec::new()).await.unwrap(),
+        Default::default()
+    );
+}

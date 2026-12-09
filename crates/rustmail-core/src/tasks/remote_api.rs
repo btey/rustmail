@@ -6,12 +6,14 @@
 use super::ColumnSet;
 use super::TaskListChoice;
 use super::google_tasks::{self, GoogleTasks};
-use super::remote_sync::{self, PROVIDER_GOOGLE, PROVIDER_GRAPH, RemoteSyncState, RemoteTasks};
+use super::remote_sync::{
+    self, PROVIDER_ACTIVESYNC, PROVIDER_GOOGLE, PROVIDER_GRAPH, RemoteSyncState, RemoteTasks,
+};
 use crate::accounts::secrets;
 use crate::db::repo;
 use crate::events::CoreEvent;
 use crate::exchange::client::{AccessTokenSource, GraphMail};
-use crate::models::{AccountConfig, Provider};
+use crate::models::{AccountConfig, MailProtocol, Provider};
 use crate::oauth::tokens::TokenProvider;
 use crate::{Core, CoreError, oauth, proxy_url};
 use async_trait::async_trait;
@@ -57,9 +59,12 @@ fn info(config: &AccountConfig, provider: &str, states: &[RemoteSyncState]) -> R
 }
 
 /// Which service an account's tasks live in: Microsoft 365 accounts (Exchange
-/// Online) use To Do, Gmail accounts Google Tasks, nothing else syncs this way.
+/// Online) use To Do, Gmail accounts Google Tasks, Exchange ActiveSync
+/// accounts their task folders; nothing else syncs this way.
 pub fn provider_of(config: &AccountConfig) -> Option<&'static str> {
-    if config.settings.connection.exchange.enabled {
+    if config.mail_protocol == MailProtocol::ActiveSync {
+        Some(PROVIDER_ACTIVESYNC)
+    } else if config.settings.connection.exchange.enabled {
         Some(PROVIDER_GRAPH)
     } else if config.provider == Provider::Gmail {
         Some(PROVIDER_GOOGLE)
@@ -93,8 +98,9 @@ impl Core {
             .read(move |conn| repo::accounts::get_config(conn, account_id))
             .await?
             .ok_or_else(|| CoreError::NotFound("account".into()))?;
-        let provider = provider_of(&config)
-            .ok_or_else(|| CoreError::NotFound("a Microsoft 365 or Google account".into()))?;
+        let provider = provider_of(&config).ok_or_else(|| {
+            CoreError::NotFound("a Microsoft 365, Google or ActiveSync account".into())
+        })?;
         Ok((config, provider))
     }
 
@@ -102,6 +108,15 @@ impl Core {
     /// offline fails at once with [`CoreError::Offline`].
     async fn remote_api(&self, account_id: i64) -> Result<Box<dyn RemoteTasks>> {
         let (config, provider) = self.remote_config(account_id).await?;
+        if provider == PROVIDER_ACTIVESYNC {
+            let tasks = crate::activesync::tasks::EasTasks::open(
+                self.db.clone(),
+                &self.credentials,
+                &config,
+            )
+            .await?;
+            return Ok(Box::new(tasks));
+        }
         if provider == PROVIDER_GRAPH {
             let settings = crate::exchange::settings_for(&config)?;
             if crate::exchange::is_work_offline(&settings) {

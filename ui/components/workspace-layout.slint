@@ -276,6 +276,8 @@ export component WorkspaceSearchToolbar inherits Rectangle {
     in property <string> leading-tooltip: "";
     in property <string> leading-accessible-id: "";
     in property <[WorkspaceSearchFilter]> filters: [];
+    // More choices after `filters`; each can be picked or removed.
+    in property <[WorkspaceSearchFilter]> extra-filters: [];
     in property <bool> filter-active: false;
     in property <string> filter-tooltip;
     in property <string> filter-accessible-id;
@@ -285,6 +287,10 @@ export component WorkspaceSearchToolbar inherits Rectangle {
     callback edited(string);
     callback submitted(string);
     callback filter-selected(string);
+    callback extra-selected(string);
+    callback extra-removed(string);
+    callback extra-renamed(string, string);
+    callback extra-requeried(string);
     callback leading-clicked;
     callback refresh;
 
@@ -359,6 +365,22 @@ export component WorkspaceSearchToolbar inherits Rectangle {
                     for option in root.filters : MenuItem {
                         title: option.title;
                         activated => { root.filter-selected(option.value); }
+                    }
+                    for option in root.extra-filters : MenuItem {
+                        title: option.title;
+                        activated => { root.extra-selected(option.value); }
+                    }
+                    for option in root.extra-filters : MenuItem {
+                        title: @tr("Rename “{}”…", option.title);
+                        activated => { root.extra-renamed(option.value, option.title); }
+                    }
+                    for option in root.extra-filters : MenuItem {
+                        title: @tr("Update “{}” to the search in the box", option.title);
+                        activated => { root.extra-requeried(option.value); }
+                    }
+                    for option in root.extra-filters : MenuItem {
+                        title: @tr("Remove “{}”", option.title);
+                        activated => { root.extra-removed(option.value); }
                     }
                 }
             }

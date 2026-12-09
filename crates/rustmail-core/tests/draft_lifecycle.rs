@@ -250,3 +250,49 @@ async fn deleting_a_remote_draft_queues_trash_instead_of_allowing_resurrection()
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn a_draft_keeps_the_importance_its_writer_chose() {
+    use rustmail_core::mime::MailImportance;
+    let (_tmp, core) = setup().await;
+    let draft_id = core.save_draft(args(None)).await.unwrap();
+    assert_eq!(
+        core.draft_importance(draft_id).await.unwrap(),
+        MailImportance::Normal
+    );
+    core.set_draft_importance(draft_id, MailImportance::High)
+        .await
+        .unwrap();
+    // Saving the draft again (an autosave) does not lose it.
+    let mut again = args(None);
+    again.draft_id = Some(draft_id);
+    again.subject = "Edited".into();
+    core.save_draft(again).await.unwrap();
+    assert_eq!(
+        core.draft_importance(draft_id).await.unwrap(),
+        MailImportance::High
+    );
+    core.set_draft_importance(draft_id, MailImportance::Low)
+        .await
+        .unwrap();
+    assert_eq!(
+        core.draft_importance(draft_id).await.unwrap(),
+        MailImportance::Low
+    );
+    // A message that is not a draft is not changed by it.
+    core.db
+        .write(move |c| {
+            c.execute("UPDATE messages SET is_draft = 0 WHERE id = ?1", [draft_id])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    core.set_draft_importance(draft_id, MailImportance::High)
+        .await
+        .unwrap();
+    assert_eq!(
+        core.draft_importance(draft_id).await.unwrap(),
+        MailImportance::Normal,
+        "only drafts answer"
+    );
+}

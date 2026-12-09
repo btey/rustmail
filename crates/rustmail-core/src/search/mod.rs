@@ -30,7 +30,20 @@ pub struct ParsedQuery {
     pub in_folder: Option<String>,
     pub is_unread: Option<bool>,
     pub is_starred: Option<bool>,
+    /// `is:read`: only messages already read.
+    pub is_read: Option<bool>,
+    /// `is:important`: the sender marked it high importance.
+    pub is_important: Option<bool>,
     pub has_attachment: Option<bool>,
+    /// `after:2026-01-31`: messages dated on or after the start of that day
+    /// (local time), in milliseconds.
+    pub after_ms: Option<i64>,
+    /// `before:2026-01-31`: messages dated before the start of that day.
+    pub before_ms: Option<i64>,
+    /// `larger:5M`: messages of at least this many bytes.
+    pub larger_bytes: Option<i64>,
+    /// `smaller:200k`: messages of at most this many bytes.
+    pub smaller_bytes: Option<i64>,
     /// Scope results to a single account. `None` searches every account. Not
     /// parsed from the query string - set by the caller from the UI's active
     /// account selection.
@@ -193,6 +206,8 @@ pub fn parse(input: &str) -> ParsedQuery {
             }
             "is" => match value.to_ascii_lowercase().as_str() {
                 "unread" => q.is_unread = Some(true),
+                "read" => q.is_read = Some(true),
+                "important" => q.is_important = Some(true),
                 "starred" => q.is_starred = Some(true),
                 _ => {}
             },
@@ -201,6 +216,33 @@ pub fn parse(input: &str) -> ParsedQuery {
                     q.has_attachment = Some(true);
                 }
             }
+            "after" => {
+                if let Some(bound) = parse_day_start(value) {
+                    q.after_ms = Some(q.after_ms.map_or(bound, |old| old.max(bound)));
+                }
+            }
+            "before" => {
+                if let Some(bound) = parse_day_start(value) {
+                    q.before_ms = Some(q.before_ms.map_or(bound, |old| old.min(bound)));
+                }
+            }
+            // Relative dates: `newer_than:7d` / `older_than:3m`. They set the
+            // same bounds as `after:`/`before:`; when both forms are given the
+            // tighter bound wins.
+            "newer_than" => {
+                if let Some(ms) = parse_age_ms(value) {
+                    let bound = now_ms() - ms;
+                    q.after_ms = Some(q.after_ms.map_or(bound, |old| old.max(bound)));
+                }
+            }
+            "older_than" => {
+                if let Some(ms) = parse_age_ms(value) {
+                    let bound = now_ms() - ms;
+                    q.before_ms = Some(q.before_ms.map_or(bound, |old| old.min(bound)));
+                }
+            }
+            "larger" => q.larger_bytes = parse_size(value),
+            "smaller" => q.smaller_bytes = parse_size(value),
             // Column-scoped text: `subject:foo` / `body:foo` restrict the FTS
             // match to that column. A bare `subject:` / `body:` is a no-op.
             // Free-text (embedding) still sees the word; sender-boost does not.
@@ -238,6 +280,65 @@ pub fn parse(input: &str) -> ParsedQuery {
     q.fts_not = not_terms.join(" OR ");
     q.text = text_terms.join(" ");
     q
+}
+
+/// `YYYY-MM-DD` (or with `/` or `.`) as the start of that day in local time,
+/// in milliseconds. Anything else, including a day that does not exist, makes
+/// the operator a no-op.
+fn parse_day_start(value: &str) -> Option<i64> {
+    use chrono::{LocalResult, NaiveDate, TimeZone};
+    let normalized = value.replace(['/', '.'], "-");
+    let day = NaiveDate::parse_from_str(&normalized, "%Y-%m-%d").ok()?;
+    let start = day.and_hms_opt(0, 0, 0)?;
+    match chrono::Local.from_local_datetime(&start) {
+        LocalResult::Single(time) => Some(time.timestamp_millis()),
+        LocalResult::Ambiguous(first, _) => Some(first.timestamp_millis()),
+        // Midnight skipped by a daylight-saving change: use the UTC reading.
+        LocalResult::None => Some(start.and_utc().timestamp_millis()),
+    }
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// An age such as `12h`, `7d`, `2w`, `3m` (30 days) or `1y` (365 days) in
+/// milliseconds. A bare number or another unit is a no-op operator.
+fn parse_age_ms(value: &str) -> Option<i64> {
+    let lower = value.trim().to_ascii_lowercase();
+    let unit = lower.chars().last()?;
+    let hour = 3_600_000_i64;
+    let factor = match unit {
+        'h' => hour,
+        'd' => 24 * hour,
+        'w' => 7 * 24 * hour,
+        'm' => 30 * 24 * hour,
+        'y' => 365 * 24 * hour,
+        _ => return None,
+    };
+    let count: i64 = lower[..lower.len() - 1].parse().ok()?;
+    // Ten thousand years of anything is a typo, and would overflow.
+    (0..=10_000).contains(&count).then(|| count * factor)
+}
+
+/// A size such as `500`, `200k`, `5M`, `1.5mb` or `2G` in bytes (1024-based).
+/// Anything else is a no-op operator.
+fn parse_size(value: &str) -> Option<i64> {
+    let lower = value.trim().to_ascii_lowercase();
+    let lower = lower.strip_suffix('b').unwrap_or(&lower);
+    let (number, factor) = match lower.chars().last()? {
+        'k' => (&lower[..lower.len() - 1], 1024.0),
+        'm' => (&lower[..lower.len() - 1], 1024.0 * 1024.0),
+        'g' => (&lower[..lower.len() - 1], 1024.0 * 1024.0 * 1024.0),
+        _ => (lower, 1.0),
+    };
+    let amount: f64 = number.parse().ok()?;
+    if !amount.is_finite() || amount < 0.0 {
+        return None;
+    }
+    let bytes = amount * factor;
+    // Bounded so a silly value cannot overflow the integer column.
+    (bytes <= 1.0e13).then_some(bytes as i64)
 }
 
 /// Escape FTS special syntax by dropping everything but word-ish characters.
@@ -283,6 +384,65 @@ mod tests {
         assert_eq!(q.is_unread, Some(true));
         assert_eq!(q.has_attachment, Some(true));
         assert_eq!(q.fts, "\"quarterly\"* AND \"report\"*");
+    }
+
+    #[test]
+    fn date_and_size_operators_are_read_and_bad_values_ignored() {
+        let q = parse("after:2026-01-31 before:2026/02/01 larger:5M smaller:200k report");
+        let (after, before) = (q.after_ms.unwrap(), q.before_ms.unwrap());
+        let day = 3_600_000;
+        assert!(
+            before - after >= 23 * day && before - after <= 25 * day,
+            "about a day apart"
+        );
+        assert_eq!(q.larger_bytes, Some(5 * 1024 * 1024));
+        assert_eq!(q.smaller_bytes, Some(200 * 1024));
+        assert_eq!(q.fts, "\"report\"*", "operators must not leak into text");
+
+        for bad in [
+            "after:",
+            "after:yesterday",
+            "before:2026-02-30",
+            "larger:big",
+            "smaller:-3",
+            "larger:1e99g",
+        ] {
+            let q = parse(bad);
+            assert!(
+                q.after_ms.is_none()
+                    && q.before_ms.is_none()
+                    && q.larger_bytes.is_none()
+                    && q.smaller_bytes.is_none(),
+                "{bad}"
+            );
+            assert!(q.fts.is_empty(), "{bad}");
+        }
+        assert_eq!(parse("larger:1.5mb").larger_bytes, Some(1_572_864));
+        assert_eq!(parse("smaller:900").smaller_bytes, Some(900));
+    }
+
+    #[test]
+    fn relative_ages_and_read_are_parsed() {
+        let before = now_ms();
+        let q = parse("newer_than:7d older_than:1y is:read");
+        let week = 7 * 24 * 3_600_000;
+        let after = q.after_ms.unwrap();
+        assert!(after >= before - week && after <= now_ms() - week);
+        assert!(q.before_ms.unwrap() < q.after_ms.unwrap());
+        assert_eq!(q.is_read, Some(true));
+        // The tighter bound wins when both forms are given.
+        let q = parse("newer_than:1d after:2000-01-01");
+        assert!(q.after_ms.unwrap() > before - 2 * 24 * 3_600_000);
+        for bad in [
+            "newer_than:7",
+            "newer_than:d",
+            "older_than:-1d",
+            "older_than:5x",
+            "newer_than:99999999y",
+        ] {
+            let q = parse(bad);
+            assert!(q.after_ms.is_none() && q.before_ms.is_none(), "{bad}");
+        }
     }
 
     #[test]

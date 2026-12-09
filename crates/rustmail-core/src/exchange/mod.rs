@@ -57,9 +57,17 @@ impl ExchangeProxy {
     /// proxy there is no login either.
     pub(crate) fn apply(&self, connection: &mut crate::models::MailConnectionSettings) {
         connection.proxy = self.kind;
-        connection.proxy_host = self.host.trim().to_owned();
-        connection.proxy_port = self.port;
-        let with_proxy = self.kind != crate::models::ProxyKind::None;
+        let system = self.kind == crate::models::ProxyKind::System;
+        connection.proxy_host = if system {
+            String::new()
+        } else {
+            self.host.trim().to_owned()
+        };
+        connection.proxy_port = if system { 0 } else { self.port };
+        let with_proxy = !matches!(
+            self.kind,
+            crate::models::ProxyKind::None | crate::models::ProxyKind::System
+        );
         connection.proxy_username = if with_proxy {
             self.username.trim().to_owned()
         } else {
@@ -196,6 +204,11 @@ static GLOBAL_WORK_OFFLINE: std::sync::atomic::AtomicBool =
 /// The "Work offline" switch of the Settings dialog (all accounts).
 pub fn set_global_work_offline(offline: bool) {
     GLOBAL_WORK_OFFLINE.store(offline, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The global "Work offline" switch (all accounts, every protocol).
+pub fn global_work_offline() -> bool {
+    GLOBAL_WORK_OFFLINE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Whether the account must stay off the network: the global switch or the

@@ -433,20 +433,34 @@ pub fn failed_count(conn: &Connection, account_id: Option<i64>) -> Result<i64> {
 /// The reason the most recent failed change gave (the server's own words, one
 /// line, cut to 160 characters), so the failed-changes line can say why.
 pub fn failed_reason(conn: &Connection, account_id: Option<i64>) -> Result<Option<String>> {
-    let reason: Option<Option<String>> = conn
+    let reason: Option<(Option<String>, Option<String>)> = conn
         .query_row(
             &format!(
-                "SELECT last_error FROM pending_actions
+                "SELECT last_error,
+                        (SELECT email FROM accounts WHERE id = pending_actions.account_id)
+                 FROM pending_actions
                  WHERE {FAILED_CHANGES} AND last_error IS NOT NULL AND last_error <> ''
                  ORDER BY COALESCE(finished_at, 0) DESC, id DESC LIMIT 1"
             ),
             params![account_id],
-            |row| row.get(0),
+            |row| {
+                Ok((
+                    row.get::<_, Option<String>>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                ))
+            },
         )
         .optional()?;
-    Ok(reason.flatten().map(|text| {
-        let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        line.chars().take(160).collect()
+    // The line is shown above every account's list, so it names the account.
+    Ok(reason.and_then(|(error, email)| {
+        error.map(|text| {
+            let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let line = match email {
+                Some(email) if account_id.is_none() => format!("{email}: {line}"),
+                _ => line,
+            };
+            line.chars().take(160).collect()
+        })
     }))
 }
 
@@ -510,7 +524,8 @@ pub fn failed_list(
                 COALESCE((SELECT m.subject FROM messages m
                            WHERE m.id = pending_actions.message_id),
                          json_extract(payload, '$.subject'), ''),
-                COALESCE(last_error, '')
+                COALESCE((SELECT email FROM accounts WHERE id = pending_actions.account_id), '')
+                    || ': ' || COALESCE(last_error, '')
          FROM pending_actions
          WHERE {FAILED_CHANGES} ORDER BY COALESCE(finished_at, 0) DESC, id DESC LIMIT ?2"
     ))?;
@@ -712,6 +727,45 @@ mod tests {
         let held = scheduled_sends(&conn, now + 60_000).unwrap();
         assert_eq!(held, vec![(later, d1, now + hour)]);
         assert_eq!(scheduled_sends(&conn, now).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_claimed_send_is_taken_once_and_comes_back_only_after_a_restart() {
+        let conn = testutil::conn();
+        testutil::seed_account(&conn);
+        let draft = testutil::seed_message(&conn, "me@example.org", "a", false).1;
+        let send = enqueue(
+            &conn,
+            1,
+            "send",
+            Some(draft),
+            None,
+            &serde_json::json!({}),
+            None,
+        )
+        .unwrap();
+
+        // Two workers racing for the same send: only one gets it.
+        assert!(try_claim(&conn, send).unwrap());
+        assert!(!try_claim(&conn, send).unwrap());
+        // While it is in flight it is neither due nor cancellable.
+        assert!(!try_cancel(&conn, send).unwrap());
+        assert!(
+            due(&conn, 1, now_ms() + 1_000, 10)
+                .unwrap()
+                .iter()
+                .all(|a| a.id != send)
+        );
+
+        // A crash leaves it in flight; the next start makes it retryable once.
+        assert_eq!(recover_inflight(&conn).unwrap(), 1);
+        assert_eq!(recover_inflight(&conn).unwrap(), 0);
+        assert!(try_claim(&conn, send).unwrap());
+
+        // A finished send is never recovered or claimed again.
+        set_state(&conn, send, "done", None).unwrap();
+        assert_eq!(recover_inflight(&conn).unwrap(), 0);
+        assert!(!try_claim(&conn, send).unwrap());
     }
 
     #[test]
@@ -960,13 +1014,13 @@ mod tests {
                     id: star,
                     kind: "star".into(),
                     subject: String::new(),
-                    reason: String::new(),
+                    reason: "me@test.dev:".into(),
                 },
                 FailedChange {
                     id: move_id,
                     kind: "move".into(),
                     subject: "Quarterly report".into(),
-                    reason: "folder not found".into(),
+                    reason: "me@test.dev: folder not found".into(),
                 },
             ],
             "newest first, sends left out, the reason on one line"
@@ -1010,7 +1064,7 @@ mod tests {
         make("trash", "pending", "waiting", 40);
         assert_eq!(
             failed_reason(&conn, None).unwrap().as_deref(),
-            Some("folder is read only")
+            Some("me@test.dev: folder is read only")
         );
         assert_eq!(failed_reason(&conn, Some(2)).unwrap(), None);
         make("trash", "failed", &"x".repeat(500), 50);

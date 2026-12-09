@@ -92,6 +92,27 @@ pub fn resolve_role(
 }
 
 /// Should this folder be synced at all?
+/// [`should_sync`] with the account's "subscribed folders only" choice: a
+/// folder the user did not subscribe to is left out, except INBOX. `None`
+/// (the option off, or no subscription list) leaves the answer unchanged.
+pub fn should_sync_subscribed(
+    folder: &RemoteFolder,
+    role: Option<&str>,
+    subscribed: Option<&std::collections::HashSet<String>>,
+) -> bool {
+    if !should_sync(folder, role) {
+        return false;
+    }
+    match subscribed {
+        Some(names) => {
+            role == Some(crate::models::roles::INBOX)
+                || folder.name.eq_ignore_ascii_case("INBOX")
+                || names.contains(&folder.name)
+        }
+        None => true,
+    }
+}
+
 pub fn should_sync(folder: &RemoteFolder, role: Option<&str>) -> bool {
     if folder
         .attributes
@@ -159,6 +180,37 @@ pub fn ancestor_names(folder: &RemoteFolder) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subscribed_only_keeps_inbox_and_subscribed_folders_and_nothing_else() {
+        let folder = |name: &str, attributes: &[&str]| RemoteFolder {
+            name: name.into(),
+            delimiter: Some("/".into()),
+            attributes: attributes.iter().map(|a| (*a).to_owned()).collect(),
+        };
+        let subscribed: std::collections::HashSet<String> = ["Sent", "Projects/Alpha"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        let check =
+            |name: &str, role: Option<&str>, set: Option<&std::collections::HashSet<String>>| {
+                should_sync_subscribed(&folder(name, &[]), role, set)
+            };
+        assert!(check("Sent", None, Some(&subscribed)));
+        assert!(check("Projects/Alpha", None, Some(&subscribed)));
+        assert!(!check("Archive-2019", None, Some(&subscribed)));
+        // INBOX always syncs, however the server spells it.
+        assert!(check("INBOX", None, Some(&subscribed)));
+        assert!(check("Inbox", None, Some(&subscribed)));
+        // No list (option off, or the server has none): as before.
+        assert!(check("Archive-2019", None, None));
+        // A folder that cannot be selected stays out either way.
+        assert!(!should_sync_subscribed(
+            &folder("Sent", &["noselect"]),
+            None,
+            Some(&subscribed)
+        ));
+    }
+
     use super::*;
 
     fn folder(name: &str, attributes: &[&str]) -> RemoteFolder {

@@ -19,6 +19,7 @@ fn summary_from_row(row: &Row) -> rusqlite::Result<ThreadSummary> {
         is_starred: row.get::<_, i64>("starred_count")? > 0,
         has_attachments: row.get::<_, i64>("attachment_count")? > 0,
         has_replied: row.get::<_, i64>("has_replied")? > 0,
+        is_important: row.get::<_, i64>("is_important")? > 0,
         snoozed_until: row.get("snoozed_until")?,
         labels: parse_id_list(
             &row.get::<_, Option<String>>("label_ids")?
@@ -52,6 +53,10 @@ const SUMMARY_SELECT: &str = "
                  AND reply.is_outgoing = 1
                  AND reply.is_draft = 0
            ) AS has_replied,
+           EXISTS (
+               SELECT 1 FROM messages imp
+               WHERE imp.thread_id = t.id AND imp.importance = 1 AND imp.is_draft = 0
+           ) AS is_important,
            s.wake_at AS snoozed_until,
            (SELECT group_concat(DISTINCT ml.label_id) FROM message_labels ml
               JOIN messages ml_m ON ml_m.id = ml.message_id
@@ -295,15 +300,32 @@ pub(crate) fn task_link_exists(waiting: bool) -> String {
     )
 }
 
+/// The WHERE clause for one mail-list scope. Conversations match when any of
+/// their messages does; messages match on their own folders, flags and labels.
+/// Snooze, tab routing and task links belong to the conversation in both
+/// groupings, so a message list joins each message's thread as `t`.
 fn build_filter(
     args: &ListArgs,
+    grouping: MailGrouping,
     include_cursor: bool,
 ) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
     let mut where_clauses: Vec<String> = Vec::new();
     let mut bind: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+    let messages = grouping == MailGrouping::Messages;
 
     let role_exists = |role: &str, bind: &mut Vec<Box<dyn rusqlite::types::ToSql>>| {
         bind.push(Box::new(role.to_string()));
+        if messages {
+            return format!(
+                "(EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND f.role = ?{0})
+                  OR (a.provider = 'gmail' AND EXISTS (
+                        SELECT 1 FROM message_folders mf
+                        JOIN folders f ON f.id = mf.folder_id
+                        WHERE mf.message_id = m.id AND f.role = ?{0}
+                  )))",
+                bind.len(),
+            );
+        }
         format!(
             "(EXISTS (SELECT 1 FROM messages m JOIN folders f ON f.id = m.folder_id
                       WHERE m.thread_id = t.id AND f.role = ?{0})
@@ -324,11 +346,24 @@ fn build_filter(
             where_clauses.push(c);
             where_clauses.push("s.thread_id IS NULL".into());
         }
+        View::Starred if messages => where_clauses.push("m.is_starred = 1".into()),
         View::Starred => where_clauses.push("t.starred_count > 0".into()),
         View::Snoozed => where_clauses.push("s.thread_id IS NOT NULL".into()),
         View::Sent => {
             let c = role_exists(roles::SENT, &mut bind);
             where_clauses.push(c);
+        }
+        View::Drafts if messages => {
+            bind.push(Box::new(roles::DRAFTS.to_string()));
+            where_clauses.push(format!(
+                "(m.is_draft = 1 AND (
+                    EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND f.role = ?{0})
+                    OR (a.provider = 'gmail' AND EXISTS (
+                         SELECT 1 FROM message_folders mf
+                         JOIN folders f ON f.id = mf.folder_id
+                         WHERE mf.message_id = m.id AND f.role = ?{0}))))",
+                bind.len()
+            ));
         }
         View::Drafts => {
             bind.push(Box::new(roles::DRAFTS.to_string()));
@@ -364,9 +399,14 @@ fn build_filter(
         View::WaitingOnReply => where_clauses.push(task_link_exists(true)),
     }
 
+    let account_column = if messages {
+        "m.account_id"
+    } else {
+        "t.account_id"
+    };
     if let Some(acc) = args.account_id {
         bind.push(Box::new(acc));
-        where_clauses.push(format!("t.account_id = ?{}", bind.len()));
+        where_clauses.push(format!("{account_column} = ?{}", bind.len()));
     }
     match &args.tab {
         Some(TabFilter::Important) => where_clauses.push(format!(
@@ -385,6 +425,14 @@ fn build_filter(
             bind.push(Box::new(format!("label:{id}")));
             where_clauses.push(format!("t.routed_tab = ?{}", bind.len()));
         }
+        Some(TabFilter::ManualLabel(id)) if messages => {
+            bind.push(Box::new(*id));
+            where_clauses.push(format!(
+                "EXISTS (SELECT 1 FROM message_labels ml
+                         WHERE ml.message_id = m.id AND ml.label_id = ?{})",
+                bind.len()
+            ));
+        }
         Some(TabFilter::ManualLabel(id)) => {
             bind.push(Box::new(*id));
             where_clauses.push(format!(
@@ -395,7 +443,19 @@ fn build_filter(
         }
         None => {}
     }
-    if let Some(folder_id) = args.folder_id {
+    if let Some(folder_id) = args.folder_id
+        && messages
+    {
+        bind.push(Box::new(folder_id));
+        where_clauses.push(format!(
+            "(m.folder_id = ?{0}
+              OR (a.provider = 'gmail' AND EXISTS (
+                    SELECT 1 FROM message_folders mf
+                    WHERE mf.message_id = m.id AND mf.folder_id = ?{0}
+              )))",
+            bind.len()
+        ));
+    } else if let Some(folder_id) = args.folder_id {
         bind.push(Box::new(folder_id));
         where_clauses.push(format!(
             "EXISTS (SELECT 1 FROM messages m
@@ -411,7 +471,10 @@ fn build_filter(
             bind.len()
         ));
     }
-    if include_cursor && let Some(cur) = args.cursor {
+    if include_cursor
+        && !messages
+        && let Some(cur) = args.cursor
+    {
         bind.push(Box::new(cur.last_message_at));
         let timestamp_parameter = bind.len();
         bind.push(Box::new(cur.thread_id));
@@ -454,7 +517,7 @@ pub fn list(conn: &Connection, args: &ListArgs) -> Result<ThreadPage> {
 }
 
 fn list_sql(args: &ListArgs) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
-    let (where_sql, bind) = build_filter(args, true);
+    let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, true);
     (
         format!(
             "{SUMMARY_SELECT} {where_sql}
@@ -479,7 +542,7 @@ pub fn list_query_plan(conn: &Connection, args: &ListArgs) -> Result<Vec<String>
 /// thread summaries or walking cursor pages. Keeping this on the same filter
 /// builder as `list` prevents sidebar totals from drifting from list contents.
 pub fn count(conn: &Connection, args: &ListArgs) -> Result<usize> {
-    let (where_sql, bind) = build_filter(args, false);
+    let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, false);
     let sql = format!(
         "SELECT COUNT(*)
          FROM threads t
@@ -493,9 +556,271 @@ pub fn count(conn: &Connection, args: &ListArgs) -> Result<usize> {
     Ok(count.max(0) as usize)
 }
 
+fn message_summary_from_row(row: &Row) -> rusqlite::Result<MessageSummary> {
+    Ok(MessageSummary {
+        id: row.get("id")?,
+        thread_id: row.get("thread_id")?,
+        account_id: row.get("account_id")?,
+        account_email: row.get("account_email")?,
+        account_addresses: parse_json_column(&row.get::<_, String>("account_addresses")?, 3)?,
+        subject: row.get::<_, Option<String>>("subject")?.unwrap_or_default(),
+        snippet: row.get("snippet")?,
+        from: Address {
+            name: row.get("from_name")?,
+            email: row
+                .get::<_, Option<String>>("from_addr")?
+                .unwrap_or_default(),
+        },
+        to: parse_addrs(&row.get::<_, String>("to_json")?, 7)?,
+        date: row.get("date")?,
+        is_read: row.get::<_, i64>("is_read")? != 0,
+        is_starred: row.get::<_, i64>("is_starred")? != 0,
+        is_draft: row.get::<_, i64>("is_draft")? != 0,
+        is_outgoing: row.get::<_, i64>("is_outgoing")? != 0,
+        has_attachments: row.get::<_, i64>("has_attachments")? != 0,
+        has_replied: row.get::<_, i64>("has_replied")? != 0,
+        is_important: row.get::<_, i64>("importance")? == 1,
+        snoozed_until: row.get("snoozed_until")?,
+        labels: parse_id_list(
+            &row.get::<_, Option<String>>("label_ids")?
+                .unwrap_or_default(),
+        ),
+    })
+}
+
+/// A message as a list row, with its conversation joined as `t` for the
+/// conversation-level filters `build_filter` shares between groupings.
+const MESSAGE_SUMMARY_SELECT: &str = "
+    SELECT m.id, m.thread_id, m.account_id, a.email AS account_email,
+           COALESCE((SELECT json_group_array(si.email)
+                     FROM sender_identities si
+                     WHERE si.account_id = m.account_id
+                       AND (si.is_primary = 1 OR si.verification_status = 'accepted')), '[]')
+             AS account_addresses,
+           COALESCE(m.local_subject_prefix, '') || m.subject AS subject,
+           m.snippet, m.from_name, m.from_addr, m.to_json, m.date,
+           m.is_read, m.is_starred, m.is_draft, m.is_outgoing, m.has_attachments, m.importance,
+           (m.message_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM message_refs mr
+               JOIN messages reply ON reply.id = mr.message_id
+               WHERE mr.ref_message_id = m.message_id
+                 AND reply.account_id = m.account_id
+                 AND reply.is_outgoing = 1
+                 AND reply.is_draft = 0
+           )) AS has_replied,
+           s.wake_at AS snoozed_until,
+           (SELECT group_concat(ml.label_id) FROM message_labels ml
+              WHERE ml.message_id = m.id) AS label_ids
+    FROM messages m
+    JOIN threads t ON t.id = m.thread_id
+    JOIN accounts a ON a.id = m.account_id
+    LEFT JOIN snoozes s ON s.thread_id = m.thread_id";
+
+fn list_messages_sql(
+    args: &ListArgs,
+    cursor: Option<MessageCursor>,
+) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
+    let (mut where_sql, mut bind) = build_filter(args, MailGrouping::Messages, false);
+    if let Some(cursor) = cursor {
+        bind.push(Box::new(cursor.date));
+        let date_parameter = bind.len();
+        bind.push(Box::new(cursor.message_id));
+        let id_parameter = bind.len();
+        let clause = format!("(m.date, m.id) < (?{date_parameter}, ?{id_parameter})");
+        where_sql = if where_sql.is_empty() {
+            format!("WHERE {clause}")
+        } else {
+            format!("{where_sql} AND {clause}")
+        };
+    }
+    (
+        format!(
+            "{MESSAGE_SUMMARY_SELECT} {where_sql}
+             ORDER BY m.date DESC, m.id DESC LIMIT {}",
+            args.limit + 1
+        ),
+        bind,
+    )
+}
+
+/// Summaries for many messages in one query, returned in `message_ids` order.
+/// Ids that no longer exist, or have no conversation yet, are skipped.
+pub fn get_message_summaries(
+    conn: &Connection,
+    message_ids: &[i64],
+) -> Result<Vec<MessageSummary>> {
+    if message_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = message_ids
+        .iter()
+        .map(|_| "?")
+        .collect::<Vec<_>>()
+        .join(",");
+    let sql = format!("{MESSAGE_SUMMARY_SELECT} WHERE m.id IN ({placeholders})");
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt
+        .query_map(
+            rusqlite::params_from_iter(message_ids.iter()),
+            message_summary_from_row,
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut by_id: std::collections::HashMap<i64, MessageSummary> =
+        rows.into_iter().map(|m| (m.id, m)).collect();
+    Ok(message_ids
+        .iter()
+        .filter_map(|id| by_id.remove(id))
+        .collect())
+}
+
+/// One page of the message timeline (newest first) for the scope in `args`.
+/// `args.cursor` is ignored; messages page by `cursor`.
+pub fn list_messages(
+    conn: &Connection,
+    args: &ListArgs,
+    cursor: Option<MessageCursor>,
+) -> Result<MessagePage> {
+    let (sql, bind) = list_messages_sql(args, cursor);
+    let mut stmt = conn.prepare(&sql)?;
+    let params_ref: Vec<&dyn rusqlite::types::ToSql> = bind.iter().map(|b| b.as_ref()).collect();
+    let mut messages = stmt
+        .query_map(params_ref.as_slice(), message_summary_from_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let next_cursor = if messages.len() as i64 > args.limit {
+        messages.truncate(args.limit as usize);
+        messages.last().map(|message| MessageCursor {
+            date: message.date,
+            message_id: message.id,
+        })
+    } else {
+        None
+    };
+    Ok(MessagePage {
+        messages,
+        next_cursor,
+    })
+}
+
+/// Exact number of messages a message list for `args` holds.
+pub fn count_messages(conn: &Connection, args: &ListArgs) -> Result<usize> {
+    let (where_sql, bind) = build_filter(args, MailGrouping::Messages, false);
+    let sql = format!(
+        "SELECT COUNT(*)
+         FROM messages m
+         JOIN threads t ON t.id = m.thread_id
+         JOIN accounts a ON a.id = m.account_id
+         LEFT JOIN snoozes s ON s.thread_id = m.thread_id
+         {where_sql}"
+    );
+    let params_ref: Vec<&dyn rusqlite::types::ToSql> =
+        bind.iter().map(|value| value.as_ref()).collect();
+    let count = conn.query_row(&sql, params_ref.as_slice(), |row| row.get::<_, i64>(0))?;
+    Ok(count.max(0) as usize)
+}
+
+/// Threads that still hold an unread message in `folder_id` (drafts do not
+/// count), oldest first, for "mark all as read".
+pub fn unread_thread_ids_in_folder(conn: &Connection, folder_id: i64) -> Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT thread_id FROM messages
+         WHERE folder_id = ?1 AND is_read = 0 AND is_draft = 0 AND thread_id IS NOT NULL
+         ORDER BY thread_id",
+    )?;
+    let ids = stmt
+        .query_map(params![folder_id], |row| row.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(ids)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unread_threads_in_a_folder_skip_read_mail_drafts_and_other_folders() {
+        let conn = crate::db::testutil::conn();
+        crate::db::testutil::seed_account(&conn);
+        let (unread, _) = crate::db::testutil::seed_message(&conn, "a@example.com", "One", false);
+        let (read, read_message) =
+            crate::db::testutil::seed_message(&conn, "b@example.com", "Two", false);
+        conn.execute(
+            "UPDATE messages SET is_read = 1 WHERE id = ?1",
+            params![read_message],
+        )
+        .unwrap();
+        let (draft, draft_message) =
+            crate::db::testutil::seed_message(&conn, "c@example.com", "Three", false);
+        conn.execute(
+            "UPDATE messages SET is_draft = 1 WHERE id = ?1",
+            params![draft_message],
+        )
+        .unwrap();
+        let (elsewhere, elsewhere_message) =
+            crate::db::testutil::seed_message(&conn, "d@example.com", "Four", false);
+        conn.execute(
+            "INSERT INTO folders (id, account_id, imap_name, role) VALUES (2,1,'Other','archive')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE messages SET folder_id = 2 WHERE id = ?1",
+            params![elsewhere_message],
+        )
+        .unwrap();
+
+        let ids = unread_thread_ids_in_folder(&conn, 1).unwrap();
+        assert!(ids.contains(&unread));
+        assert!(!ids.contains(&read) && !ids.contains(&draft));
+        assert!(!ids.contains(&elsewhere));
+        assert_eq!(
+            unread_thread_ids_in_folder(&conn, 2).unwrap(),
+            vec![elsewhere]
+        );
+    }
+
+    #[test]
+    fn a_thread_is_important_when_a_received_message_is_high() {
+        let conn = crate::db::testutil::conn();
+        crate::db::testutil::seed_account(&conn);
+        let (thread_id, message_id) =
+            crate::db::testutil::seed_message(&conn, "sender@example.com", "Urgent", false);
+        assert!(!get_summary(&conn, thread_id).unwrap().unwrap().is_important);
+        conn.execute(
+            "UPDATE messages SET importance = 2 WHERE id = ?1",
+            params![message_id],
+        )
+        .unwrap();
+        assert!(
+            !get_summary(&conn, thread_id).unwrap().unwrap().is_important,
+            "low is not shown"
+        );
+        conn.execute(
+            "UPDATE messages SET importance = 1 WHERE id = ?1",
+            params![message_id],
+        )
+        .unwrap();
+        assert!(get_summary(&conn, thread_id).unwrap().unwrap().is_important);
+        // A draft marked high by its own writer does not count.
+        conn.execute(
+            "UPDATE messages SET is_draft = 1 WHERE id = ?1",
+            params![message_id],
+        )
+        .unwrap();
+        assert!(!get_summary(&conn, thread_id).unwrap().unwrap().is_important);
+    }
+
+    #[test]
+    fn importance_read_from_a_fetched_body_marks_the_thread() {
+        let conn = crate::db::testutil::conn();
+        crate::db::testutil::seed_account(&conn);
+        let (thread_id, message_id) =
+            crate::db::testutil::seed_message(&conn, "sender@example.com", "Older", false);
+        assert!(!get_summary(&conn, thread_id).unwrap().unwrap().is_important);
+        crate::db::repo::messages::set_importance(&conn, message_id, 1).unwrap();
+        assert!(get_summary(&conn, thread_id).unwrap().unwrap().is_important);
+        crate::db::repo::messages::set_importance(&conn, message_id, 0).unwrap();
+        assert!(!get_summary(&conn, thread_id).unwrap().unwrap().is_important);
+    }
 
     #[test]
     fn summary_reports_only_sent_replies_as_replied() {

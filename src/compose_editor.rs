@@ -1,5 +1,6 @@
 use crate::rich_compose::{
-    BOLD, CODE, CharacterStyle, ComposeSelection, ITALIC, RichComposeDocument, STRIKE, UNDERLINE,
+    BOLD, CODE, CharacterStyle, ComposeSelection, ITALIC, LineAlign, PALETTE, RichComposeDocument,
+    SIZE_FACTORS, STRIKE, UNDERLINE, line_alignment,
 };
 use cosmic_text::{
     Action, Attrs, Buffer, Color as CosmicColor, Cursor, Edit, Editor, Family, FontSystem, Metrics,
@@ -10,7 +11,7 @@ use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     cell::OnceCell,
     collections::BTreeMap,
-    ops::{Deref, DerefMut},
+    ops::{Deref, DerefMut, Range},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -35,6 +36,8 @@ const MULTI_CLICK_DISTANCE: f32 = 5.0;
 // with a zero-width, transparent character. This is renderer-only and never
 // enters the editable document or its byte-offset mapping.
 const TRAILING_LINE_SENTINEL: &str = "\u{200b}";
+/// The underline of a misspelled word.
+const MISSPELLING_UNDERLINE: CosmicColor = CosmicColor::rgb(0xd9, 0x3b, 0x30);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComposeEditorStyle {
@@ -68,6 +71,8 @@ struct LayoutKey {
     text_color: u32,
     link_color: u32,
     font_bits: u32,
+    misspellings: u64,
+    fixed_width: bool,
 }
 
 /// Retained cosmic-text layout and raster cache for the composer body.
@@ -91,6 +96,16 @@ pub struct CosmicComposeEditor {
     pointer_down: bool,
     last_pointer_down: Option<(Instant, f32, f32)>,
     click_count: u8,
+    /// Misspelled words, as byte ranges of `misspelled_text`, which is the
+    /// document as it was when they were found. Edits since then move them
+    /// (see `follow_edits`), so the underlines stay on their words while the
+    /// next check runs.
+    misspellings: Vec<Range<usize>>,
+    misspelled_text: String,
+    misspelling_generation: u64,
+    /// A message written as plain text is shown in a fixed-width font, the way
+    /// it reads in most mail programs.
+    fixed_width: bool,
 }
 
 /// Construct the font database only when a composer action needs its surface.
@@ -151,6 +166,10 @@ impl Default for CosmicComposeEditor {
             pointer_down: false,
             last_pointer_down: None,
             click_count: 0,
+            misspellings: Vec::new(),
+            misspelled_text: String::new(),
+            misspelling_generation: 0,
+            fixed_width: false,
         }
     }
 }
@@ -167,6 +186,114 @@ impl CosmicComposeEditor {
         self.pointer_down = false;
         self.last_pointer_down = None;
         self.click_count = 0;
+        self.clear_misspellings();
+    }
+
+    /// Show the text in a fixed-width font (plain text) or the interface font.
+    pub fn set_fixed_width(&mut self, fixed: bool) {
+        self.fixed_width = fixed;
+    }
+
+    /// Underline `ranges`, the misspelled words of `text`.
+    pub fn set_misspellings(&mut self, text: &str, ranges: Vec<Range<usize>>) {
+        let ranges = valid_ranges(text, ranges);
+        if ranges == self.misspellings && text == self.misspelled_text {
+            return;
+        }
+        self.misspellings = ranges;
+        self.misspelled_text.clear();
+        self.misspelled_text.push_str(text);
+        self.misspelling_generation += 1;
+    }
+
+    pub fn clear_misspellings(&mut self) {
+        if !self.misspellings.is_empty() {
+            self.misspelling_generation += 1;
+        }
+        self.misspellings.clear();
+        self.misspelled_text.clear();
+    }
+
+    /// The misspelled word that holds `offset` (or ends right at it), in the
+    /// document as it is now.
+    pub fn misspelling_at(&mut self, document: &RichComposeDocument, offset: usize) -> Option<Range<usize>> {
+        self.follow_edits(document.text());
+        self.misspellings
+            .iter()
+            .find(|range| range.start <= offset && offset <= range.end)
+            .cloned()
+    }
+
+    /// Move the underlines to where their words went after an edit: what is
+    /// before the changed stretch stays, what is after it shifts, a word that
+    /// touches the change is no longer marked (the next check decides).
+    fn follow_edits(&mut self, text: &str) {
+        if self.misspelled_text == text {
+            return;
+        }
+        if self.misspellings.is_empty() {
+            self.misspelled_text.clear();
+            self.misspelled_text.push_str(text);
+            return;
+        }
+        let old = self.misspelled_text.as_str();
+        let mut prefix = old
+            .bytes()
+            .zip(text.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while prefix > 0 && !(old.is_char_boundary(prefix) && text.is_char_boundary(prefix)) {
+            prefix -= 1;
+        }
+        let max_suffix = old.len().min(text.len()) - prefix;
+        let mut suffix = old
+            .bytes()
+            .rev()
+            .zip(text.bytes().rev())
+            .take(max_suffix)
+            .take_while(|(a, b)| a == b)
+            .count();
+        while suffix > 0
+            && !(old.is_char_boundary(old.len() - suffix) && text.is_char_boundary(text.len() - suffix))
+        {
+            suffix -= 1;
+        }
+        let old_changed_end = old.len() - suffix;
+        let delta = text.len() as isize - old.len() as isize;
+        let moved: Vec<Range<usize>> = self
+            .misspellings
+            .iter()
+            .filter_map(|range| {
+                // A word right against the change may have been joined to
+                // what was typed there; it is kept only when a break stays
+                // between them.
+                let is_word_char = |c: char| c.is_alphanumeric() || c == '\'' || c == '\u{2019}';
+                if range.end < prefix
+                    || (range.end == prefix
+                        && !text[range.end..].chars().next().is_some_and(is_word_char))
+                {
+                    Some(range.clone())
+                } else if range.start >= old_changed_end {
+                    let start = range.start.checked_add_signed(delta)?;
+                    let end = range.end.checked_add_signed(delta)?;
+                    let glued = range.start == old_changed_end
+                        && text
+                            .get(..start)
+                            .and_then(|before| before.chars().next_back())
+                            .is_some_and(is_word_char);
+                    (!glued).then_some(start..end)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let moved = valid_ranges(text, moved);
+        self.misspelled_text.clear();
+        self.misspelled_text.push_str(text);
+        if moved != self.misspellings {
+            self.misspellings = moved;
+            self.misspelling_generation += 1;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -423,6 +550,7 @@ impl CosmicComposeEditor {
         preedit_text: &str,
     ) -> bool {
         let physical_width = (logical_width.max(1.0) * scale_factor).ceil().max(1.0) as u32;
+        self.follow_edits(document.text());
         let key = LayoutKey {
             revision: document.revision(),
             physical_width,
@@ -430,6 +558,8 @@ impl CosmicComposeEditor {
             text_color: style.text.as_argb_encoded(),
             link_color: style.link.as_argb_encoded(),
             font_bits: style.font_size.to_bits(),
+            misspellings: self.misspelling_generation,
+            fixed_width: self.fixed_width,
         };
         let preedit_offset = valid_offset(document.text(), selection.end);
         if self.layout_key == Some(key)
@@ -445,7 +575,11 @@ impl CosmicComposeEditor {
             self.line_height_logical * scale_factor,
         );
         let default_attrs = Attrs::new()
-            .family(Family::Name(UI_FONT_FAMILY))
+            .family(if self.fixed_width {
+                Family::Monospace
+            } else {
+                Family::Name(UI_FONT_FAMILY)
+            })
             .color(cosmic_color(style.text));
         let mut spans = rich_spans(
             document,
@@ -453,6 +587,8 @@ impl CosmicComposeEditor {
             preedit_text,
             &default_attrs,
             cosmic_color(style.link),
+            &self.misspellings,
+            metrics,
         );
         self.visual_text.clear();
         self.visual_text
@@ -476,6 +612,17 @@ impl CosmicComposeEditor {
                 Shaping::Advanced,
                 None,
             );
+        });
+        // Each line is aligned as its first characters say.
+        let visual = self.visual_text.clone();
+        self.editor.with_buffer_mut(|buffer| {
+            for (line, text) in buffer.lines.iter_mut().zip(visual.split('\n')) {
+                line.set_align(match line_alignment(text).0 {
+                    LineAlign::Left => None,
+                    LineAlign::Center => Some(cosmic_text::Align::Center),
+                    LineAlign::Right => Some(cosmic_text::Align::Right),
+                });
+            }
         });
         self.editor.shape_as_needed(&mut self.font_system, false);
         self.content_height_physical = self.editor.with_buffer(|buffer| {
@@ -719,34 +866,46 @@ fn rich_spans<'a>(
     preedit_text: &'a str,
     default_attrs: &Attrs<'static>,
     link_color: CosmicColor,
+    misspellings: &[Range<usize>],
+    base: Metrics,
 ) -> Vec<(&'a str, Attrs<'static>)> {
     let runs = document.style_runs();
     let mut spans = Vec::with_capacity(runs.len().saturating_add(2).max(1));
     let mut inserted_preedit = preedit_text.is_empty();
-    let preedit_attrs = character_attrs(default_attrs, document.typing_style(), link_color)
+    let preedit_attrs = character_attrs(default_attrs, document.typing_style(), link_color, base)
         .underline(UnderlineStyle::Single);
 
     for run in runs {
-        let attrs = character_attrs(default_attrs, &run.style, link_color);
+        let attrs = character_attrs(default_attrs, &run.style, link_color, base);
         if !inserted_preedit && preedit_offset <= run.range.start {
             push_span(&mut spans, preedit_text, preedit_attrs.clone());
             inserted_preedit = true;
         }
         if !inserted_preedit && preedit_offset < run.range.end {
-            push_span(
+            push_document_text(
                 &mut spans,
-                &document.text()[run.range.start..preedit_offset],
-                attrs.clone(),
+                document.text(),
+                run.range.start..preedit_offset,
+                &attrs,
+                misspellings,
             );
             push_span(&mut spans, preedit_text, preedit_attrs.clone());
-            push_span(
+            push_document_text(
                 &mut spans,
-                &document.text()[preedit_offset..run.range.end],
-                attrs,
+                document.text(),
+                preedit_offset..run.range.end,
+                &attrs,
+                misspellings,
             );
             inserted_preedit = true;
         } else {
-            push_span(&mut spans, &document.text()[run.range.clone()], attrs);
+            push_document_text(
+                &mut spans,
+                document.text(),
+                run.range.clone(),
+                &attrs,
+                misspellings,
+            );
         }
     }
     if !inserted_preedit {
@@ -756,6 +915,57 @@ fn rich_spans<'a>(
         spans.push(("", default_attrs.clone()));
     }
     spans
+}
+
+/// `range` of the document's text with `attrs`, a misspelled word in it with
+/// a red underline besides.
+fn push_document_text<'a>(
+    spans: &mut Vec<(&'a str, Attrs<'static>)>,
+    text: &'a str,
+    range: Range<usize>,
+    attrs: &Attrs<'static>,
+    misspellings: &[Range<usize>],
+) {
+    let mut at = range.start;
+    for word in misspellings {
+        if word.end <= at {
+            continue;
+        }
+        if word.start >= range.end {
+            break;
+        }
+        let start = word.start.max(at);
+        let end = word.end.min(range.end);
+        if start > at {
+            push_span(spans, &text[at..start], attrs.clone());
+        }
+        push_span(
+            spans,
+            &text[start..end],
+            attrs
+                .clone()
+                .underline(UnderlineStyle::Single)
+                .underline_color(MISSPELLING_UNDERLINE),
+        );
+        at = end;
+    }
+    if at < range.end {
+        push_span(spans, &text[at..range.end], attrs.clone());
+    }
+}
+
+/// The ranges that lie inside `text` on character boundaries, in order and
+/// not overlapping.
+fn valid_ranges(text: &str, mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    ranges.retain(|r| r.start < r.end && text.get(r.clone()).is_some());
+    ranges.sort_by_key(|r| r.start);
+    let mut out: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        if out.last().is_none_or(|last| last.end <= range.start) {
+            out.push(range);
+        }
+    }
+    out
 }
 
 fn push_span<'a>(spans: &mut Vec<(&'a str, Attrs<'static>)>, text: &'a str, attrs: Attrs<'static>) {
@@ -768,8 +978,24 @@ fn character_attrs(
     default_attrs: &Attrs<'static>,
     style: &CharacterStyle,
     link_color: CosmicColor,
+    base: Metrics,
 ) -> Attrs<'static> {
     let mut attrs = default_attrs.clone();
+    if let Some(&(r, g, b)) = style.color.checked_sub(1).and_then(|i| PALETTE.get(usize::from(i))) {
+        attrs = attrs.color(CosmicColor::rgb(r, g, b));
+    }
+    if let Some(&factor) = SIZE_FACTORS.get(usize::from(style.size)).filter(|f| **f != 1.0) {
+        attrs = attrs.metrics(Metrics::new(base.font_size * factor, base.line_height * factor));
+    }
+    if style.image.is_some() {
+        // A picture shows as its label until the message is sent.
+        attrs = attrs.style(Style::Italic).color(CosmicColor::rgb(0x3b, 0x6e, 0xb5));
+    }
+    match style.family {
+        1 => attrs = attrs.family(Family::Serif),
+        2 => attrs = attrs.family(Family::Monospace),
+        _ => {}
+    }
     if style.marks & BOLD != 0 {
         attrs = attrs.weight(Weight::BOLD);
     }
@@ -1023,6 +1249,9 @@ fn blend_premultiplied(destination: &mut [u8], source: CosmicColor) {
 
 #[cfg(test)]
 mod tests {
+    // The tests pass one range on purpose: a list holding a single word.
+    #![allow(clippy::single_range_in_vec_init)]
+
     use super::*;
 
     #[test]
@@ -1462,12 +1691,203 @@ mod tests {
     }
 
     #[test]
+    fn a_misspelled_word_gets_a_red_underline_and_its_neighbours_do_not() {
+        let mut document = RichComposeDocument::default();
+        document.synchronize("hello wrold again", 0, 0);
+        let attrs = Attrs::new().family(Family::Name(UI_FONT_FAMILY));
+        let spans = rich_spans(&document, 0, "", &attrs, CosmicColor::rgb(0, 90, 180), &[6..11], Metrics::new(15.0, 22.0));
+        let texts: Vec<&str> = spans.iter().map(|(text, _)| *text).collect();
+        assert_eq!(texts, ["hello ", "wrold", " again"]);
+        assert_eq!(spans[0].1.text_decoration.underline, UnderlineStyle::None);
+        assert_eq!(spans[1].1.text_decoration.underline, UnderlineStyle::Single);
+        assert_eq!(
+            spans[1].1.text_decoration.underline_color_opt,
+            Some(MISSPELLING_UNDERLINE)
+        );
+        assert_eq!(spans[2].1.text_decoration.underline, UnderlineStyle::None);
+    }
+
+    #[test]
+    fn the_underline_of_a_misspelled_word_is_painted_red() {
+        let mut document = RichComposeDocument::default();
+        let text = "hello wrold again";
+        document.synchronize(text, 0, 0);
+        let style = ComposeEditorStyle {
+            font_size: FONT_SIZE_LOGICAL,
+            text: Color::from_rgb_u8(30, 30, 30),
+            link: Color::from_rgb_u8(0, 90, 180),
+            selection: Color::from_argb_u8(140, 60, 120, 220),
+            selected_text: Color::from_rgb_u8(255, 255, 255),
+        };
+        let red_pixels = |editor: &mut CosmicComposeEditor| {
+            let rendered = editor.render(&document, document.selection(), 520.0, 200.0, 0.0, 1.0, style, "");
+            rendered
+                .tiles
+                .iter()
+                .map(|tile| {
+                    let buffer = tile.image.to_rgba8_premultiplied().unwrap();
+                    buffer
+                        .as_slice()
+                        .iter()
+                        .filter(|p| p.a > 200 && p.r > 180 && p.g < 90 && p.b < 90)
+                        .count()
+                })
+                .sum::<usize>()
+        };
+        let mut plain = CosmicComposeEditor::default();
+        assert_eq!(red_pixels(&mut plain), 0);
+        let mut marked = CosmicComposeEditor::default();
+        marked.set_misspellings(text, vec![6..11]);
+        assert!(red_pixels(&mut marked) > 10, "no red underline was painted");
+        // Taking the mark away repaints without it.
+        marked.set_misspellings(text, Vec::new());
+        assert_eq!(red_pixels(&mut marked), 0);
+    }
+
+    #[test]
+    fn colour_size_font_and_alignment_change_what_is_painted_and_where() {
+        let style = ComposeEditorStyle {
+            font_size: FONT_SIZE_LOGICAL,
+            text: Color::from_rgb_u8(30, 30, 30),
+            link: Color::from_rgb_u8(0, 90, 180),
+            selection: Color::from_argb_u8(140, 60, 120, 220),
+            selected_text: Color::from_rgb_u8(255, 255, 255),
+        };
+        let render = |document: &RichComposeDocument| {
+            CosmicComposeEditor::default().render(
+                document,
+                document.selection(),
+                520.0,
+                200.0,
+                0.0,
+                1.0,
+                style,
+                "",
+            )
+        };
+        let red = |rendered: &RenderedComposeEditor| {
+            rendered
+                .tiles
+                .iter()
+                .map(|tile| {
+                    tile.image
+                        .to_rgba8_premultiplied()
+                        .unwrap()
+                        .as_slice()
+                        .iter()
+                        .filter(|p| p.a > 200 && p.r > 150 && p.g < 80 && p.b < 80)
+                        .count()
+                })
+                .sum::<usize>()
+        };
+        let mut plain = RichComposeDocument::default();
+        plain.synchronize("hello", 5, 5);
+        let base = render(&plain);
+        assert_eq!(red(&base), 0);
+
+        // Colour: red letters appear.
+        let mut coloured = RichComposeDocument::default();
+        coloured.synchronize("hello", 0, 5);
+        coloured.format("color:1", "hello", 0, 5);
+        coloured.update_selection(5, 5);
+        assert!(red(&render(&coloured)) > 20);
+
+        // Size: huge text is taller, so the line and the caret move.
+        let mut huge = RichComposeDocument::default();
+        huge.synchronize("hello", 0, 5);
+        huge.format("size:3", "hello", 0, 5);
+        huge.update_selection(5, 5);
+        let big = render(&huge);
+        assert!(big.caret_x > base.caret_x + 10.0, "{} vs {}", big.caret_x, base.caret_x);
+        assert!(big.caret_height > base.caret_height, "{} vs {}", big.caret_height, base.caret_height);
+
+        // Alignment: a centred line starts further right; right further still.
+        let caret_for = |kind: &str| {
+            let mut document = RichComposeDocument::default();
+            document.synchronize("hello", 0, 5);
+            document.format(kind, "hello", 0, 5);
+            let end = document.text().len() as i32;
+            document.update_selection(end, end);
+            render(&document).caret_x
+        };
+        let left = caret_for("align:left");
+        let centre = caret_for("align:center");
+        let right = caret_for("align:right");
+        assert!(centre > left + 50.0 && right > centre + 50.0, "{left} {centre} {right}");
+    }
+
+    #[test]
+    fn plain_text_is_laid_out_in_a_fixed_width_font() {
+        let mut document = RichComposeDocument::default();
+        document.synchronize("iiiiiiiiii WWWWWWWWWW", 0, 0);
+        let style = ComposeEditorStyle {
+            font_size: FONT_SIZE_LOGICAL,
+            text: Color::from_rgb_u8(30, 30, 30),
+            link: Color::from_rgb_u8(0, 90, 180),
+            selection: Color::from_argb_u8(140, 60, 120, 220),
+            selected_text: Color::from_rgb_u8(255, 255, 255),
+        };
+        // The caret after ten narrow letters sits where ten wide ones would
+        // in a fixed-width font, so it moves right when the mode is chosen.
+        document.update_selection(10, 10);
+        let caret_after_ten = |fixed: bool| {
+            let mut editor = CosmicComposeEditor::default();
+            editor.set_fixed_width(fixed);
+            editor
+                .render(&document, document.selection(), 520.0, 200.0, 0.0, 1.0, style, "")
+                .caret_x
+        };
+        let proportional = caret_after_ten(false);
+        let fixed = caret_after_ten(true);
+        assert!(
+            (fixed - proportional).abs() > 3.0,
+            "fixed-width {fixed} vs proportional {proportional}"
+        );
+    }
+
+    #[test]
+    fn underlines_follow_their_words_through_edits() {
+        let mut editor = CosmicComposeEditor::default();
+        editor.set_misspellings("one wrold two bda", vec![4..9, 14..17]);
+        // Typing before both: both move.
+        editor.follow_edits("XYone wrold two bda");
+        assert_eq!(editor.misspellings, vec![6..11, 16..19]);
+        // Typing inside the first word: it is no longer marked, the other moves.
+        editor.follow_edits("XYone wroXld two bda");
+        assert_eq!(editor.misspellings, vec![17..20]);
+        // Deleting text before the second.
+        editor.follow_edits("XYone wroXld bda");
+        assert_eq!(editor.misspellings, vec![13..16]);
+        // A letter typed against a word joins it: it is no longer marked.
+        editor.set_misspellings("a bda", vec![2..5]);
+        editor.follow_edits("a xbda");
+        assert!(editor.misspellings.is_empty());
+        editor.set_misspellings("a bda", vec![2..5]);
+        editor.follow_edits("a bdax");
+        assert!(editor.misspellings.is_empty());
+        // ... but a space or a comma next to it does not.
+        editor.set_misspellings("a bda", vec![2..5]);
+        editor.follow_edits("a bda,");
+        assert_eq!(editor.misspellings, vec![2..5]);
+        // Replacing everything drops everything.
+        editor.follow_edits("new");
+        assert!(editor.misspellings.is_empty());
+        // Multi-byte text keeps the ranges on character boundaries.
+        editor.set_misspellings("é wrold", vec![3..8]);
+        editor.follow_edits("éé wrold");
+        assert_eq!(editor.misspellings, vec![5..10]);
+        // Ranges outside the text or inside a character are refused.
+        editor.set_misspellings("é", vec![1..2, 0..9]);
+        assert!(editor.misspellings.is_empty());
+    }
+
+    #[test]
     fn layout_spans_borrow_long_unicode_text_and_preedit() {
         let mut document = RichComposeDocument::default();
         document.synchronize(&"é".repeat(512 * 1024), 2, 2);
         let preedit = String::from("世界");
         let attrs = Attrs::new().family(Family::Name(UI_FONT_FAMILY));
-        let spans = rich_spans(&document, 2, &preedit, &attrs, CosmicColor::rgb(0, 90, 180));
+        let spans = rich_spans(&document, 2, &preedit, &attrs, CosmicColor::rgb(0, 90, 180), &[], Metrics::new(15.0, 22.0));
 
         assert_eq!(spans.len(), 3);
         assert_eq!(spans[0].0, "é");
@@ -1520,6 +1940,8 @@ mod tests {
             "",
             &default_attrs,
             CosmicColor::rgb(90, 150, 255),
+            &[],
+            Metrics::new(15.0, 22.0),
         );
         assert_eq!(spans[0].1.text_decoration.underline, UnderlineStyle::Single);
         assert!(spans[0].1.text_decoration.strikethrough);

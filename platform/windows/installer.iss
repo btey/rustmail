@@ -34,6 +34,20 @@ Source: "..\..\target\package\windows\*"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\Rustmail"; Filename: "{app}\rustmail.exe"
 
+; Lets Rustmail appear under Windows "Default apps" for mailto: links. This
+; only registers the program (per user); Windows asks the person to choose it,
+; and an installer cannot set the default itself. The app reads the link from
+; its command line ("%1") and hands it to a running copy.
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\Rustmail.Url.mailto"; ValueType: string; ValueName: ""; ValueData: "URL:MailTo Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Rustmail.Url.mailto"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Rustmail.Url.mailto\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\rustmail.exe,0"
+Root: HKCU; Subkey: "Software\Classes\Rustmail.Url.mailto\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\rustmail.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Rustmail\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Rustmail"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Rustmail\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Rustmail desktop email client"
+Root: HKCU; Subkey: "Software\Rustmail\Capabilities\URLAssociations"; ValueType: string; ValueName: "mailto"; ValueData: "Rustmail.Url.mailto"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Rustmail"; ValueData: "Software\Rustmail\Capabilities"; Flags: uninsdeletevalue
+
 [Run]
 Filename: "{app}\rustmail.exe"; Description: "Open Rustmail"; Flags: nowait postinstall skipifsilent
 

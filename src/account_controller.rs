@@ -63,6 +63,12 @@ pub(super) fn advanced_options(
         } else {
             connection.max_connections.to_string().into()
         },
+        subscribed_only: connection.imap_subscribed_only,
+        sync_interval: if connection.sync_interval_minutes == 0 {
+            "".into()
+        } else {
+            connection.sync_interval_minutes.to_string().into()
+        },
         sent_folder: connection.sent_folder.clone().into(),
         drafts_folder: connection.drafts_folder.clone().into(),
         trash_folder: connection.trash_folder.clone().into(),
@@ -94,6 +100,7 @@ pub(super) fn advanced_options(
 pub(super) enum AdvancedOptionsError {
     Timeout,
     Connections,
+    SyncInterval,
     ProxyPort,
     ProxyHost,
     Pop3Days,
@@ -108,6 +115,9 @@ impl AdvancedOptionsError {
                 UiMessage::plain("Connection timeout must be between 1 and 600 seconds.")
             }
             Self::Connections => UiMessage::plain("Maximum connections must be between 1 and 20."),
+            Self::SyncInterval => {
+                UiMessage::plain("Check for mail every must be between 1 and 1440 minutes.")
+            }
             Self::ProxyPort => UiMessage::plain("Proxy port must be between 1 and 65535."),
             Self::ProxyHost => {
                 UiMessage::plain("Enter the proxy host and port, or set the proxy to None.")
@@ -128,6 +138,13 @@ pub(super) fn sign_in_proxy(
     let kind = rustmail_core::models::ProxyKind::parse(options.proxy.as_str()).unwrap_or_default();
     if kind == rustmail_core::models::ProxyKind::None {
         return Ok(None);
+    }
+    // The computer's own proxy needs no address here.
+    if kind == rustmail_core::models::ProxyKind::System {
+        return Ok(Some(rustmail_core::exchange::ExchangeProxy {
+            kind,
+            ..Default::default()
+        }));
     }
     let host = options.proxy_host.trim().to_owned();
     let port = match options.proxy_port.trim() {
@@ -173,6 +190,14 @@ pub(super) fn apply_advanced_options(
             _ => return Err(AdvancedOptionsError::Connections),
         },
     };
+    connection.imap_subscribed_only = options.subscribed_only;
+    connection.sync_interval_minutes = match options.sync_interval.trim() {
+        "" => 0,
+        value => match value.parse::<u32>() {
+            Ok(minutes) if (1..=1440).contains(&minutes) => minutes,
+            _ => return Err(AdvancedOptionsError::SyncInterval),
+        },
+    };
     connection.sent_folder = options.sent_folder.trim().to_owned();
     connection.drafts_folder = options.drafts_folder.trim().to_owned();
     connection.trash_folder = options.trash_folder.trim().to_owned();
@@ -200,8 +225,17 @@ pub(super) fn apply_advanced_options(
         connection.proxy_username.clear();
         connection.proxy_password = Default::default();
     }
-    if connection.proxy != rustmail_core::models::ProxyKind::None
-        && (connection.proxy_host.is_empty() || connection.proxy_port == 0)
+    // The computer's own proxy: no address, no login of ours.
+    if connection.proxy == rustmail_core::models::ProxyKind::System {
+        connection.proxy_host.clear();
+        connection.proxy_port = 0;
+        connection.proxy_username.clear();
+        connection.proxy_password = Default::default();
+    }
+    if !matches!(
+        connection.proxy,
+        rustmail_core::models::ProxyKind::None | rustmail_core::models::ProxyKind::System
+    ) && (connection.proxy_host.is_empty() || connection.proxy_port == 0)
     {
         return Err(AdvancedOptionsError::ProxyHost);
     }
@@ -469,7 +503,11 @@ pub(super) fn apply_connected_accounts(
                     .trusted_certificate_pem
                     .clone()
                     .into(),
-                imap_host: config.imap_host.clone().into(),
+                imap_host: if config.mail_protocol == MailProtocol::ActiveSync {
+                    config.settings.connection.activesync.server.clone().into()
+                } else {
+                    config.imap_host.clone().into()
+                },
                 imap_port: config.imap_port.to_string().into(),
                 smtp_host: config.smtp_host.clone().into(),
                 smtp_port: config.smtp_port.to_string().into(),
@@ -950,16 +988,49 @@ mod advanced_option_tests {
     }
 
     #[test]
+    fn the_system_proxy_needs_no_address_and_forgets_what_was_typed() {
+        let mut connection = rustmail_core::models::MailConnectionSettings::default();
+        let mut options = advanced_options(&connection, None);
+        options.proxy = "system".into();
+        options.proxy_host = "typed.example".into();
+        options.proxy_port = "3128".into();
+        options.proxy_username = "ben".into();
+        apply_advanced_options(&options, &mut connection).unwrap();
+        assert_eq!(connection.proxy, rustmail_core::models::ProxyKind::System);
+        assert!(connection.proxy_host.is_empty() && connection.proxy_port == 0);
+        assert!(connection.proxy_username.is_empty());
+        assert_eq!(advanced_options(&connection, None).proxy.as_str(), "system");
+        // A sign-in started from the same form carries the kind and no address.
+        let proxy = sign_in_proxy(&options).unwrap().unwrap();
+        assert_eq!(proxy.kind, rustmail_core::models::ProxyKind::System);
+        assert!(proxy.host.is_empty());
+        // The other kinds still need one.
+        options.proxy = "http".into();
+        options.proxy_host = "".into();
+        assert!(apply_advanced_options(&options, &mut connection).is_err());
+    }
+
+    #[test]
     fn advanced_options_round_trip_and_reject_bad_numbers() {
         let mut connection = rustmail_core::models::MailConnectionSettings::default();
         let mut options = advanced_options(&connection, None);
         assert_eq!(options.max_connections.as_str(), "");
         options.max_connections = "3".into();
+        options.sync_interval = "20".into();
         options.timeout_secs = "45".into();
         options.sent_folder = " INBOX.Sent ".into();
         options.smtp_auth = "login".into();
         apply_advanced_options(&options, &mut connection).unwrap();
         assert_eq!(connection.max_connections, 3);
+        assert_eq!(connection.sync_interval_minutes, 20);
+        assert_eq!(advanced_options(&connection, None).sync_interval.as_str(), "20");
+        options.sync_interval = "0".into();
+        assert!(apply_advanced_options(&options, &mut connection).is_err());
+        options.sync_interval = "".into();
+        apply_advanced_options(&options, &mut connection).unwrap();
+        assert_eq!(connection.sync_interval_minutes, 0);
+        options.sync_interval = "20".into();
+        apply_advanced_options(&options, &mut connection).unwrap();
         assert_eq!(connection.timeout_secs, 45);
         assert_eq!(connection.sent_folder, "INBOX.Sent");
         assert_eq!(advanced_options(&connection, None).smtp_auth.as_str(), "login");

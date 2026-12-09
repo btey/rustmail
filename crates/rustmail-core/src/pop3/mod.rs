@@ -129,7 +129,7 @@ async fn actor(
         let wait = if more {
             Duration::from_secs(1)
         } else {
-            crate::sync::engine::configured_sync_interval(&ctx.db).await
+            crate::sync::engine::account_sync_interval(&ctx.db, config.id).await
         };
         tokio::select! {
             command = rx.recv() => match command {

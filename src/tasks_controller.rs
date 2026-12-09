@@ -2231,12 +2231,21 @@ fn open_linked_mail(
     app.set_active_view("mail".into());
     {
         let mut state = state.borrow_mut();
-        let listed = state.messages.iter().any(|row| row.id == thread_id)
-            && state.query.is_empty();
-        if listed {
+        // A row is the conversation itself, or in a list of single messages
+        // the newest message of that conversation.
+        let listed_row = state
+            .messages
+            .iter()
+            .find(|row| {
+                row.id == thread_id
+                    || (row.message_id != 0 && row.thread_id == Some(i64::from(thread_id)))
+            })
+            .map(|row| row.id)
+            .filter(|_| state.query.is_empty());
+        if let Some(row_id) = listed_row {
             state.pending_reply_task = reply_task;
             drop(state);
-            app.invoke_select_email(thread_id);
+            app.invoke_select_email(row_id);
             if reply_task.is_some() {
                 app.invoke_compose_message_action("reply".into());
             }

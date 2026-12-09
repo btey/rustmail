@@ -39,6 +39,62 @@ struct Lifecycle {
     hidden_state: Cell<(bool, bool)>,
 }
 
+thread_local! {
+    /// The tray icon, so the unread count can reach its tooltip without a timer.
+    static TRAY: RefCell<Option<slint::Weak<RustmailTray>>> = const { RefCell::new(None) };
+}
+
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../resources/app-icon/rustmail-tray.png");
+
+/// The tray icon with a red dot (white ring) in its top-right corner, as RGBA
+/// pixels, to show there is unread mail. The dot is about a third of the
+/// icon's width so it still reads at 16 px. `None` when the PNG cannot be
+/// decoded or is too small to carry a dot.
+pub(crate) fn badged_icon_pixels(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .ok()?
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    if width < 16 || height < 16 {
+        return None;
+    }
+    let mut pixels = image.into_raw();
+    let radius = f64::from(width.min(height)) * 0.2;
+    let (cx, cy) = (f64::from(width) - radius - 1.0, radius + 1.0);
+    for y in 0..height {
+        for x in 0..width {
+            let distance = ((f64::from(x) + 0.5 - cx).powi(2) + (f64::from(y) + 0.5 - cy).powi(2)).sqrt();
+            let colour = if distance <= radius * 0.78 {
+                [0xE5, 0x39, 0x35, 0xFF]
+            } else if distance <= radius {
+                [0xFF, 0xFF, 0xFF, 0xFF]
+            } else {
+                continue;
+            };
+            let at = ((y * width + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&colour);
+        }
+    }
+    Some((width, height, pixels))
+}
+
+fn badged_tray_icon() -> Option<slint::Image> {
+    let (width, height, pixels) = badged_icon_pixels(TRAY_ICON_PNG)?;
+    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&pixels, width, height);
+    Some(slint::Image::from_rgba8(buffer))
+}
+
+/// Show the unread count of the inboxes in the tray icon's tooltip. A no-op
+/// when there is no tray (the Flatpak build, or before it exists).
+pub(super) fn set_tray_unread(count: usize) {
+    TRAY.with(|tray| {
+        if let Some(tray) = tray.borrow().as_ref().and_then(|tray| tray.upgrade()) {
+            let text = if count > 0 { count.to_string() } else { String::new() };
+            tray.set_unread_text(text.into());
+        }
+    });
+}
+
 pub(super) fn create_and_register_window_lifecycle(
     app: &AppWindow,
 ) -> Result<Option<RustmailTray>, slint::PlatformError> {
@@ -51,6 +107,11 @@ pub(super) fn create_and_register_window_lifecycle(
     app.set_close_to_tray(false);
 
     if let Some(tray) = tray.as_ref() {
+        TRAY.with(|slot| *slot.borrow_mut() = Some(tray.as_weak()));
+        if let Some(icon) = badged_tray_icon() {
+            tray.set_badged_icon(icon);
+            tray.set_has_badged_icon(true);
+        }
         tray.set_enabled(app.get_close_to_tray());
 
         let app_for_tray = app.as_weak();
@@ -73,9 +134,20 @@ pub(super) fn create_and_register_window_lifecycle(
     {
         let app = app.as_weak();
         slint::Timer::single_shot(Duration::ZERO, move || {
+            let app_for_url = app.clone();
             macos::on_reopen(move || {
                 if let Some(app) = app.upgrade() {
                     activate(&app, None);
+                }
+            });
+            // A `mailto:` link from another program (Rustmail chosen as the
+            // mail app) arrives as an Apple Event, not on the command line.
+            macos::on_open_url(move |link| {
+                if let Some(app) = app_for_url.upgrade()
+                    && crate::mailto::is_mailto(&link)
+                {
+                    activate(&app, None);
+                    crate::mailto::open(&app, &link);
                 }
             });
         });
@@ -539,5 +611,26 @@ impl LaunchAtLogin {
                 });
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tray_icon_tests {
+    use super::*;
+
+    #[test]
+    fn the_unread_dot_is_drawn_in_the_top_right_corner_only() {
+        let (width, height, badged) = badged_icon_pixels(TRAY_ICON_PNG).expect("icon decodes");
+        let plain = image::load_from_memory(TRAY_ICON_PNG).unwrap().into_rgba8().into_raw();
+        let at = |x: u32, y: u32| ((y * width + x) * 4) as usize;
+        let radius = f64::from(width.min(height)) * 0.2;
+        let (cx, cy) = ((f64::from(width) - radius - 1.0) as u32, (radius + 1.0) as u32);
+        assert_eq!(&badged[at(cx, cy)..at(cx, cy) + 4], &[0xE5, 0x39, 0x35, 0xFF]);
+        // The opposite corner and the middle are the plain icon.
+        for (x, y) in [(0, height - 1), (width / 4, height / 2)] {
+            assert_eq!(&badged[at(x, y)..at(x, y) + 4], &plain[at(x, y)..at(x, y) + 4]);
+        }
+        assert_eq!(badged.len(), plain.len());
+        assert!(badged_icon_pixels(b"not a png").is_none());
     }
 }

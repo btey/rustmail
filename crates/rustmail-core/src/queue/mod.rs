@@ -902,11 +902,7 @@ async fn send_action(
         bcc: if news { no_recipients } else { &bcc },
         subject: &detail.subject,
         body_text: detail.text_body.as_deref().unwrap_or(""),
-        body_html: if news {
-            None
-        } else {
-            detail.html_body.as_deref()
-        },
+        body_html: html_to_send(news, detail.html_body.as_deref()),
         in_reply_to: in_reply_to.as_deref(),
         references: &refs,
         message_id: stored_message_id.as_deref(),
@@ -926,6 +922,10 @@ async fn send_action(
         crate::mail_security::protect_draft(&ctx.db, config.id, draft_id, raw, security_recipients)
             .await?;
     let raw = crate::mime::insert_headers(raw, &config.settings.connection.outgoing_headers());
+    let importance = crate::mime::MailImportance::parse(
+        action.payload["importance"].as_str().unwrap_or_default(),
+    );
+    let raw = crate::mime::insert_headers(raw, &importance.headers());
     // Persist the exact protected MIME before SMTP. It gives retries a stable
     // Message-ID and lets Sent filing run independently after delivery without
     // retaining composer attachments or rebuilding encrypted content.
@@ -972,6 +972,16 @@ async fn send_action(
         tracing::info!(
             account_id = config.id,
             "exchange send: accepted by Microsoft 365"
+        );
+    } else if config.mail_protocol == crate::models::MailProtocol::ActiveSync {
+        if detail.to.is_empty() && detail.cc.is_empty() && bcc.is_empty() {
+            return Err(CoreError::Other("no recipients".into()));
+        }
+        // The server files the Sent Items copy itself.
+        crate::activesync::send::send_raw(ctx, config, draft_id, &raw).await?;
+        tracing::info!(
+            account_id = config.id,
+            "activesync send: accepted by the server"
         );
     } else {
         let auth = match config.auth_kind {
@@ -1090,6 +1100,7 @@ async fn send_action(
             let current = repo::accounts::get_config(&tx, account_id)?
                 .ok_or_else(|| CoreError::NotFound(format!("account {account_id}")))?;
             let should_append_sent = current.mail_protocol != crate::models::MailProtocol::Exchange
+                && current.mail_protocol != crate::models::MailProtocol::ActiveSync
                 && current
                     .settings
                     .sent_copy_policy
@@ -1192,8 +1203,96 @@ pub(crate) fn mime_guess_from_name(name: &str) -> String {
     .to_string()
 }
 
+/// The HTML part of an outgoing message: none for a newsgroup post. A message
+/// written as plain text has no HTML stored, so none goes out for it either.
+fn html_to_send(news: bool, html: Option<&str>) -> Option<&str> {
+    if news { None } else { html }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_message_with_no_html_goes_out_as_one_flowed_part_and_news_never_has_html() {
+        assert_eq!(html_to_send(false, Some("<b>x</b>")), Some("<b>x</b>"));
+        assert_eq!(html_to_send(true, Some("<b>x</b>")), None);
+        assert_eq!(html_to_send(false, None), None);
+        // What goes out then is one flowed text part.
+        let (_, raw) = crate::mime::build_message(&crate::mime::OutgoingMessage {
+            from: Address {
+                name: None,
+                email: "me@example.org".into(),
+            },
+            reply_to: None,
+            to: &[Address {
+                name: None,
+                email: "you@example.org".into(),
+            }],
+            cc: &[],
+            bcc: &[],
+            subject: "s",
+            body_text: "plain words",
+            body_html: html_to_send(false, None),
+            in_reply_to: None,
+            references: &[],
+            message_id: None,
+            message_id_domain: "example.org",
+            attachments: vec![],
+        })
+        .unwrap();
+        let text = String::from_utf8_lossy(&raw).to_lowercase();
+        assert!(
+            !text.contains("text/html") && !text.contains("multipart"),
+            "{text}"
+        );
+        assert!(text.contains("format=\"flowed\""), "{text}");
+    }
+
+    #[test]
+    fn a_forwarded_message_is_typed_message_rfc822_and_travels_whole() {
+        assert_eq!(mime_guess_from_name("Re: plan.EML"), "message/rfc822");
+        // The Gmail path makes the same guess.
+        assert_eq!(
+            crate::sync::gmail::mime_guess_for_tests("Fwd.eml"),
+            "message/rfc822"
+        );
+        let original = b"From: a@example.org\r\nSubject: Inner\r\n\r\nInner body\r\n".to_vec();
+        let (_, raw) = crate::mime::build_message(&crate::mime::OutgoingMessage {
+            from: Address {
+                name: None,
+                email: "me@example.org".into(),
+            },
+            reply_to: None,
+            to: &[Address {
+                name: None,
+                email: "you@example.org".into(),
+            }],
+            cc: &[],
+            bcc: &[],
+            subject: "Fwd: Inner",
+            body_text: "",
+            body_html: None,
+            in_reply_to: None,
+            references: &[],
+            message_id: None,
+            message_id_domain: "example.org",
+            attachments: vec![crate::mime::OutgoingAttachment {
+                filename: "Inner.eml".into(),
+                mime_type: mime_guess_from_name("Inner.eml"),
+                bytes: original.clone(),
+            }],
+        })
+        .unwrap();
+        let text = String::from_utf8_lossy(&raw).to_lowercase();
+        assert!(text.contains("content-type: message/rfc822"), "{text}");
+        let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        // The attached message is read back as a message, with its own text.
+        let inner = parsed
+            .attachments()
+            .find_map(|part| part.message())
+            .expect("a message/rfc822 part");
+        assert_eq!(inner.subject(), Some("Inner"));
+    }
+
     use super::*;
 
     #[test]

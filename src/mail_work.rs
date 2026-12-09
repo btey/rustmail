@@ -1,5 +1,6 @@
 //! Bounded database work for interactive mail navigation and mutations.
 use super::*;
+use crate::mail::MailTarget;
 
 #[derive(Clone)]
 struct PageRequest {
@@ -50,27 +51,35 @@ impl Operation {
     async fn perform(
         &self,
         core: &CoreMailSource,
-        thread: i64,
+        target: MailTarget,
     ) -> Result<Option<rustmail_core::MoveUndo>, String> {
         if let Self::Drop(MailDropDestination::CopyTo(id)) = self {
-            return core.copy_thread_to_folder(thread, *id).await;
+            return match target {
+                MailTarget::Thread(thread) => core.copy_thread_to_folder(thread, *id).await,
+                // Copying works on whole conversations (a copy keeps the
+                // conversation together); one message of a message list is
+                // not copied on its own yet.
+                MailTarget::Message(_) => Err(
+                    "a single message cannot be copied to another account's folder yet; turn on Conversation view to copy".into(),
+                ),
+            };
         }
         let done = match self {
-            Self::Action(a) => core.perform_message_action(thread, a).await,
+            Self::Action(a) => core.perform_target_action(target, a).await,
             Self::Drop(MailDropDestination::Action(a)) => {
-                core.perform_message_action(thread, a).await
+                core.perform_target_action(target, a).await
             }
             Self::EmptyTrash(account_id) => core.empty_trash(*account_id).await,
-            Self::Label(id, add) => core.perform_label_action(thread, *id, *add).await,
+            Self::Label(id, add) => core.perform_target_label(target, *id, *add).await,
             Self::Drop(MailDropDestination::Folder(id)) => {
-                core.move_thread_to_folder(thread, *id).await
+                core.move_target_to_folder(target, *id).await
             }
             Self::Drop(MailDropDestination::CopyTo(_)) => Ok(()),
             Self::Drop(MailDropDestination::Label(id)) => {
-                core.perform_label_action(thread, *id, true).await
+                core.perform_target_label(target, *id, true).await
             }
             Self::Drop(MailDropDestination::Route(tab)) => {
-                core.route_thread_to_tab(thread, tab.clone()).await
+                core.route_target_to_tab(target, tab.clone()).await
             }
         };
         done.map(|()| None)
@@ -79,7 +88,7 @@ impl Operation {
 struct ActionRequest {
     core: CoreMailSource,
     epoch: u64,
-    operations: Vec<(i32, i64, Operation)>,
+    operations: Vec<(i32, MailTarget, Operation)>,
 }
 struct ActionResult {
     epoch: u64,
@@ -136,9 +145,9 @@ pub(super) fn register(
             let result = collect_results(
                 request.epoch,
                 request.operations,
-                move |thread, operation| {
+                move |target, operation| {
                     let core = core.clone();
-                    async move { operation.perform(&core, thread).await }
+                    async move { operation.perform(&core, target).await }
                 },
             )
             .await;
@@ -205,8 +214,18 @@ pub(super) fn register(
                 // than an unrelated first row.
                 let mut reply_now = false;
                 if let Some(id) = state.pending_selection.take() {
-                    let found = state.messages.iter().any(|row| row.id == id);
-                    state.selected_id = found.then_some(id);
+                    // A row is the conversation itself, or in a list of single
+                    // messages the newest message of that conversation.
+                    let found_row = state
+                        .messages
+                        .iter()
+                        .find(|row| {
+                            row.id == id
+                                || (row.message_id != 0 && row.thread_id == Some(i64::from(id)))
+                        })
+                        .map(|row| row.id);
+                    let found = found_row.is_some();
+                    state.selected_id = found_row;
                     state.preview_closed = !found;
                     reply_now = std::mem::take(&mut state.pending_reply) && found;
                     if !found {
@@ -327,7 +346,7 @@ pub(super) fn refresh(
 pub(super) fn enqueue(
     state: &Rc<RefCell<InboxState>>,
     core: CoreMailSource,
-    operations: Vec<(i32, i64, Operation)>,
+    operations: Vec<(i32, MailTarget, Operation)>,
 ) -> Result<(), String> {
     if operations.is_empty() {
         return Err("no message is selected".into());
@@ -374,13 +393,13 @@ pub(super) fn invalidate(state: &mut InboxState) {
     }
 }
 
-async fn collect_results<F, Fut>(
+async fn collect_results<T, F, Fut>(
     epoch: u64,
-    operations: Vec<(i32, i64, Operation)>,
+    operations: Vec<(i32, T, Operation)>,
     perform: F,
 ) -> ActionResult
 where
-    F: Fn(i64, Operation) -> Fut,
+    F: Fn(T, Operation) -> Fut,
     Fut: std::future::Future<Output = Result<Option<rustmail_core::MoveUndo>, String>>,
 {
     let mut result = ActionResult {

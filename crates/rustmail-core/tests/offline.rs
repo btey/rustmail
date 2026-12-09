@@ -98,6 +98,7 @@ async fn seed(db: &Db, port: u16) -> (i64, i64) {
             is_draft: false,
             is_outgoing: false,
             is_automated: false,
+            importance: 0,
             has_attachments: false,
             size: None,
             snippet: "please review".into(),

@@ -75,6 +75,8 @@ export component SidebarItem inherits SidebarRowSurface {
     in property <bool> can-rename: false;
     in property <bool> can-delete: false;
     in property <bool> can-empty-trash: false;
+    in property <bool> can-mark-read: false;
+    in property <bool> can-import-mail: false;
     in property <bool> label-manageable: false;
     in property <bool> label-can-create-child: false;
     in property <bool> label-is-global: false;
@@ -94,6 +96,8 @@ export component SidebarItem inherits SidebarRowSurface {
     callback rename-folder(int, string);
     callback delete-folder(int, string);
     callback empty-trash(int);
+    callback mark-read(int);
+    callback import-mail(int);
     callback new-child-label(int, int, string, string);
     callback rename-label(int, string, color, string, bool);
     callback delete-label(int, string, string, bool, bool);
@@ -193,6 +197,18 @@ export component SidebarItem inherits SidebarRowSurface {
                 title: @tr("Rename folder");
                 enabled: root.can-rename;
                 activated => { root.rename-folder(root.folder-id, root.label); }
+            }
+
+            MenuItem {
+                title: @tr("Mark all as read");
+                enabled: root.can-mark-read;
+                activated => { root.mark-read(root.folder-id); }
+            }
+
+            MenuItem {
+                title: @tr("Import mail files…");
+                enabled: root.can-import-mail;
+                activated => { root.import-mail(root.folder-id); }
             }
 
             MenuItem {

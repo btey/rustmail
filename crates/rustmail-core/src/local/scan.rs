@@ -933,6 +933,7 @@ pub(crate) fn insert_parsed_with(
         is_draft: m.flags.draft || m.role == Some(roles::DRAFTS),
         is_outgoing: m.role == Some(roles::SENT),
         is_automated: headers.is_automated,
+        importance: headers.importance,
         has_attachments,
         size: Some(m.raw.len() as i64),
         snippet: m.parsed.snippet.clone(),

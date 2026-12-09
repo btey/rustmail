@@ -9,8 +9,9 @@ use rustmail_core::{
         Account, AccountConfig, ActionKind, ActionParams, AddPasswordAccountArgs, Address,
         CalendarConnection, CalendarEvent, CardDavConnection, ConnectCalendarArgs,
         ConnectCardDavArgs, ContactRecordCursor, ContactRecordPage, CreateEventArgs, CustomTheme,
-        DraftAttachmentIn, FolderInfo, Label, MailHistory, MailProfile, MailboxBadgeCounts,
-        MessageDetail, PerformActionArgs, PortableAccountConfig, Provider, QueueSendArgs,
+        DraftAttachmentIn, FolderInfo, Label, MailGrouping, MailHistory, MailProfile, MailboxBadgeCounts,
+        MessageCursor, MessageDetail, MessageSearchCursor, MessageSummary, PerformActionArgs,
+        PortableAccountConfig, Provider, QueueSendArgs,
         QueueSendResult, SaveDraftArgs, SearchCursor, Settings, Snippet, ThreadCursor,
         ThreadSummary, View, normalized_workspace_list_pane_width,
     },
@@ -41,8 +42,61 @@ pub struct EmailFixture {
     pub has_attachments: bool,
     #[serde(default)]
     pub has_replied: bool,
+    #[serde(default)]
+    pub is_important: bool,
     #[serde(skip)]
     pub html: String,
+}
+
+/// A meeting invitation in a message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Invitation {
+    pub event_id: i64,
+    pub title: String,
+    /// The time, in the local time zone, as text.
+    pub when: String,
+    pub place: String,
+    pub organizer: String,
+    /// "", "accepted", "tentative" or "declined": what was answered.
+    pub answer: String,
+}
+
+impl Invitation {
+    pub fn from_event(event: &rustmail_core::models::CalendarEvent) -> Self {
+        use chrono::{Local, TimeZone};
+        use crate::date_style::{full_date, time};
+        let at = |millis: i64| Local.timestamp_millis_opt(millis).single();
+        // Written the way the person chose in Settings (date order, clock).
+        let when = match (at(event.starts_at), event.ends_at.and_then(at)) {
+            (Some(start), _) if event.all_day => full_date(&start),
+            (Some(start), Some(end)) if start.date_naive() == end.date_naive() => {
+                format!("{} {} – {}", full_date(&start), time(&start), time(&end))
+            }
+            (Some(start), Some(end)) => format!(
+                "{} {} – {} {}",
+                full_date(&start),
+                time(&start),
+                full_date(&end),
+                time(&end)
+            ),
+            (Some(start), None) => format!("{} {}", full_date(&start), time(&start)),
+            _ => String::new(),
+        };
+        Self {
+            event_id: event.id,
+            title: event.summary.clone().unwrap_or_default(),
+            when,
+            place: event.location.clone().unwrap_or_default(),
+            organizer: event.organizer.clone().unwrap_or_default(),
+            answer: match event.rsvp_status.as_deref() {
+                Some("ACCEPTED") => "accepted",
+                Some("TENTATIVE") => "tentative",
+                Some("DECLINED") => "declined",
+                _ => "",
+            }
+            .into(),
+        }
+    }
 }
 
 /// Owned view data used by the Slint shell.
@@ -76,6 +130,12 @@ pub struct MailMessage {
     pub message_count: i64,
     pub attachments: Vec<rustmail_core::models::AttachmentMeta>,
     pub has_replied: bool,
+    /// The sender marked it high importance.
+    pub is_important: bool,
+    /// Address the sender asked a read receipt for, when it may be sent.
+    pub receipt_to: String,
+    /// The meeting invitation the message carries, to answer from the reader.
+    pub invitation: Option<Invitation>,
     pub is_outgoing: bool,
     pub labels: Vec<i64>,
     pub html: Option<String>,
@@ -155,6 +215,9 @@ impl MailMessage {
             message_count: 1,
             attachments: Vec::new(),
             has_replied: email.has_replied,
+            is_important: email.is_important,
+            receipt_to: String::new(),
+            invitation: None,
             is_outgoing: false,
             labels: Vec::new(),
             html: Some(email.html.to_owned()),
@@ -222,6 +285,55 @@ pub struct ComposeSource {
     pub subject: String,
     pub date: i64,
     pub text_body: String,
+    /// The message's own HTML, for quoting it in a reply with its formatting.
+    pub html_body: Option<String>,
+    /// Its attachments (not the pictures inside the text), for a forward.
+    pub attachments: Vec<rustmail_core::models::AttachmentMeta>,
+}
+
+/// The text shown for an AI error. "ai_not_configured" is a token the screen
+/// replaces with its own translated explanation.
+fn ai_error_text(error: rustmail_core::error::CoreError) -> String {
+    match error {
+        rustmail_core::error::CoreError::AiNotConfigured => AI_NOT_CONFIGURED.to_owned(),
+        other => other.to_string(),
+    }
+}
+
+pub(crate) const AI_NOT_CONFIGURED: &str = "ai_not_configured";
+
+/// A conversation summary as plain text for the dialog.
+pub(crate) fn format_summary(summary: &rustmail_core::models::AiThreadSummary) -> String {
+    let mut out = String::new();
+    for point in &summary.key_points {
+        out.push_str("• ");
+        out.push_str(point.trim());
+        out.push('\n');
+    }
+    if !summary.timeline.is_empty() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        for entry in &summary.timeline {
+            out.push_str(entry.actor.trim());
+            out.push_str(": ");
+            out.push_str(entry.event.trim());
+            out.push('\n');
+        }
+    }
+    for (label, text) in [
+        ("Next", summary.next_action.as_deref()),
+        ("Reply", summary.proposed_reply.as_deref()),
+    ] {
+        if let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) {
+            out.push('\n');
+            out.push_str(label);
+            out.push_str(": ");
+            out.push_str(text);
+            out.push('\n');
+        }
+    }
+    out.trim_end().to_owned()
 }
 
 #[derive(Clone, Debug)]
@@ -235,10 +347,34 @@ pub struct MailPage {
     pub unified_mailboxes: Vec<MailboxEntry>,
 }
 
+/// What a mail action applies to: a whole conversation, or one message of a
+/// list that shows messages on their own. Carried with each queued action, so
+/// switching the list's grouping while it waits cannot change what it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MailTarget {
+    Thread(i64),
+    Message(i64),
+}
+
+impl MailMessage {
+    /// What an action on this list row applies to: the row's own message in
+    /// a list of messages, otherwise its conversation.
+    pub fn target(&self) -> Option<MailTarget> {
+        if self.message_id != 0 {
+            Some(MailTarget::Message(self.message_id))
+        } else {
+            self.thread_id.map(MailTarget::Thread)
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MailCursor {
     Thread(ThreadCursor),
     Search(SearchCursor),
+    /// The message timeline of a list without conversations.
+    Message(MessageCursor),
+    MessageSearch(MessageSearchCursor),
 }
 
 #[derive(Clone, Debug)]
@@ -284,6 +420,9 @@ pub fn display_preview(preview: &str) -> String {
 pub struct CoreMailSource {
     core: Arc<Core>,
     account_revision: Arc<std::sync::atomic::AtomicU64>,
+    /// Whether lists show conversations or single messages. Read when a page
+    /// is loaded, so the list and its cursors always agree.
+    grouping: Arc<std::sync::Mutex<MailGrouping>>,
 }
 
 pub struct AccountSnapshot {
@@ -324,10 +463,48 @@ impl CoreMailSource {
         let core = Core::start_mail_ui_with_platform(paths, credentials, oauth_redirects)
             .await
             .map_err(|error| error.to_string())?;
+        let grouping = core
+            .get_settings()
+            .await
+            .map_or(MailGrouping::Conversations, |settings| {
+                settings.mail_grouping()
+            });
         Ok(Self {
             core: Arc::new(core),
             account_revision: Arc::default(),
+            grouping: Arc::new(std::sync::Mutex::new(grouping)),
         })
+    }
+
+    /// What lists show: conversations, or each message on its own.
+    pub fn grouping(&self) -> MailGrouping {
+        *self.grouping.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Switch what lists show. Returns whether it changed.
+    pub fn set_grouping(&self, grouping: MailGrouping) -> bool {
+        let mut current = self.grouping.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *current, grouping) != grouping
+    }
+
+    /// Save the "Conversation view" setting and switch the lists to it.
+    pub async fn set_conversation_view(&self, enabled: bool) -> Result<(), String> {
+        let mut settings = self
+            .core
+            .get_settings()
+            .await
+            .map_err(|error| error.to_string())?;
+        settings.conversation_view = enabled;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())?;
+        self.set_grouping(if enabled {
+            MailGrouping::Conversations
+        } else {
+            MailGrouping::Messages
+        });
+        Ok(())
     }
 
     /// Release background synchronization only after Slint has accepted the
@@ -439,7 +616,7 @@ impl CoreMailSource {
     ) -> Result<MailMetadata, String> {
         let badges = self
             .core
-            .mailbox_badge_counts()
+            .mailbox_badge_counts_for(self.grouping())
             .await
             .map_err(|error| error.to_string())?;
         let mut task_counts = [0usize; 2];
@@ -448,11 +625,14 @@ impl CoreMailSource {
             .zip([View::WithTasks, View::WaitingOnReply])
         {
             // A count that cannot be read leaves the row without a badge.
-            *slot = self
-                .core
-                .count_threads(view, None, None)
-                .await
-                .unwrap_or_default();
+            *slot = if self.grouping() == MailGrouping::Messages {
+                self.core
+                    .count_messages(view, None, None, None, None)
+                    .await
+            } else {
+                self.core.count_threads(view, None, None).await
+            }
+            .unwrap_or_default();
         }
         Ok(MailMetadata {
             account_revision: self.account_revision(),
@@ -498,53 +678,111 @@ impl CoreMailSource {
             .unwrap_or_else(|| mailbox_entries(accounts, folders));
         let resolved = resolve_scope(scope, folders, &labels);
 
-        let (threads, next_cursor) = if query.trim().is_empty() {
-            let cursor = match cursor {
-                None => None,
-                Some(MailCursor::Thread(cursor)) => Some(cursor),
-                Some(MailCursor::Search(_)) => {
-                    return Err("search cursor used for a mailbox".into());
+        let (messages, next_cursor): (Vec<MailMessage>, Option<MailCursor>) =
+            if self.grouping() == MailGrouping::Messages {
+                // One row per message: the row's id is the message id.
+                if query.trim().is_empty() {
+                    let cursor = match cursor {
+                        None => None,
+                        Some(MailCursor::Message(cursor)) => Some(cursor),
+                        Some(_) => return Err("conversation cursor used for a message list".into()),
+                    };
+                    let page = self
+                        .core
+                        .list_messages(
+                            resolved.view,
+                            resolved.split_id,
+                            resolved.account_id,
+                            resolved.label_id,
+                            resolved.folder_id,
+                            (cursor, limit),
+                        )
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    (
+                        page.messages
+                            .into_iter()
+                            .filter_map(|message| {
+                                message_summary_to_message(message, accounts, resolved.title.as_str())
+                            })
+                            .collect(),
+                        page.next_cursor.map(MailCursor::Message),
+                    )
+                } else {
+                    let cursor = match cursor {
+                        None => None,
+                        Some(MailCursor::MessageSearch(cursor)) => Some(cursor),
+                        Some(_) => return Err("mailbox cursor used for search".into()),
+                    };
+                    let page = self
+                        .core
+                        .search_chronological_messages(
+                            query.trim().to_owned(),
+                            resolved.account_id,
+                            cursor,
+                            limit,
+                        )
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    (
+                        page.messages
+                            .into_iter()
+                            .filter_map(|message| {
+                                message_summary_to_message(message, accounts, resolved.title.as_str())
+                            })
+                            .collect(),
+                        page.next_cursor.map(MailCursor::MessageSearch),
+                    )
                 }
+            } else {
+            let (threads, next_cursor) = if query.trim().is_empty() {
+                let cursor = match cursor {
+                    None => None,
+                    Some(MailCursor::Thread(cursor)) => Some(cursor),
+                    Some(_) => {
+                        return Err("search cursor used for a mailbox".into());
+                    }
+                };
+                let page = self
+                    .core
+                    .list_threads(
+                        resolved.view,
+                        resolved.split_id,
+                        resolved.account_id,
+                        resolved.label_id,
+                        resolved.folder_id,
+                        (cursor, limit),
+                    )
+                    .await
+                    .map_err(|error| error.to_string())?;
+                (page.threads, page.next_cursor.map(MailCursor::Thread))
+            } else {
+                // The mail list is a timeline: search narrows it, then presents
+                // the newest matching threads first. Relevance-ranked retrieval
+                // remains available to non-UI core consumers.
+                let cursor = match cursor {
+                    None => None,
+                    Some(MailCursor::Search(cursor)) => Some(cursor),
+                    Some(_) => return Err("mailbox cursor used for search".into()),
+                };
+                let page = self
+                    .core
+                    .search_chronological_page(
+                        query.trim().to_owned(),
+                        resolved.account_id,
+                        cursor,
+                        limit,
+                    )
+                    .await
+                    .map_err(|error| error.to_string())?;
+                (page.threads, page.next_cursor.map(MailCursor::Search))
             };
-            let page = self
-                .core
-                .list_threads(
-                    resolved.view,
-                    resolved.split_id,
-                    resolved.account_id,
-                    resolved.label_id,
-                    resolved.folder_id,
-                    (cursor, limit),
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-            (page.threads, page.next_cursor.map(MailCursor::Thread))
-        } else {
-            // The mail list is a timeline: search narrows it, then presents
-            // the newest matching threads first. Relevance-ranked retrieval
-            // remains available to non-UI core consumers.
-            let cursor = match cursor {
-                None => None,
-                Some(MailCursor::Search(cursor)) => Some(cursor),
-                Some(MailCursor::Thread(_)) => return Err("mailbox cursor used for search".into()),
+                let messages = threads
+                    .into_iter()
+                    .filter_map(|thread| summary_to_message(thread, accounts, resolved.title.as_str()))
+                    .collect();
+                (messages, next_cursor)
             };
-            let page = self
-                .core
-                .search_chronological_page(
-                    query.trim().to_owned(),
-                    resolved.account_id,
-                    cursor,
-                    limit,
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-            (page.threads, page.next_cursor.map(MailCursor::Search))
-        };
-
-        let messages = threads
-            .into_iter()
-            .filter_map(|thread| summary_to_message(thread, accounts, resolved.title.as_str()))
-            .collect();
 
         Ok(MailPage {
             account_revision: self.account_revision(),
@@ -576,10 +814,17 @@ impl CoreMailSource {
             .get_thread_outline(thread_id)
             .await
             .map_err(|error| error.to_string())?;
-        let selected_message_id = selected_message_id
-            .filter(|id| thread.messages.iter().any(|message| message.id == *id))
-            .or_else(|| thread.messages.last().map(|message| message.id))
-            .ok_or_else(|| "thread has no messages".to_owned())?;
+        // A row of the list without conversations is one message: the reader
+        // shows that message alone, not the rest of its conversation.
+        let single = row.message_id != 0;
+        let selected_message_id = if single {
+            Some(row.message_id)
+        } else {
+            selected_message_id
+        }
+        .filter(|id| thread.messages.iter().any(|message| message.id == *id))
+        .or_else(|| thread.messages.last().map(|message| message.id))
+        .ok_or_else(|| "thread has no messages".to_owned())?;
         let selected = self
             .core
             .get_body(selected_message_id)
@@ -592,15 +837,25 @@ impl CoreMailSource {
         {
             *message = selected;
         }
-        let messages = thread
+        let mut messages = thread
             .messages
             .iter()
+            .filter(|message| !single || message.id == selected_message_id)
             .filter_map(|message| {
                 detail_to_conversation_message(row, message, message.id == selected_message_id)
             })
             .collect::<Vec<_>>();
         if messages.is_empty() {
             return Err("thread has no messages".to_owned());
+        }
+        // The invitations the messages carry (a lookup in the calendar
+        // database, so only for the messages of a conversation that fit).
+        for message in messages.iter_mut().take(50) {
+            if message.message_id > 0
+                && let Ok(Some(event)) = self.core.invitation_for_message(message.message_id).await
+            {
+                message.invitation = Some(Invitation::from_event(&event));
+            }
         }
         Ok(MailConversation { messages })
     }
@@ -662,6 +917,13 @@ impl CoreMailSource {
                 .clone()
                 .filter(|body| !body.trim().is_empty())
                 .unwrap_or_else(|| message.snippet.clone()),
+            html_body: message.html_body.clone(),
+            attachments: message
+                .attachments
+                .iter()
+                .filter(|attachment| !attachment.is_inline)
+                .cloned()
+                .collect(),
         })
     }
 
@@ -815,6 +1077,25 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// What to announce for fresh inbox mail: nothing when notifications are
+    /// off, otherwise one notice per conversation (people only, unless the
+    /// setting asks for all mail).
+    pub async fn new_mail_notices(
+        &self,
+        thread_ids: Vec<i64>,
+    ) -> Vec<rustmail_core::new_mail::NewMailNotice> {
+        let Ok(settings) = self.load_settings().await else {
+            return Vec::new();
+        };
+        if !settings.notifications_enabled {
+            return Vec::new();
+        }
+        self.core
+            .new_mail_notices(thread_ids, settings.notification_scope != "all")
+            .await
+            .unwrap_or_default()
+    }
+
     pub async fn set_notification_settings(
         &self,
         notifications_enabled: bool,
@@ -852,19 +1133,22 @@ impl CoreMailSource {
         self.core.directory_suggestions(account_id, query, limit)
     }
 
-    pub async fn is_exchange_account(&self, account_id: i64) -> bool {
-        self.core.is_exchange_account(account_id).await
+    /// Whether the account has an organization directory to ask (Microsoft
+    /// 365 or ActiveSync).
+    pub async fn has_directory_search(&self, account_id: i64) -> bool {
+        self.core.has_directory_search(account_id).await
     }
 
-    /// Ask the organization directory of a Microsoft 365 account.
-    pub async fn exchange_directory_search(
+    /// Ask the organization directory of a Microsoft 365 or ActiveSync
+    /// account.
+    pub async fn directory_search(
         &self,
         account_id: i64,
         query: &str,
         limit: usize,
     ) -> Result<Vec<(String, String)>, String> {
         self.core
-            .exchange_directory_search(account_id, query, limit)
+            .directory_search(account_id, query, limit)
             .await
             .map_err(|error| error.to_string())
     }
@@ -1183,6 +1467,127 @@ impl CoreMailSource {
     pub async fn set_monochrome_sidebar_icons(&self, enabled: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.monochrome_sidebar_icons = enabled;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_date_style(&self, order: &str, clock_format: &str) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.date_order = order.to_owned();
+        settings.clock_format = clock_format.to_owned();
+        // The older yes/no is kept in step, and cleared by "System" so it
+        // cannot keep a 12-hour clock the person has since given up.
+        settings.clock_12h = clock_format == "12h";
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_text_size(&self, size: &str) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.text_size = size.to_owned();
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Answer a meeting invitation: "accepted", "tentative" or "declined".
+    pub async fn answer_invitation(&self, event_id: i64, response: &str) -> Result<(), String> {
+        self.core
+            .rsvp_event(rustmail_core::models::RsvpEventArgs {
+                event_id,
+                response: response.to_owned(),
+            })
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_send_plain_text(&self, enabled: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.send_plain_text = enabled;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Save the AI endpoint and model (one model for every tier) and, when
+    /// `key` is not empty, the API key. The address must be http:// or https://.
+    pub async fn save_ai_settings(
+        &self,
+        base_url: &str,
+        model: &str,
+        key: &str,
+    ) -> Result<(), String> {
+        let base_url = base_url.trim().trim_end_matches('/').to_owned();
+        let model = model.trim().to_owned();
+        if !(base_url.starts_with("https://") || base_url.starts_with("http://")) {
+            return Err("the address must start with https:// or http://".into());
+        }
+        if model.is_empty() || model.chars().count() > 200 || model.contains(char::is_whitespace) {
+            return Err("enter the model name".into());
+        }
+        let mut settings = self.load_settings().await?;
+        settings.ai_base_url = base_url;
+        settings.ai_model_instant = model.clone();
+        settings.ai_model_cheap = model.clone();
+        settings.ai_model_intelligent = model;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())?;
+        if !key.trim().is_empty() {
+            self.core
+                .set_ai_key(key.to_owned())
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub async fn translate_text(&self, text: String, language: String) -> Result<String, String> {
+        self.core
+            .ai_translate(text, language)
+            .await
+            .map_err(ai_error_text)
+    }
+
+    /// The AI summary of a conversation as text: key points, what happened,
+    /// the next thing owed and a possible reply.
+    pub async fn summarize_thread(&self, thread_id: i64) -> Result<String, String> {
+        self.core
+            .ai_summarize(thread_id)
+            .await
+            .map(|summary| format_summary(&summary))
+            .map_err(ai_error_text)
+    }
+
+    pub async fn set_spelling_languages(&self, languages: &str) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.spelling_languages = languages.trim().to_owned();
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_spelling_enabled(&self, enabled: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.spelling_enabled = enabled;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_reduce_motion(&self, enabled: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.reduce_motion = enabled;
         self.core
             .set_settings(settings)
             .await
@@ -1620,6 +2025,98 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Archive, delete, star and so on, for a conversation or one message.
+    pub async fn perform_target_action(
+        &self,
+        target: MailTarget,
+        action: &str,
+    ) -> Result<(), String> {
+        match target {
+            MailTarget::Thread(thread_id) => self.perform_message_action(thread_id, action).await,
+            MailTarget::Message(message_id) => {
+                let kind = ActionKind::parse(action)
+                    .ok_or_else(|| format!("unsupported message action: {action}"))?;
+                self.core
+                    .perform_message_action(kind, vec![message_id], None)
+                    .await
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }
+        }
+    }
+
+    pub async fn perform_target_label(
+        &self,
+        target: MailTarget,
+        label_id: i64,
+        add: bool,
+    ) -> Result<(), String> {
+        match target {
+            MailTarget::Thread(thread_id) => self.perform_label_action(thread_id, label_id, add).await,
+            MailTarget::Message(message_id) => self
+                .core
+                .perform_message_action(
+                    if add {
+                        ActionKind::AddLabel
+                    } else {
+                        ActionKind::RemoveLabel
+                    },
+                    vec![message_id],
+                    Some(ActionParams {
+                        wake_at: None,
+                        target_folder_id: None,
+                        label_id: Some(label_id),
+                    }),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|error| error.to_string()),
+        }
+    }
+
+    pub async fn move_target_to_folder(
+        &self,
+        target: MailTarget,
+        target_folder_id: i64,
+    ) -> Result<(), String> {
+        match target {
+            MailTarget::Thread(thread_id) => {
+                self.move_thread_to_folder(thread_id, target_folder_id).await
+            }
+            MailTarget::Message(message_id) => self
+                .core
+                .perform_message_action(
+                    ActionKind::Move,
+                    vec![message_id],
+                    Some(ActionParams {
+                        wake_at: None,
+                        target_folder_id: Some(target_folder_id),
+                        label_id: None,
+                    }),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|error| error.to_string()),
+        }
+    }
+
+    /// Tab routing belongs to the conversation, so a message routes its own.
+    pub async fn route_target_to_tab(&self, target: MailTarget, tab: String) -> Result<(), String> {
+        let thread_id = match target {
+            MailTarget::Thread(thread_id) => thread_id,
+            MailTarget::Message(message_id) => self
+                .core
+                .db
+                .read(move |conn| rustmail_core::db::repo::messages::ids_by_thread(conn, &[message_id]))
+                .await
+                .map_err(|error| error.to_string())?
+                .first()
+                .map(|(thread_id, _)| *thread_id)
+                .ok_or_else(|| "message is no longer available".to_owned())?,
+        };
+        self.route_thread_to_tab(thread_id, tab).await
+    }
+
     pub async fn perform_message_action(&self, thread_id: i64, action: &str) -> Result<(), String> {
         let kind = ActionKind::parse(action)
             .ok_or_else(|| format!("unsupported message action: {action}"))?;
@@ -1631,6 +2128,115 @@ impl CoreMailSource {
             })
             .await
             .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    /// The original of a message (downloaded when the app does not keep it),
+    /// for "Forward as attachment".
+    pub async fn forwardable_original(&self, message_id: i64) -> Result<Vec<u8>, String> {
+        self.core
+            .forwardable_original(message_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Block the sender of a message: their mail goes to Spam from now on.
+    pub async fn block_sender(&self, message_id: i64) -> Result<String, String> {
+        self.core
+            .block_sender(message_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Add the contacts of a vCard or CSV file to the address book.
+    pub async fn import_contacts(
+        &self,
+        text: String,
+        format: rustmail_core::contacts_io::ContactFormat,
+    ) -> Result<rustmail_core::contacts_io::ImportSummary, String> {
+        self.core
+            .import_contacts(text, format)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// The saved address book as vCard or CSV text.
+    pub async fn export_contacts(
+        &self,
+        format: rustmail_core::contacts_io::ContactFormat,
+    ) -> Result<String, String> {
+        self.core
+            .export_contacts(format)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Mark every unread message in one folder as read.
+    pub async fn mark_folder_read(&self, folder_id: i64) -> Result<usize, String> {
+        self.core
+            .mark_folder_read(folder_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn list_saved_searches(
+        &self,
+    ) -> Result<Vec<rustmail_core::saved_searches::SavedSearch>, String> {
+        self.core
+            .list_saved_searches()
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn save_search(
+        &self,
+        name: String,
+        query: String,
+    ) -> Result<rustmail_core::saved_searches::SavedSearch, String> {
+        self.core
+            .save_search(name, query)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn rename_saved_search(
+        &self,
+        id: i64,
+        name: String,
+    ) -> Result<rustmail_core::saved_searches::SavedSearch, String> {
+        self.core
+            .rename_saved_search(id, name)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn update_saved_search_query(
+        &self,
+        id: i64,
+        query: String,
+    ) -> Result<rustmail_core::saved_searches::SavedSearch, String> {
+        self.core
+            .update_saved_search_query(id, query)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn delete_saved_search(&self, id: i64) -> Result<(), String> {
+        self.core
+            .delete_saved_search(id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Import `.eml` and mbox files into a folder of a Local account.
+    pub async fn import_mail_files(
+        &self,
+        folder_id: i64,
+        paths: Vec<std::path::PathBuf>,
+    ) -> Result<rustmail_core::mail_import::ImportReport, String> {
+        self.core
+            .import_mail_files(folder_id, paths)
+            .await
             .map_err(|error| error.to_string())
     }
 
@@ -1948,15 +2554,22 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
-    pub async fn queue_send(&self, args: QueueSendArgs) -> Result<QueueSendResult, String> {
+    pub async fn save_new_draft(
+        &self,
+        message: ComposeMessage<'_>,
+        importance: rustmail_core::mime::MailImportance,
+    ) -> Result<i64, String> {
+        let draft_id = self.save_draft(compose_args(message, false)?).await?;
         self.core
-            .queue_send(args)
+            .set_draft_importance(draft_id, importance)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        Ok(draft_id)
     }
 
-    pub async fn save_new_draft(&self, message: ComposeMessage<'_>) -> Result<i64, String> {
-        self.save_draft(compose_args(message, false)?).await
+    /// The importance saved with a draft (normal when the lookup fails).
+    pub async fn draft_importance(&self, draft_id: i64) -> rustmail_core::mime::MailImportance {
+        self.core.draft_importance(draft_id).await.unwrap_or_default()
     }
 
     /// Save the draft and queue it. `send_at` (Unix ms) holds the message
@@ -1965,11 +2578,14 @@ impl CoreMailSource {
         &self,
         message: ComposeMessage<'_>,
         send_at: Option<i64>,
+        importance: rustmail_core::mime::MailImportance,
     ) -> Result<QueueSendResult, String> {
         let draft_id = self.save_draft(compose_args(message, true)?).await?;
         let queued = self
-            .queue_send(QueueSendArgs { draft_id, send_at })
-            .await?;
+            .core
+            .queue_send_with_importance(QueueSendArgs { draft_id, send_at }, importance)
+            .await
+            .map_err(|error| error.to_string())?;
         // The queue holds the message for the undo-send window (a setting; 0
         // sends at once) and fires it when it comes due.
         Ok(queued)
@@ -2625,8 +3241,91 @@ fn summary_to_message(
         message_count: thread.message_count.max(1),
         attachments: Vec::new(),
         has_replied: thread.has_replied,
+        is_important: thread.is_important,
+        receipt_to: String::new(),
+            invitation: None,
         is_outgoing: false,
         labels: thread.labels,
+        html: None,
+        text: None,
+        body_pending: true,
+        sender_verification: String::new(),
+        recipients: Vec::new(),
+    })
+}
+
+/// A message as a list row (the list without conversations). The row's `id`
+/// and `message_id` are the message id and `thread_id` is its conversation.
+fn message_summary_to_message(
+    message: MessageSummary,
+    accounts: &[Account],
+    folder: &str,
+) -> Option<MailMessage> {
+    let id = i32::try_from(message.id).ok()?;
+    let own = |address: &str| {
+        message
+            .account_addresses
+            .iter()
+            .any(|own| own.eq_ignore_ascii_case(address))
+    };
+    // A message the person sent shows who it went to, as a conversation row
+    // does for the people on the other side.
+    let people: Vec<&Address> = if message.is_outgoing || own(&message.from.email) {
+        message.to.iter().collect()
+    } else {
+        vec![&message.from]
+    };
+    let shown = people.first().copied().unwrap_or(&message.from);
+    let name = |person: &Address| {
+        person
+            .name
+            .as_deref()
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or(&person.email)
+            .to_owned()
+    };
+    let address = shown.email.clone();
+    let sender = match people.as_slice() {
+        [] => address.clone(),
+        [only] => name(only),
+        [first, rest @ ..] => format!("{} +{}", name(first), rest.len()),
+    };
+    let account = accounts
+        .iter()
+        .find(|account| account.id == message.account_id)
+        .map(account_label)
+        .unwrap_or_else(|| message.account_email.clone());
+    let domain = domain_from_address(&address).unwrap_or_default();
+    let initials = initials(&sender);
+    let unread = !message.is_read;
+    Some(MailMessage {
+        id,
+        message_id: message.id,
+        thread_id: Some(message.thread_id),
+        account_id: message.account_id,
+        account,
+        folder: folder.to_owned(),
+        sender,
+        address,
+        domain,
+        initials,
+        subject: display_thread_subject(&message.subject),
+        preview: message.snippet,
+        time: relative_time(message.date),
+        date_ms: message.date,
+        to: String::new(),
+        label: if unread { "UNREAD" } else { "MAIL" }.to_owned(),
+        unread,
+        starred: message.is_starred,
+        has_attachments: message.has_attachments,
+        message_count: 1,
+        attachments: Vec::new(),
+        has_replied: message.has_replied,
+        is_important: message.is_important,
+        receipt_to: String::new(),
+            invitation: None,
+        is_outgoing: message.is_outgoing,
+        labels: message.labels,
         html: None,
         text: None,
         body_pending: true,
@@ -2725,6 +3424,9 @@ fn detail_to_message(row: &MailMessage, message: &MessageDetail, body_loaded: bo
             Vec::new()
         },
         has_replied: row.has_replied,
+        is_important: message.importance == 1,
+        receipt_to: message.receipt_to.clone().unwrap_or_default(),
+        invitation: None,
         is_outgoing: message.is_outgoing,
         labels: row.labels.clone(),
         html,
@@ -2835,7 +3537,7 @@ fn initials(name: &str) -> String {
 pub(crate) fn detail_time(timestamp_ms: i64) -> String {
     DateTime::<Utc>::from_timestamp_millis(timestamp_ms)
         .filter(|_| timestamp_ms > 0)
-        .map(|date| date.with_timezone(&Local).format("%b %-d, %Y, %H:%M").to_string())
+        .map(|date| crate::date_style::detail(&date.with_timezone(&Local)))
         .unwrap_or_else(|| relative_time(timestamp_ms))
 }
 
@@ -2862,12 +3564,104 @@ fn relative_time_at(timestamp_ms: i64, now: DateTime<Local>) -> String {
     }
 }
 
+/// Longest address turned into a link.
+const MAX_LINK_BYTES: usize = 2_000;
+
+/// Where the web address that starts `text` ends, or `None` when `text` does
+/// not start one. `http://`, `https://` and `www.` start one; the address
+/// ends at white space, a control character or `<`, `>` or `"`, without the
+/// punctuation that closes a sentence or a bracket the address did not open.
+fn web_address_len(text: &str) -> Option<usize> {
+    let lower = |len: usize| {
+        text.get(..len)
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default()
+    };
+    let head = if lower(8) == "https://" {
+        8
+    } else if lower(7) == "http://" {
+        7
+    } else if lower(4) == "www." {
+        4
+    } else {
+        return None;
+    };
+    let mut end = text
+        .char_indices()
+        .find(|&(_, c)| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"'))
+        .map_or(text.len(), |(i, _)| i)
+        .min(MAX_LINK_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    loop {
+        let candidate = &text[..end];
+        let Some(last) = candidate.chars().next_back() else {
+            break;
+        };
+        let opens = |open: char| candidate.matches(open).count();
+        let closes = |close: char| candidate.matches(close).count();
+        let drop = match last {
+            '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*' => true,
+            ')' => closes(')') > opens('('),
+            ']' => closes(']') > opens('['),
+            '}' => closes('}') > opens('{'),
+            _ => false,
+        };
+        if !drop {
+            break;
+        }
+        end -= last.len_utf8();
+    }
+    // Something real has to follow the scheme or `www.`.
+    text[head..end]
+        .chars()
+        .any(char::is_alphanumeric)
+        .then_some(end)
+}
+
+/// Escape `text` for HTML, turning web addresses into links. Only `http` and
+/// `https` links are made (`www.` ones are `https`), so a `javascript:` or
+/// `file:` address in a message stays plain text.
+fn append_text_with_links(html: &mut String, text: &str) {
+    let mut previous: Option<char> = None;
+    let mut plain_from = 0;
+    let mut offset = 0;
+    while offset < text.len() {
+        let rest = &text[offset..];
+        let Some(c) = rest.chars().next() else { break };
+        let boundary = previous.is_none_or(|p| !p.is_alphanumeric());
+        if boundary
+            && matches!(c, 'h' | 'H' | 'w' | 'W')
+            && let Some(len) = web_address_len(rest)
+        {
+            crate::email_document::append_escaped(html, &text[plain_from..offset]);
+            let address = &rest[..len];
+            html.push_str("<a href=\"");
+            if address.len() >= 4 && address[..4].eq_ignore_ascii_case("www.") {
+                html.push_str("https://");
+            }
+            crate::email_document::append_escaped(html, address);
+            html.push_str("\">");
+            crate::email_document::append_escaped(html, address);
+            html.push_str("</a>");
+            offset += len;
+            plain_from = offset;
+            previous = address.chars().next_back();
+            continue;
+        }
+        previous = Some(c);
+        offset += c.len_utf8();
+    }
+    crate::email_document::append_escaped(html, &text[plain_from..]);
+}
+
 fn text_to_html(text: &str) -> String {
     const PREFIX: &str = "<html><body style=\"font-family:Arial,sans-serif;padding:32px;line-height:1.6;color:#303348\"><pre style=\"margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere\">";
     const SUFFIX: &str = "</pre></body></html>";
     let mut html = String::with_capacity(PREFIX.len() + text.len() + SUFFIX.len());
     html.push_str(PREFIX);
-    crate::email_document::append_escaped(&mut html, text);
+    append_text_with_links(&mut html, text);
     html.push_str(SUFFIX);
     html
 }
@@ -2977,7 +3771,7 @@ pub fn fixtures() -> Vec<EmailFixture> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ComposeMessage, compose_args, display_thread_subject, mailbox_entries, markdown_to_html,
+        ComposeMessage, MAX_LINK_BYTES, append_text_with_links, compose_args, display_thread_subject, mailbox_entries, markdown_to_html,
         markdown_to_plain_text, readable_message_html, relative_time_at, resolve_scope,
         summary_to_message, validated_startup_scope,
     };
@@ -3181,6 +3975,7 @@ mod tests {
                 is_starred: false,
                 has_attachments: false,
                 has_replied: true,
+                is_important: false,
                 snoozed_until: None,
                 labels: Vec::new(),
             },
@@ -3206,6 +4001,82 @@ mod tests {
         assert_eq!(
             display_thread_subject("Re: [team] Standup"),
             "[team] Standup"
+        );
+    }
+
+    fn linked(text: &str) -> String {
+        let mut html = String::new();
+        append_text_with_links(&mut html, text);
+        html
+    }
+
+    #[test]
+    fn plain_text_addresses_become_links_without_the_punctuation_around_them() {
+        assert_eq!(
+            linked("See https://example.com/a?b=1&c=2, then (http://x.test/y)."),
+            "See <a href=\"https://example.com/a?b=1&amp;c=2\">https://example.com/a?b=1&amp;c=2</a>, then (<a href=\"http://x.test/y\">http://x.test/y</a>)."
+        );
+        assert_eq!(
+            linked("go to www.example.org!"),
+            "go to <a href=\"https://www.example.org\">www.example.org</a>!"
+        );
+        // A bracket the address opened stays with it.
+        assert_eq!(
+            linked("https://en.wikipedia.org/wiki/Rust_(language)."),
+            "<a href=\"https://en.wikipedia.org/wiki/Rust_(language)\">https://en.wikipedia.org/wiki/Rust_(language)</a>."
+        );
+    }
+
+    #[test]
+    fn only_web_addresses_at_a_word_start_are_linked_and_text_stays_escaped() {
+        for text in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "ftp://example.com",
+            "https://",
+            "https:// ",
+            "awww.example.com",
+            "xhttps://example.com",
+            "a < b && c > \"d\"",
+        ] {
+            let html = linked(text);
+            assert!(!html.contains("<a "), "{text}: {html}");
+        }
+        assert_eq!(
+            linked("a < b && c > \"d\""),
+            "a &lt; b &amp;&amp; c &gt; &quot;d&quot;"
+        );
+        // A quote or angle bracket ends the address; it cannot leave the attribute.
+        let html = linked("https://x.test/\"onmouseover=\"alert(1)");
+        assert_eq!(
+            html,
+            "<a href=\"https://x.test/\">https://x.test/</a>&quot;onmouseover=&quot;alert(1)"
+        );
+        let html = linked("<https://x.test/a>");
+        assert_eq!(
+            html,
+            "&lt;<a href=\"https://x.test/a\">https://x.test/a</a>&gt;"
+        );
+    }
+
+    #[test]
+    fn long_and_non_ascii_addresses_are_cut_on_a_character_boundary() {
+        let long = format!("https://x.test/{}", "é".repeat(MAX_LINK_BYTES));
+        let html = linked(&long);
+        assert!(html.starts_with("<a href=\"https://x.test/"));
+        let text = html
+            .split_once("\">")
+            .and_then(|(_, rest)| rest.split_once("</a>"))
+            .map(|(text, _)| text)
+            .unwrap();
+        assert!(text.len() <= MAX_LINK_BYTES, "{}", text.len());
+        assert!(text.len() >= MAX_LINK_BYTES - 1);
+        // The rest of the long address is still shown, as plain text.
+        assert!(html.ends_with('é'));
+        let text = linked("Ünï https://x.test/ä ok");
+        assert_eq!(
+            text,
+            "Ünï <a href=\"https://x.test/ä\">https://x.test/ä</a> ok"
         );
     }
 
@@ -3602,6 +4473,273 @@ mod search_pagination_adapter_tests {
                 .collect::<Vec<_>>();
             assert_eq!(ids, (1..=27).rev().collect::<Vec<_>>());
         }
+    }
+}
+
+#[cfg(test)]
+mod message_list_adapter_tests {
+    use super::*;
+    use rustmail_core::accounts::secrets::DevelopmentFileCredentialStore;
+
+    /// Thread 1 holds messages 1 and 2; thread 2 holds message 3. All are
+    /// unread, in the inbox, and match the search "needle".
+    async fn source() -> (tempfile::TempDir, CoreMailSource) {
+        let dir = tempfile::tempdir().unwrap();
+        let source = CoreMailSource::start(
+            Paths::for_tests(dir.path()),
+            Arc::new(DevelopmentFileCredentialStore::new(
+                dir.path().join("credentials.json"),
+            )),
+            Arc::new(rustmail_core::oauth::redirect::LoopbackRedirectBroker::default()),
+        )
+        .await
+        .unwrap();
+        source
+            .core
+            .db
+            .write(|conn| {
+                conn.execute(
+                    "INSERT INTO accounts (id,email,provider,auth_kind,username,imap_host,imap_port,smtp_host,smtp_port,created_at)
+                     VALUES (1,'fixture@example.test','imap','password','fixture','imap.example.test',993,'smtp.example.test',465,0)",
+                    [],
+                )?;
+                conn.execute(
+                    "INSERT INTO folders (id,account_id,imap_name,role) VALUES (1,1,'INBOX','inbox')",
+                    [],
+                )?;
+                for (thread, last) in [(1_i64, 20_i64), (2, 30)] {
+                    conn.execute(
+                        "INSERT INTO threads (id,account_id,subject_norm,last_message_at,message_count,unread_count)
+                         VALUES (?1,1,'needle',?2,2,2)",
+                        [thread, last],
+                    )?;
+                }
+                for (id, thread, date) in [(1_i64, 1_i64, 10_i64), (2, 1, 20), (3, 2, 30)] {
+                    conn.execute(
+                        "INSERT INTO messages (id,account_id,thread_id,folder_id,uid,subject,from_addr,to_json,date,is_read,body_state)
+                         VALUES (?1,1,?2,1,?1,'Needle','sender@example.test','[]',?3,0,'cached')",
+                        [id, thread, date],
+                    )?;
+                    rustmail_core::db::repo::search::index_message(conn, id)?;
+                }
+                Ok(())
+            })
+            .await
+            .unwrap();
+        (dir, source)
+    }
+
+    fn ids(page: &MailPage) -> Vec<i32> {
+        page.messages.iter().map(|message| message.id).collect()
+    }
+
+    #[tokio::test]
+    async fn a_summary_reads_as_points_then_events_then_next_step_and_reply() {
+        use rustmail_core::models::{AiThreadSummary, TimelineEntry};
+        let summary = AiThreadSummary {
+            key_points: vec!["Budget agreed ".into(), "Launch on 5 May".into()],
+            timeline: vec![TimelineEntry { actor: "Ana".into(), event: "asked for a date".into() }],
+            next_action: Some("Send the contract".into()),
+            proposed_reply: Some("  ".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            format_summary(&summary),
+            "• Budget agreed\n• Launch on 5 May\n\nAna: asked for a date\n\nNext: Send the contract"
+        );
+        assert_eq!(format_summary(&AiThreadSummary::default()), "");
+    }
+
+    #[tokio::test]
+    async fn ai_settings_are_checked_saved_and_the_key_goes_to_the_credential_store() {
+        let (_dir, source) = source().await;
+        assert!(source.save_ai_settings("ftp://x", "m", "").await.is_err());
+        assert!(source.save_ai_settings("https://api.example.test/v1/", "", "").await.is_err());
+        assert!(source.save_ai_settings("https://api.example.test/v1/", "two words", "").await.is_err());
+        source
+            .save_ai_settings("https://api.example.test/v1/", " gpt-x ", "sk-secret")
+            .await
+            .unwrap();
+        let settings = source.core.get_settings().await.unwrap();
+        assert_eq!(settings.ai_base_url, "https://api.example.test/v1");
+        assert_eq!(
+            [&settings.ai_model_instant, &settings.ai_model_cheap, &settings.ai_model_intelligent],
+            ["gpt-x", "gpt-x", "gpt-x"]
+        );
+        assert!(source.core.ai_status().await.unwrap().configured);
+        // The key is not in the settings row.
+        let stored = serde_json::to_string(&settings).unwrap();
+        assert!(!stored.contains("sk-secret"));
+    }
+
+    #[tokio::test]
+    async fn the_list_has_a_row_per_message_once_conversation_view_is_off() {
+        let (_dir, source) = source().await;
+        assert_eq!(source.grouping(), MailGrouping::Conversations);
+        let conversations = source
+            .load_page(Scope::UNIFIED_INBOX, "", None, 25, false)
+            .await
+            .unwrap();
+        assert_eq!(ids(&conversations), [2, 1], "rows are conversations");
+        assert!(conversations.messages.iter().all(|row| row.message_id == 0));
+
+        source.set_conversation_view(false).await.unwrap();
+        assert_eq!(source.grouping(), MailGrouping::Messages);
+        // The choice is saved.
+        assert!(!source.core.get_settings().await.unwrap().conversation_view);
+        let messages = source
+            .load_page(Scope::UNIFIED_INBOX, "", None, 25, false)
+            .await
+            .unwrap();
+        assert_eq!(ids(&messages), [3, 2, 1]);
+        let row = &messages.messages[1];
+        assert_eq!((row.message_id, row.thread_id), (2, Some(1)));
+        assert_eq!(row.target(), Some(MailTarget::Message(2)));
+        assert_eq!(conversations.messages[1].target(), Some(MailTarget::Thread(1)));
+    }
+
+    #[tokio::test]
+    async fn message_pages_and_message_searches_keep_their_own_cursors() {
+        let (_dir, source) = source().await;
+        source.set_grouping(MailGrouping::Messages);
+        for query in ["", "needle"] {
+            let first = source
+                .load_page(Scope::UNIFIED_INBOX, query, None, 2, false)
+                .await
+                .unwrap();
+            assert_eq!(ids(&first), [3, 2]);
+            let cursor = first.next_cursor.expect("one more message");
+            assert_eq!(
+                matches!(cursor, MailCursor::MessageSearch(_)),
+                !query.is_empty()
+            );
+            let second = source
+                .load_page(Scope::UNIFIED_INBOX, query, Some(cursor), 2, false)
+                .await
+                .unwrap();
+            assert_eq!(ids(&second), [1]);
+            assert!(second.next_cursor.is_none());
+        }
+        // A conversation cursor is refused rather than misread.
+        let conversation_cursor = MailCursor::Thread(ThreadCursor {
+            last_message_at: 1,
+            thread_id: 1,
+        });
+        assert!(
+            source
+                .load_page(Scope::UNIFIED_INBOX, "", Some(conversation_cursor), 2, false)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn an_action_on_a_message_row_changes_only_that_message() {
+        let (_dir, source) = source().await;
+        source
+            .perform_target_action(MailTarget::Message(1), "mark_read")
+            .await
+            .unwrap();
+        let read = |id: i64| {
+            let source = source.clone();
+            async move {
+                source
+                    .core
+                    .db
+                    .read(move |conn| {
+                        Ok(conn.query_row(
+                            "SELECT is_read FROM messages WHERE id = ?1",
+                            [id],
+                            |row| row.get::<_, i64>(0),
+                        )?)
+                    })
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!((read(1).await, read(2).await, read(3).await), (1, 0, 0));
+        // The same action on the conversation reads every message of it.
+        source
+            .perform_target_action(MailTarget::Thread(1), "mark_read")
+            .await
+            .unwrap();
+        assert_eq!((read(2).await, read(3).await), (1, 0));
+    }
+
+    #[tokio::test]
+    async fn opening_a_message_row_shows_that_message_alone() {
+        let (_dir, source) = source().await;
+        let conversations = source
+            .load_page(Scope::UNIFIED_INBOX, "", None, 25, false)
+            .await
+            .unwrap();
+        // A conversation row opens every message of it.
+        let thread_row = conversations.messages.iter().find(|row| row.id == 1).unwrap();
+        let all = source.load_conversation(thread_row, None).await.unwrap();
+        assert_eq!(all.messages.len(), 2);
+
+        source.set_grouping(MailGrouping::Messages);
+        let messages = source
+            .load_page(Scope::UNIFIED_INBOX, "", None, 25, false)
+            .await
+            .unwrap();
+        let row = messages.messages.iter().find(|row| row.id == 1).unwrap();
+        let one = source.load_conversation(row, None).await.unwrap();
+        assert_eq!(one.messages.len(), 1);
+        assert_eq!(one.messages[0].id, 1);
+        // The other message of the conversation is not shown with it, even
+        // when the reader asks for it.
+        let other = source.load_conversation(row, Some(2)).await.unwrap();
+        assert_eq!(other.messages.iter().map(|m| m.id).collect::<Vec<_>>(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_message_with_an_invitation_shows_it_and_a_bad_answer_is_refused() {
+        use rustmail_core::calendar::parse_ics;
+        let (_dir, source) = source().await;
+        let ics = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:u1@example.org\r\nSEQUENCE:0\r\nSUMMARY:Planning\r\nLOCATION:Room 4\r\nORGANIZER;CN=Maya:mailto:maya@example.org\r\nDTSTART:20261208T100000Z\r\nDTEND:20261208T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let event = parse_ics(ics).remove(0);
+        source
+            .core
+            .calendar_db
+            .write(move |conn| rustmail_core::db::repo::calendar::upsert(conn, 1, 2, &event))
+            .await
+            .unwrap();
+        let conversations = source
+            .load_page(Scope::UNIFIED_INBOX, "", None, 25, false)
+            .await
+            .unwrap();
+        let row = conversations.messages.iter().find(|row| row.id == 1).unwrap();
+        let conversation = source.load_conversation(row, None).await.unwrap();
+        let with: Vec<_> = conversation
+            .messages
+            .iter()
+            .filter(|message| message.invitation.is_some())
+            .collect();
+        assert_eq!(with.len(), 1, "only message 2 carries it");
+        let invitation = with[0].invitation.clone().unwrap();
+        assert_eq!(with[0].message_id, 2);
+        assert_eq!(invitation.title, "Planning");
+        assert_eq!(invitation.place, "Room 4");
+        assert!(invitation.when.contains("2026"), "{}", invitation.when);
+        assert_eq!(invitation.answer, "");
+        // A response that is not one of the three is refused.
+        assert!(source.answer_invitation(invitation.event_id, "maybe-later").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_sidebar_counts_unread_messages_in_a_message_list() {
+        let (_dir, source) = source().await;
+        let count = |source: CoreMailSource| async move {
+            source
+                .load_mail_metadata(Scope::UNIFIED_INBOX)
+                .await
+                .unwrap()
+                .inbox_count
+        };
+        assert_eq!(count(source.clone()).await, 2, "two conversations");
+        source.set_grouping(MailGrouping::Messages);
+        assert_eq!(count(source.clone()).await, 3, "three messages");
     }
 }
 

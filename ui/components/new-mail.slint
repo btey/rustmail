@@ -1,0 +1,12 @@
+// Text for the desktop notification about new mail. The host cannot translate
+// text itself, so the translated strings live here and it reads them.
+export global NewMailUi {
+    out property <string> title: @tr("New mail");
+    out property <string> open-label: @tr("Open");
+    out property <string> mark-read-label: @tr("Mark as read");
+    out property <string> archive-label: @tr("Archive");
+    out property <string> delete-label: @tr("Delete");
+    pure public function many-text(count: int) -> string {
+        return @tr("{} new messages", count);
+    }
+}

@@ -13,6 +13,8 @@ use crate::models::{MailConnectionSettings, ProxyKind};
 pub(crate) fn for_connection(connection: &MailConnectionSettings) -> Result<Option<String>> {
     let scheme = match connection.proxy {
         ProxyKind::None => return Ok(None),
+        // The computer's own proxy, whatever it is (or none).
+        ProxyKind::System => return Ok(crate::network_proxy::system_url()),
         ProxyKind::Http => "http",
         ProxyKind::Socks5 => "socks5h",
     };
@@ -211,6 +213,29 @@ pub(crate) mod test_proxy {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_system_kind_is_the_computers_proxy_or_none() {
+        use crate::network_proxy_system::Found;
+        let _guard = crate::network_proxy::SYSTEM_TEST_LOCK.blocking_lock();
+        // Typed fields are not used.
+        let system = MailConnectionSettings {
+            proxy: ProxyKind::System,
+            proxy_host: "ignored.example".into(),
+            proxy_port: 1,
+            ..Default::default()
+        };
+        crate::network_proxy::set_system_for_tests(Found {
+            url: Some("http://proxy.example:3128".into()),
+            no_proxy: vec![],
+        });
+        assert_eq!(
+            for_connection(&system).unwrap().as_deref(),
+            Some("http://proxy.example:3128")
+        );
+        crate::network_proxy::set_system_for_tests(Found::default());
+        assert_eq!(for_connection(&system).unwrap(), None);
+    }
+
     use super::test_proxy;
     use super::*;
     use crate::models::SecretString;

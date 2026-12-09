@@ -188,3 +188,55 @@ async fn a_conversation_resolves_to_its_newest_real_message() {
     assert_eq!(core.latest_message_in_thread(1).await.unwrap(), 3);
     assert!(core.latest_message_in_thread(404).await.is_err());
 }
+
+#[tokio::test]
+async fn the_original_for_a_forward_is_read_from_the_cached_copy_and_bounded() {
+    let dir = tempfile::tempdir().unwrap();
+    let eml = dir.path().join("original.eml");
+    std::fs::write(&eml, "Subject: Hello\r\n\r\nbody\r\n").unwrap();
+    let (_temp, core) = core_with_message(Some(eml.to_str().unwrap())).await;
+    assert_eq!(
+        core.forwardable_original(1).await.unwrap(),
+        b"Subject: Hello\r\n\r\nbody\r\n"
+    );
+    // A message that does not exist is an error, not an empty attachment.
+    assert!(core.forwardable_original(99).await.is_err());
+}
+
+#[tokio::test]
+async fn blocking_a_sender_adds_one_rule_sends_the_conversation_to_spam_and_refuses_own_addresses()
+{
+    let (_temp, core) = core_with_message(None).await;
+    // Spam folder, so the conversation has somewhere to go.
+    core.db
+        .write(|conn| {
+            conn.execute(
+                "INSERT INTO folders (id,account_id,imap_name,role) VALUES (2,1,'Spam','spam')",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(core.block_sender(1).await.unwrap(), "eve@example.net");
+    // Blocking the same sender again does not add a second rule.
+    assert_eq!(core.block_sender(1).await.unwrap(), "eve@example.net");
+    let rules = core.get_settings().await.unwrap().filter_rules;
+    assert_eq!(rules.len(), 1, "{rules:?}");
+    assert!(rules[0].name.contains("eve@example.net"));
+    assert!(rules[0].stop);
+    assert_eq!(rules[0].actions[0].kind, "spam");
+
+    // A message the person sent, and a message that is not there, are refused.
+    core.db
+        .write(|conn| {
+            conn.execute("UPDATE messages SET is_outgoing = 1 WHERE id = 1", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(core.block_sender(1).await.is_err());
+    assert!(core.block_sender(99).await.is_err());
+    assert_eq!(core.get_settings().await.unwrap().filter_rules.len(), 1);
+}

@@ -5,6 +5,9 @@ import { OpenPgpReader } from "components/account-mail-preferences.slint";
 import { MailAttachments } from "models.slint";
 import { AttachmentPreviewDialog } from "dialogs/attachment-preview-dialog.slint";
 export { MailAttachments, MailAttachment } from "models.slint";
+export { SpellingUi } from "components/email-composer.slint";
+export { AiUi } from "components/ai-ui.slint";
+export { ComposeMode } from "components/composer-actions.slint";
 export { ZoomApi } from "components/zoom-controls.slint";
 export { RendererSettings } from "renderer-settings.slint";
 export { WindowChrome } from "window-chrome.slint";
@@ -21,6 +24,8 @@ import { AppTheme, LayoutMetrics } from "design-system.slint";
 import { Button } from "components/button.slint";
 import { ScheduledUi, TaskComposeUi } from "components/task-compose.slint";
 import { TaskReplyUi } from "components/task-reply.slint";
+import { NewMailUi } from "components/new-mail.slint";
+import { MailDetectUi } from "components/account-setup-form.slint";
 import { LoadingSkeletonBlock } from "components/loading-skeleton.slint";
 import { AccountRow, AdvancedOptions, CalendarAgendaRow, CalendarAgendaFilterRow, CalendarDay, CalendarEventRow, CalendarSourceRow, CalendarWeekDay, ComposeAttachment, ComposeContact, ComposeEditorTile, ContactSidebarRow, ContactRow, EmailLink, EmailRow, EmailTemplateRow, EmailTile, LocalizedMessage, MailListEntry, MailProfileRow, SidebarRow, MailLabelRow, StorageUsageRow, ThreadMessageRow, RecipientGroup } from "models.slint";
 export { EmailReader, ReaderCaret, ReaderImage, ReaderItem, MailDragApi } from "models.slint";
@@ -47,10 +52,14 @@ export { FilesUi, FileRow, OperationRow } from "views/files-view.slint";
 import { FilesView, FilesUi } from "views/files-view.slint";
 export { ComposeScheduleUi, ScheduledRow, ScheduledUi, TaskComposeUi, TaskSettingsUi } from "components/task-compose.slint";
 export { TaskReplyUi } from "components/task-reply.slint";
+export { NewMailUi } from "components/new-mail.slint";
+export { MailDetectUi } from "components/account-setup-form.slint";
 export { SendUndoUi } from "components/send-undo.slint";
 export { MoveUndoUi } from "components/move-undo.slint";
 import { MoveUndoBar } from "components/move-undo.slint";
 export { FailedChangesUi, FailedChangeRow } from "components/failed-changes.slint";
+export { SavedSearchesUi } from "components/saved-searches.slint";
+export { WorkspaceSearchFilter } from "components/workspace-layout.slint";
 export { LocalFolderPickerUi, LocalFolderRow } from "components/local-folder-picker.slint";
 export { ExchangeSetupUi } from "components/exchange-setup.slint";
 export { TasksUi, TaskCardRow, TaskColumnRow, TaskNavRow, TaskDetailRow, TaskLabelRow, ChipPos, ChecklistRow, LinkRow, ActivityRow } from "views/tasks-view.slint";
@@ -399,6 +408,8 @@ export global I18n {
     ui-message-list(key, argument, second-argument, third-argument) => {
         if (key == "Background mail refresh failed: {}") { return @tr("Background mail refresh failed: {}", argument); }
         if (key == "Could not change the calendar colour: {}") { return @tr("Could not change the calendar colour: {}", argument); }
+        if (key == "Read receipt sent.") { return @tr("Read receipt sent."); }
+        if (key == "Could not send the read receipt: {}") { return @tr("Could not send the read receipt: {}", argument); }
         if (key == "Could not download the message: {}") { return @tr("Could not download the message: {}", argument); }
         if (key == "No conversations in this folder") { return @tr("No conversations in this folder"); }
         if (key == "No conversations match this search") { return @tr("No conversations match this search"); }
@@ -420,6 +431,12 @@ export global I18n {
         if (key == "Could not delete: contact storage is unavailable.") { return @tr("Could not delete: contact storage is unavailable."); }
         if (key == "Could not delete contact: {}") { return @tr("Could not delete contact: {}", argument); }
         if (key == "Contact deleted.") { return @tr("Contact deleted."); }
+        if (key == "Imported {} contacts; {} were already saved and {} could not be used.") { return @tr("Imported {} contacts; {} were already saved and {} could not be used.", argument, second-argument, third-argument); }
+        if (key == "Contacts exported.") { return @tr("Contacts exported."); }
+        if (key == "Could not import contacts: {}") { return @tr("Could not import contacts: {}", argument); }
+        if (key == "Could not export contacts: {}") { return @tr("Could not export contacts: {}", argument); }
+        if (key == "Import contacts") { return @tr("Import contacts"); }
+        if (key == "Export contacts") { return @tr("Export contacts"); }
         if (key == "Contact picture saved.") { return @tr("Contact picture saved."); }
         if (key == "Contact picture removed.") { return @tr("Contact picture removed."); }
         if (key == "Could not set the picture: {}") { return @tr("Could not set the picture: {}", argument); }
@@ -532,6 +549,7 @@ export global I18n {
         if (key == "Size limit must be between 1 and 1000000 KiB.") { return @tr("Size limit must be between 1 and 1000000 KiB."); }
         if (key == "POP3 server port must be between 1 and 65535.") { return @tr("POP3 server port must be between 1 and 65535."); }
         if (key == "Connecting to the POP3 server…") { return @tr("Connecting to the POP3 server…"); }
+        if (key == "Connecting to the ActiveSync server…") { return @tr("Connecting to the ActiveSync server…"); }
         return "";
     }
 
@@ -542,6 +560,47 @@ export global I18n {
         if (key == "Undo send failed: {}") { return @tr("Undo send failed: {}", argument); }
         if (key == "Message action failed: {}") { return @tr("Message action failed: {}", argument); }
         if (key == "Message action failed: message is no longer available") { return @tr("Message action failed: message is no longer available"); }
+        if (key == "There is no unread mail in this folder.") { return @tr("There is no unread mail in this folder."); }
+        if (key == "Marked the folder as read.") { return @tr("Marked the folder as read."); }
+        if (key == "Sending setting changed for this session.") { return @tr("Sending setting changed for this session."); }
+        if (key == "Could not save the sending setting: {}") { return @tr("Could not save the sending setting: {}", argument); }
+        if (key == "Check for mail every must be between 1 and 1440 minutes.") { return @tr("Check for mail every must be between 1 and 1440 minutes."); }
+        if (key == "That file is not a PNG, JPEG, GIF or WebP picture.") { return @tr("That file is not a PNG, JPEG, GIF or WebP picture."); }
+        if (key == "The picture is larger than 2 MB.") { return @tr("The picture is larger than 2 MB."); }
+        if (key == "A message can hold up to 10 pictures.") { return @tr("A message can hold up to 10 pictures."); }
+        if (key == "Could not add the picture: {}") { return @tr("Could not add the picture: {}", argument); }
+        if (key == "Choose a picture to put in the message") { return @tr("Choose a picture to put in the message"); }
+        if (key == "Could not show the quoted message: {}") { return @tr("Could not show the quoted message: {}", argument); }
+        if (key == "Your answer to the invitation was sent.") { return @tr("Your answer to the invitation was sent."); }
+        if (key == "Could not answer the invitation: {}") { return @tr("Could not answer the invitation: {}", argument); }
+        if (key == "Some attachments of the original message could not be added.") { return @tr("Some attachments of the original message could not be added."); }
+        if (key == "Spelling setting changed for this session.") { return @tr("Spelling setting changed for this session."); }
+        if (key == "Could not save the spelling setting: {}") { return @tr("Could not save the spelling setting: {}", argument); }
+        if (key == "Motion setting changed for this session.") { return @tr("Motion setting changed for this session."); }
+        if (key == "Date format changed for this session.") { return @tr("Date format changed for this session."); }
+        if (key == "Date format saved.") { return @tr("Date format saved."); }
+        if (key == "Could not save the date format: {}") { return @tr("Could not save the date format: {}", argument); }
+        if (key == "Text size changed for this session.") { return @tr("Text size changed for this session."); }
+        if (key == "Text size saved.") { return @tr("Text size saved."); }
+        if (key == "Could not save the text size: {}") { return @tr("Could not save the text size: {}", argument); }
+        if (key == "Motion setting saved.") { return @tr("Motion setting saved."); }
+        if (key == "Conversation view changed for this session.") { return @tr("Conversation view changed for this session."); }
+        if (key == "Could not save the conversation view: {}") { return @tr("Could not save the conversation view: {}", argument); }
+        if (key == "Could not save the motion setting: {}") { return @tr("Could not save the motion setting: {}", argument); }
+        if (key == "Type a search first, then save it.") { return @tr("Type a search first, then save it."); }
+        if (key == "Saved the search “{}”.") { return @tr("Saved the search “{}”.", argument); }
+        if (key == "Could not save the search: {}") { return @tr("Could not save the search: {}", argument); }
+        if (key == "Renamed the search “{}”.") { return @tr("Renamed the search “{}”.", argument); }
+        if (key == "Could not rename the search: {}") { return @tr("Could not rename the search: {}", argument); }
+        if (key == "Updated the search “{}”.") { return @tr("Updated the search “{}”.", argument); }
+        if (key == "Could not update the search: {}") { return @tr("Could not update the search: {}", argument); }
+        if (key == "Could not remove the search: {}") { return @tr("Could not remove the search: {}", argument); }
+        if (key == "Import mail files") { return @tr("Import mail files"); }
+        if (key == "Imported {} messages; {} were already in the folder and {} could not be used.") { return @tr("Imported {} messages; {} were already in the folder and {} could not be used.", argument, second-argument, third-argument); }
+        if (key == "The messages are still being filed; they will appear shortly.") { return @tr("The messages are still being filed; they will appear shortly."); }
+        if (key == "Could not import mail: {}") { return @tr("Could not import mail: {}", argument); }
+        if (key == "Blocked {}. Their mail now goes to Spam.") { return @tr("Blocked {}. Their mail now goes to Spam.", argument); }
+        if (key == "Could not block the sender: {}") { return @tr("Could not block the sender: {}", argument); }
         if (key == "Label added.") { return @tr("Label added."); }
         if (key == "Label removed.") { return @tr("Label removed."); }
         if (key == "Label created and added.") { return @tr("Label created and added."); }
@@ -568,6 +627,8 @@ export global I18n {
         if (key == "Could not open draft: {}") { return @tr("Could not open draft: {}", argument); }
         if (key == "Could not open draft: invalid account identifier") { return @tr("Could not open draft: invalid account identifier"); }
         if (key == "Connected account") { return @tr("Connected account"); }
+        if (key == "Could not forward as attachment: {}") { return @tr("Could not forward as attachment: {}", argument); }
+        if (key == "Could not attach the original message: {}") { return @tr("Could not attach the original message: {}", argument); }
         if (key == "Could not open composer: {}") { return @tr("Could not open composer: {}", argument); }
         if (key == "Could not open composer: invalid account identifier") { return @tr("Could not open composer: invalid account identifier"); }
         return "";
@@ -582,6 +643,8 @@ export global I18n {
         if (key == "Attachment removed.") { return @tr("Attachment removed."); }
         if (key == "Choose the account this message should be sent from.") { return @tr("Choose the account this message should be sent from."); }
         if (key == "Choose a verified sender identity for this message.") { return @tr("Choose a verified sender identity for this message."); }
+        if (key == "This message has no subject. Press Send again to send it anyway.") { return @tr("This message has no subject. Press Send again to send it anyway."); }
+        if (key == "The message mentions an attachment, but none is attached. Press Send again to send it anyway.") { return @tr("The message mentions an attachment, but none is attached. Press Send again to send it anyway."); }
         if (key == "Connect an account before saving or sending mail.") { return @tr("Connect an account before saving or sending mail."); }
         if (key == "Message queued for delivery (action {}).") { return @tr("Message queued for delivery (action {}).", argument); }
         if (key == "Sending message…") { return @tr("Sending message…"); }
@@ -659,6 +722,10 @@ export component AppWindow inherits Window {
     // Open tasks listed under Today; shown in the window title as "(3) Rustmail".
     in-out property <int> tasks_due_today: 0;
     title: root.tasks_due_today > 0 ? "(" + root.tasks_due_today + ") " + @tr("Rustmail") : @tr("Rustmail");
+    // 0 keeps the size the desktop reports; the others are sizes the layout
+    // test (`text_fit`) checks.
+    default-font-size: WindowChrome.text-size == "large" ? 16px
+        : WindowChrome.text-size == "medium" ? 14.67px : 0px;
     Timer {
         interval: 60s;
         running: true;
@@ -705,6 +772,8 @@ export component AppWindow inherits Window {
     callback bulk_message_action(string);
     callback toggle_mail_group(string);
     callback empty_trash(int);
+    callback mark_folder_read(int);
+    callback import_mail_files(int);
     callback set_email_checked(int, bool);
     callback set_all_emails_checked(bool);
     callback toggle_mail_label(int, bool);
@@ -715,6 +784,7 @@ export component AppWindow inherits Window {
     callback close_preview();
     callback print_message();
     callback open_message_in_browser();
+    callback block_sender();
     callback save_theme(string);
     callback save_theme_preset(string);
     callback save_custom_theme(color, color, color, color, color, color, color, color, color, color) -> bool;
@@ -741,6 +811,8 @@ export component AppWindow inherits Window {
     callback close_compose();
     callback save_compose(int, string, string, string, string, string, bool);
     callback pick_compose_attachments();
+    // Files dropped on the window while the composer is open, one path per line.
+    callback drop_compose_attachments(string);
     callback remove_compose_attachment(int);
     callback format_compose(string, string, int, int);
     callback link_compose(string, string, int, int);
@@ -818,6 +890,8 @@ export component AppWindow inherits Window {
     callback select-contact-scope(string);
     callback toggle-contact-section(string, bool);
     callback new-contact();
+    callback import_contacts();
+    callback export_contacts();
     callback save-contact(int, string, string, string, string, string, string, string, string, string, string, bool);
     callback delete-contact(int);
     callback choose-contact-photo(int);
@@ -1025,6 +1099,7 @@ export component AppWindow inherits Window {
     in property <int> next_email_id: -1;
     in property <bool> selected_starred: false;
     in property <bool> selected_unread: false;
+    in property <bool> selected_important: false;
     in property <string> selected_sender_verification: "";
     in-out property <bool> text_mode: false;
     // The Rust renderer reads these bindings during Slint's WGPU rendering
@@ -1264,6 +1339,7 @@ export component AppWindow inherits Window {
     private property <string> folder-dialog-parent-label-path: "";
     private property <bool> folder-dialog-has-descendants: false;
     private property <string> folder-dialog-name: "";
+    private property <string> folder-dialog-search-id: "";
     private property <color> folder-dialog-label-color: transparent;
 
     function open-folder-create(account-id: int, parent-id: int, parent-name: string) {
@@ -1329,6 +1405,18 @@ export component AppWindow inherits Window {
         root.folder-dialog-parent-name = global ? @tr("Global Labels (local only)") : account;
         root.folder-dialog-name = name;
         root.folder-dialog-label-color = color;
+        root.folder-dialog-open = true;
+    }
+
+    function open-search-rename(id: string, name: string) {
+        root.folder-dialog-item-kind = "search";
+        root.folder-dialog-mode = "rename";
+        root.folder-dialog-search-id = id;
+        root.folder-dialog-parent-label-id = -1;
+        root.folder-dialog-parent-label-path = "";
+        root.folder-dialog-has-descendants = false;
+        root.folder-dialog-parent-name = "";
+        root.folder-dialog-name = name;
         root.folder-dialog-open = true;
     }
 
@@ -1595,6 +1683,7 @@ export component AppWindow inherits Window {
             next-email-id: root.next_email_id;
             selected_starred: root.selected_starred;
             selected_unread: root.selected_unread;
+            selected_important: root.selected_important;
             selected_sender_verification: root.selected_sender_verification;
             remote-images-blocked: root.remote-images-blocked;
             monochrome_sidebar_icons: root.monochrome_sidebar_icons;
@@ -1629,6 +1718,7 @@ export component AppWindow inherits Window {
             select_thread_message(index) => { root.select_thread_message(index); }
             search_changed(query) => { root.search_changed(query); }
             set_search_filter(filter) => { root.set_search_filter(filter); }
+            rename_saved_search(id, title) => { root.open-search-rename(id, title); }
             select_scope(scope) => { root.select_scope(scope); }
             toggle_sidebar_section(key, open) => { root.toggle_sidebar_section(key, open); }
             toggle_folder(id, expanded) => { root.toggle_folder(id, expanded); }
@@ -1664,6 +1754,8 @@ export component AppWindow inherits Window {
             }
             toggle_mail_group(key) => { root.toggle_mail_group(key); }
             request_empty_trash(account-id) => { root.confirm-trash-deletion("empty", account-id); }
+            mark_folder_read(folder-id) => { root.mark_folder_read(folder-id); }
+            import_mail_files(folder-id) => { root.import_mail_files(folder-id); }
             set_email_checked(id, checked) => { root.set_email_checked(id, checked); }
             set_all_emails_checked(checked) => { root.set_all_emails_checked(checked); }
             toggle_mail_label(id, applied) => { root.toggle_mail_label(id, applied); }
@@ -1675,6 +1767,7 @@ export component AppWindow inherits Window {
             close_preview => { root.close_preview(); }
             print_message => { root.print_message(); }
             open_message_in_browser => { root.open_message_in_browser(); }
+            block_sender => { root.block_sender(); }
             open_compose => { root.open_compose(); }
             open_email_link(url) => { root.open_email_link(url); }
             copy_email_status(status) => { root.copy_email_status(status); }
@@ -1838,6 +1931,8 @@ export component AppWindow inherits Window {
                     : filter == "all" ? "All contacts" : filter);
             }
             new-contact => { root.new-contact(); }
+            import-contacts => { root.import_contacts(); }
+            export-contacts => { root.export_contacts(); }
             save-contact(id, name, email, phone, company, job-title, website, birthday, address, notes, tags, favorite) => {
                 root.save-contact(
                     id, name, email, phone, company, job-title, website,
@@ -2355,7 +2450,9 @@ export component AppWindow inherits Window {
         cancel => { root.folder-dialog-open = false; }
         submit(name) => {
             root.folder-dialog-open = false;
-            if (root.folder-dialog-item-kind == "label") {
+            if (root.folder-dialog-item-kind == "search") {
+                root.set_search_filter("rename:" + root.folder-dialog-search-id + ":" + name);
+            } else if (root.folder-dialog-item-kind == "label") {
                 root.save_mail_label(
                     root.folder-dialog-folder-id,
                     root.folder-dialog-account-id,

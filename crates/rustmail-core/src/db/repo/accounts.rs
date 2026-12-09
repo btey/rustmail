@@ -35,6 +35,13 @@ fn protocol_from_row(row: &Row) -> rusqlite::Result<MailProtocol> {
     {
         return Ok(MailProtocol::Exchange);
     }
+    if settings
+        .as_ref()
+        .and_then(|value| value["connection"]["activesync"]["enabled"].as_bool())
+        .unwrap_or(false)
+    {
+        return Ok(MailProtocol::ActiveSync);
+    }
     let local = settings
         .and_then(|value| {
             value["connection"]["localPath"]

@@ -4,13 +4,17 @@
 
 pub mod accounts;
 pub mod actions;
+pub mod activesync;
 pub mod ai;
+pub mod autoconfig;
 pub mod autolabel;
 pub mod caldav;
 pub mod calendar;
 pub mod carddav;
 pub mod config;
+pub mod contacts_io;
 pub mod db;
+pub mod downloaded_mark;
 pub mod embed;
 pub mod error;
 pub mod events;
@@ -26,21 +30,27 @@ pub mod imap;
 pub mod jmap;
 pub mod local;
 mod local_transfer;
+pub mod mail_import;
 pub mod mail_security;
 pub mod mime;
 pub mod models;
 pub mod network_proxy;
+pub mod network_proxy_system;
+pub mod new_mail;
 pub mod nntp;
 pub mod oauth;
 pub mod pop3;
 mod proxy_url;
 pub mod queue;
+pub mod read_receipt;
 pub mod route;
+pub mod saved_searches;
 pub mod scheduler;
 pub mod search;
 pub mod sender_identities;
 pub mod signatures;
 pub mod smtp;
+pub mod spelling;
 pub mod sync;
 pub mod tasks;
 pub mod unsubscribe;
@@ -306,6 +316,18 @@ mod calendar_oauth_scope_tests {
 pub struct ThreadPageRequest {
     pub cursor: Option<ThreadCursor>,
     pub limit: i64,
+}
+
+#[derive(Clone)]
+pub struct MessagePageRequest {
+    pub cursor: Option<MessageCursor>,
+    pub limit: i64,
+}
+
+impl From<(Option<MessageCursor>, i64)> for MessagePageRequest {
+    fn from((cursor, limit): (Option<MessageCursor>, i64)) -> Self {
+        Self { cursor, limit }
+    }
 }
 
 impl From<(Option<ThreadCursor>, i64)> for ThreadPageRequest {
@@ -601,6 +623,10 @@ impl Core {
                     }
                 };
                 for cfg in configs {
+                    if cfg.mail_protocol == MailProtocol::ActiveSync {
+                        // The calendar task below is started for every link.
+                        let _ = core.activesync_enable_calendar(cfg.id, false).await;
+                    }
                     core.spawn_actor(cfg).await;
                 }
                 events::sync_diagnostic("startup_workers", None, "ready");
@@ -1018,7 +1044,8 @@ impl Core {
                         MailProtocol::Local
                         | MailProtocol::News
                         | MailProtocol::Pop3
-                        | MailProtocol::Exchange,
+                        | MailProtocol::Exchange
+                        | MailProtocol::ActiveSync,
                     ) => {}
                 }
                 transaction.commit()?;
@@ -1063,6 +1090,23 @@ impl Core {
     pub async fn test_connection(&self, args: &AddPasswordAccountArgs) -> ConnectionTestResult {
         let mut args = args.clone();
         args.password = normalize_account_password(args.password);
+        if args.mail_protocol == MailProtocol::ActiveSync {
+            return match self
+                .activesync_check(&activesync::AddActiveSyncAccountArgs::from_password_args(
+                    &args,
+                ))
+                .await
+            {
+                Ok(_) => ConnectionTestResult {
+                    ok: true,
+                    error: None,
+                },
+                Err(error) => ConnectionTestResult {
+                    ok: false,
+                    error: Some(error.to_client_json()),
+                },
+            };
+        }
         if args.mail_protocol == MailProtocol::Jmap {
             let proxy = match proxy_url::for_connection(&args.connection) {
                 Ok(proxy) => proxy,
@@ -1550,17 +1594,24 @@ impl Core {
     pub async fn export_newsrc(&self) -> Result<Option<String>> {
         let configs = self.list_account_configs().await?;
         let mut seen = std::collections::HashSet::new();
-        let mut groups = Vec::new();
+        let mut groups: Vec<(String, nntp::client::ReadRanges)> = Vec::new();
         for config in configs.iter().filter(|c| c.settings.connection.news) {
             let (found, _) =
                 nntp::client::parse_group_list(&config.settings.connection.news_groups);
+            let account_id = config.id;
             for group in found {
-                if seen.insert(group.to_ascii_lowercase()) {
-                    groups.push(group);
+                if !seen.insert(group.to_ascii_lowercase()) {
+                    continue;
                 }
+                let name = group.clone();
+                let ranges = self
+                    .db
+                    .read(move |conn| repo::nntp::read_ranges(conn, account_id, &name))
+                    .await?;
+                groups.push((group, ranges));
             }
         }
-        Ok((!groups.is_empty()).then(|| nntp::client::format_newsrc(&groups)))
+        Ok((!groups.is_empty()).then(|| nntp::client::format_newsrc_marked(&groups)))
     }
 
     /// Newsgroups the server offers (`LIST ACTIVE` with descriptions from
@@ -1629,6 +1680,13 @@ impl Core {
         let mut connection = args.connection.clone();
         connection.news = true;
         connection.news_groups = groups.join("\n");
+        // Read ranges of a pasted `.newsrc`, for the groups that stay.
+        connection.news_read_marks = nntp::client::format_newsrc_marked(
+            &nntp::client::parse_newsrc_marks(&args.connection.news_groups)
+                .into_iter()
+                .filter(|(group, _)| groups.iter().any(|g| g.eq_ignore_ascii_case(group)))
+                .collect::<Vec<_>>(),
+        );
         connection.client_key_pem = models::SecretString::default();
         let stored_password = (!password.is_empty()).then(|| password.clone());
         if stored_password.is_some() {
@@ -1782,6 +1840,15 @@ impl Core {
     }
 
     pub async fn add_account_password(&self, args: AddPasswordAccountArgs) -> Result<Account> {
+        if args.mail_protocol == MailProtocol::ActiveSync {
+            let mut args = args;
+            args.password = normalize_account_password(args.password);
+            return self
+                .add_activesync_account(activesync::AddActiveSyncAccountArgs::from_password_args(
+                    &args,
+                ))
+                .await;
+        }
         if args.mail_protocol == MailProtocol::Local {
             return self.add_local_account(args).await;
         }
@@ -3119,7 +3186,7 @@ impl Core {
     }
 
     /// For the status line "Offline · N changes waiting": whether any
-    /// Microsoft 365 account is offline (by choice, or because its last sync
+    /// Microsoft 365 or ActiveSync account is offline (by choice, or because its last sync
     /// could not connect) and how many local changes wait to be sent.
     pub async fn offline_status(&self) -> Result<(bool, usize)> {
         let switched = self.get_settings().await?.work_offline;
@@ -3138,11 +3205,14 @@ impl Core {
                     let Ok(value) = serde_json::from_str::<serde_json::Value>(&json) else {
                         continue;
                     };
-                    let exchange = &value["connection"]["exchange"];
-                    if exchange["enabled"].as_bool() == Some(true) {
-                        any = true;
-                        offline |= exchange["workOffline"].as_bool() == Some(true)
-                            || state.as_deref() == Some("offline");
+                    // Microsoft 365 and ActiveSync accounts work offline.
+                    for kind in ["exchange", "activesync"] {
+                        let account = &value["connection"][kind];
+                        if account["enabled"].as_bool() == Some(true) {
+                            any = true;
+                            offline |= account["workOffline"].as_bool() == Some(true)
+                                || state.as_deref() == Some("offline");
+                        }
                     }
                 }
                 Ok((offline, any))
@@ -3228,6 +3298,51 @@ impl Core {
         self.calendar_db
             .read(move |conn| repo::caldav::list_calendars(conn, Some(account_id)))
             .await
+    }
+
+    /// Give an ActiveSync account its calendar link (and, with `spawn`, start
+    /// the calendar task). Does nothing for an account that has one.
+    pub(crate) async fn activesync_enable_calendar(
+        &self,
+        account_id: i64,
+        spawn: bool,
+    ) -> Result<()> {
+        let config = self
+            .db
+            .read(move |conn| repo::accounts::get_config(conn, account_id))
+            .await?
+            .ok_or_else(|| CoreError::NotFound("account".into()))?;
+        if config.mail_protocol != MailProtocol::ActiveSync {
+            return Ok(());
+        }
+        let endpoint = config.settings.connection.activesync.endpoint()?;
+        let created =
+            activesync::calendar::enable(&self.calendar_db, account_id, endpoint.as_str()).await?;
+        if created && spawn {
+            self.spawn_cal_task(account_id).await;
+            self.nudge_cal(Some(account_id)).await;
+        }
+        Ok(())
+    }
+
+    /// Answer a meeting request of an ActiveSync calendar; the server tells
+    /// the organizer.
+    async fn activesync_respond_to_event(
+        &self,
+        event_id: i64,
+        answer: activesync::calendar::MeetingAnswer,
+    ) -> Result<()> {
+        let account_id = self.calendar_event_account(event_id).await?;
+        activesync::calendar::respond(
+            &self.calendar_db,
+            &self.db,
+            self.credentials.clone(),
+            event_id,
+            answer,
+        )
+        .await?;
+        self.bus.emit(CoreEvent::CalendarUpdated { account_id });
+        Ok(())
     }
 
     /// Answer a meeting invitation of a Microsoft 365 calendar (the
@@ -4369,6 +4484,96 @@ impl Core {
             .await
     }
 
+    /// One page of the message timeline: `list_threads` for mail lists that
+    /// show each message on its own instead of grouping conversations (see
+    /// [`MailGrouping`]). Same scopes, newest first.
+    pub async fn list_messages(
+        &self,
+        view: View,
+        split_id: Option<i64>,
+        account_id: Option<i64>,
+        label_id: Option<i64>,
+        folder_id: Option<i64>,
+        page: impl Into<MessagePageRequest>,
+    ) -> Result<MessagePage> {
+        let MessagePageRequest { cursor, limit } = page.into();
+        let tab = self.tab_filter(split_id, label_id).await?;
+        self.db
+            .read(move |conn| {
+                repo::threads::list_messages(
+                    conn,
+                    &repo::threads::ListArgs {
+                        view,
+                        tab,
+                        account_id,
+                        folder_id,
+                        cursor: None,
+                        limit: limit.clamp(1, 200),
+                    },
+                    cursor,
+                )
+            })
+            .await
+    }
+
+    /// The inbox tab or label a list is narrowed to. A category label filters
+    /// to its single resolved tab; a manual label is a cross-cutting filter.
+    /// Split conventions: -1 = Important, -2 = Other, positive ids = custom
+    /// split tabs.
+    async fn tab_filter(
+        &self,
+        split_id: Option<i64>,
+        label_id: Option<i64>,
+    ) -> Result<Option<repo::threads::TabFilter>> {
+        use repo::threads::TabFilter;
+        if let Some(lid) = label_id {
+            let is_auto = self
+                .db
+                .read(move |conn| Ok(repo::labels::get(conn, lid)?.map(|l| l.is_auto)))
+                .await?
+                .unwrap_or(false);
+            return Ok(Some(if is_auto {
+                TabFilter::AutoLabel(lid)
+            } else {
+                TabFilter::ManualLabel(lid)
+            }));
+        }
+        Ok(match split_id {
+            Some(-1) => Some(TabFilter::Important),
+            Some(-2) => Some(TabFilter::Other),
+            Some(id) if id > 0 => Some(TabFilter::Split(id)),
+            _ => None,
+        })
+    }
+
+    /// Exact number of messages a message list holds, as
+    /// [`Core::count_threads`] counts conversations.
+    pub async fn count_messages(
+        &self,
+        view: View,
+        split_id: Option<i64>,
+        account_id: Option<i64>,
+        label_id: Option<i64>,
+        folder_id: Option<i64>,
+    ) -> Result<usize> {
+        let tab = self.tab_filter(split_id, label_id).await?;
+        self.db
+            .read(move |conn| {
+                repo::threads::count_messages(
+                    conn,
+                    &repo::threads::ListArgs {
+                        view,
+                        tab,
+                        account_id,
+                        folder_id,
+                        cursor: None,
+                        limit: 1,
+                    },
+                )
+            })
+            .await
+    }
+
     /// Exact count for the standard mailbox/folder scopes used by native
     /// shells. This shares the list query's predicates but executes one scalar
     /// SQL query instead of fetching every summary through cursor pagination.
@@ -4725,6 +4930,16 @@ impl Core {
         let raw = crate::mail_security::Gpg::default()
             .protect(&raw, &cfg.settings.security, &cfg.email, out.to)
             .await?;
+        self.send_raw_for(&cfg, to, &raw).await
+    }
+
+    /// Send one finished message from an account straight over SMTP.
+    pub(crate) async fn send_raw_for(
+        &self,
+        cfg: &AccountConfig,
+        to: &str,
+        raw: &[u8],
+    ) -> Result<()> {
         let auth = match cfg.auth_kind {
             AuthKind::Password => crate::smtp::SmtpAuth::Password(
                 secrets::load_smtp_password_async(self.credentials.clone(), cfg.id).await?,
@@ -4733,8 +4948,8 @@ impl Core {
                 self.tokens.access_token(cfg.id, cfg.provider).await?,
             ),
         };
-        let cfg = secrets::hydrate_account(&self.credentials, &cfg).await;
-        crate::smtp::send_raw(&cfg, &auth, &cfg.email, &[to.to_string()], &raw).await
+        let cfg = secrets::hydrate_account(&self.credentials, cfg).await;
+        crate::smtp::send_raw(&cfg, &auth, &cfg.email, &[to.to_string()], raw).await
     }
 
     /// Rewrite `src="cid:…"` references in a message body to `data:` URIs built
@@ -5432,15 +5647,56 @@ impl Core {
     }
 
     pub async fn perform_action(&self, args: PerformActionArgs) -> Result<ActionResult> {
+        let scopes = args.thread_ids.iter().map(|id| (*id, None)).collect();
+        self.perform_scoped_action(args.kind, scopes, args.params)
+            .await
+    }
+
+    /// Act on single messages, as a list without conversations shows them
+    /// (see [`MailGrouping`]): only these messages change, not the rest of
+    /// their conversations. Snoozing belongs to the conversation, so it still
+    /// applies to the whole one.
+    pub async fn perform_message_action(
+        &self,
+        kind: ActionKind,
+        message_ids: Vec<i64>,
+        params: Option<ActionParams>,
+    ) -> Result<ActionResult> {
+        let scopes = self
+            .db
+            .read(move |conn| repo::messages::ids_by_thread(conn, &message_ids))
+            .await?
+            .into_iter()
+            .map(|(thread_id, messages)| (thread_id, Some(messages)))
+            .collect();
+        self.perform_scoped_action(kind, scopes, params).await
+    }
+
+    /// Each conversation changes in its own transaction; `Some(messages)`
+    /// limits the change to those messages of it.
+    async fn perform_scoped_action(
+        &self,
+        kind: ActionKind,
+        scopes: Vec<(i64, Option<Vec<i64>>)>,
+        params: Option<ActionParams>,
+    ) -> Result<ActionResult> {
         let mut action_ids: Vec<i64> = Vec::new();
         let mut touched_accounts: Vec<i64> = Vec::new();
+        let thread_ids: Vec<i64> = scopes.iter().map(|(id, _)| *id).collect();
 
-        for thread_id in args.thread_ids.clone() {
-            let kind = args.kind;
-            let params = args.params.clone();
+        for (thread_id, only) in scopes {
+            let params = params.clone();
             let ids = self
                 .db
-                .write(move |conn| apply_thread_action(conn, thread_id, kind, params.as_ref()))
+                .write(move |conn| {
+                    apply_thread_action_only(
+                        conn,
+                        thread_id,
+                        only.as_deref(),
+                        kind,
+                        params.as_ref(),
+                    )
+                })
                 .await?;
             for (aid, account_id) in ids {
                 action_ids.push(aid);
@@ -5450,9 +5706,7 @@ impl Core {
             }
         }
 
-        self.bus.emit(CoreEvent::MailUpdated {
-            thread_ids: args.thread_ids.clone(),
-        });
+        self.bus.emit(CoreEvent::MailUpdated { thread_ids });
         for acc in touched_accounts {
             self.nudge(Some(acc), || SyncCmd::RunActions).await;
         }
@@ -5514,6 +5768,27 @@ impl Core {
         Ok(ActionResult {
             action_ids: queued.into_iter().map(|(id, _)| id).collect(),
         })
+    }
+
+    /// Mark every unread message in one folder as read, through the same
+    /// queued action as marking a single thread, so the server follows. Returns
+    /// how many threads were changed.
+    pub async fn mark_folder_read(&self, folder_id: i64) -> Result<usize> {
+        let thread_ids = self
+            .db
+            .read(move |conn| repo::threads::unread_thread_ids_in_folder(conn, folder_id))
+            .await?;
+        if thread_ids.is_empty() {
+            return Ok(0);
+        }
+        let count = thread_ids.len();
+        self.perform_action(PerformActionArgs {
+            kind: ActionKind::MarkRead,
+            thread_ids,
+            params: None,
+        })
+        .await?;
+        Ok(count)
     }
 
     pub async fn undo_last(&self) -> Result<bool> {
@@ -5884,6 +6159,7 @@ impl Core {
                             is_draft: true,
                             is_outgoing: true,
                             is_automated: false,
+                            importance: 0,
                             has_attachments: false,
                             size: None,
                             snippet: crate::mime::make_snippet(&args.body_text),
@@ -5951,10 +6227,20 @@ impl Core {
                 repo::search::index_message(&tx, draft_id)?;
                 let account_config = repo::accounts::get_config(&tx, args.account_id)?.ok_or_else(|| CoreError::NotFound("account".into()))?;
                 let is_exchange = account_config.mail_protocol == MailProtocol::Exchange;
+                // Only ActiveSync 16.0 and later can store a draft on the server.
+                let is_activesync_drafts = account_config.mail_protocol == MailProtocol::ActiveSync
+                    && tx
+                        .query_row(
+                            "SELECT protocol_version FROM activesync_state WHERE account_id = ?1",
+                            rusqlite::params![args.account_id],
+                            |r| r.get::<_, String>(0),
+                        )
+                        .optional()?
+                        .is_some_and(|version| version.starts_with("16."));
                 let security = account_config.settings.security;
                 // Protected drafts stay local until explicit Send. Even incomplete
                 // recipient lists must never cause a plaintext server upload.
-                let sync_remote_account = if !security.enabled() && (provider == "gmail" || mail_protocol == "jmap" || is_exchange) {
+                let sync_remote_account = if !security.enabled() && (provider == "gmail" || mail_protocol == "jmap" || is_exchange || is_activesync_drafts) {
                     tx.execute(
                         "UPDATE pending_actions SET state='cancelled',finished_at=?2
                          WHERE message_id=?1 AND kind='save_draft' AND state='pending'",
@@ -6005,6 +6291,32 @@ impl Core {
     /// Load the complete editable state for a saved draft. Message detail omits
     /// Bcc and app-managed attachment paths, so reopening from the rendered
     /// message alone would silently lose both on the next save.
+    /// Keep the importance the writer chose with the draft, so it is still
+    /// there when the draft is reopened (0 normal, 1 high, 2 low). Only a draft
+    /// takes it: mail received with a marking is left as it was.
+    pub async fn set_draft_importance(
+        &self,
+        draft_id: i64,
+        importance: mime::MailImportance,
+    ) -> Result<()> {
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE messages SET importance = ?2 WHERE id = ?1 AND is_draft = 1",
+                    rusqlite::params![draft_id, importance.code()],
+                )?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// The importance saved with a draft; normal when there is none.
+    pub async fn draft_importance(&self, draft_id: i64) -> Result<mime::MailImportance> {
+        self.db
+            .read(move |conn| repo::messages::draft_importance(conn, draft_id))
+            .await
+    }
+
     pub async fn get_draft(&self, draft_id: i64) -> Result<SaveDraftArgs> {
         let (mut draft, remote_attachments) = self
             .db
@@ -6159,7 +6471,45 @@ impl Core {
                 let mut staged_paths = Vec::new();
                 let is_exchange = repo::accounts::get_config(conn, row.0)?
                     .is_some_and(|config| config.mail_protocol == MailProtocol::Exchange);
-                if is_exchange {
+                let is_activesync = repo::accounts::get_config(conn, row.0)?
+                    .is_some_and(|config| config.mail_protocol == MailProtocol::ActiveSync);
+                if is_activesync {
+                    // Stop queued saves, then delete the server copy (if one
+                    // was ever pushed) with an action that outlives the row.
+                    conn.execute(
+                        "UPDATE pending_actions SET state='cancelled',finished_at=?2
+                         WHERE message_id=?1 AND kind='save_draft'
+                           AND state IN ('pending','inflight')",
+                        rusqlite::params![draft_id, now_ms()],
+                    )?;
+                    let remote: Option<(String, String)> = conn
+                        .query_row(
+                            "SELECT am.server_id, fm.server_id FROM activesync_messages am
+                             JOIN activesync_folder_map fm
+                               ON fm.account_id = am.account_id AND fm.folder_id = am.folder_id
+                             WHERE am.account_id = ?1 AND am.message_id = ?2",
+                            rusqlite::params![row.0, draft_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    if let Some((server_id, folder_server_id)) = remote {
+                        repo::actions::enqueue(
+                            conn,
+                            row.0,
+                            "delete_draft",
+                            None,
+                            row.1,
+                            &serde_json::json!({
+                                "serverId": server_id,
+                                "folderServerId": folder_server_id,
+                            }),
+                            None,
+                        )?;
+                        nudge_account = Some(row.0);
+                    }
+                    staged_paths = repo::messages::take_draft_attachment_paths(conn, draft_id)?;
+                    repo::messages::delete(conn, draft_id)?;
+                } else if is_exchange {
                     // Stop queued saves, then delete the server copy (if one
                     // was ever pushed) with an action that outlives the row.
                     conn.execute(
@@ -6286,6 +6636,17 @@ impl Core {
     }
 
     pub async fn queue_send(&self, args: QueueSendArgs) -> Result<QueueSendResult> {
+        self.queue_send_with_importance(args, mime::MailImportance::Normal)
+            .await
+    }
+
+    /// Like [`Core::queue_send`], with the importance the sender chose; it is
+    /// kept on the queued send so a scheduled message still carries it.
+    pub async fn queue_send_with_importance(
+        &self,
+        args: QueueSendArgs,
+        importance: mime::MailImportance,
+    ) -> Result<QueueSendResult> {
         let draft_id = args.draft_id;
         let (policy, sender, recipients, parent_path, inline_notes) = self
             .db
@@ -6415,7 +6776,19 @@ impl Core {
                      WHERE message_id = ?1 AND kind = 'save_draft' AND state = 'pending'",
                     rusqlite::params![draft_id, now_ms()],
                 )?;
-                let payload = serde_json::json!({ "draftId": draft_id, "mailSecurity": policy });
+                // The backends that send from their own copy of the draft read
+                // the importance from the draft row.
+                conn.execute(
+                    "UPDATE messages SET importance = ?2 WHERE id = ?1 AND is_draft = 1",
+                    rusqlite::params![draft_id, importance.code()],
+                )?;
+                let mut payload =
+                    serde_json::json!({ "draftId": draft_id, "mailSecurity": policy });
+                match importance {
+                    mime::MailImportance::High => payload["importance"] = "high".into(),
+                    mime::MailImportance::Low => payload["importance"] = "low".into(),
+                    mime::MailImportance::Normal => {}
+                }
                 let aid = repo::actions::enqueue(
                     conn,
                     row.account_id,
@@ -6575,6 +6948,8 @@ impl Core {
         tokio::fs::create_dir_all(&dir).await?;
         let path = dir.join(&safe_name);
         crate::file_io::write_atomic(&path, &bytes, "attachment cache").await?;
+        // What the system opens from here carries the "from the internet" mark.
+        downloaded_mark::mark_downloaded_logged(&path);
 
         let path_str = path.to_string_lossy().to_string();
         let p = path_str.clone();
@@ -6599,6 +6974,7 @@ impl Core {
     pub async fn save_attachment(&self, attachment_id: i64, dest: String) -> Result<()> {
         let src = self.get_attachment(attachment_id).await?;
         tokio::fs::copy(&src, &dest).await?;
+        downloaded_mark::mark_downloaded_logged(std::path::Path::new(&dest));
         Ok(())
     }
 
@@ -7229,6 +7605,14 @@ impl Core {
         .map(|_| ())
     }
 
+    /// The meeting invitation that came with a message, if there is one that
+    /// is still on (not cancelled), for the reader's Accept / Maybe / Decline.
+    pub async fn invitation_for_message(&self, message_id: i64) -> Result<Option<CalendarEvent>> {
+        self.calendar_db
+            .read(move |conn| repo::calendar::invitation_for_message(conn, message_id))
+            .await
+    }
+
     /// Answer an invite: store our response and email an ICS METHOD:REPLY to
     /// the organizer (the standard-compliant path every calendar understands).
     pub async fn rsvp_event(&self, args: RsvpEventArgs) -> Result<CalendarEvent> {
@@ -7257,6 +7641,30 @@ impl Core {
             .read(move |conn| repo::accounts::get(conn, account_id))
             .await?
             .ok_or_else(|| CoreError::NotFound("account".into()))?;
+
+        // An event of an ActiveSync calendar is answered on the server too.
+        if account.mail_protocol == MailProtocol::ActiveSync {
+            let linked = self
+                .calendar_db
+                .read(move |conn| {
+                    Ok(repo::calendar::sync_row_for(conn, event_id)?
+                        .is_some_and(|row| row.caldav_href.is_some()))
+                })
+                .await?;
+            if linked {
+                let answer = match partstat {
+                    "ACCEPTED" => activesync::calendar::MeetingAnswer::Accept,
+                    "TENTATIVE" => activesync::calendar::MeetingAnswer::Tentative,
+                    _ => activesync::calendar::MeetingAnswer::Decline,
+                };
+                self.activesync_respond_to_event(event_id, answer).await?;
+                return self
+                    .calendar_db
+                    .read(move |conn| repo::calendar::get(conn, event_id))
+                    .await?
+                    .ok_or_else(|| CoreError::NotFound("event".into()));
+            }
+        }
 
         // An event of a Microsoft 365 calendar is answered on the server,
         // which tells the organizer itself.
@@ -8192,8 +8600,8 @@ impl Core {
         Ok(())
     }
 
-    /// The account's events go to a Microsoft 365 calendar, which mails the
-    /// invitations itself.
+    /// The account's events go to a Microsoft 365 or ActiveSync calendar,
+    /// whose server mails the invitations itself.
     async fn microsoft_sends_invitations(&self, account_id: i64) -> bool {
         if account_id == 0 {
             return false;
@@ -8203,7 +8611,10 @@ impl Core {
             .await
             .ok()
             .flatten()
-            .is_some_and(|config| config.kind == "exchange" && config.enabled)
+            .is_some_and(|config| {
+                (config.kind == "exchange" || config.kind == activesync::calendar::KIND)
+                    && config.enabled
+            })
     }
 
     /// Draft + queue an email carrying an ICS part, through the normal send
@@ -8502,6 +8913,23 @@ impl Core {
         ai::chat(&cfg, ai::proofread_prompt(&body)).await
     }
 
+    /// Translate the text of a message (or a selection of it) into
+    /// `target_language`, with the AI endpoint the user set up. Nothing is
+    /// sent until this is called. Returns the translation, with a note when
+    /// the text was too long and was cut.
+    pub async fn ai_translate(&self, text: String, target_language: String) -> Result<String> {
+        let (text, cut) = ai::translatable_text(&text);
+        if text.trim().is_empty() {
+            return Err(CoreError::Other("there is no text to translate".into()));
+        }
+        let cfg = self.ai_config(Scenario::Summarize).await?;
+        let mut out = ai::chat(&cfg, ai::translate_prompt(&text, &target_language)).await?;
+        if cut {
+            out.push_str("\n\n[The rest of the message was not translated: it is too long.]");
+        }
+        Ok(out)
+    }
+
     /// Generate a clean email signature for an account from its name and
     /// address. Returns plain text with line breaks for the caller to render.
     pub async fn ai_signature(&self, name: String, email: String) -> Result<String> {
@@ -8657,6 +9085,25 @@ impl Core {
         let limit = limit.clamp(1, 100);
         self.db
             .read(move |conn| repo::search::chronological_page(conn, &parsed, cursor, limit))
+            .await
+    }
+
+    /// [`Core::search_chronological_page`] for a list that shows each message
+    /// on its own (see [`MailGrouping`]).
+    pub async fn search_chronological_messages(
+        &self,
+        query: String,
+        account_id: Option<i64>,
+        cursor: Option<models::MessageSearchCursor>,
+        limit: i64,
+    ) -> Result<models::MessageSearchPage> {
+        let mut parsed = search::parse(&query);
+        parsed.account_id = account_id;
+        let limit = limit.clamp(1, 100);
+        self.db
+            .read(move |conn| {
+                repo::search::chronological_message_page(conn, &parsed, cursor, limit)
+            })
             .await
     }
 
@@ -9647,8 +10094,18 @@ impl Core {
 
     /// Native sidebar badges for all accounts, computed in one grouped query.
     pub async fn mailbox_badge_counts(&self) -> Result<Vec<MailboxBadgeCounts>> {
+        self.mailbox_badge_counts_for(MailGrouping::Conversations)
+            .await
+    }
+
+    /// The sidebar badges, counting unread conversations or unread messages
+    /// to match what the list shows.
+    pub async fn mailbox_badge_counts_for(
+        &self,
+        grouping: MailGrouping,
+    ) -> Result<Vec<MailboxBadgeCounts>> {
         self.db
-            .read(|conn| repo::counts::mailbox_badge_counts(conn))
+            .read(move |conn| repo::counts::mailbox_badge_counts_for(conn, grouping))
             .await
     }
 
@@ -10213,24 +10670,237 @@ fn ext_for_mime(mime: &str) -> Option<&'static str> {
     )
 }
 
+/// Reduce a sender-supplied attachment name to a single, inert file name that is
+/// safe to `join` onto a directory on every platform. The result holds no path
+/// separator, drive prefix, or other character an OS reads as path structure, so
+/// `dir.join(safe_filename(name))` can only ever name a file directly inside
+/// `dir`.
+///
+/// Windows rules are applied on every platform because the attachment cache is
+/// shared across them. In particular `:` must go: on Windows `dir.join("C:x")`
+/// drops `dir` and resolves against drive C, which would let a sender-chosen
+/// name escape the cache. The reserved device names (`CON`, `NUL`, `COM1`, ...)
+/// cannot be opened as files on Windows either, so they are defused too.
+/// Stripping all of this unconditionally keeps one portable cache layout.
 fn safe_filename(name: &str) -> String {
+    // Bidirectional controls would make a saved file read as another name.
+    let name = crate::mime::without_bidi_controls(name);
     let cleaned: String = name
         .chars()
         .map(|c| {
-            if c == '/' || c == '\\' || c == '\0' || c.is_control() {
+            // `/ \`: path separators. `:`: Windows drive and NTFS stream prefix.
+            // `< > " | ? *`: Windows wildcard/redirect characters. `\0` and the
+            // other control characters: rejected by filesystems and unsafe to
+            // echo into logs or the UI.
+            if matches!(
+                c,
+                '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*' | '\0'
+            ) || c.is_control()
+            {
                 '_'
             } else {
                 c
             }
         })
         .collect();
-    let trimmed = cleaned.trim_matches(['.', ' ']);
-    let base = if trimmed.is_empty() {
-        "attachment"
+    let base = trim_filename_edges(&cleaned);
+    // Truncating can re-expose a trailing dot or space, so normalize once more.
+    let base = trim_filename_edges(&truncate_filename(&base, MAX_FILENAME_BYTES));
+    // Windows refuses to open a reserved device name as a file even with an
+    // extension (`NUL`, `NUL.png`, ...); prefix it so it is an ordinary name.
+    if is_reserved_device_name(&base) {
+        format!("_{base}")
     } else {
-        trimmed
+        base
+    }
+}
+
+/// Longest cached attachment name, in bytes. File systems allow 255 bytes per
+/// name (ext4, APFS) or 255 UTF-16 code units (NTFS), and a UTF-8 byte count is
+/// never smaller than the UTF-16 length. The cap leaves room for the 26 bytes
+/// `write_atomic`'s temporary file adds, the `_` a reserved name gains, and the
+/// extension of up to five bytes `get_attachment` may append.
+const MAX_FILENAME_BYTES: usize = 200;
+
+/// Shorten `name` to at most `max` bytes on a character boundary, keeping an
+/// extension of up to 16 bytes so the file still opens in the right app.
+fn truncate_filename(name: &str, max: usize) -> String {
+    if name.len() <= max {
+        return name.to_owned();
+    }
+    match name.rfind('.') {
+        Some(dot) if name.len() - dot <= 16 => {
+            let (stem, extension) = name.split_at(dot);
+            let stem = &stem[..stem.floor_char_boundary(max - extension.len())];
+            format!("{stem}{extension}")
+        }
+        _ => name[..name.floor_char_boundary(max)].to_owned(),
+    }
+}
+
+/// Trim the leading and trailing dots and spaces Windows silently drops from a
+/// file name, falling back to a fixed name when nothing usable is left.
+fn trim_filename_edges(name: &str) -> String {
+    let trimmed = name.trim_matches(['.', ' ']);
+    if trimmed.is_empty() {
+        "attachment".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Whether `name`'s stem is a Windows reserved device name. Microsoft reserves
+/// `CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9` and `LPT1`-`LPT9`, including the
+/// superscript forms `COM¹`-`COM³` and `LPT¹`-`LPT³`, in every directory and
+/// regardless of extension (`NUL.tar.gz` is `NUL`), so only the part before the
+/// first dot is examined. Like CPython's `ntpath.isreserved`, the console names
+/// `CONIN$` and `CONOUT$` are treated as reserved too, out of caution.
+fn is_reserved_device_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) {
+        return true;
+    }
+    let Some(port) = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+    else {
+        return false;
     };
-    base.chars().take(200).collect()
+    let mut digits = port.chars();
+    matches!(
+        (digits.next(), digits.next()),
+        (Some('1'..='9' | '¹' | '²' | '³'), None)
+    )
+}
+
+#[cfg(test)]
+mod safe_filename_tests {
+    use super::{is_reserved_device_name, safe_filename};
+
+    #[test]
+    fn strips_characters_an_os_reads_as_path_structure() {
+        // A drive-prefixed name must not keep the `:` that lets
+        // `dir.join(name)` resolve against another drive on Windows.
+        assert_eq!(safe_filename("C:pdfium.dll"), "C_pdfium.dll");
+        for name in [
+            "a/b", "a\\b", "a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b",
+        ] {
+            let safe = safe_filename(name);
+            assert!(
+                !safe.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*']),
+                "{name} -> {safe} still holds a reserved character",
+            );
+        }
+    }
+
+    #[test]
+    fn output_is_always_one_component_inside_the_target_dir() {
+        // Whatever the input, joining the result onto a directory names a file
+        // directly inside it; it can never climb out.
+        let dir = std::path::Path::new("/cache/7");
+        for name in [
+            "C:pdfium.dll",
+            "..",
+            "../../etc/passwd",
+            "..\\..\\windows\\system32\\x.dll",
+            "/etc/passwd",
+            "\\\\server\\share\\x",
+            "nested/name",
+        ] {
+            let joined = dir.join(safe_filename(name));
+            assert_eq!(
+                joined.parent(),
+                Some(dir),
+                "{name} escaped its directory as {joined:?}",
+            );
+        }
+    }
+
+    #[test]
+    fn defuses_windows_reserved_device_names() {
+        for name in [
+            "CON",
+            "nul",
+            "NUL.png",
+            "NUL .txt",
+            "CoM1",
+            "LPT9.tar.gz",
+            "COM¹",
+            "lpt³.txt",
+            "CONIN$",
+            "conout$.log",
+        ] {
+            assert!(is_reserved_device_name(name), "{name} should be reserved");
+        }
+        for name in [
+            "COM0",
+            "COM10",
+            "COM",
+            "COM1x",
+            "CONSOLE",
+            "LPT",
+            "report.pdf",
+        ] {
+            assert!(
+                !is_reserved_device_name(name),
+                "{name} should not be reserved",
+            );
+        }
+        assert_eq!(safe_filename("NUL.png"), "_NUL.png");
+        assert_eq!(safe_filename("con"), "_con");
+        assert_eq!(safe_filename("COM¹.txt"), "_COM¹.txt");
+    }
+
+    #[test]
+    fn trims_edges_and_replaces_control_characters() {
+        assert_eq!(safe_filename("  report.pdf  "), "report.pdf");
+        assert_eq!(safe_filename("evil.exe."), "evil.exe");
+        assert_eq!(safe_filename("a\u{7}b"), "a_b");
+        assert_eq!(safe_filename("a\u{0}b"), "a_b");
+    }
+
+    #[test]
+    fn strips_bidirectional_controls() {
+        assert_eq!(safe_filename("invoice_\u{202E}fdp.exe"), "invoice_fdp.exe");
+        assert_eq!(safe_filename("\u{2067}report\u{2069}.pdf"), "report.pdf");
+    }
+
+    #[test]
+    fn empty_or_fully_trimmed_names_fall_back() {
+        for name in ["", "   ", "..."] {
+            assert_eq!(safe_filename(name), "attachment", "{name:?}");
+        }
+    }
+
+    #[test]
+    fn caps_length_without_leaving_a_trailing_dot() {
+        let safe = safe_filename(&"a.".repeat(300));
+        assert!(safe.len() <= 200);
+        assert!(!safe.ends_with('.'));
+        assert!(!safe.ends_with(' '));
+    }
+
+    #[test]
+    fn long_names_fit_file_system_limits_and_keep_their_extension() {
+        let ascii = safe_filename(&format!("{}.pdf", "a".repeat(300)));
+        assert!(ascii.len() <= 200 && ascii.ends_with(".pdf"), "{ascii}");
+        // Non-Latin names pass the 255-byte limit long before 200 characters.
+        let cjk = safe_filename(&format!("{}.pdf", "資料".repeat(100)));
+        assert!(cjk.len() <= 200 && cjk.ends_with(".pdf"), "{cjk}");
+        let accented = safe_filename(&"é".repeat(300));
+        assert!(accented.len() <= 200, "{accented}");
+        // A long tail after the last dot is not an extension worth keeping.
+        let tail = safe_filename(&format!("a.{}", "b".repeat(300)));
+        assert!(tail.len() <= 200 && tail.starts_with("a."), "{tail}");
+    }
 }
 
 /// Copy a composer-picked file into the app-managed draft-attachment staging
@@ -10373,9 +11043,23 @@ fn valid_automation_route(conn: &rusqlite::Connection, target: &str) -> Result<b
 
 /// Optimistic local mutation + enqueue, in one transaction.
 /// Returns (action_id, account_id) pairs.
+#[cfg(test)]
 fn apply_thread_action(
     conn: &mut rusqlite::Connection,
     thread_id: i64,
+    kind: ActionKind,
+    params: Option<&ActionParams>,
+) -> Result<Vec<(i64, i64)>> {
+    apply_thread_action_only(conn, thread_id, None, kind, params)
+}
+
+/// [`apply_thread_action`] limited to `only` messages of the conversation
+/// when given. Actions queued for such messages are marked `messageOnly`, so
+/// a provider that acts on whole conversations (Gmail) acts on the message.
+fn apply_thread_action_only(
+    conn: &mut rusqlite::Connection,
+    thread_id: i64,
+    only: Option<&[i64]>,
     kind: ActionKind,
     params: Option<&ActionParams>,
 ) -> Result<Vec<(i64, i64)>> {
@@ -10395,17 +11079,19 @@ fn apply_thread_action(
     // Most thread actions intentionally ignore drafts. Archive and Trash are
     // exceptions: users can file or discard a draft from the Drafts view, and
     // excluding it here made the optimistic removal snap back on reconciliation.
-    let include_drafts = matches!(
-        kind,
-        ActionKind::Archive | ActionKind::Trash | ActionKind::DeletePermanently
-    );
+    // A draft chosen on its own is acted on like any other message.
+    let include_drafts = only.is_some()
+        || matches!(
+            kind,
+            ActionKind::Archive | ActionKind::Trash | ActionKind::DeletePermanently
+        );
     let mut stmt = tx.prepare(
         "SELECT m.id, m.folder_id, m.uid, m.is_read, m.is_starred, COALESCE(f.role,'')
          FROM messages m LEFT JOIN folders f ON f.id = m.folder_id
          WHERE m.thread_id = ?1 AND (m.is_draft = 0 OR ?2 = 1)",
     )?;
     #[allow(clippy::type_complexity)]
-    let msgs: Vec<(i64, Option<i64>, Option<i64>, bool, bool, String)> = stmt
+    let mut msgs: Vec<(i64, Option<i64>, Option<i64>, bool, bool, String)> = stmt
         .query_map(rusqlite::params![thread_id, include_drafts as i64], |r| {
             Ok((
                 r.get(0)?,
@@ -10418,6 +11104,17 @@ fn apply_thread_action(
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     drop(stmt);
+    if let Some(only) = only {
+        msgs.retain(|message| only.contains(&message.0));
+    }
+    let message_only = only.is_some();
+    // Marks a payload for the provider when only some messages change.
+    let scoped = |mut payload: serde_json::Value| {
+        if message_only {
+            payload["messageOnly"] = serde_json::Value::Bool(true);
+        }
+        payload
+    };
 
     fn folder_of(tx: &rusqlite::Transaction, account_id: i64, role: &str) -> Result<Option<i64>> {
         Ok(repo::folders::by_role(tx, account_id, role)?.map(|f| f.id))
@@ -10434,12 +11131,16 @@ fn apply_thread_action(
         target: i64,
         kind_str: &str,
         multi_mailbox: bool,
+        message_only: bool,
     ) -> Result<i64> {
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "srcFolderId": src_folder,
             "srcUid": src_uid,
             "targetFolderId": target,
         });
+        if message_only {
+            payload["messageOnly"] = serde_json::Value::Bool(true);
+        }
         repo::messages::set_uid_and_folder(tx, msg_id, target, None)?;
         if multi_mailbox {
             if let Some(src_folder) = src_folder {
@@ -10496,7 +11197,7 @@ fn apply_thread_action(
                     kind.as_str(),
                     Some(*id),
                     Some(thread_id),
-                    &serde_json::json!({"folderId": f, "uid": u}),
+                    &scoped(serde_json::json!({"folderId": f, "uid": u})),
                     None,
                 )?;
                 out.push((aid, account_id));
@@ -10507,7 +11208,7 @@ fn apply_thread_action(
             for (id, _f, _u, is_read, _s, _role) in &msgs {
                 if *is_read != target_read {
                     repo::messages::set_read(&tx, *id, target_read)?;
-                    let payload = serde_json::json!({});
+                    let payload = scoped(serde_json::json!({}));
                     let aid = repo::actions::enqueue(
                         &tx,
                         account_id,
@@ -10536,7 +11237,7 @@ fn apply_thread_action(
                     "star",
                     Some(*id),
                     Some(thread_id),
-                    &serde_json::json!({}),
+                    &scoped(serde_json::json!({})),
                     None,
                 )?;
                 out.push((aid, account_id));
@@ -10552,7 +11253,7 @@ fn apply_thread_action(
                         "unstar",
                         Some(*id),
                         Some(thread_id),
-                        &serde_json::json!({}),
+                        &scoped(serde_json::json!({})),
                         None,
                     )?;
                     out.push((aid, account_id));
@@ -10589,12 +11290,16 @@ fn apply_thread_action(
                         target,
                         kind_str,
                         multi_mailbox,
+                        message_only,
                     )?;
                     out.push((aid, account_id));
                 }
             }
-            // Archiving also clears snooze.
-            repo::snoozes::clear(&tx, thread_id)?;
+            // Archiving a whole conversation also clears its snooze; snoozing
+            // belongs to the conversation, not to one of its messages.
+            if !message_only {
+                repo::snoozes::clear(&tx, thread_id)?;
+            }
         }
         ActionKind::Unarchive | ActionKind::NotSpam => {
             let target = folder_of(&tx, account_id, roles::INBOX)?
@@ -10618,6 +11323,7 @@ fn apply_thread_action(
                         target,
                         kind.as_str(),
                         multi_mailbox,
+                        message_only,
                     )?;
                     out.push((aid, account_id));
                 }
@@ -10646,6 +11352,7 @@ fn apply_thread_action(
                         target,
                         "move",
                         multi_mailbox,
+                        message_only,
                     )?;
                     out.push((aid, account_id));
                 }
@@ -10696,7 +11403,8 @@ fn apply_thread_action(
                 )));
             }
             let add = kind == ActionKind::AddLabel;
-            let payload = serde_json::json!({ "labelId": label_id, "keyword": label.keyword });
+            let payload =
+                scoped(serde_json::json!({ "labelId": label_id, "keyword": label.keyword }));
             for (id, ..) in &msgs {
                 if add {
                     repo::labels::add_to_message(&tx, *id, label_id)?;
@@ -11739,7 +12447,7 @@ mod thread_read_tests {
             })
             .await
             .unwrap();
-        assert_eq!(calendar_contract, (4, 1, false, "ok".to_owned()));
+        assert_eq!(calendar_contract, (5, 1, false, "ok".to_owned()));
     }
 }
 

@@ -7,6 +7,19 @@ import { AdvancedOptions } from "../models.slint";
 import { AppTheme } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
 
+// "Detect settings" in the account form: the host asks the email's own domain
+// for its server settings when the person presses the button.
+export global MailDetectUi {
+    in-out property <bool> busy: false;
+    // What the last attempt found or why not; empty before one.
+    in-out property <string> status: "";
+    callback detect(string);
+    // Texts the host shows in `status` (it cannot translate them itself).
+    out property <string> found-text: @tr("Server settings found and filled in.");
+    out property <string> not-found-text: @tr("This domain publishes no settings we can use. Enter them by hand.");
+    out property <string> invalid-text: @tr("Enter a full email address first.");
+}
+
 // The account form used when connecting and when editing an account. A
 // sidebar (a dropdown in compact windows) groups the options so nothing needs
 // long scrolling; `limited` offers only the groups that can decide whether a
@@ -44,10 +57,14 @@ export component AccountSetupForm inherits Rectangle {
     callback news-group-action(string, string);
 
     in-out property <string> picked: "account";
-    private property <[string]> ids: root.limited
+    private property <[string]> ids: root.activesync
+        ? ["account", "security", "network"]
+        : root.limited
         ? ["account", "security", "sign-in", "network"]
         : ["account", "security", "sign-in", "identity", "folders", "network"];
-    private property <[string]> labels: root.limited
+    private property <[string]> labels: root.activesync
+        ? [@tr("Account"), @tr("Security"), @tr("Network")]
+        : root.limited
         ? [@tr("Account"), @tr("Security"), @tr("Sign-in"), @tr("Network")]
         : [@tr("Account"), @tr("Security"), @tr("Sign-in"), @tr("Identity"), @tr("Folders"), @tr("Network")];
     // JMAP discovers everything itself, so only the account group applies.
@@ -56,8 +73,10 @@ export component AccountSetupForm inherits Rectangle {
     private property <bool> local: root.account-protocol == "local";
     private property <bool> news: root.account-protocol == "news";
     private property <bool> pop3: root.account-protocol == "pop3";
+    private property <bool> activesync: root.account-protocol == "activesync";
     private property <string> section: root.grouped ? root.picked : "account";
-    private property <int> picked-index: root.section == "security" ? 1 : root.section == "sign-in" ? 2
+    private property <int> picked-index: root.activesync ? (root.section == "security" ? 1 : root.section == "network" ? 2 : 0)
+        : root.section == "security" ? 1 : root.section == "sign-in" ? 2
         : root.limited ? (root.section == "network" ? 3 : 0)
         : root.section == "identity" ? 3 : root.section == "folders" ? 4 : root.section == "network" ? 5 : 0;
 
@@ -208,6 +227,7 @@ export component AccountSetupForm inherits Rectangle {
                             Button { horizontal-stretch: 1; height: 40px; text: @tr("News"); enabled: root.enabled; primary: root.news; clicked => { root.account-protocol = "news"; if root.imap-port == "993" || root.imap-port == "995" { root.imap-port = "563"; } } }
                             Button { horizontal-stretch: 1; height: 40px; text: @tr("POP3"); enabled: root.enabled; primary: root.pop3; clicked => { root.account-protocol = "pop3"; if root.imap-port == "993" || root.imap-port == "563" { root.imap-port = "995"; } } }
                             Button { horizontal-stretch: 1; height: 40px; text: @tr("Exchange"); enabled: root.enabled; primary: root.exchange; clicked => { root.account-protocol = "exchange"; } }
+                            Button { horizontal-stretch: 1; height: 40px; text: @tr("ActiveSync"); enabled: root.enabled; primary: root.activesync; clicked => { root.account-protocol = "activesync"; } }
                             }
                         }
                         if root.exchange : ExchangeSetupFields {
@@ -355,9 +375,44 @@ export component AccountSetupForm inherits Rectangle {
                             label-color: root.label-color;
                             edited(value) => { root.jmap-url = value; }
                         }
+                        if root.activesync : FormField {
+                            enabled: root.enabled;
+                            height: root.field-height;
+                            label: @tr("Server address · Optional");
+                            value: root.imap-host;
+                            placeholder: @tr("Discovered from your email domain");
+                            label-color: root.label-color;
+                            edited(value) => { root.imap-host = value; }
+                        }
+                        if root.activesync : Text {
+                            text: @tr("Exchange ActiveSync for on-premises Exchange, Zimbra, Kerio and similar servers. Leave the address blank to look it up from your email domain; the password is sent only to that domain's own servers. For a login with a domain, type DOMAIN\\user as the username.");
+                            color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
+                        }
+                        if root.activesync : Text {
+                            text: @tr("If the server demands a device password, device encryption or a remote wipe, Rustmail refuses to connect and says why.");
+                            color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
+                        }
                         if root.account-protocol == "jmap" : Text {
                             text: @tr("Leave blank to discover /.well-known/jmap from your email domain.");
                             color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
+                        }
+                        if root.account-protocol == "imap" : HorizontalBox {
+                            padding: 0px;
+                            height: 32px;
+                            spacing: 10px;
+                            Button {
+                                width: max(120px, self.content-width + 28px);
+                                height: 32px;
+                                text: MailDetectUi.busy ? @tr("Detecting…") : @tr("Detect settings");
+                                enabled: root.enabled && !MailDetectUi.busy && root.account-email != "";
+                                clicked => { MailDetectUi.detect(root.account-email); }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                text: MailDetectUi.status != "" ? MailDetectUi.status : @tr("Asks your email domain for its server settings.");
+                                color: root.muted-text; font-size: TypeScale.caption; overflow: elide;
+                            }
                         }
                         if root.account-protocol == "imap" : HorizontalBox {
                             padding: 0px;
@@ -384,6 +439,7 @@ export component AccountSetupForm inherits Rectangle {
                         local: root.local;
                         news: root.news;
                         pop3: root.pop3;
+                        activesync: root.activesync;
                         imap-security <=> root.imap-security;
                         smtp-security <=> root.smtp-security;
                         enabled: root.enabled;

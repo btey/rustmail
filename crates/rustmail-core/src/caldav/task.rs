@@ -244,6 +244,16 @@ async fn run_cycle(
             settings.calendar_window_ms(),
         )
         .await
+    } else if cfg.kind == crate::activesync::calendar::KIND {
+        // Exchange ActiveSync: the mail account's own connection.
+        crate::activesync::calendar::sync_account(
+            db,
+            mail_db,
+            bus,
+            credential_store.clone(),
+            account_id,
+        )
+        .await
     } else if cfg.kind == "google" {
         let token = tokens.access_token(account_id, Provider::Gmail).await?;
         if refresh_collections {
@@ -296,7 +306,7 @@ async fn run_cycle(
 
     // The Microsoft 365 cycle keeps its own status: a change the server
     // refused must stay visible, so a finished cycle does not wipe it.
-    let keeps_own_status = cfg.kind == "exchange";
+    let keeps_own_status = cfg.kind == "exchange" || cfg.kind == crate::activesync::calendar::KIND;
     match &result {
         Ok(_) => {
             db.write(move |conn| {

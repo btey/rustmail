@@ -108,6 +108,17 @@ impl Paths {
         self.cache_dir.join("models")
     }
 
+    /// Words the user added to the spelling dictionary, one per line.
+    pub fn personal_dictionary_file(&self) -> PathBuf {
+        self.data_dir.join("personal-dictionary.txt")
+    }
+
+    /// A folder of Hunspell dictionaries (`<language>.dic` and `.aff`) the
+    /// user can fill, searched before the system's.
+    pub fn dictionaries_dir(&self) -> PathBuf {
+        self.data_dir.join("dictionaries")
+    }
+
     pub fn temp_dir(&self) -> PathBuf {
         self.cache_dir.join("tmp")
     }

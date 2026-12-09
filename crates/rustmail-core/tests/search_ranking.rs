@@ -379,3 +379,97 @@ fn from_operator_survives_trailing_comma() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, 10);
 }
+
+#[test]
+fn date_and_size_operators_filter_messages() {
+    let conn = db();
+    let sender = addr("Reports", "reports@example.com");
+    let day = |d: &str| {
+        use chrono::TimeZone;
+        let date = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap();
+        chrono::Local
+            .from_local_datetime(&date.and_hms_opt(12, 0, 0).unwrap())
+            .unwrap()
+            .timestamp_millis()
+    };
+    for (id, d, size) in [
+        (100, "2026-01-10", 1_000_i64),
+        (101, "2026-02-10", 3_000_000),
+        (102, "2026-03-10", 40_000),
+    ] {
+        insert_message(&conn, id, id, "Status update", &sender, day(d));
+        conn.execute(
+            "UPDATE messages SET size=?1 WHERE id=?2",
+            rusqlite::params![size, id],
+        )
+        .unwrap();
+    }
+    // A message with no recorded size.
+    insert_message(&conn, 103, 103, "Status update", &sender, day("2026-02-11"));
+
+    let ids = |query: &str| -> Vec<i64> {
+        let q = search::parse(query);
+        let mut ids: Vec<i64> = repo::search::chronological_page(&conn, &q, None, 25)
+            .unwrap()
+            .threads
+            .iter()
+            .map(|t| t.id)
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(ids("status"), [100, 101, 102, 103]);
+    assert_eq!(ids("status after:2026-02-01"), [101, 102, 103]);
+    assert_eq!(ids("status before:2026-02-11"), [100, 101]);
+    assert_eq!(ids("status after:2026-02-01 before:2026-03-01"), [101, 103]);
+    assert_eq!(ids("status larger:1m"), [101]);
+    assert_eq!(ids("status smaller:50k"), [100, 102]);
+    assert_eq!(ids("status larger:10k smaller:1m"), [102]);
+    // An operator alone is a real search.
+    assert_eq!(ids("larger:1m"), [101]);
+    assert_eq!(ids("before:2026-01-31"), [100]);
+}
+
+#[test]
+fn relative_age_and_read_operators_filter_messages() {
+    let conn = db();
+    let sender = addr("Reports", "reports@example.com");
+    let now = chrono::Utc::now().timestamp_millis();
+    let day = 24 * 3_600_000_i64;
+    for (id, age_days, read) in [(100, 1, 1), (101, 10, 0), (102, 100, 1)] {
+        insert_message(
+            &conn,
+            id,
+            id,
+            "Status update",
+            &sender,
+            now - age_days * day,
+        );
+        conn.execute(
+            "UPDATE messages SET is_read=?1 WHERE id=?2",
+            rusqlite::params![read, id],
+        )
+        .unwrap();
+    }
+    let ids = |query: &str| -> Vec<i64> {
+        let q = search::parse(query);
+        let mut ids: Vec<i64> = repo::search::chronological_page(&conn, &q, None, 25)
+            .unwrap()
+            .threads
+            .iter()
+            .map(|t| t.id)
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(ids("status newer_than:2d"), [100]);
+    assert_eq!(ids("status newer_than:2w"), [100, 101]);
+    assert_eq!(ids("status older_than:1m"), [102]);
+    assert_eq!(ids("status older_than:2d newer_than:3m"), [101]);
+    assert_eq!(ids("status is:read"), [100, 102]);
+    assert_eq!(ids("is:read newer_than:2w"), [100]);
+    conn.execute("UPDATE messages SET importance = 1 WHERE id = 101", [])
+        .unwrap();
+    assert_eq!(ids("status is:important"), [101]);
+    assert_eq!(ids("is:important is:read"), Vec::<i64>::new());
+}

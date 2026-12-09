@@ -12,6 +12,45 @@ use std::{collections::BTreeMap, path::PathBuf, process::Stdio, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 mod smime;
+
+/// Most descriptors GnuPG needs; far more than it uses.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const GNUPG_OPEN_FILES: u64 = 1024;
+
+/// Lowers the child's open-file limit before `gpg`/`gpgsm` start.
+///
+/// When they have to start `gpg-agent`, libgpg-error closes every descriptor
+/// up to the limit one by one. A shell with a limit of a million (the macOS
+/// and many Linux defaults) made that take seconds per start, and minutes
+/// when several ran at once, so the operation hit its timeout although
+/// nothing was wrong. The agent is started from the child, so it inherits
+/// the lower limit too.
+pub(crate) fn limit_open_files(cmd: &mut tokio::process::Command) {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        // SAFETY: the closure only calls getrlimit/setrlimit, which are
+        // async-signal-safe and allocate nothing.
+        unsafe {
+            cmd.pre_exec(|| {
+                let mut limit = getrlimit(Resource::Nofile);
+                if limit.current.is_none_or(|n| n > GNUPG_OPEN_FILES) {
+                    limit.current = Some(GNUPG_OPEN_FILES);
+                    let _ = setrlimit(
+                        Resource::Nofile,
+                        Rlimit {
+                            current: limit.current,
+                            maximum: limit.maximum,
+                        },
+                    );
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = cmd;
+}
 pub use smime::Smime;
 
 const MAX_CRYPTO_BYTES: usize = 100 * 1024 * 1024;
@@ -111,6 +150,7 @@ impl Gpg {
         }
         let status_file = tempfile::NamedTempFile::new()?;
         let mut cmd = tokio::process::Command::new("gpg");
+        limit_open_files(&mut cmd);
         cmd.args([
             "--no-options",
             "--batch",
@@ -462,7 +502,8 @@ fn inline_text(parsed: &mail_parser::Message<'_>) -> Option<(String, bool)> {
             mail_parser::decoders::html::html_to_text(html.as_ref()),
             true,
         )),
-        _ => Some((parsed.body_text(0)?.into_owned(), false)),
+        // A flowed body is signed with its paragraphs whole, not cut at 72.
+        _ => Some((crate::mime::first_body_text(parsed)?, false)),
     }
 }
 
@@ -1473,6 +1514,19 @@ mod tests {
     use super::*;
     use mail_parser::MimeHeaders;
 
+    /// `gpgsm` spent minutes closing a million descriptors each time it had to
+    /// start `gpg-agent`; the child must see a small limit.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[tokio::test]
+    async fn gnupg_children_get_a_small_open_file_limit() {
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.args(["-c", "ulimit -n"]);
+        limit_open_files(&mut cmd);
+        let out = cmd.output().await.unwrap();
+        let limit: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
+        assert!(limit <= GNUPG_OPEN_FILES, "limit was {limit}");
+    }
+
     const ANONYMOUS_DECRYPTION: &str = "\
 [GNUPG:] NO_SECKEY 0000000000000000
 [GNUPG:] BEGIN_DECRYPTION
@@ -1881,6 +1935,20 @@ mod tests {
         );
         let long = quoted_printable(&[b'a'; 200]);
         assert!(long.split(|&b| b == b'\n').all(|l| l.len() <= 77));
+    }
+
+    #[test]
+    fn inline_pgp_signs_a_flowed_paragraph_whole_not_cut_at_72() {
+        let raw = "From: a@example.org\r\nContent-Type: text/plain; charset=utf-8; format=flowed; delsp=no\r\n\r\nfirst part of a long \r\nparagraph that was cut \r\nwhen it was written\r\n";
+        let parsed = mail_parser::MessageParser::default()
+            .parse(raw.as_bytes())
+            .unwrap();
+        let (text, from_html) = inline_text(&parsed).unwrap();
+        assert!(!from_html);
+        assert_eq!(
+            text.trim_end(),
+            "first part of a long paragraph that was cut when it was written"
+        );
     }
 
     #[test]

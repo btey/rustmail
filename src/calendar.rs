@@ -789,7 +789,15 @@ pub(crate) fn apply_agenda(
                 },
                 event: event_rows
                     .entry(occurrence.event_index)
-                    .or_insert_with(|| event_row(app, state, event))
+                    .or_insert_with(|| {
+                    // The agenda lists the event whole, not one day of it.
+                    let whole = DayPiece {
+                        date: event.date,
+                        start_minutes: event.start_minutes,
+                        duration_minutes: event.duration_minutes,
+                    };
+                    event_row(app, state, event, &whole)
+                })
                     .clone(),
                 ..Default::default()
             });
@@ -893,10 +901,57 @@ pub(crate) fn agenda_row_index(rows: ModelRc<CalendarAgendaRow>, key: SharedStri
         .unwrap_or(-1)
 }
 
+/// The most days one event is drawn on in the grids.
+const MAX_EVENT_DAYS: i64 = 400;
+
+/// One day's share of an event: the day, where it starts in that day (minutes
+/// after midnight) and how long it lasts there.
+#[derive(Debug, PartialEq, Eq)]
+struct DayPiece {
+    date: NaiveDate,
+    start_minutes: i32,
+    duration_minutes: i32,
+}
+
+/// The days an event covers, each with its part of the event, so the week and
+/// month grids draw it on every day instead of only the first. The end is
+/// exclusive: an event that ends at midnight does not reach the next day.
+fn event_days(event: &LocalCalendarEvent) -> Vec<DayPiece> {
+    let last_day = (event.end - ChronoDuration::nanoseconds(1))
+        .date()
+        .max(event.date);
+    let span = (last_day - event.date).num_days().min(MAX_EVENT_DAYS - 1);
+    (0..=span)
+        .map(|offset| {
+            let date = event.date + ChronoDuration::days(offset);
+            let first = offset == 0;
+            let last = date == last_day;
+            let start_minutes = if first { event.start_minutes } else { 0 };
+            let end_minutes = if !last {
+                1440
+            } else if event.end.date() == date {
+                event.end.hour() as i32 * 60 + event.end.minute() as i32
+            } else {
+                1440
+            };
+            DayPiece {
+                date,
+                start_minutes,
+                duration_minutes: if first && last {
+                    event.duration_minutes
+                } else {
+                    (end_minutes - start_minutes).max(1)
+                },
+            }
+        })
+        .collect()
+}
+
 fn event_row(
     app: &AppWindow,
     state: &LocalCalendarState,
     event: &LocalCalendarEvent,
+    piece: &DayPiece,
 ) -> CalendarEventRow {
     let week_start = start_of_week(state.selected_date);
     let grid_start = start_of_week(first_of_month(state.visible_month));
@@ -944,10 +999,10 @@ fn event_row(
             .into()
         },
         iso_date: event.date.format("%Y-%m-%d").to_string().into(),
-        day_index: (event.date - week_start).num_days() as i32,
-        month_index: (event.date - grid_start).num_days() as i32,
-        start_minutes: event.start_minutes,
-        duration_minutes: event.duration_minutes,
+        day_index: (piece.date - week_start).num_days() as i32,
+        month_index: (piece.date - grid_start).num_days() as i32,
+        start_minutes: piece.start_minutes,
+        duration_minutes: piece.duration_minutes,
         color_index: source
             .map(|source| calendar_color_index(&source.color, source.id))
             .unwrap_or(event.color_index),
@@ -1014,10 +1069,13 @@ pub(crate) fn load_event_targets(
 }
 
 pub(crate) fn apply_calendar(app: &AppWindow, state: &LocalCalendarState, today: NaiveDate) {
-    let selected_date_has_events = state
+    let busy_days: std::collections::HashSet<NaiveDate> = state
         .events
         .iter()
-        .any(|event| event.date == state.selected_date);
+        .flat_map(event_days)
+        .map(|piece| piece.date)
+        .collect();
+    let selected_date_has_events = busy_days.contains(&state.selected_date);
     let month_start = first_of_month(state.visible_month);
     let grid_start = start_of_week(month_start);
     let month_days = (0..42)
@@ -1029,7 +1087,7 @@ pub(crate) fn apply_calendar(app: &AppWindow, state: &LocalCalendarState, today:
                 outside_month: date.month() != state.visible_month.month(),
                 is_today: date == today,
                 is_selected: date == state.selected_date,
-                has_events: state.events.iter().any(|event| event.date == date),
+                has_events: busy_days.contains(&date),
             }
         })
         .collect::<Vec<_>>();
@@ -1101,11 +1159,17 @@ pub(crate) fn apply_calendar(app: &AppWindow, state: &LocalCalendarState, today:
         })
         .collect::<Vec<_>>();
 
+    // An event that lasts several days is drawn on each of them.
     let events = state
         .events
         .iter()
-        .filter(|event| event.date >= range_start && event.date <= range_end)
-        .map(|event| event_row(app, state, event))
+        .flat_map(|event| {
+            event_days(event)
+                .into_iter()
+                .filter(|piece| piece.date >= range_start && piece.date <= range_end)
+                .map(move |piece| (event, piece))
+        })
+        .map(|(event, piece)| event_row(app, state, event, &piece))
         .collect::<Vec<_>>();
 
     apply_agenda(app, state, today, Local::now().time());
@@ -1167,6 +1231,36 @@ mod tests {
             is_local: true,
             reminder_minutes: None,
         }
+    }
+
+    #[test]
+    fn an_event_is_drawn_on_every_day_it_covers_with_its_part_of_each() {
+        // One day: as it was.
+        let one = event(1, 8, 600, 90, false);
+        assert_eq!(
+            event_days(&one),
+            vec![DayPiece { date: date(8), start_minutes: 600, duration_minutes: 90 }]
+        );
+        // From 22:00 on the 8th for 28 hours: three days, clipped at midnight.
+        let overnight = event(2, 8, 22 * 60, 28 * 60, false);
+        assert_eq!(
+            event_days(&overnight),
+            vec![
+                DayPiece { date: date(8), start_minutes: 1320, duration_minutes: 120 },
+                DayPiece { date: date(9), start_minutes: 0, duration_minutes: 1440 },
+                DayPiece { date: date(10), start_minutes: 0, duration_minutes: 120 },
+            ]
+        );
+        // An end exactly at midnight does not add a day.
+        let to_midnight = event(3, 8, 22 * 60, 120, false);
+        assert_eq!(event_days(&to_midnight).len(), 1);
+        // A three-day all-day event (exclusive end) covers three days, no more.
+        let all_day = event(4, 8, 0, 3 * 1440, true);
+        let days: Vec<u32> = event_days(&all_day).iter().map(|p| p.date.day()).collect();
+        assert_eq!(days, vec![8, 9, 10]);
+        // A runaway event is bounded.
+        let long = event(5, 8, 540, 5000 * 24 * 60, false);
+        assert_eq!(event_days(&long).len() as i64, MAX_EVENT_DAYS);
     }
 
     #[test]
