@@ -81,6 +81,7 @@ pub(super) fn advanced_options(
         news_group_choices: Default::default(),
         news_group_filter: Default::default(),
         news_groups_busy: false,
+        news_groups_more: false,
         pop3_leave_on_server: connection.pop3_leave_on_server,
         pop3_delete_after_days: if connection.pop3_delete_after_days == 0 {
             "".into()

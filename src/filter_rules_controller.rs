@@ -535,7 +535,7 @@ pub(super) fn register(
 /// first rule that stays in the app.
 fn server_summary(outcomes: &[rustmail_core::ServerRulesOutcome]) -> String {
     if outcomes.is_empty() {
-        return "No IMAP account with its own server was found.".into();
+        return "No account with rules a server can run was found (IMAP with Sieve, Gmail or Microsoft 365).".into();
     }
     outcomes
         .iter()
@@ -566,7 +566,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 3, "{text}");
         assert!(lines[0].contains("2 rule(s)") && lines[1].contains("\"Tags\"") && lines[2].contains("not sent"));
-        assert!(server_summary(&[]).contains("No IMAP account"));
+        assert!(server_summary(&[]).contains("No account with rules"));
     }
 
     #[test]

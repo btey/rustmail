@@ -288,33 +288,90 @@ impl Core {
         for account in self.list_accounts().await? {
             let email = account.email.clone();
             let place = self.auto_reply_place(account.id).await;
-            let Ok(Place::Sieve(config, secret)) = place else {
-                continue;
-            };
-            if config.imap_host.trim().is_empty() {
-                continue;
+            match place {
+                Ok(Place::Sieve(config, secret)) => {
+                    if config.imap_host.trim().is_empty() {
+                        continue;
+                    }
+                    let folders = self
+                        .list_folders(Some(account.id))
+                        .await
+                        .unwrap_or_default();
+                    let resolve = |kind: &str, value: &str| folder_for(&folders, kind, value);
+                    outcomes.push(
+                        match sieve::save_rules(&config, &secret, &rules, &resolve).await {
+                            Ok(mirror) => ServerRulesOutcome {
+                                email,
+                                sent: mirror.sent,
+                                waiting: mirror.stopped,
+                                error: None,
+                            },
+                            Err(error) => ServerRulesOutcome {
+                                email,
+                                sent: 0,
+                                waiting: None,
+                                error: Some(error.to_string()),
+                            },
+                        },
+                    );
+                }
+                Ok(Place::Gmail(client)) => {
+                    let sent = async {
+                        let labels = client.labels().await?;
+                        let find = |name: &str| {
+                            labels
+                                .iter()
+                                .find(|(_, n)| n.eq_ignore_ascii_case(name.trim()))
+                                .map(|(id, _)| id.clone())
+                        };
+                        let compiled = crate::gmail_filters::compile(&rules, &find);
+                        let sent = crate::gmail_filters::replace(
+                            &client,
+                            &self.paths.data_dir,
+                            account.id,
+                            &compiled,
+                        )
+                        .await?;
+                        Ok::<_, CoreError>((sent, compiled.stopped))
+                    }
+                    .await;
+                    outcomes.push(match sent {
+                        Ok((sent, waiting)) => ServerRulesOutcome {
+                            email,
+                            sent,
+                            waiting,
+                            error: None,
+                        },
+                        Err(error) => ServerRulesOutcome {
+                            email,
+                            sent: 0,
+                            waiting: None,
+                            error: Some(error.to_string()),
+                        },
+                    });
+                }
+                Ok(Place::Microsoft(client)) => {
+                    let compiled = crate::exchange::message_rules_compile(&rules);
+                    let sent = client
+                        .replace_rules(&self.paths.data_dir, account.id, &compiled)
+                        .await;
+                    outcomes.push(match sent {
+                        Ok(sent) => ServerRulesOutcome {
+                            email,
+                            sent,
+                            waiting: compiled.stopped,
+                            error: None,
+                        },
+                        Err(error) => ServerRulesOutcome {
+                            email,
+                            sent: 0,
+                            waiting: None,
+                            error: Some(error.to_string()),
+                        },
+                    });
+                }
+                _ => {}
             }
-            let folders = self
-                .list_folders(Some(account.id))
-                .await
-                .unwrap_or_default();
-            let resolve = |kind: &str, value: &str| folder_for(&folders, kind, value);
-            outcomes.push(
-                match sieve::save_rules(&config, &secret, &rules, &resolve).await {
-                    Ok(mirror) => ServerRulesOutcome {
-                        email,
-                        sent: mirror.sent,
-                        waiting: mirror.stopped,
-                        error: None,
-                    },
-                    Err(error) => ServerRulesOutcome {
-                        email,
-                        sent: 0,
-                        waiting: None,
-                        error: Some(error.to_string()),
-                    },
-                },
-            );
         }
         Ok(outcomes)
     }

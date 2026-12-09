@@ -248,6 +248,8 @@ export struct AdvancedOptions {
     news_group_choices: [NewsGroupChoice],
     news_group_filter: string,
     news_groups_busy: bool,
+    // More groups than the rows shown: "Show more groups" adds the next ones.
+    news_groups_more: bool,
     // POP3 accounts: keep mail on the server, delete it after N days (empty or 0: never),
     // skip messages larger than N KiB (empty or 0: no limit), log in to POP3 before sending.
     pop3_leave_on_server: bool,

@@ -10,6 +10,9 @@ use std::collections::HashSet;
 /// search narrows them down.
 const MAX_SHOWN: usize = 300;
 
+/// What the server listed for the last search and how many rows are shown.
+type Listed = std::sync::Arc<std::sync::Mutex<(Vec<(String, String)>, usize)>>;
+
 /// The wildmat sent to the server for what the user typed: nothing for an
 /// empty search, the text as it is when it has `*` or `?`, otherwise the text
 /// as a part of the name. Characters a group name cannot have are dropped.
@@ -53,12 +56,13 @@ pub(super) fn toggled_groups(text: &str, name: &str) -> String {
 pub(super) fn choices(
     list: &[(String, String)],
     subscribed: &str,
+    shown: usize,
 ) -> (Vec<(String, String, bool)>, bool) {
     let (valid, _) = parse_group_list(subscribed);
     let picked: HashSet<String> = valid.iter().map(|g| g.to_ascii_lowercase()).collect();
     let rows = list
         .iter()
-        .take(MAX_SHOWN)
+        .take(shown)
         .map(|(name, description)| {
             (
                 name.clone(),
@@ -67,7 +71,7 @@ pub(super) fn choices(
             )
         })
         .collect();
-    (rows, list.len() > MAX_SHOWN)
+    (rows, list.len() > shown)
 }
 
 fn model(rows: Vec<(String, String, bool)>) -> ModelRc<NewsGroupChoice> {
@@ -90,23 +94,42 @@ pub(super) fn register(
     let weak = app.as_weak();
     let state = Rc::clone(state);
     let runtime = Rc::clone(runtime);
+    // Everything the server listed for the last search, and how many rows of
+    // it are shown; "Show more groups" raises the count.
+    let listed: Listed =
+        std::sync::Arc::new(std::sync::Mutex::new((Vec::new(), MAX_SHOWN)));
     app.on_news_group_action(move |action, value| {
         let Some(app) = weak.upgrade() else {
             return;
         };
         match action.as_str() {
-            "toggle" => {
+            "toggle" | "more" => {
                 let mut advanced = app.get_advanced();
-                let text = toggled_groups(advanced.news_groups.as_str(), value.as_str());
+                let text = if action.as_str() == "toggle" {
+                    toggled_groups(advanced.news_groups.as_str(), value.as_str())
+                } else {
+                    advanced.news_groups.to_string()
+                };
+                let mut listed = listed.lock().unwrap_or_else(|e| e.into_inner());
+                if action.as_str() == "more" {
+                    listed.1 += MAX_SHOWN;
+                }
                 // The same rows with their flags set from the new text.
-                let list: Vec<(String, String)> = advanced
-                    .news_group_choices
-                    .iter()
-                    .map(|row| (row.name.to_string(), row.description.to_string()))
-                    .collect();
                 advanced.news_groups = text.clone().into();
-                advanced.news_group_choices = model(choices(&list, &text).0);
+                let (rows, cut) = choices(&listed.0, &text, listed.1);
+                advanced.news_group_choices = model(rows);
+                advanced.news_groups_more = cut;
                 app.set_advanced(advanced);
+                if action.as_str() == "more" {
+                    app.set_sync_status(if cut {
+                        UiMessage::detail(
+                            "Showing {} newsgroups. Narrow the search or show more to see the others.",
+                            listed.1,
+                        )
+                    } else {
+                        UiMessage::plain("Newsgroups loaded.")
+                    });
+                }
             }
             "browse" => {
                 if app.get_advanced().news_groups_busy {
@@ -178,6 +201,7 @@ pub(super) fn register(
                 app.set_advanced(advanced);
                 app.set_sync_status(UiMessage::plain("Loading the newsgroups…"));
                 let weak = app.as_weak();
+                let listed = std::sync::Arc::clone(&listed);
                 runtime.spawn(async move {
                     let result = core.list_news_groups(args, pattern).await;
                     let _ = weak.upgrade_in_event_loop(move |app| {
@@ -185,15 +209,19 @@ pub(super) fn register(
                         advanced.news_groups_busy = false;
                         match result {
                             Ok(list) => {
-                                let (rows, cut) = choices(&list, advanced.news_groups.as_str());
+                                let (rows, cut) =
+                                    choices(&list, advanced.news_groups.as_str(), MAX_SHOWN);
+                                *listed.lock().unwrap_or_else(|e| e.into_inner()) = (list, MAX_SHOWN);
+                                advanced.news_groups_more = cut;
                                 let empty = rows.is_empty();
                                 advanced.news_group_choices = model(rows);
                                 app.set_advanced(advanced);
                                 app.set_sync_status(if empty {
                                     UiMessage::plain("No newsgroups match that search.")
                                 } else if cut {
-                                    UiMessage::plain(
-                                        "Showing the first 300 newsgroups. Narrow the search to see the others.",
+                                    UiMessage::detail(
+                                        "Showing {} newsgroups. Narrow the search or show more to see the others.",
+                                        MAX_SHOWN,
                                     )
                                 } else {
                                     UiMessage::plain("Newsgroups loaded.")
@@ -247,10 +275,13 @@ mod tests {
         let list: Vec<(String, String)> = (0..MAX_SHOWN + 5)
             .map(|n| (format!("alt.g{n}"), String::new()))
             .collect();
-        let (rows, cut) = choices(&list, "ALT.G1, alt.g2");
+        let (rows, cut) = choices(&list, "ALT.G1, alt.g2", MAX_SHOWN);
         assert!(cut);
         assert_eq!(rows.len(), MAX_SHOWN);
         assert!(rows[1].2 && rows[2].2 && !rows[0].2 && !rows[3].2);
-        assert!(!choices(&list[..3], "").1);
+        assert!(!choices(&list[..3], "", MAX_SHOWN).1);
+        // Showing more takes the next rows, and the last page is not cut.
+        assert_eq!(choices(&list, "", MAX_SHOWN * 2).0.len(), MAX_SHOWN + 5);
+        assert!(!choices(&list, "", MAX_SHOWN * 2).1);
     }
 }

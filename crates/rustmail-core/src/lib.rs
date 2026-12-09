@@ -25,6 +25,7 @@ pub mod exchange;
 mod file_io;
 pub mod files;
 pub mod filters;
+pub(crate) mod gmail_filters;
 pub mod googlecal;
 pub mod graph;
 pub mod graphcal;

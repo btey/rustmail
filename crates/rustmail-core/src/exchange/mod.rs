@@ -7,6 +7,13 @@
 
 pub mod auth;
 mod auto_replies;
+mod message_rules;
+pub(crate) use message_rules::Compiled as MessageRules;
+
+/// The inbox rules for `rules`; see `message_rules`.
+pub(crate) fn message_rules_compile(rules: &[crate::models::FilterRule]) -> MessageRules {
+    message_rules::compile(rules)
+}
 pub mod client;
 pub mod settings;
 #[cfg(test)]

@@ -20,6 +20,7 @@ pub const CONSENT_NEEDED: &str = "Gmail needs your permission to change automati
      Choose “Allow automatic replies” to grant it in your browser.";
 
 const MAX_BODY_BYTES: usize = 1024 * 1024;
+const VACATION: &[&str] = &["settings", "vacation"];
 
 pub struct GmailReplies {
     http: reqwest::Client,
@@ -48,22 +49,28 @@ impl GmailReplies {
         Ok(Self { http, base, tokens })
     }
 
-    fn url(&self) -> url::Url {
+    fn url(&self, tail: &[&str]) -> url::Url {
         let mut url = self.base.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty();
-            path.extend(["users", "me", "settings", "vacation"]);
+            path.extend(["users", "me"]);
+            path.extend(tail);
         }
         url
     }
 
-    async fn call(&self, method: reqwest::Method, body: Option<&Value>) -> Result<Value> {
+    async fn call(
+        &self,
+        method: reqwest::Method,
+        tail: &[&str],
+        body: Option<&Value>,
+    ) -> Result<Value> {
         let mut refreshed = false;
         for _ in 0..2 {
             let token = self.tokens.access_token().await?;
             let mut request = self
                 .http
-                .request(method.clone(), self.url())
+                .request(method.clone(), self.url(tail))
                 .bearer_auth(&token);
             if let Some(body) = body {
                 request = request
@@ -96,13 +103,59 @@ impl GmailReplies {
     }
 
     pub async fn auto_reply(&self) -> Result<AutoReply> {
-        Ok(parse(&self.call(reqwest::Method::GET, None).await?))
+        Ok(parse(
+            &self.call(reqwest::Method::GET, VACATION, None).await?,
+        ))
+    }
+
+    /// The account's labels as (id, name).
+    pub async fn labels(&self) -> Result<Vec<(String, String)>> {
+        let value = self.call(reqwest::Method::GET, &["labels"], None).await?;
+        Ok(value["labels"]
+            .as_array()
+            .map(|labels| {
+                labels
+                    .iter()
+                    .filter_map(|l| {
+                        Some((l["id"].as_str()?.to_owned(), l["name"].as_str()?.to_owned()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Makes a filter; returns its id.
+    pub async fn create_filter(&self, filter: &Value) -> Result<String> {
+        let value = self
+            .call(
+                reqwest::Method::POST,
+                &["settings", "filters"],
+                Some(filter),
+            )
+            .await?;
+        value["id"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| CoreError::Network("Gmail did not name the new filter".into()))
+    }
+
+    /// Removes a filter; one that is already gone is not an error.
+    pub async fn delete_filter(&self, id: &str) -> Result<()> {
+        match self
+            .call(reqwest::Method::DELETE, &["settings", "filters", id], None)
+            .await
+        {
+            Err(CoreError::Network(message)) if message.contains("404") => Ok(()),
+            other => other.map(|_| ()),
+        }
     }
 
     /// Saves `reply`; returns it as Gmail keeps it now.
     pub async fn set_auto_reply(&self, reply: &AutoReply) -> Result<AutoReply> {
         Ok(parse(
-            &self.call(reqwest::Method::PUT, Some(&body(reply))).await?,
+            &self
+                .call(reqwest::Method::PUT, VACATION, Some(&body(reply)))
+                .await?,
         ))
     }
 }
