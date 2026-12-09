@@ -74,6 +74,8 @@ mod saved_searches;
 mod template_variables;
 mod single_instance;
 mod ai_controller;
+mod mcp_controller;
+pub use mcp_controller::run_mcp_bridge_if_requested;
 mod auto_replies;
 mod composer_quote;
 mod spelling;
@@ -4816,6 +4818,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     {
                         let mut state = startup_state.borrow_mut();
                         state.core = Some(core.clone());
+                        mcp_controller::start_at_launch(core.file_core());
                         // The startup scope was already validated for these
                         // accounts, which also become the source of truth.
                         let _ = state.set_connected_accounts(accounts);
@@ -8470,7 +8473,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     mail_setup::register_local_folder(&app, &runtime);
     news_groups::register(&app, &state, &runtime);
     ai_controller::register(&app, &state, &runtime);
-    auto_replies::register(&app, &state, &runtime);
+    mcp_controller::register(&app, &state, &runtime);
+    auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());
     let begin_exchange = exchange_controller::register(
         &app,
         &state,

@@ -1,0 +1,79 @@
+import { CheckBox, ScrollView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { Button } from "button.slint";
+import { LineEdit, Switch } from "controls.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+export struct McpAccountRow {
+    account-id: int,
+    email: string,
+    shared: bool,
+    folders: string,
+}
+
+// The local server that lets an AI agent the user runs read mail: off by
+// default, read-only, only the accounts and folders shared here.
+export global McpUi {
+    in-out property <bool> enabled: false;
+    in-out property <string> port: "47600";
+    in-out property <[McpAccountRow]> rows: [];
+    in-out property <string> status;
+    in-out property <string> token;
+    // The last calls agents made, one per line, and how to start the stdio bridge.
+    in-out property <string> activity;
+    in-out property <string> command;
+    out property <string> command-text: @tr("Agents that use stdio start this program with the argument mcp:");
+    out property <string> no-activity-text: @tr("Agents have not used the server yet.");
+    out property <string> port-text: @tr("Enter a port from 1024 to 65535.");
+    out property <string> reset-text: @tr("Agents that had the old token can no longer read mail.");
+    callback load();
+    callback save();
+    callback show-token();
+    callback reset-token();
+    callback show-activity();
+    callback clear-activity();
+    // Account row `index`: shared or not, and the folders it is limited to.
+    callback row-changed(int, bool, string);
+}
+
+export component McpSettingsFields inherits VerticalBox {
+    in property <bool> enabled: true;
+    padding: 0px;
+    spacing: 8px;
+    init => { McpUi.load(); }
+
+    Text { text: @tr("Agents can read your mail while this is on. They can only read, and only the accounts and folders you share below. The server listens on this computer only and needs an access token."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+    HorizontalBox {
+        padding: 0px;
+        spacing: 8px;
+        height: 36px;
+        Switch { checked: McpUi.enabled; enabled: root.enabled; control-label: @tr("Allow agents to read mail"); toggled => { McpUi.enabled = self.checked; } }
+        Text { text: @tr("Allow agents to read mail"); color: AppTheme.secondary; font-size: TypeScale.caption; vertical-alignment: center; }
+    }
+    Text { text: @tr("Port (1024 to 65535)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+    LineEdit { height: 36px; enabled: root.enabled; text: McpUi.port; edited(value) => { McpUi.port = value; } }
+    Text { text: @tr("Shared accounts. Leave the folders empty to share every folder, or list folder names separated by commas."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+    for row[index] in McpUi.rows : VerticalBox {
+        padding: 0px;
+        spacing: 4px;
+        CheckBox { text: row.email; checked: row.shared; enabled: root.enabled; toggled => { McpUi.row-changed(index, self.checked, row.folders); } }
+        LineEdit { height: 32px; enabled: root.enabled && row.shared; text: row.folders; placeholder-text: @tr("All folders"); edited(value) => { McpUi.row-changed(index, row.shared, value); } }
+    }
+    HorizontalBox {
+        padding: 0px;
+        spacing: 8px;
+        Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("Save agent access"); enabled: root.enabled; clicked => { McpUi.save(); } }
+        Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("Show access token"); enabled: root.enabled; clicked => { McpUi.show-token(); } }
+        Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("New access token"); enabled: root.enabled; clicked => { McpUi.reset-token(); } }
+    }
+    HorizontalBox {
+        padding: 0px;
+        spacing: 8px;
+        Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("Show recent activity"); clicked => { McpUi.show-activity(); } }
+        Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("Clear activity"); clicked => { McpUi.clear-activity(); } }
+    }
+    Text { visible: McpUi.activity != ""; text: McpUi.activity; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: McpUi.activity != "" ? self.preferred-height : 0px; }
+    Text { visible: McpUi.command != ""; text: McpUi.command; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: McpUi.command != "" ? self.preferred-height : 0px; }
+    Text { visible: McpUi.token != ""; text: McpUi.token; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: McpUi.token != "" ? self.preferred-height : 0px; }
+    Text { visible: McpUi.status != ""; text: McpUi.status; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: McpUi.status != "" ? self.preferred-height : 0px; }
+}

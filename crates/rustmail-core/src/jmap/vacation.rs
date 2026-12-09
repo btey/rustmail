@@ -84,6 +84,7 @@ fn reply(response: &VacationResponse) -> AutoReply {
         text,
         starts_at: response.from_date().map(|at| at * 1000),
         ends_at: response.to_date().map(|at| at * 1000 - 1),
+        ..AutoReply::default()
     }
 }
 
@@ -231,6 +232,7 @@ mod tests {
             text: "I'm away until Monday.\n\nAlex".into(),
             starts_at: Some(1_763_251_200_000),
             ends_at: Some(1_763_683_199_999),
+            ..AutoReply::default()
         }
     }
 

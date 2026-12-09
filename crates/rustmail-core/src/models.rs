@@ -2278,6 +2278,14 @@ pub struct Settings {
     /// is turned off. Off by default.
     #[serde(default)]
     pub work_offline: bool,
+    /// The local MCP server for AI agents (read-only). Off by default.
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+    /// What agents may read; nothing without a grant.
+    #[serde(default)]
+    pub mcp_grants: Vec<McpGrant>,
     #[serde(default = "default_ai_base_url")]
     pub ai_base_url: String,
     /// Per-tier model ids, all sharing `ai_base_url` and the stored API key.
@@ -2465,6 +2473,12 @@ pub struct AutoReply {
     /// arrives before or after gets none.
     pub starts_at: Option<i64>,
     pub ends_at: Option<i64>,
+    /// Reply only to people in the sender's address book (Gmail, Microsoft 365).
+    #[serde(default)]
+    pub contacts_only: bool,
+    /// Reply only to people in the account's own domain (Gmail, Sieve).
+    #[serde(default)]
+    pub domain_only: bool,
 }
 
 impl AutoReply {
@@ -2574,6 +2588,21 @@ fn default_language() -> String {
 fn default_calendar_week_start() -> String {
     "monday".into()
 }
+fn default_mcp_port() -> u16 {
+    47600
+}
+
+/// What one account shares with agents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpGrant {
+    pub account_id: i64,
+    /// Folder names (as shown, or the server's name) the agent may read;
+    /// empty = every folder of the account.
+    #[serde(default)]
+    pub folders: Vec<String>,
+}
+
 fn default_ai_base_url() -> String {
     crate::ai::DEFAULT_BASE_URL.into()
 }
@@ -2679,6 +2708,9 @@ impl Default for Settings {
             load_remote_images: false,
             mark_read_on_open: true,
             work_offline: false,
+            mcp_enabled: false,
+            mcp_port: default_mcp_port(),
+            mcp_grants: Vec::new(),
             ai_base_url: default_ai_base_url(),
             ai_model_instant: default_ai_model(),
             ai_model_cheap: default_ai_model(),

@@ -48,9 +48,23 @@ fn show(app: &AppWindow, reply: &rustmail_core::models::AutoReply) {
     ui.set_auto_reply_last_day(reply.ends_at.map(day_text).unwrap_or_default().into());
     ui.set_auto_reply_subject(reply.subject.clone().into());
     ui.set_auto_reply_text(reply.text.clone().into());
+    ui.set_auto_reply_contacts_only(reply.contacts_only);
+    ui.set_auto_reply_domain_only(reply.domain_only);
 }
 
-pub(super) fn register(app: &AppWindow, state: &Rc<RefCell<InboxState>>, runtime: &Rc<tokio::runtime::Runtime>) {
+/// Whether an error says Google still needs the person's permission.
+fn needs_consent(error: &rustmail_core::error::CoreError) -> bool {
+    error
+        .to_string()
+        .contains(rustmail_core::auto_reply_gmail::CONSENT_NEEDED)
+}
+
+pub(super) fn register(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &Rc<tokio::runtime::Runtime>,
+    opener: ExternalUrlOpener,
+) {
     let weak = app.as_weak();
     let state_for_load = Rc::clone(state);
     let runtime_for_load = Rc::clone(runtime);
@@ -84,6 +98,9 @@ pub(super) fn register(app: &AppWindow, state: &Rc<RefCell<InboxState>>, runtime
                 ui.set_auto_reply_supported(supported);
                 match reply {
                     Some(Ok(reply)) => show(&app, &reply),
+                    Some(Err(error)) if needs_consent(&error) => {
+                        ui.set_auto_reply_status(ui.get_auto_reply_permission_text());
+                    }
                     Some(Err(error)) => ui.set_auto_reply_status(error.to_string().into()),
                     None => {}
                 }
@@ -117,6 +134,8 @@ pub(super) fn register(app: &AppWindow, state: &Rc<RefCell<InboxState>>, runtime
             text: ui.get_auto_reply_text().to_string(),
             starts_at,
             ends_at,
+            contacts_only: ui.get_auto_reply_contacts_only(),
+            domain_only: ui.get_auto_reply_domain_only(),
         };
         let Some(core) = state_for_save.borrow().core.clone() else {
             return;
@@ -125,8 +144,29 @@ pub(super) fn register(app: &AppWindow, state: &Rc<RefCell<InboxState>>, runtime
         ui.set_auto_reply_status("".into());
         let core = core.file_core();
         let weak = app.as_weak();
+        let opener = opener.clone();
         runtime_for_save.spawn(async move {
-            let result = core.set_auto_reply(account_id, reply).await;
+            let mut result = core.set_auto_reply(account_id, reply.clone()).await;
+            // Google asks for its permission here, in the browser, and only
+            // because the person pressed Save.
+            if matches!(&result, Err(error) if needs_consent(error)) {
+                let browser = weak.clone();
+                let _ = weak.upgrade_in_event_loop(|app| {
+                    app.set_oauth_authorization_url("".into());
+                    app.set_oauth_browser_error(false);
+                    app.set_oauth_in_progress(true);
+                });
+                let granted = core
+                    .auto_reply_grant_google(account_id, move |url| {
+                        oauth_browser::begin(browser, url, opener)
+                    })
+                    .await;
+                let _ = weak.upgrade_in_event_loop(|app| app.set_oauth_in_progress(false));
+                result = match granted {
+                    Ok(()) => core.set_auto_reply(account_id, reply).await,
+                    Err(error) => Err(error),
+                };
+            }
             let _ = weak.upgrade_in_event_loop(move |app| {
                 let ui = app.global::<AccountMailPreferences>();
                 ui.set_busy(false);

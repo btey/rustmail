@@ -48,10 +48,13 @@ export global AccountMailPreferences {
     in-out property <string> auto-reply-last-day;
     in-out property <string> auto-reply-subject;
     in-out property <string> auto-reply-text;
+    in-out property <bool> auto-reply-contacts-only: false;
+    in-out property <bool> auto-reply-domain-only: false;
     in-out property <string> auto-reply-status;
     callback load-auto-reply();
     callback save-auto-reply();
-    out property <string> auto-reply-unsupported-text: @tr("Automatic replies can be set here only for JMAP accounts that keep them as a vacation response. For this account use the provider's own settings (webmail).");
+    out property <string> auto-reply-unsupported-text: @tr("Automatic replies can be set here for Gmail, Microsoft 365, JMAP and IMAP accounts whose server offers ManageSieve. For this account use the provider's own settings (webmail).");
+    out property <string> auto-reply-permission-text: @tr("Saving will ask Google for permission to change automatic replies.");
     out property <string> auto-reply-dates-text: @tr("Enter dates as YYYY-MM-DD, and not a last day before the first.");
     out property <string> auto-reply-saved-text: @tr("Automatic replies saved on the server.");
     // Texts the host shows (translated here with the rest).
@@ -177,6 +180,8 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
                     spacing: 8px;
                     CheckBox { text: @tr("Send automatic replies"); checked <=> AccountMailPreferences.auto-reply-on; enabled: !AccountMailPreferences.busy; }
                     Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Your mail server sends the replies while you are away; Rustmail does not need to be open. Servers skip lists and automatic mail on their own."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
+                    CheckBox { text: @tr("Only reply to people in my contacts"); checked <=> AccountMailPreferences.auto-reply-contacts-only; enabled: !AccountMailPreferences.busy; }
+                    CheckBox { text: @tr("Only reply to people in my own domain"); checked <=> AccountMailPreferences.auto-reply-domain-only; enabled: !AccountMailPreferences.busy; }
                     LineEdit { text <=> AccountMailPreferences.auto-reply-first-day; input-label: @tr("First day (optional)"); placeholder-text: @tr("YYYY-MM-DD"); enabled: !AccountMailPreferences.busy; }
                     LineEdit { text <=> AccountMailPreferences.auto-reply-last-day; input-label: @tr("Last day (optional)"); placeholder-text: @tr("YYYY-MM-DD"); enabled: !AccountMailPreferences.busy; }
                     LineEdit { text <=> AccountMailPreferences.auto-reply-subject; input-label: @tr("Subject"); placeholder-text: @tr("Such as Out of office"); enabled: !AccountMailPreferences.busy; }

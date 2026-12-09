@@ -1,4 +1,5 @@
 import { AiSettingsFields } from "../components/ai-ui.slint";
+import { McpSettingsFields } from "../components/mcp-ui.slint";
 import { AccountMailPreferencesPanel } from "../components/account-mail-preferences.slint";
 import { RendererSettings } from "../renderer-settings.slint";
 import { WindowChrome } from "../window-chrome.slint";
@@ -1272,6 +1273,13 @@ export component SettingsDialog inherits Rectangle {
                                         spacing: 8px;
                                         Text { text: @tr("AI assistant (translation)"); color: root.body-text; font-size: TypeScale.body; font-weight: 600; wrap: word-wrap; height: self.preferred-height; }
                                         AiSettingsFields { }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    VerticalBox {
+                                        padding: 0px;
+                                        spacing: 8px;
+                                        Text { text: @tr("Agent access (MCP)"); color: root.body-text; font-size: TypeScale.body; font-weight: 600; wrap: word-wrap; height: self.preferred-height; }
+                                        McpSettingsFields { }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     HorizontalBox {

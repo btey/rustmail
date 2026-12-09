@@ -7,6 +7,7 @@ import { AttachmentPreviewDialog } from "dialogs/attachment-preview-dialog.slint
 export { MailAttachments, MailAttachment } from "models.slint";
 export { SpellingUi } from "components/email-composer.slint";
 export { AiUi } from "components/ai-ui.slint";
+export { McpUi, McpAccountRow } from "components/mcp-ui.slint";
 export { ComposeMode } from "components/composer-actions.slint";
 export { ZoomApi } from "components/zoom-controls.slint";
 export { RendererSettings } from "renderer-settings.slint";
@@ -368,6 +369,9 @@ export global I18n {
         if (key == "No task lists were found on the server.") { return @tr("No task lists were found on the server."); }
         if (key == "Task lists found on the server: {}. Choose one above.") { return @tr("Task lists found on the server: {}. Choose one above.", argument); }
         if (key == "Could not look for task lists: {}") { return @tr("Could not look for task lists: {}", argument); }
+        if (key == "Agent access is on at http://127.0.0.1:{}/mcp") { return @tr("Agent access is on at http://127.0.0.1:{}/mcp", argument); }
+        if (key == "Agent access is off.") { return @tr("Agent access is off."); }
+        if (key == "Agent access was not saved: {}") { return @tr("Agent access was not saved: {}", argument); }
         if (key == "Tasks of “{}” now sync with the server.") { return @tr("Tasks of “{}” now sync with the server.", argument); }
         if (key == "Task sync turned off. Your tasks stay here.") { return @tr("Task sync turned off. Your tasks stay here."); }
         if (key == "Could not change the task sync: {}") { return @tr("Could not change the task sync: {}", argument); }

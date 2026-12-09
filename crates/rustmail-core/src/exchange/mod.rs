@@ -6,6 +6,7 @@
 //! - `client`: the Graph mail REST client (folders, delta, MIME, actions, send).
 
 pub mod auth;
+mod auto_replies;
 pub mod client;
 pub mod settings;
 #[cfg(test)]
