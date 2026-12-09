@@ -66,8 +66,28 @@ fn parse_value(text: &str) -> Option<String> {
                 'n' => out.push('\n'),
                 't' => out.push('\t'),
                 '/' => out.push('/'),
-                // Unicode escapes are not needed for the fields read here.
-                'u' => return None,
+                // \uXXXX, with a surrogate pair for a character beyond the
+                // first plane; a malformed escape makes the value unusable.
+                'u' => {
+                    let unit = |chars: &mut std::str::Chars<'_>| -> Option<u32> {
+                        let hex: String = chars.by_ref().take(4).collect();
+                        (hex.len() == 4).then(|| u32::from_str_radix(&hex, 16).ok())?
+                    };
+                    let first = unit(&mut chars)?;
+                    let code = if (0xD800..0xDC00).contains(&first) {
+                        if chars.next()? != '\\' || chars.next()? != 'u' {
+                            return None;
+                        }
+                        let second = unit(&mut chars)?;
+                        if !(0xDC00..0xE000).contains(&second) {
+                            return None;
+                        }
+                        0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00)
+                    } else {
+                        first
+                    };
+                    out.push(char::from_u32(code)?);
+                }
                 other => out.push(other),
             }
         }
@@ -528,12 +548,13 @@ user_pref("mail.smtpserver.smtp1.username", "me");
     }
 
     #[test]
-    fn values_with_escapes_are_read_and_unicode_escapes_are_refused() {
+    fn values_with_escapes_are_read_and_malformed_unicode_escapes_are_refused() {
         let map = parse_prefs_map(
-            "user_pref(\"a\", \"x\\\\y\\\"z\");\nuser_pref(\"b\", \"caf\\u00e9\");\nuser_pref(\"c\", true);\nuser_pref(\"d\", 12);\n",
+            "user_pref(\"a\", \"x\\\\y\\\"z\");\nuser_pref(\"b\", \"caf\\u00e9 \\ud83d\\ude00\");\nuser_pref(\"c\", true);\nuser_pref(\"d\", 12);\nuser_pref(\"e\", \"x\\u12\");\nuser_pref(\"f\", \"\\ud83dx\");\n",
         );
         assert_eq!(map.get("a").map(String::as_str), Some("x\\y\"z"));
-        assert!(!map.contains_key("b"));
+        assert_eq!(map.get("b").map(String::as_str), Some("café 😀"));
+        assert!(!map.contains_key("e") && !map.contains_key("f"));
         assert_eq!(map.get("c").map(String::as_str), Some("true"));
         assert_eq!(map.get("d").map(String::as_str), Some("12"));
     }

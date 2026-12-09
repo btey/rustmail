@@ -446,6 +446,11 @@ pub(super) fn apply_connected_accounts(
         .filter(|row| !row.last_synced.is_empty())
         .map(|row| (row.id, row.last_synced))
         .collect();
+    let folders_synced: HashMap<i32, i32> = connected_account_rows(app)
+        .into_iter()
+        .filter(|row| row.folders_synced > 0)
+        .map(|row| (row.id, row.folders_synced))
+        .collect();
     let configs: HashMap<i64, &AccountConfig> =
         configs.iter().map(|config| (config.id, config)).collect();
     let calendar_connections: HashMap<i64, &CalendarConnection> = calendar_connections
@@ -481,6 +486,10 @@ pub(super) fn apply_connected_accounts(
                 last_synced: i32::try_from(account.id)
                     .ok()
                     .and_then(|id| last_synced.get(&id).cloned())
+                    .unwrap_or_default(),
+                folders_synced: i32::try_from(account.id)
+                    .ok()
+                    .and_then(|id| folders_synced.get(&id).copied())
                     .unwrap_or_default(),
                 sync_error: account.sync_error.clone().unwrap_or_default().into(),
                 initials: avatar_initials(&name).into(),
@@ -652,6 +661,38 @@ pub(super) fn update_connected_accounts(
     }
     refresh_sidebar(state);
     schedule_profile_avatar_fetches(app, state, runtime);
+    schedule_folder_counts(app, state, runtime);
+}
+
+/// Counts each account's synced folders in the background and shows them in
+/// the account rows (Settings > Accounts).
+pub(super) fn schedule_folder_counts(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &tokio::runtime::Runtime,
+) {
+    let Some(core) = state.borrow().core.as_ref().map(|c| c.file_core()) else {
+        return;
+    };
+    let weak = app.as_weak();
+    runtime.spawn(async move {
+        let Ok(counts) = core.synced_folder_counts().await else {
+            return;
+        };
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let model = app.get_connected_accounts();
+            for index in 0..model.row_count() {
+                if let Some(mut row) = model.row_data(index) {
+                    let count = counts.get(&i64::from(row.id)).copied().unwrap_or(0);
+                    let count = i32::try_from(count).unwrap_or(i32::MAX);
+                    if row.folders_synced != count {
+                        row.folders_synced = count;
+                        model.set_row_data(index, row);
+                    }
+                }
+            }
+        });
+    });
 }
 
 pub(super) fn connected_account_rows(app: &AppWindow) -> Vec<AccountRow> {

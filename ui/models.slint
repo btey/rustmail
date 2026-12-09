@@ -267,6 +267,8 @@ export struct AccountRow {
     mail_protocol: string,
     status: string,
     sync_error: string,
+    // How many folders the account syncs (0 until counted).
+    folders_synced: int,
     // Local time of the last clean sync seen since the app started ("" until one).
     last_synced: string,
     initials: string,

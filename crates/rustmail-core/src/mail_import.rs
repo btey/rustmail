@@ -107,7 +107,7 @@ impl Core {
                 "choose at most {MAX_FILES} files at a time"
             )));
         }
-        let (account_id, is_local, has_folder) = self
+        let (account_id, is_local, has_folder, imap) = self
             .db
             .read(move |conn| {
                 let folder = repo::folders::get(conn, target_folder_id)?
@@ -119,19 +119,31 @@ impl Core {
                     params![target_folder_id],
                     |row| row.get(0),
                 )?;
+                // A plain IMAP account takes mail by APPEND into a folder
+                // that can be selected and is not an Inbox (an import there
+                // would be filtered like new mail).
+                let imap = (config.mail_protocol == MailProtocol::Imap
+                    && config.provider == crate::models::Provider::Imap
+                    && !config.settings.connection.is_local()
+                    && folder.selectable
+                    && folder.role.as_deref() != Some("inbox"))
+                .then(|| (config.clone(), folder.imap_name.clone()));
                 Ok((
                     config.id,
                     config.mail_protocol == MailProtocol::Local,
                     has_folder,
+                    imap,
                 ))
             })
             .await?;
-        if !is_local {
+        if !is_local && imap.is_none() {
             return Err(CoreError::Other(
-                "mail can only be imported into the folders of a Local folders account".into(),
+                "mail can be imported into the folders of a Local folders account, or into \
+                 a folder of an IMAP account other than its Inbox"
+                    .into(),
             ));
         }
-        if !has_folder {
+        if is_local && !has_folder {
             return Err(CoreError::Other(
                 "that folder cannot receive mail (it only holds other folders)".into(),
             ));
@@ -188,18 +200,57 @@ impl Core {
         // or already in the folder) is filed once.
         let mut seen_ids: HashSet<String> = HashSet::new();
         let mut staged: Vec<(Candidate, PathBuf)> = Vec::new();
+        let mut to_append: Vec<Candidate> = Vec::new();
         for candidate in candidates {
-            if let Some(id) = &candidate.message_id
-                && (!seen_ids.insert(id.clone())
-                    || self.is_in_folder(target_folder_id, Some(id.clone())).await)
+            // A message without a Message-ID is told apart by its content, so
+            // the same one in two files is filed once (a repeat import of it
+            // is not recognised: nothing in the folder says what it was).
+            let key = candidate.message_id.clone().unwrap_or_else(|| {
+                use sha2::{Digest, Sha256};
+                format!("sha256:{:x}", Sha256::digest(&candidate.raw))
+            });
+            if !seen_ids.insert(key)
+                || (candidate.message_id.is_some()
+                    && self
+                        .is_in_folder(target_folder_id, candidate.message_id.clone())
+                        .await)
             {
                 report.already_there += 1;
+                continue;
+            }
+            if imap.is_some() {
+                to_append.push(candidate);
                 continue;
             }
             match self.stage_message(&candidate.raw).await {
                 Ok(path) => staged.push((candidate, path)),
                 Err(error) => report.skipped.push(format!("{}: {error}", candidate.label)),
             }
+        }
+        if let Some((config, folder_name)) = imap {
+            if to_append.is_empty() {
+                return Ok(report);
+            }
+            // One connection for the whole import; a message is on the server
+            // when APPEND is answered, and shows in the list after the next
+            // check for mail.
+            let mut session = self.connect_folder_imap(&config).await?;
+            for candidate in to_append {
+                match crate::imap::append_marked(
+                    &mut session,
+                    &folder_name,
+                    &candidate.raw,
+                    candidate.seen,
+                    candidate.flagged,
+                )
+                .await
+                {
+                    Ok(()) => report.imported += 1,
+                    Err(error) => report.skipped.push(format!("{}: {error}", candidate.label)),
+                }
+            }
+            crate::imap::logout(session).await;
+            return Ok(report);
         }
         if staged.is_empty() {
             return Ok(report);

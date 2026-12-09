@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-09 15:32+0000\n"
+"POT-Creation-Date: 2026-12-09 16:21+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -7195,6 +7195,10 @@ msgstr "Her {} dk. yoklar"
 #: ui/dialogs/settings-dialog.slint:2129
 msgid "Checks at the interval set in Settings"
 msgstr "Ayarlar’daki aralıkta yoklar"
+
+#: ui/dialogs/settings-dialog.slint:2129
+msgid "{} folders synced"
+msgstr "{} klasör eşitleniyor"
 
 #: ui/dialogs/settings-dialog.slint:2129
 msgid "subscribed folders only"

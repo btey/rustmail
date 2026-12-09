@@ -1755,6 +1755,29 @@ async fn uid_move_inner(session: &mut Session, uid: u32, target: &str) -> Result
     Ok(())
 }
 
+/// The flag list of an APPEND command, with its leading space.
+fn append_flags(seen: bool, flagged: bool) -> &'static str {
+    match (seen, flagged) {
+        (true, true) => " (\\Seen \\Flagged)",
+        (true, false) => " (\\Seen)",
+        (false, true) => " (\\Flagged)",
+        (false, false) => "",
+    }
+}
+
+#[cfg(test)]
+mod append_flag_tests {
+    use super::append_flags;
+
+    #[test]
+    fn an_append_carries_only_the_marks_asked_for() {
+        assert_eq!(append_flags(false, false), "");
+        assert_eq!(append_flags(true, false), " (\\Seen)");
+        assert_eq!(append_flags(false, true), " (\\Flagged)");
+        assert_eq!(append_flags(true, true), " (\\Seen \\Flagged)");
+    }
+}
+
 /// UIDPLUS receipt; a UID is meaningful only within this UIDVALIDITY.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppendReceipt {
@@ -1777,9 +1800,26 @@ pub async fn append_with_receipt(
     with_deadline(
         "APPEND",
         CONTENT_TIMEOUT,
-        append_inner(session, folder, raw, seen),
+        append_inner(session, folder, raw, seen, false),
     )
     .await
+}
+
+/// Like [`append`], with the starred mark too (used when importing mail).
+pub async fn append_marked(
+    session: &mut Session,
+    folder: &str,
+    raw: &[u8],
+    seen: bool,
+    flagged: bool,
+) -> Result<()> {
+    with_deadline(
+        "APPEND",
+        CONTENT_TIMEOUT,
+        append_inner(session, folder, raw, seen, flagged),
+    )
+    .await
+    .map(|_| ())
 }
 
 async fn append_inner(
@@ -1787,6 +1827,7 @@ async fn append_inner(
     folder: &str,
     raw: &[u8],
     seen: bool,
+    flagged: bool,
 ) -> Result<Option<AppendReceipt>> {
     use async_imap::imap_proto::{Response, ResponseCode, Status, UidSetMember};
     use tokio::io::AsyncWriteExt;
@@ -1795,7 +1836,7 @@ async fn append_inner(
         return Err(CoreError::Imap("invalid APPEND mailbox".into()));
     }
     let folder = folder.replace('\\', "\\\\").replace('"', "\\\"");
-    let flags = if seen { " (\\Seen)" } else { "" };
+    let flags = append_flags(seen, flagged);
     let tag = session
         .run_command(format!("APPEND \"{folder}\"{flags} {{{}}}", raw.len()))
         .await

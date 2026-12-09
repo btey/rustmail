@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-09 15:32+0000\n"
+"POT-Creation-Date: 2026-12-09 16:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7142,6 +7142,10 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:2129
 msgid "Checks at the interval set in Settings"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint:2129
+msgid "{} folders synced"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:2129

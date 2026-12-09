@@ -404,6 +404,8 @@ async fn every_call_is_written_to_the_activity_log_and_the_markers_cannot_be_gue
     };
     assert!(mark(&one).is_some() && mark(&one) != mark(&two), "{one}");
     assert!(one.contains("<<end-untrusted-"));
+    // Folders the account syncs are counted (the status line in Settings).
+    assert!(core.synced_folder_counts().await.unwrap()[&account] >= 2);
     rustmail_core::mcp::clear_activity(&dir);
     assert!(rustmail_core::mcp::recent_activity(&dir, 10).is_empty());
 }
@@ -449,16 +451,31 @@ async fn the_stdio_bridge_hands_messages_to_the_running_app_and_says_so_when_it_
     );
     assert_eq!(answers[2]["error"]["code"], -32700);
 
-    // With the server stopped, a request is answered with the reason.
+    // With the server stopped, the tools still list and reading says why not.
     drop(handle);
     assert!(!dir.join(rustmail_core::mcp::PORT_FILE).exists());
+    let input = format!(
+        "{}\n{}\n{}\n",
+        json!({"jsonrpc": "2.0", "id": 6, "method": "initialize"}),
+        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/list"}),
+        json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+               "params": {"name": "list_accounts", "arguments": {}}}),
+    );
     let mut out = Vec::new();
-    let ping = format!("{}\n", json!({"jsonrpc": "2.0", "id": 7, "method": "ping"}));
-    rustmail_core::mcp::bridge::run(&dir, ping.as_bytes(), &mut out).await;
-    let answer: Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(answer["id"], 7);
+    rustmail_core::mcp::bridge::run(&dir, input.as_bytes(), &mut out).await;
+    let answers: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(answers.len(), 3, "{answers:?}");
+    // An agent can connect and see the tools while Rustmail is closed...
+    assert_eq!(answers[0]["result"]["serverInfo"]["name"], "rustmail");
+    assert!(answers[1]["result"]["tools"].as_array().unwrap().len() >= 5);
+    // ...but reading mail says why it cannot.
+    assert_eq!(answers[2]["id"], 8);
     assert!(
-        answer["error"]["message"]
+        answers[2]["error"]["message"]
             .as_str()
             .unwrap()
             .contains("not running")

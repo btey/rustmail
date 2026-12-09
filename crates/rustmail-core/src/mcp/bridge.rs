@@ -3,7 +3,8 @@
 //! hands each message to the running app's local server with the access token
 //! and prints the answer, so the app's grants, limits and activity log apply
 //! exactly as for an agent that connects over HTTP. When the app is closed or
-//! agent access is off it says so in answer to each request.
+//! agent access is off it still answers `initialize`, `ping` and `tools/list`,
+//! and says why in answer to anything that needs mail.
 
 use super::{PORT_FILE, TOKEN_FILE};
 use serde_json::{Value, json};
@@ -72,7 +73,17 @@ async fn forward(client: &reqwest::Client, data_dir: &Path, text: &str) -> Optio
     };
     // A notification has no id and gets no answer, even a failed one.
     let id = message.get("id").cloned();
-    let fail = |what: &str| id.clone().map(|id| failure(id, what));
+    // Closed or off: the questions that need no mail still get their answers,
+    // so an agent can connect and list the tools; reading mail says why not.
+    let fail = |what: &str| {
+        let id = id.clone()?;
+        match message.get("method").and_then(Value::as_str) {
+            Some("initialize") => Some(super::result(id, super::initialize_result())),
+            Some("ping") => Some(super::result(id, json!({}))),
+            Some("tools/list") => Some(super::result(id, json!({"tools": super::tool_list()}))),
+            _ => Some(failure(id, what)),
+        }
+    };
     let read = |name: &str| std::fs::read_to_string(data_dir.join(name)).ok();
     let (Some(port), Some(token)) = (
         read(PORT_FILE).and_then(|p| p.trim().parse::<u16>().ok()),

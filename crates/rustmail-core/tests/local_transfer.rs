@@ -1293,3 +1293,24 @@ async fn mail_files_are_imported_once_into_a_local_folder() {
         Default::default()
     );
 }
+
+#[tokio::test]
+async fn the_same_message_without_a_message_id_in_two_files_is_filed_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let raw = "From: Alice <alice@example.org>\r\nTo: me@example.org\r\nSubject: No id here\r\nDate: Mon, 01 Jan 2024 10:00:00 +0000\r\n\r\nbody\r\n";
+    let (one, two) = (temp.path().join("a.eml"), temp.path().join("b.eml"));
+    std::fs::write(&one, raw).unwrap();
+    std::fs::write(&two, raw).unwrap();
+    let report = s
+        .core
+        .import_mail_files(inbox, vec![one, two])
+        .await
+        .unwrap();
+    assert_eq!(
+        (report.imported, report.already_there),
+        (1, 1),
+        "{report:?}"
+    );
+}
