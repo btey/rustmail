@@ -355,6 +355,9 @@ export global I18n {
         if (key == "Import tasks") { return @tr("Import tasks"); }
         if (key == "Rustmail tasks") { return @tr("Rustmail tasks"); }
         if (key == "Tasks exported.") { return @tr("Tasks exported."); }
+        if (key == "Authorize contacts access in your browser.") { return @tr("Authorize contacts access in your browser."); }
+        if (key == "Google contacts connected and the first sync started.") { return @tr("Google contacts connected and the first sync started."); }
+        if (key == "Could not connect Google contacts: {}") { return @tr("Could not connect Google contacts: {}", argument); }
         if (key == "Enter the news server first.") { return @tr("Enter the news server first."); }
         if (key == "News server port must be between 1 and 65535.") { return @tr("News server port must be between 1 and 65535."); }
         if (key == "Loading the newsgroups…") { return @tr("Loading the newsgroups…"); }
@@ -851,6 +854,7 @@ export component AppWindow inherits Window {
     callback save_account_mail_history(int, string);
     callback save_account_sent_copy_policy(int, string);
     callback connect_account_calendar(int);
+    callback connect_google_contacts(int);
     callback sync_account_calendar(int);
     callback set_account_calendar_enabled(int, bool);
     callback connect_caldav(int, string, string, string);
@@ -2250,6 +2254,7 @@ export component AppWindow inherits Window {
             save_account_mail_history(account-id, value) => { root.save_account_mail_history(account-id, value); }
             save_account_sent_copy_policy(account-id, value) => { root.save_account_sent_copy_policy(account-id, value); }
             connect_account_calendar(account-id) => { root.connect_account_calendar(account-id); }
+            connect_google_contacts(account-id) => { root.connect_google_contacts(account-id); }
             sync_account_calendar(account-id) => { root.sync_account_calendar(account-id); }
             set_account_calendar_enabled(account-id, enabled) => { root.set_account_calendar_enabled(account-id, enabled); }
             connect_caldav(account-id, url, username, password) => { root.connect_caldav(account-id, url, username, password); }

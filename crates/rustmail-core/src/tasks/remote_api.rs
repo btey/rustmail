@@ -252,17 +252,11 @@ impl Core {
             return Err(CoreError::Auth("Google Tasks needs a Gmail account".into()));
         }
         secrets::check_available_async(self.credentials.clone()).await?;
-        // Scopes are fixed at consent time: a Google calendar connection keeps
-        // its own.
-        let has_calendar = self
-            .calendar_db
-            .read(move |conn| repo::caldav::get_config(conn, account_id))
-            .await?
-            .is_some_and(|c| c.kind == "google");
-        let mut scopes = vec![google_tasks::GOOGLE_TASKS_SCOPE];
-        if has_calendar {
-            scopes.push(oauth::providers::GOOGLE_CALENDAR_SCOPE);
-        }
+        // Scopes are fixed at consent time: what other Google features use
+        // is named again.
+        let scopes = self
+            .google_scopes(account_id, &[google_tasks::GOOGLE_TASKS_SCOPE])
+            .await;
         let outcome = tokio::select! {
             r = oauth::flow::authorize_with_broker(
                 Provider::Gmail,

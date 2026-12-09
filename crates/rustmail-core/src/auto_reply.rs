@@ -163,24 +163,9 @@ impl Core {
             return Err(CoreError::Auth("This needs a Gmail account".into()));
         }
         secrets::check_available_async(self.credentials.clone()).await?;
-        let has_calendar = self
-            .calendar_db
-            .read(move |conn| repo::caldav::get_config(conn, account_id))
-            .await?
-            .is_some_and(|c| c.kind == "google");
-        let has_tasks = self
-            .db
-            .read(move |conn| crate::tasks::remote_sync::list_states(conn))
-            .await?
-            .iter()
-            .any(|s| s.account_id == account_id && s.enabled);
-        let mut scopes = vec![auto_reply_gmail::GMAIL_SETTINGS_SCOPE];
-        if has_calendar {
-            scopes.push(oauth::providers::GOOGLE_CALENDAR_SCOPE);
-        }
-        if has_tasks {
-            scopes.push(crate::tasks::google_tasks::GOOGLE_TASKS_SCOPE);
-        }
+        let scopes = self
+            .google_scopes(account_id, &[auto_reply_gmail::GMAIL_SETTINGS_SCOPE])
+            .await;
         let outcome = tokio::select! {
             r = oauth::flow::authorize_with_broker(
                 Provider::Gmail,
@@ -208,9 +193,65 @@ impl Core {
                 outcome.client_id,
                 outcome.client_secret,
             )
+            .await?;
+        // Later consents for other features keep this scope.
+        crate::gmail_filters::remember_ids(
+            &self.paths.data_dir,
+            SETTINGS_SCOPE_FILE,
+            account_id,
+            &["granted".to_owned()],
+        )
+    }
+
+    /// Every Google scope the account's features use now, plus `extra`.
+    /// Scopes are fixed at consent time, so each new consent must name the
+    /// ones granted before, or the account would lose them.
+    pub(crate) async fn google_scopes(
+        &self,
+        account_id: i64,
+        extra: &[&'static str],
+    ) -> Vec<&'static str> {
+        let mut scopes: Vec<&'static str> = extra.to_vec();
+        let has_calendar = self
+            .calendar_db
+            .read(move |conn| repo::caldav::get_config(conn, account_id))
             .await
+            .ok()
+            .flatten()
+            .is_some_and(|c| c.kind == "google");
+        let has_tasks = self
+            .db
+            .read(|conn| crate::tasks::remote_sync::list_states(conn))
+            .await
+            .unwrap_or_default()
+            .iter()
+            .any(|s| s.account_id == account_id && s.enabled);
+        let has_contacts = self
+            .db
+            .read(move |conn| repo::carddav::get_config(conn, account_id))
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|c| crate::carddav::is_google(&c.base_url));
+        let has_settings =
+            !crate::gmail_filters::ids_of(&self.paths.data_dir, SETTINGS_SCOPE_FILE, account_id)
+                .is_empty();
+        for (wanted, scope) in [
+            (has_calendar, oauth::providers::GOOGLE_CALENDAR_SCOPE),
+            (has_tasks, crate::tasks::google_tasks::GOOGLE_TASKS_SCOPE),
+            (has_contacts, crate::carddav::GOOGLE_SCOPE),
+            (has_settings, auto_reply_gmail::GMAIL_SETTINGS_SCOPE),
+        ] {
+            if wanted && !scopes.contains(&scope) {
+                scopes.push(scope);
+            }
+        }
+        scopes
     }
 }
+
+/// Which accounts granted `gmail.settings.basic` (kept in the data directory).
+const SETTINGS_SCOPE_FILE: &str = "google-settings-scope.json";
 
 struct GmailToken {
     tokens: crate::oauth::tokens::TokenProvider,

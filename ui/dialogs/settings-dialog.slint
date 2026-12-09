@@ -506,6 +506,7 @@ export component SettingsDialog inherits Rectangle {
     callback save_account_mail_history(int, string);
     callback save_account_sent_copy_policy(int, string);
     callback connect_account_calendar(int);
+    callback connect_google_contacts(int);
     callback sync_account_calendar(int);
     callback set_account_calendar_enabled(int, bool);
     callback connect_caldav(int, string, string, string);
@@ -2180,8 +2181,13 @@ export component SettingsDialog inherits Rectangle {
                                         if !root.compact : Button {
                                             width: 98px;
                                             height: 30px;
-                                            text: account.carddav_connected ? (account.carddav_status == "" ? @tr("Manage") : @tr("Fix CardDAV")) : @tr("CardDAV");
+                                            text: account.carddav_connected ? (account.carddav_status == "" ? @tr("Manage") : @tr("Fix CardDAV")) : account.provider == "gmail" ? @tr("Contacts") : @tr("CardDAV");
+                                            enabled: !(account.provider == "gmail" && !account.carddav_connected) || (!root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving);
                                             clicked => {
+                                                if (account.provider == "gmail" && !account.carddav_connected) {
+                                                    root.connect_google_contacts(account.id);
+                                                    return;
+                                                }
                                                 root.carddav_account_id = account.id;
                                                 root.carddav_url = account.carddav_url;
                                                 root.carddav_username = account.carddav_username;

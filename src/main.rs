@@ -9200,6 +9200,62 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         });
     });
 
+    // Google contacts: browser consent, then Google's CardDAV with the token.
+    let app_weak_google_contacts = app.as_weak();
+    let state_for_google_contacts = Rc::clone(&state);
+    let runtime_for_google_contacts = Rc::clone(&runtime);
+    let updates_for_google_contacts = ui_task_tx.clone();
+    let opener_for_google_contacts = platform.external_urls.clone();
+    app.on_connect_google_contacts(move |account_id| {
+        let Some(app) = app_weak_google_contacts.upgrade() else {
+            return;
+        };
+        if app.get_oauth_in_progress() {
+            app.set_sync_status(UiMessage::plain(
+                "Another browser authorization is already in progress; finish it or choose Cancel.",
+            ));
+            return;
+        }
+        let Some(core) = state_for_google_contacts.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain("Calendar core is unavailable."));
+            return;
+        };
+        app.set_oauth_authorization_url("".into());
+        app.set_oauth_browser_error(false);
+        app.set_oauth_in_progress(true);
+        app.set_sync_status(UiMessage::plain(
+            "Authorize contacts access in your browser.",
+        ));
+        let updates = updates_for_google_contacts.clone();
+        let browser_app = app.as_weak();
+        let opener = opener_for_google_contacts.clone();
+        runtime_for_google_contacts.spawn(async move {
+            let result = core
+                .connect_google_contacts(i64::from(account_id), move |url| {
+                    oauth_browser::begin(browser_app.clone(), url, opener.clone())
+                })
+                .await;
+            let message = match result {
+                Ok(()) => UiMessage::plain("Google contacts connected and the first sync started."),
+                Err(error) => UiMessage::detail("Could not connect Google contacts: {}", error),
+            };
+            let _ = updates
+                .send(UiTaskUpdate {
+                    message,
+                    accounts: None,
+                    calendar_connections: None,
+                    carddav_connections: core.load_carddav_connections().await.ok(),
+                    calendar_error: None,
+                    account_removal: None,
+                    clear_account_form: false,
+                    finishes_account_setup: false,
+                    finishes_oauth: true,
+                    close_to_tray: None,
+                })
+                .await;
+        });
+    });
+
     let state_for_calendar_toggle = Rc::clone(&state);
     let runtime_for_calendar_toggle = Rc::clone(&runtime);
     let updates_for_calendar_toggle = ui_task_tx.clone();

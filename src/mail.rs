@@ -2470,6 +2470,18 @@ impl CoreMailSource {
         Ok(())
     }
 
+    /// Connects a Gmail account's Google contacts (browser consent).
+    pub async fn connect_google_contacts<F>(&self, account_id: i64, open_url: F) -> Result<(), String>
+    where
+        F: FnOnce(String) -> Result<(), String> + Send + 'static,
+    {
+        self.core
+            .connect_google_contacts(account_id, open_url)
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
     /// Connects the calendars of a Microsoft 365 account (its own sign-in).
     pub async fn connect_exchange_calendar(&self, account_id: i64) -> Result<(), String> {
         self.core

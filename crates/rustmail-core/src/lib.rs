@@ -848,6 +848,7 @@ impl Core {
             self.db.clone(),
             self.bus.clone(),
             self.credentials.clone(),
+            self.tokens.clone(),
             account_id,
         );
         if let Some(previous) = self.card_handles.write().await.insert(account_id, handle) {
@@ -8166,10 +8167,13 @@ impl Core {
 
         secrets::check_available_async(self.credentials.clone()).await?;
 
+        let scopes = self
+            .google_scopes(account_id, &[oauth::providers::GOOGLE_CALENDAR_SCOPE])
+            .await;
         let outcome = tokio::select! {
             r = oauth::flow::authorize_with_broker(
                 Provider::Gmail,
-                &[oauth::providers::GOOGLE_CALENDAR_SCOPE],
+                &scopes,
                 Some(&account.email),
                 self.oauth_redirects.clone(),
                 open_url,
@@ -8203,6 +8207,123 @@ impl Core {
             password: None,
         })
         .await
+    }
+
+    /// Google contacts: asks for the CardDAV scope in the browser (keeping the
+    /// scopes the account's other Google features use), then connects the
+    /// account's default contacts list over Google's CardDAV with the Google
+    /// token, no password. The contacts sync like any CardDAV address book.
+    pub async fn connect_google_contacts(
+        &self,
+        account_id: i64,
+        open_url: impl FnOnce(String) -> std::result::Result<(), String> + Send,
+    ) -> Result<Vec<AddressBook>> {
+        let proxy = proxy_url::for_account(&self.db, &self.credentials, account_id).await?;
+        proxy_url::scoped(
+            proxy.clone(),
+            self.connect_google_contacts_in_proxy(account_id, proxy, open_url),
+        )
+        .await
+    }
+
+    async fn connect_google_contacts_in_proxy(
+        &self,
+        account_id: i64,
+        proxy: Option<String>,
+        open_url: impl FnOnce(String) -> std::result::Result<(), String> + Send,
+    ) -> Result<Vec<AddressBook>> {
+        let account = self
+            .db
+            .read(move |conn| repo::accounts::get(conn, account_id))
+            .await?
+            .ok_or_else(|| CoreError::NotFound("account".into()))?;
+        if account.provider != Provider::Gmail {
+            return Err(CoreError::CardDav(
+                "Google contacts need a Gmail account".into(),
+            ));
+        }
+        secrets::check_available_async(self.credentials.clone()).await?;
+        let scopes = self
+            .google_scopes(account_id, &[carddav::GOOGLE_SCOPE])
+            .await;
+        let outcome = tokio::select! {
+            r = oauth::flow::authorize_with_broker(
+                Provider::Gmail,
+                &scopes,
+                Some(&account.email),
+                self.oauth_redirects.clone(),
+                open_url,
+            ) => r?,
+            _ = self.oauth_cancel.notified() => {
+                return Err(CoreError::Auth("sign-in cancelled".into()));
+            }
+        };
+        if !outcome.email.eq_ignore_ascii_case(&account.email) {
+            return Err(CoreError::Auth(format!(
+                "consent was granted for {} - expected {}",
+                outcome.email, account.email
+            )));
+        }
+        self.tokens
+            .store_initial(
+                account_id,
+                outcome.access_token,
+                outcome.expires_in,
+                outcome.refresh_token,
+                outcome.client_id,
+                outcome.client_secret,
+            )
+            .await?;
+        let token = self
+            .tokens
+            .access_token(account_id, Provider::Gmail)
+            .await?;
+        let base_url = carddav::google_book_url(&account.email);
+        let transport =
+            carddav::http::HttpTransport::new_bearer(token, &base_url, proxy.as_deref())?;
+        let discovered = carddav::discovery::discover(&transport, &base_url).await?;
+        let config = repo::carddav::CardDavConfig {
+            account_id,
+            base_url,
+            username: account.email.clone(),
+            principal_url: discovered.principal_url,
+            home_set_url: discovered.home_set_url,
+            enabled: true,
+            last_error: None,
+        };
+        let books = discovered.addressbooks;
+        let persisted = self
+            .db
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                repo::carddav::upsert_config(&tx, &config)?;
+                let mut first = None;
+                let urls = books
+                    .iter()
+                    .map(|book| book.url.clone())
+                    .collect::<HashSet<_>>();
+                for book in books {
+                    let id = repo::carddav::upsert_addressbook(
+                        &tx,
+                        account_id,
+                        &book.url,
+                        book.display_name.as_deref(),
+                        book.read_only,
+                    )?;
+                    first.get_or_insert(id);
+                }
+                repo::carddav::retain_addressbooks(&tx, account_id, &urls)?;
+                if let Some(id) = first {
+                    repo::carddav::ensure_default(&tx, account_id, id)?;
+                }
+                let result = repo::carddav::list_addressbooks(&tx, Some(account_id))?;
+                tx.commit()?;
+                Ok(result)
+            })
+            .await?;
+        self.spawn_card_task(account_id).await;
+        self.nudge_card(Some(account_id)).await;
+        Ok(persisted)
     }
 
     /// Mint a Graph token for one extra scope, widening consent in the

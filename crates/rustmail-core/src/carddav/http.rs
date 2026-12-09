@@ -58,10 +58,15 @@ pub trait Transport: Send + Sync {
     ) -> Result<DavResponse>;
 }
 
+/// How requests sign in.
+enum Auth {
+    Basic(String, String),
+    Bearer(String),
+}
+
 pub struct HttpTransport {
     client: reqwest::Client,
-    username: String,
-    password: String,
+    auth: Auth,
     origin: url::Origin,
 }
 
@@ -72,6 +77,15 @@ impl HttpTransport {
         base_url: &str,
         proxy: Option<&str>,
     ) -> Result<Self> {
+        Self::with_auth(Auth::Basic(username, password), base_url, proxy)
+    }
+
+    /// Signs in with an OAuth access token (Google contacts).
+    pub fn new_bearer(token: String, base_url: &str, proxy: Option<&str>) -> Result<Self> {
+        Self::with_auth(Auth::Bearer(token), base_url, proxy)
+    }
+
+    fn with_auth(auth: Auth, base_url: &str, proxy: Option<&str>) -> Result<Self> {
         let base = validated_url(base_url)?;
         let origin = base.origin();
         let redirect_origin = origin.clone();
@@ -98,8 +112,7 @@ impl HttpTransport {
             .map_err(|e| super::err(format!("HTTP client: {e}")))?;
         Ok(Self {
             client,
-            username,
-            password,
+            auth,
             origin,
         })
     }
@@ -124,10 +137,11 @@ impl Transport for HttpTransport {
                 "CardDAV URL changed origin; refusing to forward credentials",
             ));
         }
-        let mut request = self
-            .client
-            .request(method, url)
-            .basic_auth(&self.username, Some(&self.password));
+        let request = self.client.request(method, url);
+        let mut request = match &self.auth {
+            Auth::Basic(username, password) => request.basic_auth(username, Some(password)),
+            Auth::Bearer(token) => request.bearer_auth(token),
+        };
         if let Some(depth) = depth {
             request = request.header("Depth", depth);
         }
@@ -217,6 +231,54 @@ impl Transport for MockTransport {
             .unwrap()
             .pop_front()
             .ok_or_else(|| super::err("mock transport exhausted"))
+    }
+}
+
+#[cfg(test)]
+mod bearer_tests {
+    use super::*;
+    use crate::exchange::testing::{FakeServer, Reply};
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn a_google_connection_signs_in_with_its_token_and_a_refusal_means_sign_in_again() {
+        let seen = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+        let log = seen.clone();
+        let server = FakeServer::start(move |request| {
+            log.lock()
+                .unwrap()
+                .push(request.header("authorization").map(str::to_owned));
+            if request.path.ends_with("/denied") {
+                Reply::json(401, "{}")
+            } else {
+                Reply::json(207, "<multistatus/>")
+            }
+        })
+        .await;
+        let base = format!("{}/dav/", server.url());
+        let transport = HttpTransport::new_bearer("TOKEN".into(), &base, None).unwrap();
+        let ok = transport
+            .request("PROPFIND", &base, Some("0"), &[], None, None)
+            .await
+            .unwrap();
+        assert_eq!(ok.status, 207);
+        let denied = transport
+            .request(
+                "PROPFIND",
+                &format!("{base}denied"),
+                Some("0"),
+                &[],
+                None,
+                None,
+            )
+            .await;
+        assert!(matches!(denied, Err(CoreError::NeedsReauth)));
+        assert!(
+            seen.lock()
+                .unwrap()
+                .iter()
+                .all(|h| h.as_deref() == Some("Bearer TOKEN"))
+        );
     }
 }
 

@@ -31,6 +31,7 @@ pub fn spawn(
     db: Db,
     bus: EventBus,
     credentials: CredentialStoreHandle,
+    tokens: crate::oauth::tokens::TokenProvider,
     account_id: i64,
 ) -> CardDavTaskHandle {
     let (tx, mut rx) = mpsc::channel(1);
@@ -52,6 +53,7 @@ pub fn spawn(
                 &db,
                 &bus,
                 credentials.clone(),
+                &tokens,
                 account_id,
                 refresh_collections,
             )
@@ -82,6 +84,7 @@ async fn run_cycle(
     db: &Db,
     bus: &EventBus,
     credentials: CredentialStoreHandle,
+    tokens: &crate::oauth::tokens::TokenProvider,
     account_id: i64,
     refresh_collections: bool,
 ) -> Result<()> {
@@ -91,15 +94,22 @@ async fn run_cycle(
     let Some(config) = config.filter(|config| config.enabled) else {
         return Ok(());
     };
-    let password =
-        secrets::load_async(credentials.clone(), account_id, Slot::CarddavPassword).await?;
     let proxy = crate::proxy_url::for_account(db, &credentials, account_id).await?;
-    let transport = HttpTransport::new(
-        config.username.clone(),
-        password,
-        &config.base_url,
-        proxy.as_deref(),
-    )?;
+    let transport = if super::is_google(&config.base_url) {
+        let token = tokens
+            .access_token(account_id, crate::models::Provider::Gmail)
+            .await?;
+        HttpTransport::new_bearer(token, &config.base_url, proxy.as_deref())?
+    } else {
+        let password =
+            secrets::load_async(credentials.clone(), account_id, Slot::CarddavPassword).await?;
+        HttpTransport::new(
+            config.username.clone(),
+            password,
+            &config.base_url,
+            proxy.as_deref(),
+        )?
+    };
     if refresh_collections {
         let discovered = super::discovery::discover(&transport, &config.base_url).await?;
         let urls = discovered
