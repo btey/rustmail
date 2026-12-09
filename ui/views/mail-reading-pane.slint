@@ -14,6 +14,7 @@ import { LoadingSkeletonBlock } from "../components/loading-skeleton.slint";
 import { LinkedTaskBanner } from "../components/linked-task-banner.slint";
 import { RenderingInfoDialog } from "../dialogs/rendering-info-dialog.slint";
 import { AiUi, TranslateDialog } from "../components/ai-ui.slint";
+import { NewsCancelUi } from "../components/confirmation-dialog.slint";
 import { TypeScale } from "../typography.slint";
 import { AppTheme, LayoutMetrics, MailIconPalette, MotionSettings } from "../design-system.slint";
 import { MessageColors } from "../message-colors.slint";
@@ -553,6 +554,7 @@ export component MailReadingPane inherits Rectangle {
         { id: "browser", title: @tr("Open in browser"), icon: @image-url("../icons/lucide/outline/browser.svg") },
         { id: "translate", title: @tr("Translate…"), icon: @image-url("../icons/lucide/outline/browser.svg") },
         { id: "summarize", title: @tr("Summarize conversation…"), icon: @image-url("../icons/lucide/outline/file.svg") },
+        { id: "cancel_article", title: @tr("Cancel article…"), icon: @image-url("../icons/lucide/outline/trash.svg"), disabled: !EmailReader.news-account || EmailReader.stub-message-id <= 0, destructive: true },
         { id: "block_sender", title: @tr("Block sender"), icon: @image-url("../icons/lucide/outline/alert.svg") },
         { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
         { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
@@ -577,6 +579,7 @@ export component MailReadingPane inherits Rectangle {
         { id: "browser", title: @tr("Open in browser"), icon: @image-url("../icons/lucide/outline/browser.svg") },
         { id: "translate", title: @tr("Translate…"), icon: @image-url("../icons/lucide/outline/browser.svg") },
         { id: "summarize", title: @tr("Summarize conversation…"), icon: @image-url("../icons/lucide/outline/file.svg") },
+        { id: "cancel_article", title: @tr("Cancel article…"), icon: @image-url("../icons/lucide/outline/trash.svg"), disabled: !EmailReader.news-account || EmailReader.stub-message-id <= 0, destructive: true },
         { id: "block_sender", title: @tr("Block sender"), icon: @image-url("../icons/lucide/outline/alert.svg") },
         { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
         { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
@@ -1241,6 +1244,9 @@ export component MailReadingPane inherits Rectangle {
                                         AiUi.translate-error = "";
                                         AiUi.translate-open = true;
                                         AiUi.translate();
+                                    } else if action == "cancel_article" {
+                                        NewsCancelUi.message-id = EmailReader.stub-message-id;
+                                        NewsCancelUi.open = true;
                                     } else if action == "block_sender" {
                                         root.block_sender();
                                     } else if action == "rendering_info" {

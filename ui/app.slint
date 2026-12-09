@@ -25,7 +25,7 @@ import { Button } from "components/button.slint";
 import { ScheduledUi, TaskComposeUi } from "components/task-compose.slint";
 import { TaskReplyUi } from "components/task-reply.slint";
 import { NewMailUi } from "components/new-mail.slint";
-import { MailDetectUi } from "components/account-setup-form.slint";
+import { MailDetectUi, ThunderbirdImportUi } from "components/account-setup-form.slint";
 import { LoadingSkeletonBlock } from "components/loading-skeleton.slint";
 import { AccountRow, AdvancedOptions, CalendarAgendaRow, CalendarAgendaFilterRow, CalendarDay, CalendarEventRow, CalendarSourceRow, CalendarWeekDay, ComposeAttachment, ComposeContact, ComposeEditorTile, ContactSidebarRow, ContactRow, EmailLink, EmailRow, EmailTemplateRow, EmailTile, LocalizedMessage, MailListEntry, MailProfileRow, SidebarRow, MailLabelRow, StorageUsageRow, ThreadMessageRow, RecipientGroup } from "models.slint";
 export { EmailReader, ReaderCaret, ReaderImage, ReaderItem, MailDragApi } from "models.slint";
@@ -44,7 +44,7 @@ import { TaskFromMail, TaskFromMailDialog } from "dialogs/task-from-mail-dialog.
 import { ScheduledDialog } from "dialogs/scheduled-dialog.slint";
 export { TaskFromMail } from "dialogs/task-from-mail-dialog.slint";
 export { LinkedTask, TaskChips, TaskChipEntry } from "components/linked-task-banner.slint";
-import { ConfirmationDialog } from "components/confirmation-dialog.slint";
+import { ConfirmationDialog, NewsCancelUi } from "components/confirmation-dialog.slint";
 import { SettingsDialog } from "dialogs/settings-dialog.slint";
 import { MailView } from "views/mail-view.slint";
 export { MessageColors } from "message-colors.slint";
@@ -53,7 +53,8 @@ import { FilesView, FilesUi } from "views/files-view.slint";
 export { ComposeScheduleUi, ScheduledRow, ScheduledUi, TaskComposeUi, TaskSettingsUi } from "components/task-compose.slint";
 export { TaskReplyUi } from "components/task-reply.slint";
 export { NewMailUi } from "components/new-mail.slint";
-export { MailDetectUi } from "components/account-setup-form.slint";
+export { MailDetectUi, ThunderbirdImportUi } from "components/account-setup-form.slint";
+export { NewsCancelUi } from "components/confirmation-dialog.slint";
 export { SendUndoUi } from "components/send-undo.slint";
 export { MoveUndoUi } from "components/move-undo.slint";
 import { MoveUndoBar } from "components/move-undo.slint";
@@ -574,6 +575,9 @@ export global I18n {
         if (key == "Your answer to the invitation was sent.") { return @tr("Your answer to the invitation was sent."); }
         if (key == "Could not answer the invitation: {}") { return @tr("Could not answer the invitation: {}", argument); }
         if (key == "Some attachments of the original message could not be added.") { return @tr("Some attachments of the original message could not be added."); }
+        if (key == "Cancelling the article…") { return @tr("Cancelling the article…"); }
+        if (key == "The article was cancelled.") { return @tr("The article was cancelled."); }
+        if (key == "Could not cancel the article: {}") { return @tr("Could not cancel the article: {}", argument); }
         if (key == "Spelling setting changed for this session.") { return @tr("Spelling setting changed for this session."); }
         if (key == "Could not save the spelling setting: {}") { return @tr("Could not save the spelling setting: {}", argument); }
         if (key == "Motion setting changed for this session.") { return @tr("Motion setting changed for this session."); }
@@ -2379,6 +2383,27 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
             }
         }
+    }
+
+    if NewsCancelUi.open : ConfirmationDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 16000;
+        open <=> NewsCancelUi.open;
+        title: @tr("Cancel this article?");
+        subject: "";
+        description: @tr("A cancel message asks the news servers to remove your article for everyone. Servers may ignore it.");
+        detail: @tr("This action cannot be undone.");
+        confirm-label: @tr("Cancel article");
+        icon: @image-url("icons/lucide/outline/trash.svg");
+        surface: root.surface;
+        dialog-border-color: root.border;
+        title-color: root.title-color;
+        body-color: root.body-text;
+        muted-color: root.muted-text;
+        confirmed => { NewsCancelUi.confirmed(NewsCancelUi.message-id); }
     }
 
     if root.trash-delete-open : ConfirmationDialog {

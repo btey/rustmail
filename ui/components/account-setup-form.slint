@@ -20,6 +20,19 @@ export global MailDetectUi {
     out property <string> invalid-text: @tr("Enter a full email address first.");
 }
 
+// "Import from Thunderbird…" in the account form: the person chooses the
+// prefs.js file of a Thunderbird profile and the form is filled from one of
+// its accounts (never the password).
+export global ThunderbirdImportUi {
+    in-out property <bool> busy: false;
+    callback import();
+    out property <string> title-text: @tr("Choose the prefs.js file of your Thunderbird profile");
+    out property <string> filled-text: @tr("Filled in from Thunderbird account:");
+    out property <string> none-text: @tr("No IMAP or POP3 account was found in that file.");
+    out property <string> large-text: @tr("That file is too large to be a prefs.js.");
+    out property <string> next-text: @tr("Press again for the next account.");
+}
+
 // The account form used when connecting and when editing an account. A
 // sidebar (a dropdown in compact windows) groups the options so nothing needs
 // long scrolling; `limited` offers only the groups that can decide whether a
@@ -406,6 +419,13 @@ export component AccountSetupForm inherits Rectangle {
                                 text: MailDetectUi.busy ? @tr("Detecting…") : @tr("Detect settings");
                                 enabled: root.enabled && !MailDetectUi.busy && root.account-email != "";
                                 clicked => { MailDetectUi.detect(root.account-email); }
+                            }
+                            Button {
+                                width: max(120px, self.content-width + 28px);
+                                height: 32px;
+                                text: @tr("Import from Thunderbird…");
+                                enabled: root.enabled && !ThunderbirdImportUi.busy;
+                                clicked => { ThunderbirdImportUi.import(); }
                             }
                             Text {
                                 horizontal-stretch: 1;

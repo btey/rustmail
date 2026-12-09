@@ -1004,3 +1004,48 @@ async fn a_reply_in_a_local_maildir_moves_the_waiting_task_back() {
             .any(|entry| entry.text.contains("Reply received"))
     );
 }
+
+#[tokio::test]
+async fn a_read_receipt_the_sender_asked_for_is_remembered_for_local_mail() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("Maildir");
+    make_maildir(&root);
+    std::fs::write(
+        root.join("new/1700000001.M1P1.host"),
+        message("Asks", "ask1", "please confirm").replacen(
+            "\r\n\r\n",
+            "\r\nDisposition-Notification-To: Alice <alice@example.org>\r\n\r\n",
+            1,
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("new/1700000002.M2P1.host"),
+        message("Plain", "plain1", "nothing asked"),
+    )
+    .unwrap();
+    let core = start(temp.path()).await;
+    let account = core
+        .add_account_password(args(&root, LocalFormat::Maildir))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+    let found: Vec<(String, Option<String>)> = core
+        .db
+        .read(|conn| {
+            let mut stmt =
+                conn.prepare("SELECT subject, receipt_to FROM messages ORDER BY subject")?;
+            Ok(stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        found,
+        vec![
+            ("Asks".to_owned(), Some("alice@example.org".to_owned())),
+            ("Plain".to_owned(), None),
+        ]
+    );
+}

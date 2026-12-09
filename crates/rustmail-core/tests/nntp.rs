@@ -1135,3 +1135,122 @@ async fn read_ranges_of_a_pasted_newsrc_are_applied_once_and_exported_again() {
     let text = core.export_newsrc().await.unwrap().unwrap();
     assert_eq!(text, "test.group: 1-2\nother.group: 1-6\n");
 }
+
+#[tokio::test]
+async fn an_own_article_can_be_cancelled_and_someone_elses_cannot() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = basic_server();
+    let port = serve(Wire::Plain, shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = core
+        .add_account_password(args(port, "test.group", ConnectionSecurity::None))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+
+    // Someone else's article: refused, nothing is posted.
+    let first = rows(&core)
+        .await
+        .into_iter()
+        .find(|r| r.subject == "First post")
+        .unwrap();
+    let before = shared.lock().unwrap().posted.len();
+    let refused = core
+        .cancel_news_article(first.id)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("only the poster"), "{refused}");
+    assert_eq!(shared.lock().unwrap().posted.len(), before);
+
+    // Our own article.
+    let id = core
+        .save_draft(SaveDraftArgs {
+            draft_id: None,
+            account_id: account.id,
+            from: None,
+            to: vec![Address {
+                name: None,
+                email: "test.group@news".into(),
+            }],
+            cc: vec![],
+            bcc: vec![],
+            subject: "Posted by mistake".into(),
+            body_text: "oops".into(),
+            body_html: None,
+            mode: "new".into(),
+            in_reply_to_message_id: None,
+            attachments: vec![],
+        })
+        .await
+        .unwrap();
+    core.queue_send(QueueSendArgs {
+        draft_id: id,
+        send_at: Some(chrono::Utc::now().timestamp_millis()),
+    })
+    .await
+    .unwrap();
+    wait_posted(&shared, 1).await;
+    let article = shared.lock().unwrap().posted[0].clone();
+    let article_id = article
+        .lines()
+        .find_map(|line| line.strip_prefix("Message-ID: "))
+        .unwrap()
+        .trim()
+        .to_owned();
+    // Its copy in the Sent folder.
+    let mut sent = None;
+    for _ in 0..50 {
+        sent = core
+            .db
+            .read(|conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT m.id FROM messages m JOIN folders f ON f.id=m.folder_id
+                         WHERE f.role='sent' AND m.subject='Posted by mistake'",
+                        [],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .ok())
+            })
+            .await
+            .unwrap();
+        if sent.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let sent = sent.expect("the article's Sent copy");
+    core.cancel_news_article(sent).await.unwrap();
+    wait_posted(&shared, 2).await;
+    let cancel = shared.lock().unwrap().posted[1].clone();
+    assert!(cancel.contains("Newsgroups: test.group"), "{cancel}");
+    assert!(
+        cancel.contains(&format!("Control: cancel {article_id}")),
+        "{cancel}"
+    );
+    assert!(
+        cancel.contains(&format!("Subject: cmsg cancel {article_id}")),
+        "{cancel}"
+    );
+    // The local copy goes (the removal is queued, so give it a moment).
+    let mut left = 1;
+    for _ in 0..100 {
+        left = core
+            .db
+            .read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM messages WHERE subject='Posted by mistake'",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap();
+        if left == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(left, 0);
+}

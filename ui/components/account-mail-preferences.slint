@@ -1,4 +1,4 @@
-import { VerticalBox, HorizontalBox, ScrollView, TextEdit, ComboBox } from "std-widgets.slint";
+import { VerticalBox, HorizontalBox, ScrollView, TextEdit, ComboBox, CheckBox } from "std-widgets.slint";
 import { AccountRow } from "../models.slint";
 import { AppTheme } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
@@ -40,6 +40,20 @@ export global AccountMailPreferences {
     // The picture of the signature chosen in the composer (empty for none).
     in-out property <string> composer-signature-picture;
     callback pick-signature-picture;
+    // Automatic replies (out of office) kept on the account's server.
+    in-out property <bool> auto-reply-supported: false;
+    in-out property <bool> auto-reply-loading: false;
+    in-out property <bool> auto-reply-on: false;
+    in-out property <string> auto-reply-first-day;
+    in-out property <string> auto-reply-last-day;
+    in-out property <string> auto-reply-subject;
+    in-out property <string> auto-reply-text;
+    in-out property <string> auto-reply-status;
+    callback load-auto-reply();
+    callback save-auto-reply();
+    out property <string> auto-reply-unsupported-text: @tr("Automatic replies can be set here only for JMAP accounts that keep them as a vacation response. For this account use the provider's own settings (webmail).");
+    out property <string> auto-reply-dates-text: @tr("Enter dates as YYYY-MM-DD, and not a last day before the first.");
+    out property <string> auto-reply-saved-text: @tr("Automatic replies saved on the server.");
     // Texts the host shows (translated here with the rest).
     out property <string> picture-title-text: @tr("Choose a picture for the signature");
     out property <string> picture-type-text: @tr("The picture must be a PNG, JPEG, GIF or WebP file.");
@@ -109,6 +123,7 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
     in property <[AccountRow]> accounts;
     in property <bool> compact: false;
     in-out property <bool> security-tab: false;
+    in-out property <bool> replies-tab: false;
     background: AppTheme.surface;
     border-radius: 10px;
     border-width: 1px;
@@ -143,16 +158,34 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
             text: account.email;
             primary: AccountMailPreferences.account-id == account.id;
             enabled: !AccountMailPreferences.busy;
-            clicked => { AccountMailPreferences.load(account.id); }
+            // Another account starts on its signatures; its automatic replies are read when asked.
+            clicked => { root.replies-tab = false; AccountMailPreferences.load(account.id); }
         }
         if AccountMailPreferences.account-id > 0 : VerticalBox {
             spacing: 12px;
             Text { min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.account-label; color: AppTheme.heading; font-weight: 600; overflow: elide; }
             HorizontalBox {
-                Button { text: @tr("Signatures"); primary: !root.security-tab; clicked => { root.security-tab = false; } }
-                Button { text: @tr("OpenPGP"); primary: root.security-tab; clicked => { root.security-tab = true; } }
+                Button { text: @tr("Signatures"); primary: !root.security-tab && !root.replies-tab; clicked => { root.security-tab = false; root.replies-tab = false; } }
+                Button { text: @tr("OpenPGP"); primary: root.security-tab; clicked => { root.security-tab = true; root.replies-tab = false; } }
+                Button { text: @tr("Automatic replies"); primary: root.replies-tab; clicked => { root.security-tab = false; root.replies-tab = true; AccountMailPreferences.load-auto-reply(); } }
             }
-            if !root.security-tab : VerticalBox {
+            if root.replies-tab : VerticalBox {
+                spacing: 10px;
+                if AccountMailPreferences.auto-reply-loading : Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Reading the server…"); color: AppTheme.secondary; }
+                if !AccountMailPreferences.auto-reply-loading && !AccountMailPreferences.auto-reply-supported : Text { min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.auto-reply-unsupported-text; color: AppTheme.secondary; wrap: word-wrap; }
+                if !AccountMailPreferences.auto-reply-loading && AccountMailPreferences.auto-reply-supported : VerticalBox {
+                    spacing: 8px;
+                    CheckBox { text: @tr("Send automatic replies"); checked <=> AccountMailPreferences.auto-reply-on; enabled: !AccountMailPreferences.busy; }
+                    Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Your mail server sends the replies while you are away; Rustmail does not need to be open. Servers skip lists and automatic mail on their own."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
+                    LineEdit { text <=> AccountMailPreferences.auto-reply-first-day; input-label: @tr("First day (optional)"); placeholder-text: @tr("YYYY-MM-DD"); enabled: !AccountMailPreferences.busy; }
+                    LineEdit { text <=> AccountMailPreferences.auto-reply-last-day; input-label: @tr("Last day (optional)"); placeholder-text: @tr("YYYY-MM-DD"); enabled: !AccountMailPreferences.busy; }
+                    LineEdit { text <=> AccountMailPreferences.auto-reply-subject; input-label: @tr("Subject"); placeholder-text: @tr("Such as Out of office"); enabled: !AccountMailPreferences.busy; }
+                    TextEdit { wrap: word-wrap; height: 160px; text <=> AccountMailPreferences.auto-reply-text; placeholder-text: @tr("The message people get while you are away"); enabled: !AccountMailPreferences.busy; }
+                    Text { visible: AccountMailPreferences.auto-reply-status != ""; min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.auto-reply-status; color: AppTheme.secondary; wrap: word-wrap; }
+                    Button { text: @tr("Save automatic replies"); primary: true; enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.save-auto-reply(); } }
+                }
+            }
+            if !root.security-tab && !root.replies-tab : VerticalBox {
                 spacing: 10px;
                 SettingsSelectRow {
                     compact: root.compact; title: @tr("Default sender identity"); description: @tr("Preselected for new messages. Your sign-in address is unchanged.");

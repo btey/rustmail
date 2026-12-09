@@ -2453,6 +2453,27 @@ pub struct Settings {
     pub mail_profiles: Vec<MailProfile>,
 }
 
+/// An account's automatic replies (out of office), as its server keeps them.
+/// Adapted from Flectar Mail's design.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoReply {
+    pub enabled: bool,
+    pub subject: String,
+    pub text: String,
+    /// When replies start and end, in milliseconds since the epoch; mail that
+    /// arrives before or after gets none.
+    pub starts_at: Option<i64>,
+    pub ends_at: Option<i64>,
+}
+
+impl AutoReply {
+    /// Whether replies go out at `now`, or will once their first day comes.
+    pub fn on_at(&self, now: i64) -> bool {
+        self.enabled && self.ends_at.is_none_or(|ends_at| ends_at > now)
+    }
+}
+
 /// A named, rich-HTML signature belonging to one account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -1,0 +1,292 @@
+//! Reading the mail accounts out of a Thunderbird profile's `prefs.js`, so a
+//! person moving over does not have to type the servers again. Only the
+//! settings are read (host, port, encryption, user name, address): Thunderbird
+//! keeps passwords in its own store, which is not touched, and the person
+//! types the password when adding the account.
+
+use crate::models::ConnectionSecurity;
+use std::collections::HashMap;
+
+/// The largest `prefs.js` read; a real one is a few hundred KB.
+pub const MAX_PREFS_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_ACCOUNTS: usize = 50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    Imap,
+    Pop3,
+}
+
+impl Protocol {
+    /// The name the account form uses.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Imap => "imap",
+            Self::Pop3 => "pop3",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outgoing {
+    pub host: String,
+    pub port: u16,
+    pub security: ConnectionSecurity,
+    pub username: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThunderbirdAccount {
+    /// The name Thunderbird shows for it.
+    pub name: String,
+    pub email: String,
+    pub protocol: Protocol,
+    pub host: String,
+    pub port: u16,
+    pub security: ConnectionSecurity,
+    pub username: String,
+    pub outgoing: Option<Outgoing>,
+}
+
+/// The value of a `user_pref("name", value);` line: a string, or a number or
+/// boolean written as it is.
+fn parse_value(text: &str) -> Option<String> {
+    let text = text.trim();
+    if let Some(inner) = text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            if c != '\\' {
+                out.push(c);
+                continue;
+            }
+            match chars.next()? {
+                '"' => out.push('"'),
+                '\\' => out.push('\\'),
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                '/' => out.push('/'),
+                // Unicode escapes are not needed for the fields read here.
+                'u' => return None,
+                other => out.push(other),
+            }
+        }
+        return Some(out);
+    }
+    (!text.is_empty() && !text.contains(['"', '(', ')'])).then(|| text.to_owned())
+}
+
+fn parse_prefs_map(text: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix("user_pref(\"") else {
+            continue;
+        };
+        let Some((name, value)) = rest.split_once("\",") else {
+            continue;
+        };
+        let Some(value) = value.trim().strip_suffix(");").and_then(parse_value) else {
+            continue;
+        };
+        map.insert(name.to_owned(), value);
+    }
+    map
+}
+
+fn host_ok(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
+}
+
+fn socket_security(value: Option<&String>) -> ConnectionSecurity {
+    // 0 none, 1 STARTTLS when offered, 2 STARTTLS, 3 SSL/TLS.
+    match value.map(String::as_str) {
+        Some("3") => ConnectionSecurity::Tls,
+        Some("1") | Some("2") => ConnectionSecurity::Starttls,
+        Some("0") => ConnectionSecurity::None,
+        _ => ConnectionSecurity::Auto,
+    }
+}
+
+fn smtp_security(value: Option<&String>) -> ConnectionSecurity {
+    // 0 none, 1 STARTTLS when offered, 2 STARTTLS, 3 SSL/TLS.
+    socket_security(value)
+}
+
+/// The IMAP and POP3 accounts of a `prefs.js`, in the order Thunderbird lists
+/// them. News, local-folder and other servers are left out, as is anything with
+/// a host name that cannot be one.
+pub fn parse_prefs(text: &str) -> Vec<ThunderbirdAccount> {
+    let map = parse_prefs_map(text);
+    let get = |key: &str| map.get(key);
+    let default_smtp = get("mail.smtp.defaultserver").cloned();
+    let mut accounts = Vec::new();
+    let listed = get("mail.accountmanager.accounts")
+        .cloned()
+        .unwrap_or_default();
+    for account in listed.split(',').map(str::trim).filter(|a| !a.is_empty()) {
+        let Some(server) = get(&format!("mail.account.{account}.server")) else {
+            continue;
+        };
+        let protocol = match get(&format!("mail.server.{server}.type")).map(String::as_str) {
+            Some("imap") => Protocol::Imap,
+            Some("pop3") => Protocol::Pop3,
+            _ => continue,
+        };
+        let host = get(&format!("mail.server.{server}.hostname"))
+            .cloned()
+            .unwrap_or_default();
+        if !host_ok(&host) {
+            continue;
+        }
+        let port = get(&format!("mail.server.{server}.port"))
+            .and_then(|p| p.parse::<u16>().ok())
+            .filter(|p| *p > 0)
+            .unwrap_or(match protocol {
+                Protocol::Imap => 993,
+                Protocol::Pop3 => 995,
+            });
+        let identity = get(&format!("mail.account.{account}.identities"))
+            .and_then(|ids| ids.split(',').next().map(str::trim).map(str::to_owned))
+            .unwrap_or_default();
+        let email = get(&format!("mail.identity.{identity}.useremail"))
+            .cloned()
+            .unwrap_or_default();
+        let username = get(&format!("mail.server.{server}.userName"))
+            .cloned()
+            .unwrap_or_else(|| email.clone());
+        let name = get(&format!("mail.server.{server}.name"))
+            .cloned()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| email.clone());
+        let smtp_id = get(&format!("mail.identity.{identity}.smtpServer"))
+            .cloned()
+            .or_else(|| default_smtp.clone());
+        let outgoing = smtp_id.and_then(|id| {
+            let host = get(&format!("mail.smtpserver.{id}.hostname"))?.clone();
+            if !host_ok(&host) {
+                return None;
+            }
+            let security = smtp_security(get(&format!("mail.smtpserver.{id}.try_ssl")));
+            let port = get(&format!("mail.smtpserver.{id}.port"))
+                .and_then(|p| p.parse::<u16>().ok())
+                .filter(|p| *p > 0)
+                .unwrap_or(if security == ConnectionSecurity::Tls {
+                    465
+                } else {
+                    587
+                });
+            Some(Outgoing {
+                host,
+                port,
+                security,
+                username: get(&format!("mail.smtpserver.{id}.username"))
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+        });
+        accounts.push(ThunderbirdAccount {
+            name,
+            email,
+            protocol,
+            host,
+            port,
+            security: socket_security(get(&format!("mail.server.{server}.socketType"))),
+            username,
+            outgoing,
+        });
+        if accounts.len() >= MAX_ACCOUNTS {
+            break;
+        }
+    }
+    accounts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PREFS: &str = r#"// Mozilla User Preferences
+user_pref("mail.accountmanager.accounts", "account1,account2,account3,account4");
+user_pref("mail.account.account1.identities", "id1");
+user_pref("mail.account.account1.server", "server1");
+user_pref("mail.account.account2.identities", "id2");
+user_pref("mail.account.account2.server", "server2");
+user_pref("mail.account.account3.server", "server3");
+user_pref("mail.account.account4.identities", "id4");
+user_pref("mail.account.account4.server", "server4");
+user_pref("mail.identity.id1.useremail", "me@example.org");
+user_pref("mail.identity.id1.smtpServer", "smtp1");
+user_pref("mail.identity.id2.useremail", "old@example.net");
+user_pref("mail.identity.id4.useremail", "x@example.org");
+user_pref("mail.server.server1.type", "imap");
+user_pref("mail.server.server1.hostname", "imap.example.org");
+user_pref("mail.server.server1.port", 993);
+user_pref("mail.server.server1.socketType", 3);
+user_pref("mail.server.server1.userName", "me");
+user_pref("mail.server.server1.name", "Work \"main\" mail");
+user_pref("mail.server.server2.type", "pop3");
+user_pref("mail.server.server2.hostname", "pop.example.net");
+user_pref("mail.server.server2.socketType", 2);
+user_pref("mail.server.server3.type", "none");
+user_pref("mail.server.server3.hostname", "Local Folders");
+user_pref("mail.server.server4.type", "imap");
+user_pref("mail.server.server4.hostname", "evil host;rm -rf");
+user_pref("mail.smtp.defaultserver", "smtp1");
+user_pref("mail.smtpserver.smtp1.hostname", "smtp.example.org");
+user_pref("mail.smtpserver.smtp1.port", 587);
+user_pref("mail.smtpserver.smtp1.try_ssl", 2);
+user_pref("mail.smtpserver.smtp1.username", "me");
+"#;
+
+    #[test]
+    fn imap_and_pop3_accounts_are_read_with_their_servers() {
+        let accounts = parse_prefs(PREFS);
+        assert_eq!(accounts.len(), 2, "{accounts:#?}");
+        let first = &accounts[0];
+        assert_eq!(first.protocol, Protocol::Imap);
+        assert_eq!(first.email, "me@example.org");
+        assert_eq!(first.name, "Work \"main\" mail");
+        assert_eq!((first.host.as_str(), first.port), ("imap.example.org", 993));
+        assert_eq!(first.security, ConnectionSecurity::Tls);
+        assert_eq!(first.username, "me");
+        let smtp = first.outgoing.as_ref().unwrap();
+        assert_eq!((smtp.host.as_str(), smtp.port), ("smtp.example.org", 587));
+        assert_eq!(smtp.security, ConnectionSecurity::Starttls);
+        assert_eq!(smtp.username, "me");
+
+        // POP3: default port, the account's address as the name, the default
+        // outgoing server taken.
+        let second = &accounts[1];
+        assert_eq!(second.protocol, Protocol::Pop3);
+        assert_eq!(second.port, 995);
+        assert_eq!(second.security, ConnectionSecurity::Starttls);
+        assert_eq!(second.username, "old@example.net");
+        assert_eq!(second.outgoing.as_ref().unwrap().host, "smtp.example.org");
+    }
+
+    #[test]
+    fn local_folders_odd_hosts_and_junk_are_left_out() {
+        assert!(parse_prefs("").is_empty());
+        assert!(parse_prefs("not a prefs file\nuser_pref(\"broken").is_empty());
+        // The list names accounts that have no server, or a host that is not one.
+        let text = "user_pref(\"mail.accountmanager.accounts\", \"a,b\");\nuser_pref(\"mail.account.b.server\", \"s\");\nuser_pref(\"mail.server.s.type\", \"imap\");\nuser_pref(\"mail.server.s.hostname\", \"a b\");\n";
+        assert!(parse_prefs(text).is_empty());
+    }
+
+    #[test]
+    fn values_with_escapes_are_read_and_unicode_escapes_are_refused() {
+        let map = parse_prefs_map(
+            "user_pref(\"a\", \"x\\\\y\\\"z\");\nuser_pref(\"b\", \"caf\\u00e9\");\nuser_pref(\"c\", true);\nuser_pref(\"d\", 12);\n",
+        );
+        assert_eq!(map.get("a").map(String::as_str), Some("x\\y\"z"));
+        assert!(!map.contains_key("b"));
+        assert_eq!(map.get("c").map(String::as_str), Some("true"));
+        assert_eq!(map.get("d").map(String::as_str), Some("12"));
+    }
+}

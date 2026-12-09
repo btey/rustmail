@@ -774,6 +774,12 @@ pub(crate) async fn fetch_full_body(
                 has_attachments,
                 Some(&parsed.snippet),
             )?;
+            // A read receipt the sender asked for, to be offered in the reader.
+            repo::messages::set_receipt_request(
+                &tx,
+                message_id,
+                parsed.headers.receipt_to.as_deref(),
+            )?;
             tx.execute(
                 "UPDATE messages SET size = ?2 WHERE id = ?1",
                 params![message_id, raw.len() as i64],

@@ -74,6 +74,7 @@ mod saved_searches;
 mod template_variables;
 mod single_instance;
 mod ai_controller;
+mod auto_replies;
 mod composer_quote;
 mod spelling;
 mod startup;
@@ -3702,6 +3703,33 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                             error,
                         ));
                     }
+                });
+            });
+        });
+    }
+    // "Cancel article…" on one of your own newsgroup articles, once confirmed.
+    {
+        let cancel_app = app.as_weak();
+        let cancel_state = Rc::clone(&state);
+        let cancel_runtime = Rc::clone(&runtime);
+        app.global::<NewsCancelUi>().on_confirmed(move |message_id| {
+            let Some(app) = cancel_app.upgrade() else {
+                return;
+            };
+            let Some(core) = cancel_state.borrow().core.clone() else {
+                return;
+            };
+            app.set_sync_status(UiMessage::plain("Cancelling the article…"));
+            let core = core.file_core();
+            let weak = cancel_app.clone();
+            cancel_runtime.spawn(async move {
+                let result = core.cancel_news_article(i64::from(message_id)).await;
+                let _ = weak.upgrade_in_event_loop(move |app| match result {
+                    Ok(()) => app.set_sync_status(UiMessage::plain("The article was cancelled.")),
+                    Err(error) => app.set_sync_status(UiMessage::detail(
+                        "Could not cancel the article: {}",
+                        error,
+                    )),
                 });
             });
         });
@@ -8442,6 +8470,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     mail_setup::register_local_folder(&app, &runtime);
     news_groups::register(&app, &state, &runtime);
     ai_controller::register(&app, &state, &runtime);
+    auto_replies::register(&app, &state, &runtime);
     let begin_exchange = exchange_controller::register(
         &app,
         &state,
@@ -8530,6 +8559,124 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let detect_app = app.as_weak();
         let detect_state = Rc::clone(&state);
         let detect_runtime = Rc::clone(&runtime);
+        // "Import from Thunderbird…": pick a profile's prefs.js and fill the
+        // form from one of its accounts; pressing again takes the next one.
+        {
+            let import_app = app.as_weak();
+            let import_runtime = Rc::clone(&runtime);
+            let documents = platform.documents.clone();
+            let found = Rc::new(RefCell::new((
+                Vec::<rustmail_core::thunderbird::ThunderbirdAccount>::new(),
+                0usize,
+            )));
+            app.global::<ThunderbirdImportUi>().on_import(move || {
+                let Some(app) = import_app.upgrade() else {
+                    return;
+                };
+                let ui = app.global::<ThunderbirdImportUi>();
+                if ui.get_busy() {
+                    return;
+                }
+                let fill = |app: &AppWindow, found: &(Vec<rustmail_core::thunderbird::ThunderbirdAccount>, usize)| {
+                    let (accounts, index) = found;
+                    let Some(account) = accounts.get(*index) else {
+                        return;
+                    };
+                    app.set_account_protocol(account.protocol.as_str().into());
+                    if app.get_account_email().trim().is_empty() {
+                        app.set_account_email(account.email.clone().into());
+                    }
+                    app.set_account_username(account.username.clone().into());
+                    app.set_imap_host(account.host.clone().into());
+                    app.set_imap_port(account.port.to_string().into());
+                    app.set_imap_security(account.security.as_str().into());
+                    if let Some(outgoing) = &account.outgoing {
+                        app.set_smtp_host(outgoing.host.clone().into());
+                        app.set_smtp_port(outgoing.port.to_string().into());
+                        app.set_smtp_security(outgoing.security.as_str().into());
+                    }
+                    let more = if accounts.len() > 1 {
+                        format!(
+                            " ({} / {}) {}",
+                            index + 1,
+                            accounts.len(),
+                            app.global::<ThunderbirdImportUi>().get_next_text()
+                        )
+                    } else {
+                        String::new()
+                    };
+                    app.global::<MailDetectUi>().set_status(
+                        format!(
+                            "{} {}{more}",
+                            app.global::<ThunderbirdImportUi>().get_filled_text(),
+                            if account.name.is_empty() { &account.email } else { &account.name }
+                        )
+                        .into(),
+                    );
+                };
+                // More than one account in the file already read: the next one.
+                {
+                    let mut state = found.borrow_mut();
+                    if state.0.len() > 1 && state.1 + 1 < state.0.len() {
+                        state.1 += 1;
+                        fill(&app, &state);
+                        return;
+                    }
+                    *state = (Vec::new(), 0);
+                }
+                ui.set_busy(true);
+                let request = documents.import_with(documents::DocumentDialog {
+                    title: ui.get_title_text().to_string(),
+                    filter: Some(("Thunderbird preferences".to_owned(), &["js"])),
+                });
+                let weak = app.as_weak();
+                let found = Rc::clone(&found);
+                documents::run_request(&import_runtime, request, move |picked| {
+                    let Some(app) = weak.upgrade() else {
+                        return;
+                    };
+                    let ui = app.global::<ThunderbirdImportUi>();
+                    ui.set_busy(false);
+                    let picked = match picked {
+                        Ok(Some(picked)) => picked,
+                        Ok(None) => return,
+                        Err(error) => {
+                            app.global::<MailDetectUi>().set_status(error.into());
+                            return;
+                        }
+                    };
+                    let text = {
+                        use std::io::Read;
+                        let mut bytes = Vec::new();
+                        std::fs::File::open(picked.path())
+                            .and_then(|file| {
+                                file.take(rustmail_core::thunderbird::MAX_PREFS_BYTES + 1)
+                                    .read_to_end(&mut bytes)
+                            })
+                            .map(|_| bytes)
+                    };
+                    let detect = app.global::<MailDetectUi>();
+                    match text {
+                        Err(error) => detect.set_status(error.to_string().into()),
+                        Ok(bytes) if bytes.len() as u64 > rustmail_core::thunderbird::MAX_PREFS_BYTES => {
+                            detect.set_status(ui.get_large_text());
+                        }
+                        Ok(bytes) => {
+                            let accounts = rustmail_core::thunderbird::parse_prefs(
+                                &String::from_utf8_lossy(&bytes),
+                            );
+                            if accounts.is_empty() {
+                                detect.set_status(ui.get_none_text());
+                            } else {
+                                let mut state = found.borrow_mut();
+                                *state = (accounts, 0);
+                                fill(&app, &state);
+                            }
+                        }
+                    }
+                });
+            });
+        }
         app.global::<MailDetectUi>().on_detect(move |email| {
             let Some(app) = detect_app.upgrade() else {
                 return;

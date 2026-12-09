@@ -183,6 +183,11 @@ pub(super) fn apply_email(
     let answered = RECEIPTS_SENT.with(|sent| sent.borrow().contains(&email.message_id));
     reader.set_receipt_to(if answered { "".into() } else { email.receipt_to.clone().into() });
     reader.set_receipt_message_id(i32::try_from(email.message_id.max(0)).unwrap_or(0));
+    // Whether the message is in a news account (to offer cancelling an article).
+    let news = crate::account_controller::connected_account_rows(app)
+        .iter()
+        .any(|row| i64::from(row.id) == email.account_id && row.mail_protocol == "news");
+    reader.set_news_account(news);
     // The meeting invitation the message carries, with our answer to it.
     match email.invitation.as_ref() {
         Some(invitation) => {

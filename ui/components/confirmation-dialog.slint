@@ -2,6 +2,14 @@ import { HorizontalBox, VerticalBox } from "std-widgets.slint";
 import { Button } from "button.slint";
 import { TypeScale } from "../typography.slint";
 
+// Cancelling a newsgroup article asks first (the server forgets it for
+// everyone, and it cannot be undone).
+export global NewsCancelUi {
+    in-out property <bool> open: false;
+    in-out property <int> message-id: 0;
+    callback confirmed(int);
+}
+
 // Reusable destructive confirmation overlay. The scrim intentionally does
 // not dismiss the dialog: data deletion must end in an explicit choice.
 export component ConfirmationDialog inherits Rectangle {
