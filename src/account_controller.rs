@@ -64,6 +64,7 @@ pub(super) fn advanced_options(
             connection.max_connections.to_string().into()
         },
         subscribed_only: connection.imap_subscribed_only,
+        skip_folders: connection.imap_skip_folders.join(", ").into(),
         sync_interval: if connection.sync_interval_minutes == 0 {
             "".into()
         } else {
@@ -191,6 +192,14 @@ pub(super) fn apply_advanced_options(
         },
     };
     connection.imap_subscribed_only = options.subscribed_only;
+    connection.imap_skip_folders = options
+        .skip_folders
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .take(100)
+        .collect();
     connection.sync_interval_minutes = match options.sync_interval.trim() {
         "" => 0,
         value => match value.parse::<u32>() {

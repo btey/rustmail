@@ -7,6 +7,7 @@ pub mod actions;
 pub mod activesync;
 pub mod ai;
 mod auto_reply;
+pub use auto_reply::ServerRulesOutcome;
 pub mod auto_reply_gmail;
 pub mod autoconfig;
 pub mod autolabel;

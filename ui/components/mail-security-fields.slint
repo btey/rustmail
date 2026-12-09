@@ -166,6 +166,8 @@ export component MailSecurityFields inherits VerticalBox {
                 checked: root.advanced.subscribed-only;
                 toggled => { root.advanced.subscribed-only = self.checked; }
             }
+            if !root.local && !root.news && !root.pop3 && !root.activesync : Text { text: @tr("Folders to leave out of the sync (names separated by commas; INBOX always syncs)"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
+            if !root.local && !root.news && !root.pop3 && !root.activesync : LineEdit { height: 36px; enabled: root.enabled; text: root.advanced.skip-folders; edited(value) => { root.advanced.skip-folders = value; } }
             Text { text: @tr("Type an existing IMAP folder name to override automatic detection, e.g. \"INBOX.Sent\". Leave empty to detect automatically."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             Text { text: @tr("Sent folder"); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
             LineEdit { height: 36px; enabled: root.enabled; text: root.advanced.sent-folder; edited(value) => { root.advanced.sent-folder = value; } }

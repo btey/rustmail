@@ -199,7 +199,68 @@ fn urls(domain: &str) -> [String; 2] {
     ]
 }
 
+/// Which calendar or contacts service to look for (RFC 6764).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DavKind {
+    Calendar,
+    Contacts,
+}
+
+impl DavKind {
+    fn well_known(self) -> &'static str {
+        match self {
+            DavKind::Calendar => "caldav",
+            DavKind::Contacts => "carddav",
+        }
+    }
+}
+
+/// The server address an answer to `GET /.well-known/caldav` (or carddav)
+/// points to: where a redirect leads, or the address itself when the server
+/// answers there in WebDAV (207) or asks for a password (401). Anything else,
+/// such as a web page, is not a calendar or contacts server.
+fn dav_address(status: u16, location: Option<&str>, asked: &url::Url) -> Option<String> {
+    match status {
+        301 | 302 | 303 | 307 | 308 => {
+            let target = asked.join(location?.trim()).ok()?;
+            crate::unsubscribe::validated_public_https_url(target.as_str())
+                .ok()
+                .map(|url| url.to_string())
+        }
+        207 | 401 => Some(asked.to_string()),
+        _ => None,
+    }
+}
+
 impl Core {
+    /// Asks the address's own domain where its calendar or contacts server
+    /// is, by the well-known address of RFC 6764. `Ok(None)` when it names
+    /// none. Only the domain is asked, over HTTPS to a public address, with no
+    /// redirect followed (the answer is the address, not a visit to it); the
+    /// address itself is not sent. DNS SRV records are not used.
+    pub async fn detect_dav_address(&self, email: &str, kind: DavKind) -> Result<Option<String>> {
+        let domain = mail_domain(email)
+            .ok_or_else(|| CoreError::Other("enter a full email address first".into()))?;
+        let asked = crate::unsubscribe::validated_public_https_url(&format!(
+            "https://{domain}/.well-known/{}",
+            kind.well_known()
+        ))?;
+        let client = crate::unsubscribe::guarded_https_client(&asked).await?;
+        let Ok(response) = client.get(asked.clone()).send().await else {
+            return Ok(None);
+        };
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        Ok(dav_address(
+            response.status().as_u16(),
+            location.as_deref(),
+            &asked,
+        ))
+    }
+
     /// Ask the address's own mail domain for its server settings. `Ok(None)`
     /// when it publishes none we can use. The address itself is not sent.
     pub async fn detect_mail_settings(&self, email: &str) -> Result<Option<DetectedMailSettings>> {
@@ -234,6 +295,34 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_well_known_answer_names_the_server_or_nothing() {
+        let asked = url::Url::parse("https://example.org/.well-known/caldav").unwrap();
+        assert_eq!(
+            dav_address(301, Some("/dav/"), &asked).as_deref(),
+            Some("https://example.org/dav/")
+        );
+        assert_eq!(
+            dav_address(308, Some("https://cal.example.net/x/"), &asked).as_deref(),
+            Some("https://cal.example.net/x/")
+        );
+        assert_eq!(dav_address(401, None, &asked), Some(asked.to_string()));
+        assert_eq!(dav_address(207, None, &asked), Some(asked.to_string()));
+        // A web page, a missing file, a redirect with nowhere to go, and
+        // redirects to plain HTTP, a private address or a name with a login.
+        assert_eq!(dav_address(200, None, &asked), None);
+        assert_eq!(dav_address(404, None, &asked), None);
+        assert_eq!(dav_address(301, None, &asked), None);
+        for bad in [
+            "http://example.org/dav/",
+            "https://127.0.0.1/dav/",
+            "https://192.168.1.5/dav/",
+            "https://user:pw@example.org/dav/",
+        ] {
+            assert_eq!(dav_address(301, Some(bad), &asked), None, "{bad}");
+        }
+    }
 
     const FILE: &str = r#"<?xml version="1.0"?>
 <clientConfig version="1.1">

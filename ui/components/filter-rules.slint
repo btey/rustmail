@@ -54,6 +54,9 @@ export global FilterRules {
     callback toggle-rule(string);
     callback move-rule(string, int);
     callback run-now();
+    callback send-to-servers();
+    // Result of the last "send to servers", one line per account.
+    in-out property <string> server-status;
     callback add-condition();
     callback remove-condition(int);
     callback update-condition(int, FilterConditionEdit);
@@ -272,6 +275,26 @@ export component FilterRulesSettings inherits VerticalBox {
             enabled: !FilterRules.busy && FilterRules.rows.length > 0;
             clicked => { FilterRules.run-now(); }
         }
+        Button {
+            width: max(200px, self.content-width + 28px);
+            text: @tr("Also run these rules on the mail server");
+            enabled: !FilterRules.busy && FilterRules.rows.length > 0;
+            clicked => { FilterRules.send-to-servers(); }
+        }
+    }
+    Text {
+        text: @tr("For IMAP accounts whose server offers Sieve (ManageSieve). The server sorts new mail while Rustmail is closed. Only the first rules the server can run are sent; the rest stay here.");
+        color: root.secondary-text;
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
+        height: self.preferred-height;
+    }
+    if FilterRules.server-status != "" : Text {
+        text: FilterRules.server-status;
+        color: root.secondary-text;
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
+        height: self.preferred-height;
     }
     if FilterRules.run-status != "" : Text {
         text: FilterRules.run-status;

@@ -430,6 +430,11 @@ pub struct MailConnectionSettings {
     /// most mail programs do. INBOX always syncs. Off by default.
     #[serde(default)]
     pub imap_subscribed_only: bool,
+    /// IMAP: folders to leave out of the sync, by name (the whole name, or
+    /// the part after the last separator), whatever the server subscribed.
+    /// INBOX is never left out.
+    #[serde(default)]
+    pub imap_skip_folders: Vec<String>,
     /// Folder names that override automatic Sent/Drafts/Trash/Junk/Archive
     /// detection; empty = detect automatically.
     pub sent_folder: String,

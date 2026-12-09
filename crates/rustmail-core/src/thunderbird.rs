@@ -207,9 +207,257 @@ pub fn parse_prefs(text: &str) -> Vec<ThunderbirdAccount> {
     accounts
 }
 
+fn k9_security(value: &str) -> ConnectionSecurity {
+    match value.trim().to_ascii_uppercase().as_str() {
+        "SSL_TLS_REQUIRED" => ConnectionSecurity::Tls,
+        "STARTTLS_REQUIRED" => ConnectionSecurity::Starttls,
+        "NONE" => ConnectionSecurity::None,
+        _ => ConnectionSecurity::Auto,
+    }
+}
+
+/// The IMAP and POP3 accounts of a K-9 Mail / Thunderbird for Android
+/// settings export (an XML file). Only servers, ports, encryption, user names
+/// and addresses are read; a password the export may hold (K-9 can write them
+/// encrypted) is never read. Other server kinds (WebDAV) and hosts that cannot
+/// be one are left out.
+pub fn parse_k9_settings(text: &str) -> Vec<ThunderbirdAccount> {
+    use quick_xml::{Reader, events::Event};
+    #[derive(Default)]
+    struct Server {
+        kind: String,
+        host: String,
+        port: u16,
+        security: String,
+        username: String,
+    }
+    #[derive(Default)]
+    struct Draft {
+        name: String,
+        email: String,
+        incoming: Option<Server>,
+        outgoing: Option<Server>,
+    }
+    let mut reader = Reader::from_str(text);
+    let mut path: Vec<String> = Vec::new();
+    let mut accounts = Vec::new();
+    let mut draft: Option<Draft> = None;
+    let mut server: Option<(bool, Server)> = None;
+    let mut chars = String::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element)) => {
+                let name = element.local_name().into_inner().to_owned();
+                if name == "account" && path.last().is_some_and(|p| p == "accounts") {
+                    draft = Some(Draft::default());
+                } else if draft.is_some()
+                    && matches!(name.as_str(), "incoming-server" | "outgoing-server")
+                {
+                    let kind = element
+                        .attributes()
+                        .flatten()
+                        .find(|a| a.key.as_ref() == "type")
+                        .map(|a| a.value.to_ascii_uppercase())
+                        .unwrap_or_default();
+                    server = Some((
+                        name == "incoming-server",
+                        Server {
+                            kind,
+                            ..Server::default()
+                        },
+                    ));
+                }
+                path.push(name);
+                chars.clear();
+            }
+            Ok(Event::Text(text)) => {
+                if chars.len() < 1024 {
+                    chars.push_str(&text.xml10_content());
+                }
+            }
+            Ok(Event::End(_)) => {
+                let name = path.pop().unwrap_or_default();
+                let value = chars.trim().to_owned();
+                chars.clear();
+                let parent = path.last().map(String::as_str).unwrap_or_default();
+                if let Some((_, s)) = server.as_mut().filter(|_| parent.ends_with("-server")) {
+                    match name.as_str() {
+                        "host" => s.host = value,
+                        "port" => s.port = value.parse().unwrap_or(0),
+                        "connection-security" => s.security = value,
+                        "username" => s.username = value,
+                        _ => {}
+                    }
+                } else if let Some(d) = draft.as_mut() {
+                    match (parent, name.as_str()) {
+                        ("account", "name") => d.name = value,
+                        ("identity", "email") if d.email.is_empty() => d.email = value,
+                        _ => {}
+                    }
+                }
+                if name.ends_with("-server")
+                    && let (Some((incoming, s)), Some(d)) = (server.take(), draft.as_mut())
+                {
+                    if incoming {
+                        d.incoming = Some(s);
+                    } else {
+                        d.outgoing = Some(s);
+                    }
+                }
+                if name == "account"
+                    && let Some(d) = draft.take()
+                    && let Some(account) = k9_account(d.name, d.email, d.incoming, d.outgoing)
+                {
+                    accounts.push(account);
+                    if accounts.len() >= MAX_ACCOUNTS {
+                        break;
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    return accounts;
+
+    fn k9_account(
+        name: String,
+        email: String,
+        incoming: Option<Server>,
+        outgoing: Option<Server>,
+    ) -> Option<ThunderbirdAccount> {
+        let incoming = incoming?;
+        let protocol = match incoming.kind.as_str() {
+            "IMAP" => Protocol::Imap,
+            "POP3" => Protocol::Pop3,
+            _ => return None,
+        };
+        if !host_ok(&incoming.host) {
+            return None;
+        }
+        let security = k9_security(&incoming.security);
+        let port = if incoming.port > 0 {
+            incoming.port
+        } else {
+            match (protocol, security) {
+                (Protocol::Imap, ConnectionSecurity::Tls) => 993,
+                (Protocol::Imap, _) => 143,
+                (Protocol::Pop3, ConnectionSecurity::Tls) => 995,
+                (Protocol::Pop3, _) => 110,
+            }
+        };
+        let outgoing = outgoing
+            .filter(|o| o.kind == "SMTP" && host_ok(&o.host))
+            .map(|o| {
+                let security = k9_security(&o.security);
+                Outgoing {
+                    port: if o.port > 0 {
+                        o.port
+                    } else if security == ConnectionSecurity::Tls {
+                        465
+                    } else {
+                        587
+                    },
+                    host: o.host,
+                    security,
+                    username: o.username,
+                }
+            });
+        Some(ThunderbirdAccount {
+            username: if incoming.username.is_empty() {
+                email.clone()
+            } else {
+                incoming.username
+            },
+            name: if name.is_empty() { email.clone() } else { name },
+            email,
+            protocol,
+            host: incoming.host,
+            port,
+            security,
+            outgoing,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const K9: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<k9settings version="95" format="1">
+  <global><settings><value key="theme">dark</value></settings></global>
+  <accounts>
+    <account uuid="a1">
+      <name>Work</name>
+      <incoming-server type="IMAP">
+        <host>imap.example.org</host><port>993</port>
+        <connection-security>SSL_TLS_REQUIRED</connection-security>
+        <authentication-type>PLAIN</authentication-type>
+        <username>me@example.org</username>
+        <password>SECRET</password>
+      </incoming-server>
+      <outgoing-server type="SMTP">
+        <host>smtp.example.org</host><port>587</port>
+        <connection-security>STARTTLS_REQUIRED</connection-security>
+        <username>me@example.org</username>
+      </outgoing-server>
+      <identities><identity><name>Me</name><email>me@example.org</email></identity></identities>
+    </account>
+    <account uuid="a2">
+      <name>Web</name>
+      <incoming-server type="WebDAV"><host>dav.example.org</host></incoming-server>
+    </account>
+    <account uuid="a3">
+      <incoming-server type="POP3"><host>pop.example.net</host><connection-security>NONE</connection-security></incoming-server>
+      <identities><identity><email>old@example.net</email></identity></identities>
+    </account>
+    <account uuid="a4">
+      <incoming-server type="IMAP"><host>bad host!</host></incoming-server>
+    </account>
+  </accounts>
+</k9settings>"#;
+
+    #[test]
+    fn k9_accounts_are_read_with_their_servers_and_never_a_password() {
+        let accounts = parse_k9_settings(K9);
+        assert_eq!(accounts.len(), 2, "{accounts:?}");
+        let work = &accounts[0];
+        assert_eq!(
+            (work.name.as_str(), work.email.as_str()),
+            ("Work", "me@example.org")
+        );
+        assert_eq!(
+            (work.protocol, work.host.as_str(), work.port),
+            (Protocol::Imap, "imap.example.org", 993)
+        );
+        assert_eq!(work.security, ConnectionSecurity::Tls);
+        assert_eq!(work.username, "me@example.org");
+        let out = work.outgoing.as_ref().unwrap();
+        assert_eq!(
+            (out.host.as_str(), out.port, out.security),
+            ("smtp.example.org", 587, ConnectionSecurity::Starttls)
+        );
+        // POP3 with no port or name: the usual port, the address as the name.
+        let pop = &accounts[1];
+        assert_eq!(
+            (pop.protocol, pop.port, pop.name.as_str()),
+            (Protocol::Pop3, 110, "old@example.net")
+        );
+        assert!(!format!("{accounts:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn broken_or_foreign_xml_gives_no_accounts_and_never_panics() {
+        for bad in [
+            "",
+            "not xml",
+            "<k9settings><accounts><account><incoming-server type=\"IMAP\">",
+            "<html><body>hi</body></html>",
+        ] {
+            assert!(parse_k9_settings(bad).is_empty(), "{bad}");
+        }
+    }
 
     const PREFS: &str = r#"// Mozilla User Preferences
 user_pref("mail.accountmanager.accounts", "account1,account2,account3,account4");

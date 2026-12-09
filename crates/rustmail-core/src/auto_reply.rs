@@ -229,3 +229,140 @@ impl crate::exchange::client::AccessTokenSource for GmailToken {
         self.tokens.invalidate(self.account_id).await;
     }
 }
+
+/// What sending the filter rules to one account's server came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerRulesOutcome {
+    pub email: String,
+    /// Rules now on the server.
+    pub sent: usize,
+    /// The first enabled rule that stays in the app, and why.
+    pub waiting: Option<(String, String)>,
+    /// Why nothing was sent, when it was not.
+    pub error: Option<String>,
+}
+
+/// The folder a rule action means on an account, from its folder list.
+fn folder_for(folders: &[crate::models::FolderInfo], kind: &str, value: &str) -> Option<String> {
+    let usable = |f: &&crate::models::FolderInfo| f.selectable && !f.is_jmap;
+    let by_role = |role: &str| {
+        folders
+            .iter()
+            .filter(usable)
+            .find(|f| f.role.as_deref() == Some(role))
+            .map(|f| f.imap_name.clone())
+    };
+    match kind {
+        "archive" => by_role("archive"),
+        "trash" => by_role("trash"),
+        "spam" => by_role("spam"),
+        "move" => {
+            let wanted = value.trim().to_lowercase();
+            if wanted.is_empty() {
+                return None;
+            }
+            folders.iter().filter(usable).find_map(|f| {
+                let last = f
+                    .delimiter
+                    .as_deref()
+                    .filter(|d| !d.is_empty())
+                    .and_then(|d| f.imap_name.rsplit(d).next())
+                    .unwrap_or(&f.imap_name);
+                (f.imap_name.to_lowercase() == wanted || last.to_lowercase() == wanted)
+                    .then(|| f.imap_name.clone())
+            })
+        }
+        _ => None,
+    }
+}
+
+impl Core {
+    /// Writes the filter rules the account's server can run into its Sieve
+    /// script, for every IMAP account that has a server of its own. Rules the
+    /// server cannot run, and every rule after the first of them, stay in the
+    /// app. The result says, account by account, what happened; nothing here
+    /// changes the rules in Settings.
+    pub async fn send_rules_to_servers(&self) -> Result<Vec<ServerRulesOutcome>> {
+        let rules = self.get_settings().await?.filter_rules;
+        let mut outcomes = Vec::new();
+        for account in self.list_accounts().await? {
+            let email = account.email.clone();
+            let place = self.auto_reply_place(account.id).await;
+            let Ok(Place::Sieve(config, secret)) = place else {
+                continue;
+            };
+            if config.imap_host.trim().is_empty() {
+                continue;
+            }
+            let folders = self
+                .list_folders(Some(account.id))
+                .await
+                .unwrap_or_default();
+            let resolve = |kind: &str, value: &str| folder_for(&folders, kind, value);
+            outcomes.push(
+                match sieve::save_rules(&config, &secret, &rules, &resolve).await {
+                    Ok(mirror) => ServerRulesOutcome {
+                        email,
+                        sent: mirror.sent,
+                        waiting: mirror.stopped,
+                        error: None,
+                    },
+                    Err(error) => ServerRulesOutcome {
+                        email,
+                        sent: 0,
+                        waiting: None,
+                        error: Some(error.to_string()),
+                    },
+                },
+            );
+        }
+        Ok(outcomes)
+    }
+}
+
+#[cfg(test)]
+mod server_rules_tests {
+    use super::*;
+    use crate::models::FolderInfo;
+
+    fn folder(name: &str, delimiter: &str, role: Option<&str>) -> FolderInfo {
+        FolderInfo {
+            id: 1,
+            account_id: 1,
+            parent_id: None,
+            display_name: name.into(),
+            is_jmap: false,
+            imap_name: name.into(),
+            delimiter: Some(delimiter.into()),
+            role: role.map(str::to_owned),
+            selectable: true,
+            can_create_children: true,
+            can_rename: true,
+            can_delete: true,
+        }
+    }
+
+    #[test]
+    fn actions_find_their_folder_by_role_or_by_the_last_part_of_a_name() {
+        let folders = vec![
+            folder("INBOX", ".", Some("inbox")),
+            folder("INBOX.Archive", ".", Some("archive")),
+            folder("INBOX.Work.Bills", ".", None),
+        ];
+        assert_eq!(
+            folder_for(&folders, "archive", "").as_deref(),
+            Some("INBOX.Archive")
+        );
+        assert_eq!(folder_for(&folders, "trash", ""), None);
+        assert_eq!(
+            folder_for(&folders, "move", "bills").as_deref(),
+            Some("INBOX.Work.Bills")
+        );
+        assert_eq!(
+            folder_for(&folders, "move", "INBOX.work.bills").as_deref(),
+            Some("INBOX.Work.Bills")
+        );
+        assert_eq!(folder_for(&folders, "move", "  "), None);
+        assert_eq!(folder_for(&folders, "mark_read", ""), None);
+    }
+}

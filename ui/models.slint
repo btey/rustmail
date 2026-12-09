@@ -220,6 +220,8 @@ export struct AdvancedOptions {
     sync_interval: string,
     // IMAP: only sync the folders the server lists as subscribed.
     subscribed_only: bool,
+    // IMAP: folder names to leave out of the sync, separated by commas.
+    skip_folders: string,
     sent_folder: string,
     drafts_folder: string,
     trash_folder: string,

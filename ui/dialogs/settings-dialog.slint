@@ -8,7 +8,7 @@ import { OAuthBrowserHelp } from "../components/oauth-browser-help.slint";
 import { HorizontalBox, ScrollView, VerticalBox } from "std-widgets.slint";
 import { FilterRulesSettings } from "../components/filter-rules.slint";
 import { UserActionsSettings } from "../components/user-actions.slint";
-import { AccountSetupForm } from "../components/account-setup-form.slint";
+import { AccountSetupForm, DavDetectUi } from "../components/account-setup-form.slint";
 import { ExchangeSetupUi } from "../components/exchange-setup.slint";
 import { AccountRow, AdvancedOptions, MailProfileRow, StorageUsageRow } from "../models.slint";
 import { Avatar } from "../components/avatar.slint";
@@ -2085,7 +2085,7 @@ export component SettingsDialog inherits Rectangle {
                                         x: 0px;
                                         y: 0px;
                                         width: parent.width;
-                                        height: (drop-target.has-note ? 27px : root.compact ? 41px : 37px) + account-name.height + account-email.height + account-state.height;
+                                        height: (drop-target.has-note ? 27px : root.compact ? 41px : 37px) + account-name.height + account-email.height + account-state.height + account-sync-note.height;
                                         padding-left: 14px;
                                         padding-right: 16px;
                                         spacing: 12px;
@@ -2126,6 +2126,7 @@ export component SettingsDialog inherits Rectangle {
                                             account-name := Text { height: max(19px, self.preferred-height); text: account.name; color: root.heading; font-size: TypeScale.body-large; font-weight: 700; overflow: elide; }
                                             account-email := Text { height: max(16px, self.preferred-height); text: account.email; color: root.secondary-text; font-size: TypeScale.caption; overflow: elide; }
                                             account-state := Text { height: max(16px, self.preferred-height); text: account.status == "offline" ? @tr("Offline · retrying automatically") : account.status == "needs_reauth" ? @tr("Sign-in required") : account.status == "syncing" ? @tr("Syncing…") : account.status == "idle" ? (account.mail_protocol == "jmap" ? @tr("Connected · JMAP") : account.mail_protocol == "exchange" ? (account.last_synced == "" ? @tr("Connected · Microsoft 365") : @tr("Connected · Microsoft 365 · synced {}", account.last_synced)) : account.mail_protocol == "activesync" ? @tr("Connected · ActiveSync") : account.mail_protocol == "pop3" ? @tr("Connected · POP3") : account.mail_protocol == "local" ? @tr("Connected · Local folder") : account.mail_protocol == "news" ? @tr("Connected · News") : @tr("Connected · IMAP + SMTP")) : @tr("Account status: {}", account.status); color: account.status == "needs_reauth" ? #c0392b : root.faint-text; font-size: TypeScale.caption; overflow: elide; }
+                                            account-sync-note := Text { visible: account.mail_protocol != "local"; height: account.mail_protocol != "local" ? max(16px, self.preferred-height) : 0px; text: (account.advanced.sync-interval != "" ? @tr("Checks every {} min", account.advanced.sync-interval) : @tr("Checks at the interval set in Settings")) + (account.advanced.subscribed-only ? " · " + @tr("subscribed folders only") : "") + (account.advanced.skip-folders != "" ? " · " + @tr("some folders left out") : ""); color: root.faint-text; font-size: TypeScale.caption; overflow: elide; }
                                         }
                                         AccountActions {
                                             edit-label: account.provider == "imap" ? @tr("Edit") : @tr("Reconnect");
@@ -2340,7 +2341,7 @@ export component SettingsDialog inherits Rectangle {
                                 carddav-card := SettingsCard { title: @tr("Connect CardDAV"); description: @tr("Sync contacts with a standards-compliant CardDAV server."); surface: root.surface; card-border-color: root.border-subtle; heading: root.heading; secondary-text: root.faint-text; }
                                 carddav-fields := VerticalBox {
                                     padding-top: carddav-card.content-y + 12px; padding-right: 20px; padding-bottom: 16px; padding-left: 20px; spacing: 8px;
-                                    LineEdit { text: root.carddav_url; placeholder-text: @tr("https://contacts.example.com/"); edited(value) => { root.carddav_url = value; } }
+                                    HorizontalBox { spacing: 8px; padding: 0px; LineEdit { text: root.carddav_url; placeholder-text: @tr("https://contacts.example.com/"); edited(value) => { root.carddav_url = value; } } Button { text: DavDetectUi.busy ? @tr("Detecting…") : @tr("Find server"); enabled: !DavDetectUi.busy; clicked => { DavDetectUi.detect("contacts", root.carddav_username); } } }
                                     HorizontalBox { spacing: 8px; LineEdit { text: root.carddav_username; placeholder-text: @tr("Username"); edited(value) => { root.carddav_username = value; } } LineEdit { text: root.carddav_password; input-type: password; placeholder-text: @tr("App password"); edited(value) => { root.carddav_password = value; } } }
                                     HorizontalBox { spacing: 8px; if root.carddav_manage_existing : Button { text: @tr("Disconnect"); clicked => { root.disconnect_carddav(root.carddav_account_id); root.carddav_account_id = -1; root.carddav_password = ""; root.carddav_manage_existing = false; } } Rectangle { horizontal-stretch: 1; } Button { text: @tr("Cancel"); clicked => { root.carddav_account_id = -1; root.carddav_password = ""; root.carddav_manage_existing = false; } } Button { text: root.carddav_manage_existing ? @tr("Reconnect") : @tr("Connect"); primary: true; clicked => { root.connect_carddav(root.carddav_account_id, root.carddav_url, root.carddav_username, root.carddav_password); } } }
                                 }
@@ -2972,6 +2973,8 @@ export component SettingsDialog inherits Rectangle {
                                     edited(value) => { root.caldav_password = value; }
                                 }
 
+                                Button { height: 32px; width: max(120px, self.content-width + 28px); text: DavDetectUi.busy ? @tr("Detecting…") : @tr("Find server"); enabled: !DavDetectUi.busy && !root.caldav_connecting; clicked => { DavDetectUi.detect("calendar", root.caldav_username); } }
+                                if DavDetectUi.status != "" : Text { text: DavDetectUi.status; color: root.secondary-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
                                 if root.sync_status != "" : Text { text: root.sync_status; color: root.secondary-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height; }
                             }
                         }

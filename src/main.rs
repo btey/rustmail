@@ -74,6 +74,7 @@ mod saved_searches;
 mod template_variables;
 mod single_instance;
 mod ai_controller;
+mod dav_detect;
 mod mcp_controller;
 pub use mcp_controller::run_mcp_bridge_if_requested;
 mod auto_replies;
@@ -8474,6 +8475,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     news_groups::register(&app, &state, &runtime);
     ai_controller::register(&app, &state, &runtime);
     mcp_controller::register(&app, &state, &runtime);
+    dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());
     let begin_exchange = exchange_controller::register(
         &app,
@@ -8631,7 +8633,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 ui.set_busy(true);
                 let request = documents.import_with(documents::DocumentDialog {
                     title: ui.get_title_text().to_string(),
-                    filter: Some(("Thunderbird preferences".to_owned(), &["js"])),
+                    filter: Some(("Thunderbird or K-9 Mail settings".to_owned(), &["js", "xml", "k9s"])),
                 });
                 let weak = app.as_weak();
                 let found = Rc::clone(&found);
@@ -8666,9 +8668,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                             detect.set_status(ui.get_large_text());
                         }
                         Ok(bytes) => {
-                            let accounts = rustmail_core::thunderbird::parse_prefs(
-                                &String::from_utf8_lossy(&bytes),
-                            );
+                            let text = String::from_utf8_lossy(&bytes);
+                            // A K-9 Mail export is XML; Thunderbird's file is not.
+                            let accounts = if text.trim_start().starts_with('<') {
+                                rustmail_core::thunderbird::parse_k9_settings(&text)
+                            } else {
+                                rustmail_core::thunderbird::parse_prefs(&text)
+                            };
                             if accounts.is_empty() {
                                 detect.set_status(ui.get_none_text());
                             } else {

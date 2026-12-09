@@ -20,6 +20,19 @@ export global MailDetectUi {
     out property <string> invalid-text: @tr("Enter a full email address first.");
 }
 
+// "Find server" next to the CalDAV and CardDAV addresses: the host asks the
+// email's own domain for the well-known address (RFC 6764) and fills the
+// address field.
+export global DavDetectUi {
+    in-out property <bool> busy: false;
+    in-out property <string> status: "";
+    // `kind` is "calendar" or "contacts"; the email is the user name field.
+    callback detect(string, string);
+    out property <string> found-text: @tr("Server address found and filled in.");
+    out property <string> not-found-text: @tr("This domain names no server we can use. Enter the address by hand.");
+    out property <string> invalid-text: @tr("Enter your full email address as the user name first.");
+}
+
 // "Import from Thunderbird…" in the account form: the person chooses the
 // prefs.js file of a Thunderbird profile and the form is filled from one of
 // its accounts (never the password).

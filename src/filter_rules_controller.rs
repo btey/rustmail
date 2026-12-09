@@ -477,6 +477,29 @@ pub(super) fn register(
     });
 
     let (weak, st, rt) = (app.as_weak(), state.clone(), runtime.clone());
+    ui.on_send_to_servers(move || {
+        let (Some(app), Some(core)) = (weak.upgrade(), core(&st)) else {
+            return;
+        };
+        let ui = app.global::<FilterRules>();
+        ui.set_busy(true);
+        ui.set_server_status("Sending the rules to the servers…".into());
+        spawn(
+            &app,
+            &rt,
+            async move { core.send_rules_to_servers().await.map_err(|e| e.to_string()) },
+            |app, result| {
+                let ui = app.global::<FilterRules>();
+                ui.set_busy(false);
+                ui.set_server_status(match result {
+                    Ok(outcomes) => server_summary(&outcomes).into(),
+                    Err(error) => error.into(),
+                });
+            },
+        );
+    });
+
+    let (weak, st, rt) = (app.as_weak(), state.clone(), runtime.clone());
     ui.on_run_now(move || {
         let (Some(app), Some(core)) = (weak.upgrade(), core(&st)) else {
             return;
@@ -508,9 +531,43 @@ pub(super) fn register(
     });
 }
 
+/// One line for each account: how many rules the server has now, and the
+/// first rule that stays in the app.
+fn server_summary(outcomes: &[rustmail_core::ServerRulesOutcome]) -> String {
+    if outcomes.is_empty() {
+        return "No IMAP account with its own server was found.".into();
+    }
+    outcomes
+        .iter()
+        .map(|o| match (&o.error, &o.waiting) {
+            (Some(error), _) => format!("{}: not sent ({error})", o.email),
+            (None, Some((rule, why))) => format!(
+                "{}: {} rule(s) on the server; \"{rule}\" and the rules after it stay here ({why}).",
+                o.email, o.sent
+            ),
+            (None, None) => format!("{}: {} rule(s) on the server.", o.email, o.sent),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_server_summary_names_each_account_and_the_rule_that_waits() {
+        use rustmail_core::ServerRulesOutcome as O;
+        let text = server_summary(&[
+            O { email: "a@x.org".into(), sent: 2, waiting: None, error: None },
+            O { email: "b@x.org".into(), sent: 1, waiting: Some(("Tags".into(), "labels".into())), error: None },
+            O { email: "c@x.org".into(), sent: 0, waiting: None, error: Some("no Sieve".into()) },
+        ]);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 3, "{text}");
+        assert!(lines[0].contains("2 rule(s)") && lines[1].contains("\"Tags\"") && lines[2].contains("not sent"));
+        assert!(server_summary(&[]).contains("No IMAP account"));
+    }
 
     #[test]
     fn the_editor_lists_every_engine_action_and_the_value_kinds_start_at_move() {

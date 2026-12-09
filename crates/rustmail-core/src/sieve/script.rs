@@ -37,8 +37,47 @@ struct Data {
 }
 
 /// The app's script as found on a server.
+/// The filter rules as Sieve statements, with the extensions they need.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Rules {
+    pub(crate) text: String,
+    pub(crate) requires: Vec<String>,
+}
+
+const RULES_BEGIN: &str = "# Rules begin";
+const RULES_END: &str = "# Rules end";
+const RULES_REQUIRE: &str = "# Rules require: ";
+
+/// The rules section of a script the app wrote, if it has one.
+pub(crate) fn rules_of(text: &str) -> Option<Rules> {
+    let lines: Vec<&str> = text.split("\r\n").collect();
+    let begin = lines.iter().position(|line| *line == RULES_BEGIN)?;
+    let end = begin
+        + 1
+        + lines[begin + 1..]
+            .iter()
+            .position(|line| *line == RULES_END)?;
+    let requires = lines
+        .get(begin + 1)?
+        .strip_prefix(RULES_REQUIRE)?
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let body: String = lines[begin + 2..end]
+        .iter()
+        .map(|line| format!("{line}\r\n"))
+        .collect();
+    (!body.trim().is_empty()).then_some(Rules {
+        text: body,
+        requires,
+    })
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Found {
+    pub(crate) rules: Option<Rules>,
     /// The replies it holds, as the app wrote them.
     pub(crate) reply: AutoReply,
     /// The user's own script it runs after its rules.
@@ -48,17 +87,22 @@ pub(crate) struct Found {
 }
 
 /// The extensions the app's script needs.
-pub(crate) fn needs(reply: &AutoReply, beside: Option<&str>) -> Vec<&'static str> {
-    let mut needed = Vec::new();
+pub(crate) fn needs(reply: &AutoReply, beside: Option<&str>, rules: Option<&Rules>) -> Vec<String> {
+    let mut needed: Vec<String> = Vec::new();
     if reply.enabled {
-        needed.push("vacation");
+        needed.push("vacation".into());
         if reply.starts_at.is_some() || reply.ends_at.is_some() {
-            needed.extend(["date", "relational"]);
+            needed.extend(["date".into(), "relational".into()]);
         }
     }
     if beside.is_some() {
-        needed.push("include");
+        needed.push("include".into());
     }
+    if let Some(rules) = rules {
+        needed.extend(rules.requires.iter().cloned());
+    }
+    let mut seen = std::collections::HashSet::new();
+    needed.retain(|name| seen.insert(name.clone()));
     needed
 }
 
@@ -68,7 +112,12 @@ pub(crate) fn needs(reply: &AutoReply, beside: Option<&str>) -> Vec<&'static str
 /// the rules that file mail away, and end the run, don't keep it from
 /// going out. The user's script comes last, so a message a rule files away
 /// isn't filed twice, as filing doesn't end a run.
-pub(crate) fn generate(reply: &AutoReply, addresses: &[String], beside: Option<&str>) -> String {
+pub(crate) fn generate(
+    reply: &AutoReply,
+    addresses: &[String],
+    beside: Option<&str>,
+    rules: Option<&Rules>,
+) -> String {
     let data = serde_json::to_string(&Data {
         enabled: reply.enabled,
         subject: reply.subject.clone(),
@@ -79,10 +128,7 @@ pub(crate) fn generate(reply: &AutoReply, addresses: &[String], beside: Option<&
     })
     .unwrap_or_default();
     let mut body = format!("{DATA}{data}\r\n");
-    let needed = needs(reply, beside)
-        .into_iter()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
+    let needed = needs(reply, beside, rules);
     if !needed.is_empty() {
         body.push_str(&format!("require {};\r\n", list(&needed)));
     }
@@ -131,6 +177,13 @@ pub(crate) fn generate(reply: &AutoReply, addresses: &[String], beside: Option<&
     }
     // Their script runs after the reply, so a `stop` in it can't keep the
     // reply from going out, and isn't an error if they delete it.
+    if let Some(rules) = rules.filter(|r| !r.text.trim().is_empty()) {
+        body.push_str(&format!(
+            "{RULES_BEGIN}\r\n{RULES_REQUIRE}{}\r\n{}{RULES_END}\r\n",
+            rules.requires.join(", "),
+            rules.text
+        ));
+    }
     if let Some(beside) = beside {
         body.push_str(&format!(
             "include :personal :optional {};\r\n",
@@ -156,6 +209,7 @@ pub(crate) fn read(text: &str) -> Found {
         .and_then(|json| serde_json::from_str::<Data>(json).ok())
         .unwrap_or_default();
     Found {
+        rules: rules_of(text),
         reply: AutoReply {
             enabled: data.enabled,
             subject: data.subject,
@@ -330,6 +384,43 @@ fn multi_line(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
 }
 
 #[cfg(test)]
+mod rules_tests {
+    use super::*;
+
+    #[test]
+    fn rules_are_written_between_markers_and_read_back_beside_the_reply() {
+        let rules = Rules {
+            text: "# Rule: a\r\nif header :contains \"Subject\" \"x\" {\r\n  fileinto \"Work\";\r\n}\r\n".into(),
+            requires: vec!["fileinto".into()],
+        };
+        let reply = AutoReply {
+            enabled: true,
+            text: "Away".into(),
+            ..AutoReply::default()
+        };
+        let script = generate(&reply, &[], Some("mine"), Some(&rules));
+        assert!(script.contains("require [\"vacation\", \"include\", \"fileinto\"];"));
+        let found = read(&script);
+        assert!(!found.edited);
+        assert_eq!(found.rules.as_ref(), Some(&rules));
+        assert_eq!(found.reply.text, "Away");
+        // Rules come before the user's own script.
+        assert!(script.find("# Rules begin").unwrap() < script.find("include :personal").unwrap());
+        assert_eq!(read(&generate(&reply, &[], None, None)).rules, None);
+    }
+
+    #[test]
+    fn a_rule_named_like_a_marker_cannot_end_the_section_early() {
+        let rules = Rules {
+            text: "# Rule: x# Rules end\r\nkeep;\r\n".into(),
+            requires: vec![],
+        };
+        let script = generate(&AutoReply::default(), &[], None, Some(&rules));
+        assert_eq!(read(&script).rules, Some(rules));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -349,6 +440,7 @@ mod tests {
         let script = generate(
             &away(),
             &["me@example.test".into(), "alias@example.test".into()],
+            None,
             None,
         );
         assert!(script.starts_with(&format!("{HEADER}\r\n{CHECK}{FORMAT} ")));
@@ -373,13 +465,14 @@ mod tests {
 
     #[test]
     fn the_script_reads_back_as_written() {
-        let script = generate(&away(), &[], Some("roundcube"));
+        let script = generate(&away(), &[], Some("roundcube"), None);
         assert_eq!(
             read(&script),
             Found {
                 reply: away(),
                 beside: Some("roundcube".into()),
                 edited: false,
+                rules: None,
             }
         );
         // A change anywhere below the check line shows.
@@ -395,13 +488,13 @@ mod tests {
             enabled: false,
             ..away()
         };
-        assert_eq!(needs(&off, None), Vec::<&str>::new());
-        let script = generate(&off, &[], None);
+        assert_eq!(needs(&off, None, None), Vec::<String>::new());
+        let script = generate(&off, &[], None, None);
         assert!(!script.contains("require"));
         assert!(!script.contains("vacation :days"));
         assert_eq!(read(&script).reply, off);
         // Their script still runs.
-        let beside = generate(&off, &[], Some("filters"));
+        let beside = generate(&off, &[], Some("filters"), None);
         assert!(beside.contains("require [\"include\"];"));
         assert!(beside.ends_with("include :personal :optional \"filters\";\r\n"));
     }
@@ -413,8 +506,8 @@ mod tests {
             text: "Away".into(),
             ..AutoReply::default()
         };
-        assert_eq!(needs(&always, None), ["vacation"]);
-        let script = generate(&always, &[], None);
+        assert_eq!(needs(&always, None, None), ["vacation"]);
+        let script = generate(&always, &[], None, None);
         assert!(script.contains("require [\"vacation\"];"));
         assert!(!script.contains("currentdate"));
         assert!(script.contains("vacation :days 4\r\n    \"Away\";"));

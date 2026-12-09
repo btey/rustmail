@@ -113,6 +113,26 @@ pub fn should_sync_subscribed(
     }
 }
 
+/// Whether the person asked to leave this folder out of the sync. Names are
+/// compared without regard to case, against the whole name or its last part.
+/// INBOX is never left out.
+pub fn is_skipped(folder: &RemoteFolder, skip: &[String]) -> bool {
+    if skip.is_empty() || folder.name.eq_ignore_ascii_case("INBOX") {
+        return false;
+    }
+    let last = folder
+        .delimiter
+        .as_deref()
+        .filter(|d| !d.is_empty())
+        .and_then(|d| folder.name.rsplit(d).next())
+        .unwrap_or(&folder.name);
+    skip.iter().any(|name| {
+        let name = name.trim();
+        !name.is_empty()
+            && (folder.name.eq_ignore_ascii_case(name) || last.eq_ignore_ascii_case(name))
+    })
+}
+
 pub fn should_sync(folder: &RemoteFolder, role: Option<&str>) -> bool {
     if folder
         .attributes
@@ -180,6 +200,29 @@ pub fn ancestor_names(folder: &RemoteFolder) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folders_the_person_left_out_are_skipped_by_name_or_last_part_but_never_inbox() {
+        let folder = |name: &str, delimiter: Option<&str>| RemoteFolder {
+            name: name.into(),
+            delimiter: delimiter.map(str::to_owned),
+            attributes: Vec::new(),
+        };
+        let skip = vec![" Old mail ".to_owned(), "inbox".to_owned(), String::new()];
+        assert!(is_skipped(&folder("Old Mail", Some("/")), &skip));
+        assert!(is_skipped(&folder("Archive/old mail", Some("/")), &skip));
+        assert!(!is_skipped(
+            &folder("Archive/old mail/2019", Some("/")),
+            &skip
+        ));
+        assert!(!is_skipped(&folder("Other", Some("/")), &skip));
+        assert!(
+            !is_skipped(&folder("INBOX", Some("/")), &skip),
+            "INBOX stays"
+        );
+        assert!(!is_skipped(&folder("Old Mail", None), &[]));
+        assert!(!is_skipped(&folder("x", None), &["".to_owned()]));
+    }
+
     #[test]
     fn subscribed_only_keeps_inbox_and_subscribed_folders_and_nothing_else() {
         let folder = |name: &str, attributes: &[&str]| RemoteFolder {

@@ -1611,7 +1611,11 @@ async fn discover_folders(
             for rf in &remote {
                 let role = crate::sync::folder_map::resolve_role(rf, &connection_settings);
                 let selectable =
-                    crate::sync::folder_map::should_sync_subscribed(rf, role, subscribed.as_ref());
+                    crate::sync::folder_map::should_sync_subscribed(rf, role, subscribed.as_ref())
+                        && !crate::sync::folder_map::is_skipped(
+                            rf,
+                            &connection_settings.imap_skip_folders,
+                        );
                 let permissions = crate::sync::folder_map::permissions(rf, role);
                 let id = repo::folders::upsert_discovered(
                     &tx,
