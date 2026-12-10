@@ -2602,12 +2602,29 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Whether the account reads and posts newsgroups.
+    async fn is_news_account(&self, account_id: i64) -> bool {
+        self.core
+            .list_account_configs()
+            .await
+            .map(|configs| {
+                configs.iter().any(|config| {
+                    config.id == account_id
+                        && config.mail_protocol == rustmail_core::models::MailProtocol::News
+                })
+            })
+            .unwrap_or(false)
+    }
+
     pub async fn save_new_draft(
         &self,
         message: ComposeMessage<'_>,
         importance: rustmail_core::mime::MailImportance,
     ) -> Result<i64, String> {
-        let draft_id = self.save_draft(compose_args(message, false)?).await?;
+        let news = self.is_news_account(message.account_id).await;
+        let draft_id = self
+            .save_draft(compose_args_for(message, false, news)?)
+            .await?;
         self.core
             .set_draft_importance(draft_id, importance)
             .await
@@ -2628,7 +2645,10 @@ impl CoreMailSource {
         send_at: Option<i64>,
         importance: rustmail_core::mime::MailImportance,
     ) -> Result<QueueSendResult, String> {
-        let draft_id = self.save_draft(compose_args(message, true)?).await?;
+        let news = self.is_news_account(message.account_id).await;
+        let draft_id = self
+            .save_draft(compose_args_for(message, true, news)?)
+            .await?;
         let queued = self
             .core
             .queue_send_with_importance(QueueSendArgs { draft_id, send_at }, importance)
@@ -2647,11 +2667,22 @@ impl CoreMailSource {
     }
 }
 
+#[cfg(test)]
 fn compose_args(
     message: ComposeMessage<'_>,
     require_recipient: bool,
 ) -> Result<SaveDraftArgs, String> {
-    let recipients = parse_recipients(message.to)?;
+    compose_args_for(message, require_recipient, false)
+}
+
+/// `news`: the account is a news account, so a bare group name in the To
+/// field (`comp.lang.rust`) means the group, written `comp.lang.rust@news`.
+fn compose_args_for(
+    message: ComposeMessage<'_>,
+    require_recipient: bool,
+    news: bool,
+) -> Result<SaveDraftArgs, String> {
+    let recipients = parse_recipients_for(message.to, news)?;
     if require_recipient && recipients.is_empty() {
         return Err("enter at least one recipient".to_owned());
     }
@@ -2680,11 +2711,30 @@ fn compose_args(
 }
 
 fn parse_recipients(value: &str) -> Result<Vec<Address>, String> {
+    parse_recipients_for(value, false)
+}
+
+/// With `news`, a bare newsgroup name (letters, digits and `+-_.`, no `@`) is
+/// taken as that group: `comp.lang.rust` becomes `comp.lang.rust@news`.
+fn parse_recipients_for(value: &str, news: bool) -> Result<Vec<Address>, String> {
     value
         .split([',', ';'])
         .map(str::trim)
         .filter(|recipient| !recipient.is_empty())
-        .map(parse_address)
+        .map(|recipient| {
+            if news
+                && !recipient.contains('@')
+                && recipient.contains('.')
+                && rustmail_core::nntp::client::valid_group_name(recipient)
+            {
+                Ok(Address {
+                    name: None,
+                    email: format!("{recipient}@news"),
+                })
+            } else {
+                parse_address(recipient)
+            }
+        })
         .collect()
 }
 
@@ -4171,6 +4221,19 @@ mod tests {
         assert_eq!(draft.account_id, 7);
         assert_eq!(draft.body_text, "notes");
         assert!(compose_args(message(), true).is_err());
+    }
+
+    #[test]
+    fn a_bare_group_name_is_a_recipient_only_for_a_news_account() {
+        use crate::mail::parse_recipients_for;
+        let groups = parse_recipients_for("comp.lang.rust, Me <me@example.org>", true).unwrap();
+        assert_eq!(groups[0].email, "comp.lang.rust@news");
+        assert_eq!(groups[1].email, "me@example.org");
+        // Without a dot it is not taken for a group, and mail accounts keep
+        // refusing anything that is not an address.
+        assert!(parse_recipients_for("comp", true).is_err());
+        assert!(parse_recipients_for("comp.lang.rust", false).is_err());
+        assert!(parse_recipients_for("bad name.x", true).is_err());
     }
 
     #[test]

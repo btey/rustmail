@@ -385,7 +385,7 @@ export component AccountSetupForm inherits Rectangle {
                         }
                         if root.news && root.advanced.news-groups-more : Button { width: max(160px, self.content-width + 28px); height: 36px; text: @tr("Show more groups"); enabled: root.enabled; clicked => { root.news-group-action("more", ""); } }
                         if root.news : Text {
-                            text: @tr("Separate groups with commas or spaces; a pasted .newsrc works too. To start a new discussion, address the message to group.name@news; replies go to the group they answer.");
+                            text: @tr("Separate groups with commas or spaces; a pasted .newsrc works too. To start a new discussion, address the message to the group name, such as comp.lang.rust (group.name@news also works); replies go to the group they answer.");
                             color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
                         }
                         if root.pop3 : HorizontalBox {
