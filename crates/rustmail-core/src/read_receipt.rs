@@ -116,9 +116,22 @@ impl Core {
             })
             .await?
             .ok_or_else(|| CoreError::NotFound("account".into()))?;
+        // Answer from the address the message was sent to: a verified alias
+        // must not give away the account's main address.
+        let (to_list, cc_list, account_id) =
+            (detail.to.clone(), detail.cc.clone(), detail.account_id);
+        let addressed = self
+            .db
+            .read(move |conn| {
+                crate::db::repo::messages::own_recipients(conn, account_id, &to_list, &cc_list)
+            })
+            .await?;
         let own = Address {
             name: cfg.display_name.clone(),
-            email: cfg.email.clone(),
+            email: addressed
+                .first()
+                .cloned()
+                .unwrap_or_else(|| cfg.email.clone()),
         };
         let domain = cfg
             .email

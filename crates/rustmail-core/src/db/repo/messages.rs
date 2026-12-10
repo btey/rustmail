@@ -813,19 +813,18 @@ pub fn delete(conn: &Connection, id: i64) -> Result<()> {
 /// the request must still be unanswered; the message must be received mail, not
 /// in Trash, Spam, Sent or Drafts; the receipt address must be in the sender's
 /// own domain (a receipt to a third party is a tracking channel); and the
-/// account's own address must be a To or Cc recipient (not a Bcc copy, not a
-/// list).
+/// account's own address, or one of its verified send-as aliases, must be a To
+/// or Cc recipient (not a Bcc copy, not a list).
 pub fn receipt_offer(
     receipt_to: Option<&str>,
     answered: bool,
     from: &str,
     to: &[Address],
     cc: &[Address],
-    own_email: Option<&str>,
+    own_addresses: &[String],
     folder_role: Option<&str>,
 ) -> Option<String> {
     let receipt_to = receipt_to?;
-    let own_email = own_email?;
     let domain = |address: &str| {
         address
             .rsplit_once('@')
@@ -835,10 +834,11 @@ pub fn receipt_offer(
         folder_role,
         Some("trash" | "spam" | "junk" | "sent" | "drafts")
     );
-    let addressed = to
-        .iter()
-        .chain(cc)
-        .any(|address| address.email.eq_ignore_ascii_case(own_email));
+    let addressed = to.iter().chain(cc).any(|address| {
+        own_addresses
+            .iter()
+            .any(|own| own.eq_ignore_ascii_case(&address.email))
+    });
     (!answered
         && allowed_folder
         && addressed
@@ -865,6 +865,36 @@ pub fn mark_receipt_sent(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// A JSON array of strings as stored by `json_group_array`; anything else is
+/// an empty list.
+fn parse_json_strings(text: &str) -> Vec<String> {
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+/// The addresses a message was sent to that belong to the account (its own
+/// address or a verified alias), in the order To, Cc.
+pub fn own_recipients(
+    conn: &Connection,
+    account_id: i64,
+    to: &[Address],
+    cc: &[Address],
+) -> Result<Vec<String>> {
+    let mut statement = conn.prepare(
+        "SELECT email FROM accounts WHERE id = ?1
+         UNION SELECT email FROM sender_identities
+          WHERE account_id = ?1 AND (is_primary = 1 OR verification_status = 'accepted')",
+    )?;
+    let own: Vec<String> = statement
+        .query_map([account_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(to
+        .iter()
+        .chain(cc)
+        .filter(|address| own.iter().any(|o| o.eq_ignore_ascii_case(&address.email)))
+        .map(|address| address.email.clone())
+        .collect())
+}
+
 fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
     let subject: String = row.get("subject")?;
     let prefix: String = row.get("local_subject_prefix")?;
@@ -882,7 +912,7 @@ fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
                 &from_addr,
                 &to,
                 &cc,
-                row.get::<_, Option<String>>("own_email")?.as_deref(),
+                &parse_json_strings(&row.get::<_, String>("own_addresses")?),
                 row.get::<_, Option<String>>("folder_role")?.as_deref(),
             )
         } else {
@@ -963,7 +993,12 @@ const DETAIL_MESSAGE_COLS: &str = "
     m.list_unsubscribe_post AS list_unsubscribe_post, m.sender_addr AS sender_addr,
     m.sender_verification AS sender_verification, m.importance AS importance,
     m.receipt_to AS receipt_to, m.receipt_state AS receipt_state,
-    (SELECT a.email FROM accounts a WHERE a.id = m.account_id) AS own_email,
+    (SELECT COALESCE(json_group_array(x.email), '[]') FROM (
+        SELECT a.email AS email FROM accounts a WHERE a.id = m.account_id
+        UNION
+        SELECT si.email FROM sender_identities si
+         WHERE si.account_id = m.account_id
+           AND (si.is_primary = 1 OR si.verification_status = 'accepted')) x) AS own_addresses,
     (SELECT f.role FROM folders f WHERE f.id = m.folder_id) AS folder_role";
 
 fn attachment_meta_from_row(
@@ -1254,15 +1289,50 @@ mod tests {
     }
 
     #[test]
+    fn a_message_sent_to_a_verified_alias_is_offered_a_receipt() {
+        let own = vec!["me@test.dev".to_owned(), "Alias@Test.dev".to_owned()];
+        let offer = |to: &[Address]| {
+            receipt_offer(
+                Some("boss@example.org"),
+                false,
+                "boss@example.org",
+                to,
+                &[],
+                &own,
+                Some("inbox"),
+            )
+        };
+        assert!(offer(&[address("alias@test.dev")]).is_some());
+        assert!(offer(&[address("me@test.dev")]).is_some());
+        // Someone else's address, or an account with no addresses, gets none.
+        assert!(offer(&[address("other@test.dev")]).is_none());
+        assert!(
+            receipt_offer(
+                Some("boss@example.org"),
+                false,
+                "boss@example.org",
+                &[address("me@test.dev")],
+                &[],
+                &[],
+                None
+            )
+            .is_none()
+        );
+        assert_eq!(parse_json_strings("[\"a@b.c\"]"), vec!["a@b.c".to_owned()]);
+        assert!(parse_json_strings("not json").is_empty());
+    }
+
+    #[test]
     fn a_receipt_request_is_offered_only_where_it_is_safe_to_answer() {
         let to = [address("me@test.dev")];
+        let own = vec!["me@test.dev".to_owned()];
         let offer = |receipt: Option<&str>,
                      answered: bool,
                      from: &str,
                      to: &[Address],
                      cc: &[Address],
                      role: Option<&str>| {
-            receipt_offer(receipt, answered, from, to, cc, Some("me@test.dev"), role)
+            receipt_offer(receipt, answered, from, to, cc, &own, role)
         };
         let ok = offer(
             Some("boss@example.org"),
