@@ -1,4 +1,5 @@
 import { ReadDelayChoice } from "../components/read-delay.slint";
+import { ListDensityUi } from "../components/list-density.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
 import { McpSettingsFields } from "../components/mcp-ui.slint";
 import { AccountMailPreferencesPanel } from "../components/account-mail-preferences.slint";
@@ -1308,6 +1309,19 @@ export component SettingsDialog inherits Rectangle {
                                         visible: root.mark_read_on_open;
                                         Text { horizontal-stretch: 1; text: @tr("Mark a message as read"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
                                         ReadDelayChoice { width: 170px; enabled: root.mark_read_on_open; }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Roomy mail list");
+                                        description: @tr("Show three lines and a larger avatar for each message.");
+                                        checked: ListDensityUi.comfortable;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            ListDensityUi.comfortable = checked;
+                                            ListDensityUi.save(checked);
+                                        }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {

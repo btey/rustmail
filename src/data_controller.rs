@@ -553,6 +553,12 @@ fn import_account_backup_document(
                 settings.mark_read_delay_seconds = u32::try_from(seconds).unwrap_or(0).min(60);
             }
             if let Some(enabled) = preferences
+                .get("mailListComfortable")
+                .and_then(|value| value.as_bool())
+            {
+                settings.mail_list_comfortable = enabled;
+            }
+            if let Some(enabled) = preferences
                 .get("workOffline")
                 .and_then(|value| value.as_bool())
             {
@@ -716,6 +722,8 @@ fn import_account_backup_document(
             app.global::<MessageColors>()
                 .set_preference(settings.message_appearance.as_str().into());
             app.set_show_avatars(settings.show_avatars);
+            app.global::<crate::ListDensityUi>()
+                .set_comfortable(settings.mail_list_comfortable);
             app.set_show_account_markers(settings.show_account_badges);
             crate::window_chrome::apply_preference(
                 app,
@@ -981,6 +989,7 @@ pub(super) fn register_data_management_callbacks(
                     "loadRemoteImages": settings.load_remote_images,
                     "markReadOnOpen": settings.mark_read_on_open,
                     "markReadDelaySeconds": settings.mark_read_delay_seconds,
+                    "mailListComfortable": settings.mail_list_comfortable,
                     "workOffline": settings.work_offline,
                     "collectOutgoingContacts": settings.collect_outgoing_contacts,
                     "collectIncomingContacts": settings.collect_incoming_contacts,
@@ -1665,6 +1674,7 @@ pub(super) fn register_data_management_callbacks(
                     app.global::<crate::WindowChrome>()
                         .set_cross_account_drop_moves(false);
                     app.set_show_avatars(true);
+                    app.global::<crate::ListDensityUi>().set_comfortable(false);
                     app.set_show_account_markers(false);
                     app.set_workspace_layout("default".into());
                     app.set_workspace_list_pane_width(MIN_WORKSPACE_LIST_PANE_WIDTH as f32);

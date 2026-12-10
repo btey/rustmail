@@ -2282,6 +2282,10 @@ pub struct Settings {
     /// once). Opening another message first cancels it.
     #[serde(default)]
     pub mark_read_delay_seconds: u32,
+    /// Mail list rows with three lines and a large avatar instead of one
+    /// compact line (Settings > Preferences).
+    #[serde(default)]
+    pub mail_list_comfortable: bool,
     /// Work offline: Microsoft 365 accounts make no network request; changes
     /// wait in the action queue and contact edits stay marked until the switch
     /// is turned off. Off by default.
@@ -2717,6 +2721,7 @@ impl Default for Settings {
             load_remote_images: false,
             mark_read_on_open: true,
             mark_read_delay_seconds: 0,
+            mail_list_comfortable: false,
             work_offline: false,
             mcp_enabled: false,
             mcp_port: default_mcp_port(),

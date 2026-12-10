@@ -1374,6 +1374,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_mail_list_comfortable(&self, enabled: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.mail_list_comfortable = enabled;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_mark_read_delay(&self, seconds: u32) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.mark_read_delay_seconds = seconds.min(60);

@@ -2,6 +2,7 @@ import { HorizontalBox } from "std-widgets.slint";
 import { EmailLink, EmailRow, EmailTile, EmailReader, SidebarRow, MailLabelRow, MailListEntry, ThreadMessageRow, RecipientGroup } from "../models.slint";
 import { TaskSettingsUi } from "../components/task-compose.slint";
 import { LayoutMetrics } from "../design-system.slint";
+import { ListDensityUi } from "../components/list-density.slint";
 import { MailSidebar } from "../components/sidebar.slint";
 import { WorkspacePaneResizeHandle } from "../components/workspace-layout.slint";
 import { MailListPane } from "mail-list-pane.slint";
@@ -553,7 +554,7 @@ export component MailView inherits FocusScope {
                 single-pane-navigation: root.compact;
                 preview-on-navigation: false;
                 show-avatars: root.show-avatars;
-                dense: !root.compact;
+                dense: !root.compact && !ListDensityUi.comfortable;
                 emails: root.emails;
                 list_entries: root.list_entries;
                 group_mail_by_date: root.group_mail_by_date;

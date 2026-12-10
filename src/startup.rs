@@ -931,6 +931,8 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     app.global::<crate::WindowChrome>()
         .set_cross_account_drop_moves(settings.cross_account_drop_moves);
     app.set_show_avatars(settings.show_avatars);
+    app.global::<crate::ListDensityUi>()
+        .set_comfortable(settings.mail_list_comfortable);
     app.set_group_mail_by_date(settings.group_mail_by_date);
     app.set_show_account_markers(settings.show_account_badges);
     app.set_workspace_layout(
