@@ -1208,6 +1208,7 @@ fn apply_language(app: &AppWindow, preference: &str) {
     if let Err(error) = slint::select_bundled_translation(selected) {
         eprintln!("could not select {selected} translation: {error}");
     }
+    date_style::set_language(selected);
     app.set_language_mode(language_mode.into());
 }
 

@@ -3,7 +3,7 @@
 //! (`2026-12-07`), and a 24-hour or 12-hour clock. The person picks both in
 //! Settings; month names stay English.
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Datelike, Local};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,52 @@ impl DateOrder {
 }
 
 static ORDER: AtomicU8 = AtomicU8::new(0);
+static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+
+/// The interface language whose month names are used: `es`, `tr`, `de` or
+/// `fr`; anything else keeps the English names.
+pub(crate) fn set_language(code: &str) {
+    LANGUAGE.store(language_number(code), Ordering::Relaxed);
+}
+
+fn language_number(code: &str) -> u8 {
+    match code {
+        "es" => 1,
+        "tr" => 2,
+        "de" => 3,
+        "fr" => 4,
+        _ => 0,
+    }
+}
+
+/// Abbreviated month name (`month` is 1 to 12) in the interface language.
+/// The English names are the ones chrono's `%b` writes.
+fn month_name(language: u8, month: u32) -> &'static str {
+    const EN: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const ES: [&str; 12] = [
+        "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+    ];
+    const TR: [&str; 12] = [
+        "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",
+    ];
+    const DE: [&str; 12] = [
+        "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
+    ];
+    const FR: [&str; 12] = [
+        "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
+        "nov.", "déc.",
+    ];
+    let table = match language {
+        1 => &ES,
+        2 => &TR,
+        3 => &DE,
+        4 => &FR,
+        _ => &EN,
+    };
+    table[(month.clamp(1, 12) - 1) as usize]
+}
 static CLOCK_12: AtomicBool = AtomicBool::new(false);
 
 /// The date order and clock a locale such as `en-US`, `de_DE.UTF-8` or `ja`
@@ -123,22 +169,23 @@ pub(crate) fn time_with(clock_12: bool, date: &DateTime<Local>) -> String {
 }
 
 /// Without the year (a date in the current year).
-pub(crate) fn short_date_with(order: DateOrder, date: &DateTime<Local>) -> String {
+fn short_date_in(order: DateOrder, language: u8, date: &DateTime<Local>) -> String {
+    let month = month_name(language, date.month());
     match order {
-        DateOrder::MonthDay => date.format("%b %-d"),
-        DateOrder::DayMonth => date.format("%-d %b"),
-        DateOrder::Iso => date.format("%m-%d"),
+        DateOrder::MonthDay => format!("{month} {}", date.day()),
+        DateOrder::DayMonth => format!("{} {month}", date.day()),
+        DateOrder::Iso => date.format("%m-%d").to_string(),
     }
-    .to_string()
 }
 
-pub(crate) fn full_date_with(order: DateOrder, date: &DateTime<Local>) -> String {
+/// With the year.
+fn full_date_in(order: DateOrder, language: u8, date: &DateTime<Local>) -> String {
+    let month = month_name(language, date.month());
     match order {
-        DateOrder::MonthDay => date.format("%b %-d, %Y"),
-        DateOrder::DayMonth => date.format("%-d %b %Y"),
-        DateOrder::Iso => date.format("%Y-%m-%d"),
+        DateOrder::MonthDay => format!("{month} {}, {}", date.day(), date.year()),
+        DateOrder::DayMonth => format!("{} {month} {}", date.day(), date.year()),
+        DateOrder::Iso => date.format("%Y-%m-%d").to_string(),
     }
-    .to_string()
 }
 
 pub(crate) fn time(date: &DateTime<Local>) -> String {
@@ -146,17 +193,21 @@ pub(crate) fn time(date: &DateTime<Local>) -> String {
 }
 
 pub(crate) fn short_date(date: &DateTime<Local>) -> String {
-    short_date_with(current().0, date)
+    short_date_in(current().0, LANGUAGE.load(Ordering::Relaxed), date)
 }
 
 pub(crate) fn full_date(date: &DateTime<Local>) -> String {
-    full_date_with(current().0, date)
+    full_date_in(current().0, LANGUAGE.load(Ordering::Relaxed), date)
 }
 
 /// Date and time for the detail views.
 pub(crate) fn detail(date: &DateTime<Local>) -> String {
     let (order, clock_12) = current();
-    format!("{}, {}", full_date_with(order, date), time_with(clock_12, date))
+    format!(
+        "{}, {}",
+        full_date_in(order, LANGUAGE.load(Ordering::Relaxed), date),
+        time_with(clock_12, date)
+    )
 }
 
 #[cfg(test)]
@@ -173,12 +224,32 @@ mod tests {
         let date = at();
         assert_eq!(time_with(false, &date), "15:05");
         assert_eq!(time_with(true, &date), "3:05 PM");
-        assert_eq!(short_date_with(DateOrder::MonthDay, &date), "Dec 7");
-        assert_eq!(short_date_with(DateOrder::DayMonth, &date), "7 Dec");
-        assert_eq!(short_date_with(DateOrder::Iso, &date), "12-07");
-        assert_eq!(full_date_with(DateOrder::MonthDay, &date), "Dec 7, 2026");
-        assert_eq!(full_date_with(DateOrder::DayMonth, &date), "7 Dec 2026");
-        assert_eq!(full_date_with(DateOrder::Iso, &date), "2026-12-07");
+        assert_eq!(short_date_in(DateOrder::MonthDay, 0, &date), "Dec 7");
+        assert_eq!(short_date_in(DateOrder::DayMonth, 0, &date), "7 Dec");
+        assert_eq!(short_date_in(DateOrder::Iso, 0, &date), "12-07");
+        assert_eq!(full_date_in(DateOrder::MonthDay, 0, &date), "Dec 7, 2026");
+        assert_eq!(full_date_in(DateOrder::DayMonth, 0, &date), "7 Dec 2026");
+        assert_eq!(full_date_in(DateOrder::Iso, 0, &date), "2026-12-07");
+    }
+
+    #[test]
+    fn month_names_follow_the_interface_language() {
+        let date = at();
+        assert_eq!(full_date_in(DateOrder::DayMonth, 0, &date), "7 Dec 2026");
+        assert_eq!(full_date_in(DateOrder::DayMonth, 1, &date), "7 dic 2026");
+        assert_eq!(full_date_in(DateOrder::DayMonth, 2, &date), "7 Ara 2026");
+        assert_eq!(full_date_in(DateOrder::DayMonth, 3, &date), "7 Dez 2026");
+        assert_eq!(short_date_in(DateOrder::MonthDay, 4, &date), "déc. 7");
+        // The year-first order has no month name.
+        assert_eq!(short_date_in(DateOrder::Iso, 2, &date), "12-07");
+        for language in 0..=4 {
+            for month in 1..=12 {
+                assert!(!month_name(language, month).is_empty());
+            }
+        }
+        assert_eq!(language_number("tr"), 2);
+        assert_eq!(language_number("en"), 0);
+        assert_eq!(language_number("xx"), 0);
     }
 
     #[test]
