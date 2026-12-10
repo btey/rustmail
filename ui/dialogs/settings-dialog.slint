@@ -1,3 +1,4 @@
+import { ReadDelayChoice } from "../components/read-delay.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
 import { McpSettingsFields } from "../components/mcp-ui.slint";
 import { AccountMailPreferencesPanel } from "../components/account-mail-preferences.slint";
@@ -1300,6 +1301,13 @@ export component SettingsDialog inherits Rectangle {
                                                 root.save_mark_read_on_open(self.checked);
                                             }
                                         }
+                                    }
+                                    HorizontalBox {
+                                        height: 40px;
+                                        spacing: 16px;
+                                        visible: root.mark_read_on_open;
+                                        Text { horizontal-stretch: 1; text: @tr("Mark a message as read"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
+                                        ReadDelayChoice { width: 170px; enabled: root.mark_read_on_open; }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {

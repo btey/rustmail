@@ -76,6 +76,7 @@ mod single_instance;
 mod ai_controller;
 mod dav_detect;
 mod mcp_controller;
+mod read_delay;
 pub use mcp_controller::run_mcp_bridge_if_requested;
 mod auto_replies;
 mod composer_quote;
@@ -4829,6 +4830,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         state.mark_read_on_open = settings
                             .as_ref()
                             .is_none_or(|settings| settings.mark_read_on_open);
+                        read_delay::set(
+                            settings
+                                .as_ref()
+                                .map_or(0, |settings| settings.mark_read_delay_seconds),
+                        );
                         if let Some(settings) = settings.as_ref() {
                             state.account_presentation =
                                 AccountPresentationSettings::from_settings(settings);
@@ -8475,6 +8481,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     news_groups::register(&app, &state, &runtime);
     ai_controller::register(&app, &state, &runtime);
     mcp_controller::register(&app, &state, &runtime);
+    read_delay::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());
     let begin_exchange = exchange_controller::register(
@@ -9891,19 +9898,38 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 return;
             }
         };
-        if let Some((core, target)) = read_target
-            && ui_dispatch::enqueue_once(
-                &mark_read_tx,
-                &pending_reads,
-                read_key(target),
-                (core, target),
-            )
-            .is_err()
-        {
-            app.set_render_status(UiMessage::detail(
-                "Could not mark message as read: {}",
-                "read queue is busy; reopen the message to retry",
-            ));
+        let Some((core, target)) = read_target else {
+            return;
+        };
+        let delay = read_delay::seconds();
+        let queue_read = {
+            let (tx, pending, weak) = (
+                mark_read_tx.clone(),
+                Rc::clone(&pending_reads),
+                app.as_weak(),
+            );
+            move |core, target| {
+                if ui_dispatch::enqueue_once(&tx, &pending, read_key(target), (core, target))
+                    .is_err()
+                    && let Some(app) = weak.upgrade()
+                {
+                    app.set_render_status(UiMessage::detail(
+                        "Could not mark message as read: {}",
+                        "read queue is busy; reopen the message to retry",
+                    ));
+                }
+            }
+        };
+        if delay == 0 {
+            queue_read(core, target);
+        } else {
+            // Only if this message is still the one open when the time is up.
+            let state_for_timer = Rc::clone(&state_for_selection);
+            Timer::single_shot(Duration::from_secs(u64::from(delay)), move || {
+                if state_for_timer.borrow().selected_id == Some(id) {
+                    queue_read(core, target);
+                }
+            });
         }
     });
 

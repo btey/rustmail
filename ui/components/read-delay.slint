@@ -1,0 +1,15 @@
+import { ComboBox } from "std-widgets.slint";
+
+// How long a message stays open before it is marked read; 0 is at once.
+export global ReadDelayUi {
+    in-out property <int> index: 0;
+    callback load();
+    callback save(int);
+}
+
+export component ReadDelayChoice inherits ComboBox {
+    model: [@tr("At once"), @tr("After 2 seconds"), @tr("After 5 seconds"), @tr("After 10 seconds")];
+    current-index: ReadDelayUi.index;
+    init => { ReadDelayUi.load(); }
+    selected(value) => { ReadDelayUi.index = self.current-index; ReadDelayUi.save(self.current-index); }
+}

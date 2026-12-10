@@ -546,6 +546,12 @@ fn import_account_backup_document(
             {
                 settings.mark_read_on_open = enabled;
             }
+            if let Some(seconds) = preferences
+                .get("markReadDelaySeconds")
+                .and_then(|value| value.as_u64())
+            {
+                settings.mark_read_delay_seconds = u32::try_from(seconds).unwrap_or(0).min(60);
+            }
             if let Some(enabled) = preferences
                 .get("workOffline")
                 .and_then(|value| value.as_bool())
@@ -974,6 +980,7 @@ pub(super) fn register_data_management_callbacks(
                     "calendarWeekStart": settings.calendar_week_start,
                     "loadRemoteImages": settings.load_remote_images,
                     "markReadOnOpen": settings.mark_read_on_open,
+                    "markReadDelaySeconds": settings.mark_read_delay_seconds,
                     "workOffline": settings.work_offline,
                     "collectOutgoingContacts": settings.collect_outgoing_contacts,
                     "collectIncomingContacts": settings.collect_incoming_contacts,
@@ -1602,6 +1609,7 @@ pub(super) fn register_data_management_callbacks(
                         state.rendered_id = None;
                         state.using_core = true;
                         state.mark_read_on_open = true;
+                        crate::read_delay::set(0);
                     }
                     refresh_connected_accounts(&app, &data_reset_state);
                     let _ = render_current(&app, &data_reset_state, &data_reset_runtime);
