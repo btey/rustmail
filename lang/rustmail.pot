@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-10 06:18+0000\n"
+"POT-Creation-Date: 2026-12-10 15:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,7 +16,7 @@ msgstr ""
 msgid "Jan"
 msgstr ""
 
-#: ui/app.slint:113 ui/views/mail-list-pane.slint:399
+#: ui/app.slint:113 ui/views/mail-list-pane.slint:406
 msgid "January"
 msgstr ""
 
@@ -24,7 +24,7 @@ msgstr ""
 msgid "Feb"
 msgstr ""
 
-#: ui/app.slint:114 ui/views/mail-list-pane.slint:400
+#: ui/app.slint:114 ui/views/mail-list-pane.slint:407
 msgid "February"
 msgstr ""
 
@@ -32,7 +32,7 @@ msgstr ""
 msgid "Mar"
 msgstr ""
 
-#: ui/app.slint:115 ui/views/mail-list-pane.slint:401
+#: ui/app.slint:115 ui/views/mail-list-pane.slint:408
 msgid "March"
 msgstr ""
 
@@ -40,11 +40,11 @@ msgstr ""
 msgid "Apr"
 msgstr ""
 
-#: ui/app.slint:116 ui/views/mail-list-pane.slint:402
+#: ui/app.slint:116 ui/views/mail-list-pane.slint:409
 msgid "April"
 msgstr ""
 
-#: ui/app.slint:117 ui/views/mail-list-pane.slint:403
+#: ui/app.slint:117 ui/views/mail-list-pane.slint:410
 msgid "May"
 msgstr ""
 
@@ -52,7 +52,7 @@ msgstr ""
 msgid "Jun"
 msgstr ""
 
-#: ui/app.slint:118 ui/views/mail-list-pane.slint:404
+#: ui/app.slint:118 ui/views/mail-list-pane.slint:411
 msgid "June"
 msgstr ""
 
@@ -60,7 +60,7 @@ msgstr ""
 msgid "Jul"
 msgstr ""
 
-#: ui/app.slint:119 ui/views/mail-list-pane.slint:405
+#: ui/app.slint:119 ui/views/mail-list-pane.slint:412
 msgid "July"
 msgstr ""
 
@@ -68,7 +68,7 @@ msgstr ""
 msgid "Aug"
 msgstr ""
 
-#: ui/app.slint:120 ui/views/mail-list-pane.slint:406
+#: ui/app.slint:120 ui/views/mail-list-pane.slint:413
 msgid "August"
 msgstr ""
 
@@ -76,7 +76,7 @@ msgstr ""
 msgid "Sep"
 msgstr ""
 
-#: ui/app.slint:121 ui/views/mail-list-pane.slint:407
+#: ui/app.slint:121 ui/views/mail-list-pane.slint:414
 msgid "September"
 msgstr ""
 
@@ -84,7 +84,7 @@ msgstr ""
 msgid "Oct"
 msgstr ""
 
-#: ui/app.slint:122 ui/views/mail-list-pane.slint:408
+#: ui/app.slint:122 ui/views/mail-list-pane.slint:415
 msgid "October"
 msgstr ""
 
@@ -92,7 +92,7 @@ msgstr ""
 msgid "Nov"
 msgstr ""
 
-#: ui/app.slint:123 ui/views/mail-list-pane.slint:409
+#: ui/app.slint:123 ui/views/mail-list-pane.slint:416
 msgid "November"
 msgstr ""
 
@@ -100,7 +100,7 @@ msgstr ""
 msgid "Dec"
 msgstr ""
 
-#: ui/app.slint:124 ui/views/mail-list-pane.slint:410
+#: ui/app.slint:124 ui/views/mail-list-pane.slint:417
 msgid "December"
 msgstr ""
 
@@ -2235,8 +2235,8 @@ msgstr ""
 msgid "Diagnostic ID {}"
 msgstr ""
 
-#: ui/app.slint:2653 ui/views/mail-list-pane.slint:620
-#: ui/app.slint:2653 ui/views/mail-list-pane.slint:620
+#: ui/app.slint:2653 ui/views/mail-list-pane.slint:660
+#: ui/app.slint:2653 ui/views/mail-list-pane.slint:660
 msgid "Retry"
 msgstr ""
 
@@ -3933,8 +3933,8 @@ msgid "Save draft"
 msgstr ""
 
 #: ui/components/composer-actions.slint:699
-#: ui/components/composer-actions.slint:699 ui/views/mail-list-pane.slint:632
-#: ui/components/composer-actions.slint:699 ui/views/mail-list-pane.slint:632
+#: ui/components/composer-actions.slint:699 ui/views/mail-list-pane.slint:672
+#: ui/components/composer-actions.slint:699 ui/views/mail-list-pane.slint:672
 msgid "Discard"
 msgstr ""
 
@@ -4054,7 +4054,7 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: ui/components/controls.slint:246 ui/views/mail-list-pane.slint:748
+#: ui/components/controls.slint:246 ui/views/mail-list-pane.slint:788
 msgid "Clear selection"
 msgstr ""
 
@@ -4551,8 +4551,8 @@ msgid "Unstar"
 msgstr ""
 
 #: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164
-#: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:1339
-#: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:1339 ui/views/mail-reading-pane.slint:590
+#: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:1379
+#: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:1379 ui/views/mail-reading-pane.slint:590
 msgid "Archive"
 msgstr ""
 
@@ -4561,10 +4561,10 @@ msgid "Unarchive"
 msgstr ""
 
 #: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164
-#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:788
-#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:788 ui/views/mail-reading-pane.slint:543
-#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:788 ui/views/mail-reading-pane.slint:543 ui/views/mail-reading-pane.slint:594
-#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:788 ui/views/mail-reading-pane.slint:543 ui/views/mail-reading-pane.slint:594
+#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:828
+#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:828 ui/views/mail-reading-pane.slint:543
+#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:828 ui/views/mail-reading-pane.slint:543 ui/views/mail-reading-pane.slint:594
+#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:828 ui/views/mail-reading-pane.slint:543 ui/views/mail-reading-pane.slint:594
 msgid "Move to trash"
 msgstr ""
 
@@ -4710,15 +4710,15 @@ msgid "Text to look for"
 msgstr ""
 
 #: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6
-#: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6 ui/views/mail-list-pane.slint:1337
-#: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6 ui/views/mail-list-pane.slint:1337 ui/views/mail-reading-pane.slint:588
-#: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6 ui/views/mail-list-pane.slint:1337 ui/views/mail-reading-pane.slint:588
+#: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6 ui/views/mail-list-pane.slint:1377
+#: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6 ui/views/mail-list-pane.slint:1377 ui/views/mail-reading-pane.slint:588
+#: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6 ui/views/mail-list-pane.slint:1377 ui/views/mail-reading-pane.slint:588
 msgid "Mark as read"
 msgstr ""
 
-#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:808
-#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:808 ui/views/mail-reading-pane.slint:563
-#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:808 ui/views/mail-reading-pane.slint:563 ui/views/mail-reading-pane.slint:961
+#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:848
+#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:848 ui/views/mail-reading-pane.slint:563
+#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:848 ui/views/mail-reading-pane.slint:563 ui/views/mail-reading-pane.slint:961
 msgid "Mark as unread"
 msgstr ""
 
@@ -5319,7 +5319,7 @@ msgstr ""
 msgid "Delete label from {}"
 msgstr ""
 
-#: ui/components/sidebar.slint:69 ui/views/mail-list-pane.slint:1423
+#: ui/components/sidebar.slint:69 ui/views/mail-list-pane.slint:1463
 msgid "New email"
 msgstr ""
 
@@ -6255,8 +6255,8 @@ msgid ""
 "Cancelling keeps the message as a draft. The app must be running at the time."
 msgstr ""
 
-#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:905
-#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:905 ui/views/mail-reading-pane.slint:824
+#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:945
+#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:945 ui/views/mail-reading-pane.slint:824
 msgid "(No subject)"
 msgstr ""
 
@@ -6381,7 +6381,7 @@ msgstr ""
 msgid "1 year"
 msgstr ""
 
-#: ui/dialogs/settings-dialog.slint:548 ui/views/mail-list-pane.slint:461
+#: ui/dialogs/settings-dialog.slint:548 ui/views/mail-list-pane.slint:520
 msgid "All mail"
 msgstr ""
 
@@ -7534,7 +7534,7 @@ msgstr ""
 msgid "C"
 msgstr ""
 
-#: ui/dialogs/settings-dialog.slint:2658 ui/views/mail-list-pane.slint:459
+#: ui/dialogs/settings-dialog.slint:2658 ui/views/mail-list-pane.slint:518
 msgid "Search mail"
 msgstr ""
 
@@ -7542,7 +7542,7 @@ msgstr ""
 msgid "/"
 msgstr ""
 
-#: ui/dialogs/settings-dialog.slint:2659 ui/views/mail-list-pane.slint:770
+#: ui/dialogs/settings-dialog.slint:2659 ui/views/mail-list-pane.slint:810
 msgid "Archive selected message"
 msgstr ""
 
@@ -8303,7 +8303,7 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
-#: ui/views/files-view.slint:465 ui/views/mail-list-pane.slint:608
+#: ui/views/files-view.slint:465 ui/views/mail-list-pane.slint:648
 msgid "Details"
 msgstr ""
 
@@ -8601,265 +8601,269 @@ msgstr ""
 msgid "Microsoft 365 search failed"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:202
+#: ui/views/mail-list-pane.slint:200
+msgid "Fetching mail…"
+msgstr ""
+
+#: ui/views/mail-list-pane.slint:209
 msgid "Offline"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:203
+#: ui/views/mail-list-pane.slint:210
 msgid "Offline · {n} change waiting"
 msgid_plural "Offline · {n} changes waiting"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ui/views/mail-list-pane.slint:284 ui/views/mail-list-pane.slint:290
+#: ui/views/mail-list-pane.slint:291 ui/views/mail-list-pane.slint:297
 msgid "Move to a local folder"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:284 ui/views/mail-list-pane.slint:290
+#: ui/views/mail-list-pane.slint:291 ui/views/mail-list-pane.slint:297
 msgid "Copy to a local folder"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:299
+#: ui/views/mail-list-pane.slint:306
 msgid "Add a Local folders account to keep mail here."
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:411 ui/views/mail-list-pane.slint:424
+#: ui/views/mail-list-pane.slint:418 ui/views/mail-list-pane.slint:431
 msgid "Earlier"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:416
+#: ui/views/mail-list-pane.slint:423
 msgid "Yesterday"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:417
+#: ui/views/mail-list-pane.slint:424
 msgid "This week"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:418
+#: ui/views/mail-list-pane.slint:425
 msgid "Last week"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:419
+#: ui/views/mail-list-pane.slint:426
 msgid "This month"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:420
+#: ui/views/mail-list-pane.slint:427
 msgid "Last month"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:422
+#: ui/views/mail-list-pane.slint:429
 msgid "{} {}"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:456
+#: ui/views/mail-list-pane.slint:475
+msgid "Hide this message"
+msgstr ""
+
+#: ui/views/mail-list-pane.slint:515
 msgid "Show folders"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:456
+#: ui/views/mail-list-pane.slint:515
 msgid "Hide folders"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:462
+#: ui/views/mail-list-pane.slint:521
 msgid "Unread"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:463
+#: ui/views/mail-list-pane.slint:522
 msgid "Starred"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:464 ui/views/mail-list-pane.slint:910
+#: ui/views/mail-list-pane.slint:523 ui/views/mail-list-pane.slint:950
 msgid "Has attachments"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:465
+#: ui/views/mail-list-pane.slint:524
 msgid "Save this search"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:466 ui/views/mail-list-pane.slint:509
-#: ui/views/mail-list-pane.slint:466 ui/views/mail-list-pane.slint:509
+#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:568
+#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:568
 msgid "Search tips"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:470
+#: ui/views/mail-list-pane.slint:529
 msgid "Filter mail"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Synchronizing mail"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Reload mail (fetching failed at {})"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Reload mail (updated {})"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Reload mail"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:522
+#: ui/views/mail-list-pane.slint:581
 msgid "Sender contains"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:523
+#: ui/views/mail-list-pane.slint:582
 msgid "Recipient contains"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:524
+#: ui/views/mail-list-pane.slint:583
 msgid "Word in the subject"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:525
+#: ui/views/mail-list-pane.slint:584
 msgid "In inbox, sent, drafts, trash, spam or archive"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:526
+#: ui/views/mail-list-pane.slint:585
 msgid "Also is:read, is:starred, is:important"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:527
+#: ui/views/mail-list-pane.slint:586
 msgid "Has an attachment"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:528
+#: ui/views/mail-list-pane.slint:587
 msgid "Dated on or after a day"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:529
+#: ui/views/mail-list-pane.slint:588
 msgid "Dated before a day"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:530
+#: ui/views/mail-list-pane.slint:589
 msgid "Newer than 12h, 7d, 2w, 3m or 1y"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:531
+#: ui/views/mail-list-pane.slint:590
 msgid "Older than that age"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:532
+#: ui/views/mail-list-pane.slint:591
 msgid "At least this size (k, M, G)"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:533
+#: ui/views/mail-list-pane.slint:592
 msgid "At most this size"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:534
+#: ui/views/mail-list-pane.slint:593
 msgid "Leave out a word"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:568 ui/views/mail-list-pane.slint:573
-msgid "Fetching mail…"
-msgstr ""
-
-#: ui/views/mail-list-pane.slint:590
+#: ui/views/mail-list-pane.slint:630
 msgid "{n} change could not be sent"
 msgid_plural "{n} changes could not be sent"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ui/views/mail-list-pane.slint:658 ui/views/mail-list-pane.slint:664
+#: ui/views/mail-list-pane.slint:698 ui/views/mail-list-pane.slint:704
 msgid "Changes that could not be sent"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:748
+#: ui/views/mail-list-pane.slint:788
 msgid "Select all messages on this page"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:779 ui/views/mail-list-pane.slint:1342
-#: ui/views/mail-list-pane.slint:779 ui/views/mail-list-pane.slint:1342 ui/views/mail-reading-pane.slint:593
-#: ui/views/mail-list-pane.slint:779 ui/views/mail-list-pane.slint:1342 ui/views/mail-reading-pane.slint:593
+#: ui/views/mail-list-pane.slint:819 ui/views/mail-list-pane.slint:1382
+#: ui/views/mail-list-pane.slint:819 ui/views/mail-list-pane.slint:1382 ui/views/mail-reading-pane.slint:593
+#: ui/views/mail-list-pane.slint:819 ui/views/mail-list-pane.slint:1382 ui/views/mail-reading-pane.slint:593
 msgid "Move to spam"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:788
+#: ui/views/mail-list-pane.slint:828
 msgid "Delete selected permanently"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:801 ui/views/mail-reading-pane.slint:1211
+#: ui/views/mail-list-pane.slint:841 ui/views/mail-reading-pane.slint:1211
 msgid "More message actions"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:809 ui/views/mail-list-pane.slint:1336
-#: ui/views/mail-list-pane.slint:809 ui/views/mail-list-pane.slint:1336 ui/views/mail-reading-pane.slint:576
-#: ui/views/mail-list-pane.slint:809 ui/views/mail-list-pane.slint:1336 ui/views/mail-reading-pane.slint:576
+#: ui/views/mail-list-pane.slint:849 ui/views/mail-list-pane.slint:1376
+#: ui/views/mail-list-pane.slint:849 ui/views/mail-list-pane.slint:1376 ui/views/mail-reading-pane.slint:576
+#: ui/views/mail-list-pane.slint:849 ui/views/mail-list-pane.slint:1376 ui/views/mail-reading-pane.slint:576
 msgid "Star message"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:810 ui/views/mail-list-pane.slint:1336
-#: ui/views/mail-list-pane.slint:810 ui/views/mail-list-pane.slint:1336 ui/views/mail-reading-pane.slint:576
-#: ui/views/mail-list-pane.slint:810 ui/views/mail-list-pane.slint:1336 ui/views/mail-reading-pane.slint:576
+#: ui/views/mail-list-pane.slint:850 ui/views/mail-list-pane.slint:1376
+#: ui/views/mail-list-pane.slint:850 ui/views/mail-list-pane.slint:1376 ui/views/mail-reading-pane.slint:576
+#: ui/views/mail-list-pane.slint:850 ui/views/mail-list-pane.slint:1376 ui/views/mail-reading-pane.slint:576
 msgid "Remove star"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:811
+#: ui/views/mail-list-pane.slint:851
 msgid "Create tasks"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:812 ui/views/mail-list-pane.slint:1340
-#: ui/views/mail-list-pane.slint:812 ui/views/mail-list-pane.slint:1340 ui/views/mail-reading-pane.slint:591
+#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1380
+#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1380 ui/views/mail-reading-pane.slint:591
 msgid "Copy to local folder…"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:813 ui/views/mail-list-pane.slint:1341
-#: ui/views/mail-list-pane.slint:813 ui/views/mail-list-pane.slint:1341 ui/views/mail-reading-pane.slint:592
+#: ui/views/mail-list-pane.slint:853 ui/views/mail-list-pane.slint:1381
+#: ui/views/mail-list-pane.slint:853 ui/views/mail-list-pane.slint:1381 ui/views/mail-reading-pane.slint:592
 msgid "Move to local folder…"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:905
+#: ui/views/mail-list-pane.slint:945
 msgid "{}, {}"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:907
+#: ui/views/mail-list-pane.slint:947
 msgid "Profile: {}"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:908
+#: ui/views/mail-list-pane.slint:948
 msgid "{} messages"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:911
+#: ui/views/mail-list-pane.slint:951
 msgid "Replied"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:912
+#: ui/views/mail-list-pane.slint:952
 msgid "High importance"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1052
+#: ui/views/mail-list-pane.slint:1092
 msgid "{} messages in this conversation"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1137
+#: ui/views/mail-list-pane.slint:1177
 msgid "Account: {}"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1326
+#: ui/views/mail-list-pane.slint:1366
 msgid "Deselect {}"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1334
+#: ui/views/mail-list-pane.slint:1374
 msgid "Open in new tab"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1343 ui/views/mail-reading-pane.slint:543
-#: ui/views/mail-list-pane.slint:1343 ui/views/mail-reading-pane.slint:543 ui/views/mail-reading-pane.slint:594
+#: ui/views/mail-list-pane.slint:1383 ui/views/mail-reading-pane.slint:543
+#: ui/views/mail-list-pane.slint:1383 ui/views/mail-reading-pane.slint:543 ui/views/mail-reading-pane.slint:594
 msgid "Delete permanently…"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1400 ui/views/onboarding-view.slint:144
+#: ui/views/mail-list-pane.slint:1440 ui/views/onboarding-view.slint:144
 msgid "Opening your mailbox…"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1400
+#: ui/views/mail-list-pane.slint:1440
 msgid "Nothing here"
 msgstr ""
 
-#: ui/views/mail-list-pane.slint:1401
+#: ui/views/mail-list-pane.slint:1441
 msgid "Try another folder or search term."
 msgstr ""
 

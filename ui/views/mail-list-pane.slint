@@ -193,6 +193,13 @@ export component MailListPane inherits Rectangle {
         : root.server_search_state == 3 ? @tr("Microsoft 365 search found nothing new")
         : root.server_search_state == 4 ? @tr("Microsoft 365 search failed")
         : "";
+    // What the floating status pill says (empty: nothing to show), and whether
+    // the person closed it; a new status shows it again.
+    private property <string> status-text: root.server_search_state != 0 ? root.server-search-text
+        : root.offline_active ? root.offline-text
+        : root.mail_fetching ? @tr("Fetching mail…") : "";
+    private property <bool> status-dismissed: false;
+    changed status-text => { root.status-dismissed = false; }
     in property <int> offline_waiting: 0;
     // Mail changes the server refused ("N changes could not be sent").
     in property <int> failed_changes: 0;
@@ -428,6 +435,58 @@ export component MailListPane inherits Rectangle {
                 vertical-stretch: 1;
                 background: root.surface;
 
+                // Shown while any account is fetching (or offline, or a server search
+                // runs), so an empty list or a late refresh is not mistaken for "no
+                // mail". It floats over the list, bottom and centre, so the rows never
+                // move when it comes and goes; the X hides it until the status changes.
+                if root.status-text != "" && !root.status-dismissed : Rectangle {
+                    z: 10;
+                    height: 30px;
+                    width: min(parent.width - 24px, status-label.preferred-width + 20px + 30px);
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - self.height - 14px;
+                    background: root.surface;
+                    border-radius: self.height / 2;
+                    border-width: 1px;
+                    border-color: root.border;
+                    drop-shadow-blur: 8px;
+                    drop-shadow-color: #00000033;
+                    drop-shadow-offset-y: 2px;
+                    accessible-role: text;
+                    accessible-label: root.status-text;
+                    status-label := Text {
+                        x: 14px;
+                        width: parent.width - 14px - 30px;
+                        height: parent.height;
+                        text: root.status-text;
+                        color: root.secondary-text;
+                        font-size: TypeScale.caption;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        x: parent.width - 28px;
+                        y: (parent.height - self.height) / 2;
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: close-area.has-hover ? root.accent-soft : transparent;
+                        accessible-role: button;
+                        accessible-label: @tr("Hide this message");
+                        accessible-action-default => { root.status-dismissed = true; }
+                        Text {
+                            text: "✕";
+                            color: root.secondary-text;
+                            font-size: TypeScale.caption;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        close-area := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.status-dismissed = true; }
+                        }
+                    }
+                }
                 VerticalBox {
                     x: 0px;
                     y: 0px;
@@ -558,25 +617,6 @@ export component MailListPane inherits Rectangle {
                         }
                     }
 
-                    // Shown while any account is fetching, so an empty list or a
-                    // late refresh is not mistaken for "no mail".
-                    if root.mail_fetching || root.offline_active || root.server_search_state != 0 : Rectangle {
-                        height: 26px;
-                        background: root.surface;
-                        z: 1;
-                        accessible-role: text;
-                        accessible-label: root.server_search_state != 0 ? root.server-search-text : root.offline_active ? root.offline-text : @tr("Fetching mail…");
-                        Text {
-                            x: root.compact ? LayoutMetrics.compact-inset : LayoutMetrics.content-inset;
-                            width: parent.width - 2 * self.x;
-                            height: parent.height;
-                            text: root.server_search_state != 0 ? root.server-search-text : root.offline_active ? root.offline-text : @tr("Fetching mail…");
-                            color: root.secondary-text;
-                            font-size: TypeScale.caption;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
                     // Changes the server refused stay until the user decides.
                     if root.failed_changes > 0 : Rectangle {
                         height: 26px;

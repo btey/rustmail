@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-10 06:18+0000\n"
+"POT-Creation-Date: 2026-12-10 15:51+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -16,7 +16,7 @@ msgstr ""
 msgid "Jan"
 msgstr "Oca"
 
-#: ui/app.slint:113 ui/views/mail-list-pane.slint:399
+#: ui/app.slint:113 ui/views/mail-list-pane.slint:406
 msgid "January"
 msgstr "Ocak"
 
@@ -24,7 +24,7 @@ msgstr "Ocak"
 msgid "Feb"
 msgstr "Şub"
 
-#: ui/app.slint:114 ui/views/mail-list-pane.slint:400
+#: ui/app.slint:114 ui/views/mail-list-pane.slint:407
 msgid "February"
 msgstr "Şubat"
 
@@ -32,7 +32,7 @@ msgstr "Şubat"
 msgid "Mar"
 msgstr "Mar"
 
-#: ui/app.slint:115 ui/views/mail-list-pane.slint:401
+#: ui/app.slint:115 ui/views/mail-list-pane.slint:408
 msgid "March"
 msgstr "Mart"
 
@@ -40,11 +40,11 @@ msgstr "Mart"
 msgid "Apr"
 msgstr "Nis"
 
-#: ui/app.slint:116 ui/views/mail-list-pane.slint:402
+#: ui/app.slint:116 ui/views/mail-list-pane.slint:409
 msgid "April"
 msgstr "Nisan"
 
-#: ui/app.slint:117 ui/views/mail-list-pane.slint:403
+#: ui/app.slint:117 ui/views/mail-list-pane.slint:410
 msgid "May"
 msgstr "May"
 
@@ -52,7 +52,7 @@ msgstr "May"
 msgid "Jun"
 msgstr "Haz"
 
-#: ui/app.slint:118 ui/views/mail-list-pane.slint:404
+#: ui/app.slint:118 ui/views/mail-list-pane.slint:411
 msgid "June"
 msgstr "Haziran"
 
@@ -60,7 +60,7 @@ msgstr "Haziran"
 msgid "Jul"
 msgstr "Tem"
 
-#: ui/app.slint:119 ui/views/mail-list-pane.slint:405
+#: ui/app.slint:119 ui/views/mail-list-pane.slint:412
 msgid "July"
 msgstr "Temmuz"
 
@@ -68,7 +68,7 @@ msgstr "Temmuz"
 msgid "Aug"
 msgstr "Ağu"
 
-#: ui/app.slint:120 ui/views/mail-list-pane.slint:406
+#: ui/app.slint:120 ui/views/mail-list-pane.slint:413
 msgid "August"
 msgstr "Ağustos"
 
@@ -76,7 +76,7 @@ msgstr "Ağustos"
 msgid "Sep"
 msgstr "Eyl"
 
-#: ui/app.slint:121 ui/views/mail-list-pane.slint:407
+#: ui/app.slint:121 ui/views/mail-list-pane.slint:414
 msgid "September"
 msgstr "Eylül"
 
@@ -84,7 +84,7 @@ msgstr "Eylül"
 msgid "Oct"
 msgstr "Eki"
 
-#: ui/app.slint:122 ui/views/mail-list-pane.slint:408
+#: ui/app.slint:122 ui/views/mail-list-pane.slint:415
 msgid "October"
 msgstr "Ekim"
 
@@ -92,7 +92,7 @@ msgstr "Ekim"
 msgid "Nov"
 msgstr "Kas"
 
-#: ui/app.slint:123 ui/views/mail-list-pane.slint:409
+#: ui/app.slint:123 ui/views/mail-list-pane.slint:416
 msgid "November"
 msgstr "Kasım"
 
@@ -100,7 +100,7 @@ msgstr "Kasım"
 msgid "Dec"
 msgstr "Ara"
 
-#: ui/app.slint:124 ui/views/mail-list-pane.slint:410
+#: ui/app.slint:124 ui/views/mail-list-pane.slint:417
 msgid "December"
 msgstr "Aralık"
 
@@ -2260,7 +2260,7 @@ msgstr "Tanılama kimliği: {}"
 msgid "Diagnostic ID {}"
 msgstr "Tanılama kimliği {}"
 
-#: ui/app.slint:2653 ui/views/mail-list-pane.slint:620
+#: ui/app.slint:2653 ui/views/mail-list-pane.slint:660
 msgid "Retry"
 msgstr "Yeniden dene"
 
@@ -3919,7 +3919,7 @@ msgstr "Dosya ekle"
 msgid "Save draft"
 msgstr "Taslağı kaydet"
 
-#: ui/components/composer-actions.slint:699 ui/views/mail-list-pane.slint:632
+#: ui/components/composer-actions.slint:699 ui/views/mail-list-pane.slint:672
 msgid "Discard"
 msgstr "At"
 
@@ -4031,7 +4031,7 @@ msgstr "Açık"
 msgid "Off"
 msgstr "Kapalı"
 
-#: ui/components/controls.slint:246 ui/views/mail-list-pane.slint:748
+#: ui/components/controls.slint:246 ui/views/mail-list-pane.slint:788
 msgid "Clear selection"
 msgstr "Seçimi temizle"
 
@@ -4547,7 +4547,7 @@ msgid "Unstar"
 msgstr "Yıldızı kaldır"
 
 #: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164
-#: ui/views/mail-list-pane.slint:1339 ui/views/mail-reading-pane.slint:590
+#: ui/views/mail-list-pane.slint:1379 ui/views/mail-reading-pane.slint:590
 msgid "Archive"
 msgstr "Arşivle"
 
@@ -4556,7 +4556,7 @@ msgid "Unarchive"
 msgstr "Arşivden çıkar"
 
 #: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164
-#: ui/views/mail-list-pane.slint:788 ui/views/mail-reading-pane.slint:543
+#: ui/views/mail-list-pane.slint:828 ui/views/mail-reading-pane.slint:543
 #: ui/views/mail-reading-pane.slint:594
 msgid "Move to trash"
 msgstr "Çöp kutusuna taşı"
@@ -4702,11 +4702,11 @@ msgid "Text to look for"
 msgstr "Aranacak metin"
 
 #: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6
-#: ui/views/mail-list-pane.slint:1337 ui/views/mail-reading-pane.slint:588
+#: ui/views/mail-list-pane.slint:1377 ui/views/mail-reading-pane.slint:588
 msgid "Mark as read"
 msgstr "Okundu olarak işaretle"
 
-#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:808
+#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:848
 #: ui/views/mail-reading-pane.slint:563 ui/views/mail-reading-pane.slint:961
 msgid "Mark as unread"
 msgstr "Okunmadı olarak işaretle"
@@ -5334,7 +5334,7 @@ msgstr "Genel etiketi sil"
 msgid "Delete label from {}"
 msgstr "{} içindeki etiketi sil"
 
-#: ui/components/sidebar.slint:69 ui/views/mail-list-pane.slint:1423
+#: ui/components/sidebar.slint:69 ui/views/mail-list-pane.slint:1463
 msgid "New email"
 msgstr "Yeni e-posta"
 
@@ -6251,7 +6251,7 @@ msgid ""
 msgstr ""
 "İptal edilen ileti taslak olarak kalır. Uygulama o saatte açık olmalıdır."
 
-#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:905
+#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:945
 #: ui/views/mail-reading-pane.slint:824
 msgid "(No subject)"
 msgstr "(Konu yok)"
@@ -6376,7 +6376,7 @@ msgstr "6 ay · Önerilen"
 msgid "1 year"
 msgstr "1 yıl"
 
-#: ui/dialogs/settings-dialog.slint:548 ui/views/mail-list-pane.slint:461
+#: ui/dialogs/settings-dialog.slint:548 ui/views/mail-list-pane.slint:520
 msgid "All mail"
 msgstr "Tüm e-postalar"
 
@@ -7624,7 +7624,7 @@ msgstr "Yeni ileti yaz"
 msgid "C"
 msgstr "C"
 
-#: ui/dialogs/settings-dialog.slint:2658 ui/views/mail-list-pane.slint:459
+#: ui/dialogs/settings-dialog.slint:2658 ui/views/mail-list-pane.slint:518
 msgid "Search mail"
 msgstr "E-posta ara"
 
@@ -7632,7 +7632,7 @@ msgstr "E-posta ara"
 msgid "/"
 msgstr "/"
 
-#: ui/dialogs/settings-dialog.slint:2659 ui/views/mail-list-pane.slint:770
+#: ui/dialogs/settings-dialog.slint:2659 ui/views/mail-list-pane.slint:810
 msgid "Archive selected message"
 msgstr "Seçili iletiyi arşivle"
 
@@ -8404,7 +8404,7 @@ msgstr "Klasörü aç"
 msgid "Preview"
 msgstr "Önizleme"
 
-#: ui/views/files-view.slint:465 ui/views/mail-list-pane.slint:608
+#: ui/views/files-view.slint:465 ui/views/mail-list-pane.slint:648
 msgid "Details"
 msgstr "Ayrıntılar"
 
@@ -8709,261 +8709,265 @@ msgstr "Microsoft 365 aramasında yeni bir şey bulunamadı"
 msgid "Microsoft 365 search failed"
 msgstr "Microsoft 365 araması başarısız"
 
-#: ui/views/mail-list-pane.slint:202
+#: ui/views/mail-list-pane.slint:200
+msgid "Fetching mail…"
+msgstr "E-posta alınıyor…"
+
+#: ui/views/mail-list-pane.slint:209
 msgid "Offline"
 msgstr "Çevrimdışı"
 
-#: ui/views/mail-list-pane.slint:203
+#: ui/views/mail-list-pane.slint:210
 msgid "Offline · {n} change waiting"
 msgid_plural "Offline · {n} changes waiting"
 msgstr[0] "Çevrimdışı · {n} değişiklik bekliyor"
 msgstr[1] "Çevrimdışı · {n} değişiklik bekliyor"
 
-#: ui/views/mail-list-pane.slint:284 ui/views/mail-list-pane.slint:290
+#: ui/views/mail-list-pane.slint:291 ui/views/mail-list-pane.slint:297
 msgid "Move to a local folder"
 msgstr "Yerel bir klasöre taşı"
 
-#: ui/views/mail-list-pane.slint:284 ui/views/mail-list-pane.slint:290
+#: ui/views/mail-list-pane.slint:291 ui/views/mail-list-pane.slint:297
 msgid "Copy to a local folder"
 msgstr "Yerel bir klasöre kopyala"
 
-#: ui/views/mail-list-pane.slint:299
+#: ui/views/mail-list-pane.slint:306
 msgid "Add a Local folders account to keep mail here."
 msgstr "Postaları burada saklamak için yerel klasörler hesabı ekleyin."
 
-#: ui/views/mail-list-pane.slint:411 ui/views/mail-list-pane.slint:424
+#: ui/views/mail-list-pane.slint:418 ui/views/mail-list-pane.slint:431
 msgid "Earlier"
 msgstr "Daha önce"
 
-#: ui/views/mail-list-pane.slint:416
+#: ui/views/mail-list-pane.slint:423
 msgid "Yesterday"
 msgstr "Dün"
 
-#: ui/views/mail-list-pane.slint:417
+#: ui/views/mail-list-pane.slint:424
 msgid "This week"
 msgstr "Bu hafta"
 
-#: ui/views/mail-list-pane.slint:418
+#: ui/views/mail-list-pane.slint:425
 msgid "Last week"
 msgstr "Geçen hafta"
 
-#: ui/views/mail-list-pane.slint:419
+#: ui/views/mail-list-pane.slint:426
 msgid "This month"
 msgstr "Bu ay"
 
-#: ui/views/mail-list-pane.slint:420
+#: ui/views/mail-list-pane.slint:427
 msgid "Last month"
 msgstr "Geçen ay"
 
-#: ui/views/mail-list-pane.slint:422
+#: ui/views/mail-list-pane.slint:429
 msgid "{} {}"
 msgstr "{} {}"
 
-#: ui/views/mail-list-pane.slint:456
+#: ui/views/mail-list-pane.slint:475
+msgid "Hide this message"
+msgstr "Bu iletiyi gizle"
+
+#: ui/views/mail-list-pane.slint:515
 msgid "Show folders"
 msgstr "Klasörleri göster"
 
-#: ui/views/mail-list-pane.slint:456
+#: ui/views/mail-list-pane.slint:515
 msgid "Hide folders"
 msgstr "Klasörleri gizle"
 
-#: ui/views/mail-list-pane.slint:462
+#: ui/views/mail-list-pane.slint:521
 msgid "Unread"
 msgstr "Okunmamış"
 
-#: ui/views/mail-list-pane.slint:463
+#: ui/views/mail-list-pane.slint:522
 msgid "Starred"
 msgstr "Yıldızlı"
 
-#: ui/views/mail-list-pane.slint:464 ui/views/mail-list-pane.slint:910
+#: ui/views/mail-list-pane.slint:523 ui/views/mail-list-pane.slint:950
 msgid "Has attachments"
 msgstr "Ek içeriyor"
 
-#: ui/views/mail-list-pane.slint:465
+#: ui/views/mail-list-pane.slint:524
 msgid "Save this search"
 msgstr "Bu aramayı kaydet"
 
-#: ui/views/mail-list-pane.slint:466 ui/views/mail-list-pane.slint:509
+#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:568
 msgid "Search tips"
 msgstr "Arama ipuçları"
 
-#: ui/views/mail-list-pane.slint:470
+#: ui/views/mail-list-pane.slint:529
 msgid "Filter mail"
 msgstr "E-postaları filtrele"
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Synchronizing mail"
 msgstr "E-postalar eşitleniyor"
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Reload mail (fetching failed at {})"
 msgstr "E-postayı yeniden yükle (alma {} saatinde başarısız oldu)"
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Reload mail (updated {})"
 msgstr "E-postayı yeniden yükle (güncellendi {})"
 
-#: ui/views/mail-list-pane.slint:473
+#: ui/views/mail-list-pane.slint:532
 msgid "Reload mail"
 msgstr "E-postaları yeniden yükle"
 
-#: ui/views/mail-list-pane.slint:522
+#: ui/views/mail-list-pane.slint:581
 msgid "Sender contains"
 msgstr "Gönderen şunu içerir"
 
-#: ui/views/mail-list-pane.slint:523
+#: ui/views/mail-list-pane.slint:582
 msgid "Recipient contains"
 msgstr "Alıcı şunu içerir"
 
-#: ui/views/mail-list-pane.slint:524
+#: ui/views/mail-list-pane.slint:583
 msgid "Word in the subject"
 msgstr "Konudaki sözcük"
 
-#: ui/views/mail-list-pane.slint:525
+#: ui/views/mail-list-pane.slint:584
 msgid "In inbox, sent, drafts, trash, spam or archive"
 msgstr "Gelen, gönderilen, taslaklar, çöp, spam veya arşivde"
 
-#: ui/views/mail-list-pane.slint:526
+#: ui/views/mail-list-pane.slint:585
 msgid "Also is:read, is:starred, is:important"
 msgstr "Ayrıca is:read, is:starred, is:important"
 
-#: ui/views/mail-list-pane.slint:527
+#: ui/views/mail-list-pane.slint:586
 msgid "Has an attachment"
 msgstr "Eki var"
 
-#: ui/views/mail-list-pane.slint:528
+#: ui/views/mail-list-pane.slint:587
 msgid "Dated on or after a day"
 msgstr "Bir günde veya sonrasında tarihli"
 
-#: ui/views/mail-list-pane.slint:529
+#: ui/views/mail-list-pane.slint:588
 msgid "Dated before a day"
 msgstr "Bir günden önce tarihli"
 
-#: ui/views/mail-list-pane.slint:530
+#: ui/views/mail-list-pane.slint:589
 msgid "Newer than 12h, 7d, 2w, 3m or 1y"
 msgstr "12h, 7d, 2w, 3m veya 1y’den yeni"
 
-#: ui/views/mail-list-pane.slint:531
+#: ui/views/mail-list-pane.slint:590
 msgid "Older than that age"
 msgstr "Bu yaştan eski"
 
-#: ui/views/mail-list-pane.slint:532
+#: ui/views/mail-list-pane.slint:591
 msgid "At least this size (k, M, G)"
 msgstr "En az bu boyutta (k, M, G)"
 
-#: ui/views/mail-list-pane.slint:533
+#: ui/views/mail-list-pane.slint:592
 msgid "At most this size"
 msgstr "En çok bu boyutta"
 
-#: ui/views/mail-list-pane.slint:534
+#: ui/views/mail-list-pane.slint:593
 msgid "Leave out a word"
 msgstr "Bir sözcüğü hariç tut"
 
-#: ui/views/mail-list-pane.slint:568 ui/views/mail-list-pane.slint:573
-msgid "Fetching mail…"
-msgstr "E-posta alınıyor…"
-
-#: ui/views/mail-list-pane.slint:590
+#: ui/views/mail-list-pane.slint:630
 msgid "{n} change could not be sent"
 msgid_plural "{n} changes could not be sent"
 msgstr[0] "{n} değişiklik gönderilemedi"
 msgstr[1] "{n} değişiklik gönderilemedi"
 
-#: ui/views/mail-list-pane.slint:658 ui/views/mail-list-pane.slint:664
+#: ui/views/mail-list-pane.slint:698 ui/views/mail-list-pane.slint:704
 msgid "Changes that could not be sent"
 msgstr "Gönderilemeyen değişiklikler"
 
-#: ui/views/mail-list-pane.slint:748
+#: ui/views/mail-list-pane.slint:788
 msgid "Select all messages on this page"
 msgstr "Bu sayfadaki tüm iletileri seç"
 
-#: ui/views/mail-list-pane.slint:779 ui/views/mail-list-pane.slint:1342
+#: ui/views/mail-list-pane.slint:819 ui/views/mail-list-pane.slint:1382
 #: ui/views/mail-reading-pane.slint:593
 msgid "Move to spam"
 msgstr "İstenmeyene taşı"
 
-#: ui/views/mail-list-pane.slint:788
+#: ui/views/mail-list-pane.slint:828
 msgid "Delete selected permanently"
 msgstr "Seçilenleri kalıcı olarak sil"
 
-#: ui/views/mail-list-pane.slint:801 ui/views/mail-reading-pane.slint:1211
+#: ui/views/mail-list-pane.slint:841 ui/views/mail-reading-pane.slint:1211
 msgid "More message actions"
 msgstr "Diğer ileti işlemleri"
 
-#: ui/views/mail-list-pane.slint:809 ui/views/mail-list-pane.slint:1336
+#: ui/views/mail-list-pane.slint:849 ui/views/mail-list-pane.slint:1376
 #: ui/views/mail-reading-pane.slint:576
 msgid "Star message"
 msgstr "İletiye yıldız ekle"
 
-#: ui/views/mail-list-pane.slint:810 ui/views/mail-list-pane.slint:1336
+#: ui/views/mail-list-pane.slint:850 ui/views/mail-list-pane.slint:1376
 #: ui/views/mail-reading-pane.slint:576
 msgid "Remove star"
 msgstr "Yıldızı kaldır"
 
-#: ui/views/mail-list-pane.slint:811
+#: ui/views/mail-list-pane.slint:851
 msgid "Create tasks"
 msgstr "Görev oluştur"
 
-#: ui/views/mail-list-pane.slint:812 ui/views/mail-list-pane.slint:1340
+#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1380
 #: ui/views/mail-reading-pane.slint:591
 msgid "Copy to local folder…"
 msgstr "Yerel klasöre kopyala…"
 
-#: ui/views/mail-list-pane.slint:813 ui/views/mail-list-pane.slint:1341
+#: ui/views/mail-list-pane.slint:853 ui/views/mail-list-pane.slint:1381
 #: ui/views/mail-reading-pane.slint:592
 msgid "Move to local folder…"
 msgstr "Yerel klasöre taşı…"
 
-#: ui/views/mail-list-pane.slint:905
+#: ui/views/mail-list-pane.slint:945
 msgid "{}, {}"
 msgstr "{}, {}"
 
-#: ui/views/mail-list-pane.slint:907
+#: ui/views/mail-list-pane.slint:947
 msgid "Profile: {}"
 msgstr "Profil: {}"
 
-#: ui/views/mail-list-pane.slint:908
+#: ui/views/mail-list-pane.slint:948
 msgid "{} messages"
 msgstr "{} ileti"
 
-#: ui/views/mail-list-pane.slint:911
+#: ui/views/mail-list-pane.slint:951
 msgid "Replied"
 msgstr "Yanıtlandı"
 
-#: ui/views/mail-list-pane.slint:912
+#: ui/views/mail-list-pane.slint:952
 msgid "High importance"
 msgstr "Yüksek önem"
 
-#: ui/views/mail-list-pane.slint:1052
+#: ui/views/mail-list-pane.slint:1092
 msgid "{} messages in this conversation"
 msgstr "Bu konuşmada {} ileti"
 
-#: ui/views/mail-list-pane.slint:1137
+#: ui/views/mail-list-pane.slint:1177
 msgid "Account: {}"
 msgstr "Hesap: {}"
 
-#: ui/views/mail-list-pane.slint:1326
+#: ui/views/mail-list-pane.slint:1366
 msgid "Deselect {}"
 msgstr "Seçimini kaldır: {}"
 
-#: ui/views/mail-list-pane.slint:1334
+#: ui/views/mail-list-pane.slint:1374
 msgid "Open in new tab"
 msgstr "Yeni sekmede aç"
 
-#: ui/views/mail-list-pane.slint:1343 ui/views/mail-reading-pane.slint:543
+#: ui/views/mail-list-pane.slint:1383 ui/views/mail-reading-pane.slint:543
 #: ui/views/mail-reading-pane.slint:594
 msgid "Delete permanently…"
 msgstr "Kalıcı olarak sil…"
 
-#: ui/views/mail-list-pane.slint:1400 ui/views/onboarding-view.slint:144
+#: ui/views/mail-list-pane.slint:1440 ui/views/onboarding-view.slint:144
 msgid "Opening your mailbox…"
 msgstr "Posta kutunuz açılıyor…"
 
-#: ui/views/mail-list-pane.slint:1400
+#: ui/views/mail-list-pane.slint:1440
 msgid "Nothing here"
 msgstr "Burada hiçbir şey yok"
 
-#: ui/views/mail-list-pane.slint:1401
+#: ui/views/mail-list-pane.slint:1441
 msgid "Try another folder or search term."
 msgstr "Başka bir klasör veya arama terimi deneyin."
 
