@@ -1,5 +1,6 @@
 import { ReadDelayChoice } from "../components/read-delay.slint";
 import { ListDensityUi } from "../components/list-density.slint";
+import { CornerUi } from "../components/corner-style.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
 import { McpSettingsFields } from "../components/mcp-ui.slint";
 import { AccountMailPreferencesPanel } from "../components/account-mail-preferences.slint";
@@ -937,6 +938,20 @@ export component SettingsDialog inherits Rectangle {
                                 border-color: root.border-subtle;
                                 VerticalBox {
                                     padding: 16px;
+                                    SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Corner style");
+                                        description: @tr("How round buttons and fields are drawn.");
+                                        choices: [@tr("Standard"), @tr("Square"), @tr("Round")];
+                                        selected-index: CornerUi.index;
+                                        title-color: root.body-text;
+                                        description-color: root.secondary-text;
+                                        selected(index, value) => {
+                                            CornerUi.index = index;
+                                            CornerUi.save(index);
+                                        }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSelectRow {
                                         compact: root.compact;
                                         title: @tr("Message appearance");

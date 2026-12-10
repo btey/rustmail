@@ -99,6 +99,7 @@ mod tests {
         s.cross_account_drop_moves = true;
         s.show_avatars = false;
         s.mail_list_comfortable = true;
+        s.corner_style = 2;
         s.group_mail_by_date = false;
         s.workspace_layout = "minimal".into();
         s.contact_suggest_all_accounts = true;
@@ -170,6 +171,7 @@ mod tests {
         assert!(back.cross_account_drop_moves);
         assert!(!back.show_avatars);
         assert!(back.mail_list_comfortable);
+        assert_eq!(back.corner_style, 2);
         assert!(!back.group_mail_by_date);
         assert!(back.contact_suggest_all_accounts);
         assert_eq!(back.workspace_layout, "minimal");

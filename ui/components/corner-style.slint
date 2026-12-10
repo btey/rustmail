@@ -1,0 +1,7 @@
+// How round the shared controls (buttons, fields, cards that use the layout
+// metrics) are drawn: 0 standard, 1 square, 2 round.
+export global CornerUi {
+    in-out property <int> index: 0;
+    out property <length> radius: self.index == 1 ? 2px : self.index == 2 ? 14px : 8px;
+    callback save(int);
+}

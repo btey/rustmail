@@ -1,5 +1,6 @@
 //! Mail list row density (Settings > Preferences): the roomy three-line row
-//! instead of the compact one-line row on desktop widths.
+//! instead of the compact one-line row on desktop widths. Also the corner
+//! style of the shared controls, which is saved the same way.
 use super::*;
 
 pub(super) fn register(
@@ -7,13 +8,23 @@ pub(super) fn register(
     state: &Rc<RefCell<InboxState>>,
     runtime: &Rc<tokio::runtime::Runtime>,
 ) {
-    let (state, runtime) = (Rc::clone(state), Rc::clone(runtime));
+    let (state_for_density, runtime_for_density) = (Rc::clone(state), Rc::clone(runtime));
     app.global::<ListDensityUi>().on_save(move |enabled| {
+        let Some(core) = state_for_density.borrow().core.clone() else {
+            return;
+        };
+        runtime_for_density.spawn(async move {
+            let _ = core.set_mail_list_comfortable(enabled).await;
+        });
+    });
+    let (state, runtime) = (Rc::clone(state), Rc::clone(runtime));
+    app.global::<CornerUi>().on_save(move |index| {
         let Some(core) = state.borrow().core.clone() else {
             return;
         };
+        let style = u8::try_from(index).unwrap_or(0).min(2);
         runtime.spawn(async move {
-            let _ = core.set_mail_list_comfortable(enabled).await;
+            let _ = core.set_corner_style(style).await;
         });
     });
 }

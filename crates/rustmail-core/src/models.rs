@@ -2286,6 +2286,9 @@ pub struct Settings {
     /// compact line (Settings > Preferences).
     #[serde(default)]
     pub mail_list_comfortable: bool,
+    /// Roundness of the shared controls: 0 standard, 1 square, 2 round.
+    #[serde(default)]
+    pub corner_style: u8,
     /// Work offline: Microsoft 365 accounts make no network request; changes
     /// wait in the action queue and contact edits stay marked until the switch
     /// is turned off. Off by default.
@@ -2722,6 +2725,7 @@ impl Default for Settings {
             mark_read_on_open: true,
             mark_read_delay_seconds: 0,
             mail_list_comfortable: false,
+            corner_style: 0,
             work_offline: false,
             mcp_enabled: false,
             mcp_port: default_mcp_port(),

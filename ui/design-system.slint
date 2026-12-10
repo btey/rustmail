@@ -1,4 +1,5 @@
 import { Palette } from "std-widgets.slint";
+import { CornerUi } from "components/corner-style.slint";
 
 // One geometry contract for every workspace. Feature views may choose their
 // content, but they must not invent their own rail, sidebar, toolbar, or touch
@@ -37,7 +38,7 @@ export global LayoutMetrics {
     out property <length> list-scrollbar-gutter: 12px;
     out property <length> compact-inset: 10px;
     out property <length> control-height: 40px;
-    out property <length> corner-radius: 8px;
+    out property <length> corner-radius: CornerUi.radius;
 }
 
 // Runtime motion stays enabled by default. Deterministic renderers such as the

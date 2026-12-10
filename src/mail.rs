@@ -1374,6 +1374,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_corner_style(&self, style: u8) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.corner_style = style.min(2);
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_mail_list_comfortable(&self, enabled: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.mail_list_comfortable = enabled;
