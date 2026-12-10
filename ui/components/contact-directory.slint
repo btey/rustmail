@@ -1,0 +1,24 @@
+// Search of the organization's address list (Microsoft 365 or Exchange
+// ActiveSync) from the Contacts view. The answer is read only; a person can be
+// added to the local contacts.
+export struct DirectoryHit {
+    name: string,
+    email: string,
+}
+
+export global ContactDirectoryUi {
+    in-out property <[DirectoryHit]> rows;
+    // 0 nothing, 1 no account with an address list, 2 nobody found, 3 the list
+    // could not be searched, 4 people found, 5 added, 6 could not add.
+    in-out property <int> status-code: 0;
+    out property <string> status: self.status-code == 1 ? @tr("No account has an organization address list.")
+        : self.status-code == 2 ? @tr("Nobody found in the address list.")
+        : self.status-code == 3 ? @tr("The address list could not be searched.")
+        : self.status-code == 4 ? @tr("Found in the address list:")
+        : self.status-code == 5 ? @tr("Added to your contacts.")
+        : self.status-code == 6 ? @tr("Could not add the contact.") : "";
+    in-out property <bool> busy;
+    callback search(string);
+    callback add(int);
+    callback clear();
+}

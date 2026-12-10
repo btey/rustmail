@@ -76,6 +76,7 @@ mod single_instance;
 mod ai_controller;
 mod dav_detect;
 mod mcp_controller;
+mod contact_directory;
 mod list_density;
 mod read_delay;
 pub use mcp_controller::run_mcp_bridge_if_requested;
@@ -8485,6 +8486,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     mcp_controller::register(&app, &state, &runtime);
     read_delay::register(&app, &state, &runtime);
     list_density::register(&app, &state, &runtime);
+    contact_directory::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());
     let begin_exchange = exchange_controller::register(

@@ -13,6 +13,7 @@ import { ScrollFade } from "../components/scroll-fade.slint";
 import { CollapsibleWorkspaceSidebar, WorkspaceMiniHeading, WorkspacePaneResizeHandle, WorkspaceSearchToolbar } from "../components/workspace-layout.slint";
 import { WorkspaceListLoadingRow, WorkspaceListTransition } from "../components/workspace-list.slint";
 import { WindowControlsClearance } from "../window-chrome.slint";
+import { ContactDirectoryUi } from "../components/contact-directory.slint";
 
 component FieldLabel inherits Text {
     in property <string> label;
@@ -135,6 +136,7 @@ export component ContactsView inherits Rectangle {
     changed selected-id => { root.delete-confirming = false; }
     changed query => {
         root.reset-pagination();
+        ContactDirectoryUi.clear();
     }
     changed filter => {
         root.reset-pagination();
@@ -511,6 +513,70 @@ export component ContactsView inherits Rectangle {
                         content-y: contact-list.content-y;
                         content-height: contact-list.content-height;
                         visible-height: contact-list.visible-height;
+                    }
+
+                    // Asks the organization's address list (Microsoft 365 or
+                    // ActiveSync accounts) about what is typed in the search box.
+                    // It floats at the bottom so the contact rows never move.
+                    if root.query.character-count >= 3 : Rectangle {
+                        z: 50;
+                        width: min(parent.width - 24px, 380px);
+                        height: 6px + ContactDirectoryUi.rows.length * 36px
+                            + (ContactDirectoryUi.status != "" ? 22px : 0px) + 34px + 6px;
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - self.height - 14px;
+                        background: root.surface;
+                        border-radius: LayoutMetrics.corner-radius + 2px;
+                        border-width: 1px;
+                        border-color: root.border;
+                        drop-shadow-blur: 8px;
+                        drop-shadow-color: #00000033;
+                        drop-shadow-offset-y: 2px;
+                        for hit[index] in ContactDirectoryUi.rows : Rectangle {
+                            x: 10px;
+                            y: 6px + index * 36px;
+                            width: parent.width - 20px;
+                            height: 36px;
+                            Text {
+                                x: 0px;
+                                width: parent.width - 80px;
+                                height: parent.height;
+                                text: hit.name == hit.email ? hit.email : hit.name + " · " + hit.email;
+                                color: root.body-text;
+                                font-size: TypeScale.secondary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Button {
+                                x: parent.width - 72px;
+                                y: 5px;
+                                width: 72px;
+                                height: 26px;
+                                text: @tr("Add");
+                                clicked => { ContactDirectoryUi.add(index); }
+                            }
+                        }
+                        if ContactDirectoryUi.status != "" : Text {
+                            x: 10px;
+                            y: 6px + ContactDirectoryUi.rows.length * 36px;
+                            width: parent.width - 20px;
+                            height: 22px;
+                            text: ContactDirectoryUi.status;
+                            color: root.muted-text;
+                            font-size: TypeScale.caption;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            accessible-role: text;
+                        }
+                        Button {
+                            x: 10px;
+                            y: parent.height - 40px;
+                            width: parent.width - 20px;
+                            height: 34px;
+                            enabled: !ContactDirectoryUi.busy;
+                            text: ContactDirectoryUi.busy ? @tr("Searching…") : @tr("Search the organization's address list");
+                            clicked => { ContactDirectoryUi.search(root.query); }
+                        }
                     }
 
                     FloatingActionButton {
