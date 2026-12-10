@@ -17,6 +17,15 @@ pub(super) fn register(
             let _ = core.set_mail_list_comfortable(enabled).await;
         });
     });
+    let (state_for_receipts, runtime_for_receipts) = (Rc::clone(state), Rc::clone(runtime));
+    app.global::<ReceiptUi>().on_save(move |hide| {
+        let Some(core) = state_for_receipts.borrow().core.clone() else {
+            return;
+        };
+        runtime_for_receipts.spawn(async move {
+            let _ = core.set_hide_read_receipt_requests(hide).await;
+        });
+    });
     let (state, runtime) = (Rc::clone(state), Rc::clone(runtime));
     app.global::<CornerUi>().on_save(move |index| {
         let Some(core) = state.borrow().core.clone() else {

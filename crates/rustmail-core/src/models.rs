@@ -2289,6 +2289,9 @@ pub struct Settings {
     /// Roundness of the shared controls: 0 standard, 1 square, 2 round.
     #[serde(default)]
     pub corner_style: u8,
+    /// Do not show the sender's read-receipt requests in the reader.
+    #[serde(default)]
+    pub hide_read_receipt_requests: bool,
     /// Work offline: Microsoft 365 accounts make no network request; changes
     /// wait in the action queue and contact edits stay marked until the switch
     /// is turned off. Off by default.
@@ -2726,6 +2729,7 @@ impl Default for Settings {
             mark_read_delay_seconds: 0,
             mail_list_comfortable: false,
             corner_style: 0,
+            hide_read_receipt_requests: false,
             work_offline: false,
             mcp_enabled: false,
             mcp_port: default_mcp_port(),

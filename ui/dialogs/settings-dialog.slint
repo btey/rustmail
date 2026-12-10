@@ -1,6 +1,7 @@
 import { ReadDelayChoice } from "../components/read-delay.slint";
 import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
+import { ReceiptUi } from "../components/receipt-policy.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
 import { McpSettingsFields } from "../components/mcp-ui.slint";
 import { AccountMailPreferencesPanel } from "../components/account-mail-preferences.slint";
@@ -1324,6 +1325,19 @@ export component SettingsDialog inherits Rectangle {
                                         visible: root.mark_read_on_open;
                                         Text { horizontal-stretch: 1; text: @tr("Mark a message as read"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
                                         ReadDelayChoice { width: 170px; enabled: root.mark_read_on_open; }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Hide read receipt requests");
+                                        description: @tr("Do not show \"The sender asked for a read receipt\"; nothing is sent either way.");
+                                        checked: ReceiptUi.hide;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            ReceiptUi.hide = checked;
+                                            ReceiptUi.save(checked);
+                                        }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {

@@ -1374,6 +1374,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_hide_read_receipt_requests(&self, hide: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.hide_read_receipt_requests = hide;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_corner_style(&self, style: u8) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.corner_style = style.min(2);

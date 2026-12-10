@@ -1,0 +1,6 @@
+// Whether the reader hides the sender's read-receipt requests (nothing is
+// ever sent for them; the request is simply not shown).
+export global ReceiptUi {
+    in-out property <bool> hide: false;
+    callback save(bool);
+}
