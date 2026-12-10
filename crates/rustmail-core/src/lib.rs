@@ -61,6 +61,7 @@ pub mod spelling;
 pub mod sync;
 pub mod tasks;
 pub mod thunderbird;
+pub mod tls;
 pub mod unsubscribe;
 
 use crate::accounts::secrets::{self, CredentialStoreHandle, Slot};
@@ -456,6 +457,8 @@ impl Core {
         oauth_redirects: OAuthRedirectBrokerHandle,
         enable_embeddings: bool,
     ) -> Result<Core> {
+        // Before any TLS client exists: the post-quantum capable provider.
+        tls::install_default();
         tracing::info!(
             data_dir = %paths.data_dir.display(),
             cache_dir = %paths.cache_dir.display(),

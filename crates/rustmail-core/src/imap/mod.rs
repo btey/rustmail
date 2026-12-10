@@ -271,19 +271,20 @@ impl rustls::client::danger::ServerCertVerifier for ImportedCertificateVerifier 
 pub fn tls_connector() -> TlsConnector {
     static CONFIG: once_cell::sync::Lazy<Arc<rustls::ClientConfig>> =
         once_cell::sync::Lazy::new(|| {
-            // Multiple rustls backends may be enabled via the dependency
-            // graph; pick ring explicitly so there's always a default.
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            // Two rustls backends are in the dependency graph; the shared
+            // provider (aws-lc-rs, post-quantum hybrid key exchange first) is
+            // made the process default so every library picks the same one.
+            crate::tls::install_default();
             let mut roots = rustls::RootCertStore::empty();
             roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-            let mut config = rustls::ClientConfig::builder()
+            let mut config = rustls::ClientConfig::builder_with_provider(crate::tls::provider())
+                .with_safe_default_protocol_versions()
+                .expect("the shared provider supports the default protocol versions")
                 .with_root_certificates(roots)
                 .with_no_client_auth();
             if tls_insecure() {
                 tracing::warn!("RUSTMAIL_TLS_INSECURE=1: TLS certificate verification is DISABLED");
-                let provider = rustls::crypto::CryptoProvider::get_default()
-                    .cloned()
-                    .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()));
+                let provider = crate::tls::provider();
                 config
                     .dangerous()
                     .set_certificate_verifier(Arc::new(NoVerify(provider)));
@@ -374,7 +375,7 @@ pub(crate) fn account_tls_connector(
     let identity = client_identity(settings)?;
     if settings.accept_invalid_certs {
         tracing::warn!("certificate verification is disabled for this account");
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crate::tls::provider();
         let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
             .with_safe_default_protocol_versions()
             .map_err(|e| CoreError::Tls(e.to_string()))?
@@ -391,7 +392,7 @@ pub(crate) fn account_tls_connector(
     if pem.is_empty() && identity.is_none() {
         return Ok(tls_connector());
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = crate::tls::provider();
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let imported = trusted_certificates(pem)?;

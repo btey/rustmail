@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Every TLS client built from here on uses the provider with the
+    // post-quantum hybrid key exchange (see `rustmail_core::tls`).
+    rustmail_core::tls::install_default();
     // Slint 1.18 keeps the native window and its rendering surface when
     // hidden on X11 and Windows. Use its window recreation path for tray mode,
     // as it already does on Wayland, so a hidden window holds no surface.
