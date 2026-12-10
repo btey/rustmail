@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-10 03:48+0000\n"
+"POT-Creation-Date: 2026-12-10 06:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -3215,11 +3215,11 @@ msgstr "Chargement…"
 msgid "Browse groups"
 msgstr "Parcourir les groupes"
 
-#: ui/components/account-setup-form.slint:352
+#: ui/components/account-setup-form.slint:386
 msgid "Show more groups"
 msgstr "Afficher plus de groupes"
 
-#: ui/components/account-setup-form.slint:354
+#: ui/components/account-setup-form.slint:388
 msgid ""
 "Separate groups with commas or spaces; a pasted .newsrc works too. To start "
 "a new discussion, address the message to group.name@news; replies go to the "
@@ -3229,44 +3229,44 @@ msgstr ""
 "fonctionne aussi. Pour lancer une nouvelle discussion, adressez le message à "
 "nom.du.groupe@news ; les réponses vont au groupe auquel elles répondent."
 
-#: ui/components/account-setup-form.slint:361
+#: ui/components/account-setup-form.slint:395
 msgid "POP3 server"
 msgstr "Serveur POP3"
 
-#: ui/components/account-setup-form.slint:361
+#: ui/components/account-setup-form.slint:395
 msgid "pop.example.com"
 msgstr "pop.example.com"
 
-#: ui/components/account-setup-form.slint:362
+#: ui/components/account-setup-form.slint:396
 msgid "995"
 msgstr "995"
 
-#: ui/components/account-setup-form.slint:375
+#: ui/components/account-setup-form.slint:409
 msgid "Keep mail on the server"
 msgstr "Laisser les messages sur le serveur"
 
-#: ui/components/account-setup-form.slint:382
+#: ui/components/account-setup-form.slint:416
 msgid "Delete after days · Optional"
 msgstr "Supprimer après (jours) · Facultatif"
 
-#: ui/components/account-setup-form.slint:382
+#: ui/components/account-setup-form.slint:416
 msgid "Never"
 msgstr "Jamais"
 
-#: ui/components/account-setup-form.slint:383
+#: ui/components/account-setup-form.slint:417
 msgid "Largest message, KiB · Optional"
 msgstr "Plus gros message, Kio · Facultatif"
 
-#: ui/components/account-setup-form.slint:383
+#: ui/components/account-setup-form.slint:417
 #: ui/dialogs/settings-dialog.slint:579
 msgid "No limit"
 msgstr "Sans limite"
 
-#: ui/components/account-setup-form.slint:389
+#: ui/components/account-setup-form.slint:423
 msgid "Sign in to POP3 before sending"
 msgstr "Se connecter à POP3 avant l’envoi"
 
-#: ui/components/account-setup-form.slint:393
+#: ui/components/account-setup-form.slint:427
 msgid ""
 "Without keeping mail on the server, each message is deleted there once it is "
 "stored here. Larger messages are fetched as headers only and stay on the "
@@ -3276,15 +3276,15 @@ msgstr ""
 "qu’il est enregistré ici. Les messages plus gros sont récupérés en en-têtes "
 "seulement et restent sur le serveur."
 
-#: ui/components/account-setup-form.slint:399
+#: ui/components/account-setup-form.slint:433
 msgid "Server address · Optional"
 msgstr "Adresse du serveur · Facultatif"
 
-#: ui/components/account-setup-form.slint:401
+#: ui/components/account-setup-form.slint:435
 msgid "Discovered from your email domain"
 msgstr "Détectée depuis votre domaine e-mail"
 
-#: ui/components/account-setup-form.slint:415
+#: ui/components/account-setup-form.slint:449
 msgid ""
 "Exchange ActiveSync for on-premises Exchange, Zimbra, Kerio and similar "
 "servers. Leave the address blank to look it up from your email domain; the "
@@ -3297,7 +3297,7 @@ msgstr ""
 "domaine. Pour une connexion avec domaine, saisissez DOMAIN\\user comme nom "
 "d'utilisateur."
 
-#: ui/components/account-setup-form.slint:419
+#: ui/components/account-setup-form.slint:453
 msgid ""
 "If the server demands a device password, device encryption or a remote wipe, "
 "Rustmail refuses to connect and says why."
@@ -3306,45 +3306,45 @@ msgstr ""
 "ou un effacement à distance, Rustmail refuse de se connecter et en donne la "
 "raison."
 
-#: ui/components/account-setup-form.slint:423
+#: ui/components/account-setup-form.slint:457
 msgid "Leave blank to discover /.well-known/jmap from your email domain."
 msgstr ""
 "Laissez vide pour détecter /.well-known/jmap depuis votre domaine e-mail."
 
-#: ui/components/account-setup-form.slint:433
+#: ui/components/account-setup-form.slint:467
 #: ui/dialogs/settings-dialog.slint:3004
 msgid "Detecting…"
 msgstr "Détection…"
 
-#: ui/components/account-setup-form.slint:433
+#: ui/components/account-setup-form.slint:467
 msgid "Detect settings"
 msgstr "Détecter les paramètres"
 
-#: ui/components/account-setup-form.slint:440
+#: ui/components/account-setup-form.slint:474
 msgid "Import from Thunderbird…"
 msgstr "Importer depuis Thunderbird…"
 
-#: ui/components/account-setup-form.slint:447
+#: ui/components/account-setup-form.slint:481
 msgid "Asks your email domain for its server settings."
 msgstr "Interroge votre domaine de messagerie sur ses paramètres de serveur."
 
-#: ui/components/account-setup-form.slint:455
+#: ui/components/account-setup-form.slint:489
 msgid "IMAP server"
 msgstr "Serveur IMAP"
 
-#: ui/components/account-setup-form.slint:455
+#: ui/components/account-setup-form.slint:489
 msgid "imap.example.com"
 msgstr "imap.example.com"
 
-#: ui/components/account-setup-form.slint:456
+#: ui/components/account-setup-form.slint:490
 msgid "993"
 msgstr "993"
 
-#: ui/components/account-setup-form.slint:462
+#: ui/components/account-setup-form.slint:496
 msgid "SMTP server"
 msgstr "Serveur SMTP"
 
-#: ui/components/account-setup-form.slint:466
+#: ui/components/account-setup-form.slint:500
 msgid ""
 "Proton Bridge: use the local servers, ports and password shown in Bridge, "
 "and match its encryption settings."
