@@ -5248,6 +5248,21 @@ impl Core {
             .await
     }
 
+    /// For each account, how many messages are stored here (the status line
+    /// in Settings > Accounts). An account with none is absent.
+    pub async fn stored_message_counts(&self) -> Result<std::collections::HashMap<i64, i64>> {
+        self.db
+            .read(|conn| {
+                let mut statement =
+                    conn.prepare("SELECT account_id, COUNT(*) FROM messages GROUP BY account_id")?;
+                let rows = statement
+                    .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(rows.into_iter().collect())
+            })
+            .await
+    }
+
     pub async fn list_folders(&self, account_id: Option<i64>) -> Result<Vec<FolderInfo>> {
         self.db
             .read(move |conn| repo::folders::list_info(conn, account_id))

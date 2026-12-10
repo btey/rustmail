@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-10 15:51+0000\n"
+"POT-Creation-Date: 2026-12-10 16:11+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -7239,6 +7239,12 @@ msgstr "Ayarlar’daki aralıkta yoklar"
 #: ui/dialogs/settings-dialog.slint:2152
 msgid "{} folders synced"
 msgstr "{} klasör eşitleniyor"
+
+#: ui/dialogs/settings-dialog.slint:2152
+msgid "{n} message stored"
+msgid_plural "{n} messages stored"
+msgstr[0] "{n} ileti kayıtlı"
+msgstr[1] "{n} ileti kayıtlı"
 
 #: ui/dialogs/settings-dialog.slint:2152
 msgid "subscribed folders only"

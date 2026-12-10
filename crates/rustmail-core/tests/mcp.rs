@@ -406,6 +406,12 @@ async fn every_call_is_written_to_the_activity_log_and_the_markers_cannot_be_gue
     assert!(one.contains("<<end-untrusted-"));
     // Folders the account syncs are counted (the status line in Settings).
     assert!(core.synced_folder_counts().await.unwrap()[&account] >= 2);
+    // Messages the account holds are counted too (and an empty one is absent).
+    let stored = core.stored_message_counts().await.unwrap();
+    assert!(
+        stored.get(&account).copied().unwrap_or(0) >= 1,
+        "{stored:?}"
+    );
     rustmail_core::mcp::clear_activity(&dir);
     assert!(rustmail_core::mcp::recent_activity(&dir, 10).is_empty());
 }

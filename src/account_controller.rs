@@ -451,6 +451,11 @@ pub(super) fn apply_connected_accounts(
         .filter(|row| row.folders_synced > 0)
         .map(|row| (row.id, row.folders_synced))
         .collect();
+    let messages_stored: HashMap<i32, i32> = connected_account_rows(app)
+        .into_iter()
+        .filter(|row| row.messages_stored > 0)
+        .map(|row| (row.id, row.messages_stored))
+        .collect();
     let configs: HashMap<i64, &AccountConfig> =
         configs.iter().map(|config| (config.id, config)).collect();
     let calendar_connections: HashMap<i64, &CalendarConnection> = calendar_connections
@@ -490,6 +495,10 @@ pub(super) fn apply_connected_accounts(
                 folders_synced: i32::try_from(account.id)
                     .ok()
                     .and_then(|id| folders_synced.get(&id).copied())
+                    .unwrap_or_default(),
+                messages_stored: i32::try_from(account.id)
+                    .ok()
+                    .and_then(|id| messages_stored.get(&id).copied())
                     .unwrap_or_default(),
                 sync_error: account.sync_error.clone().unwrap_or_default().into(),
                 initials: avatar_initials(&name).into(),
@@ -679,14 +688,18 @@ pub(super) fn schedule_folder_counts(
         let Ok(counts) = core.synced_folder_counts().await else {
             return;
         };
+        let totals = core.stored_message_counts().await.unwrap_or_default();
         let _ = weak.upgrade_in_event_loop(move |app| {
             let model = app.get_connected_accounts();
             for index in 0..model.row_count() {
                 if let Some(mut row) = model.row_data(index) {
                     let count = counts.get(&i64::from(row.id)).copied().unwrap_or(0);
                     let count = i32::try_from(count).unwrap_or(i32::MAX);
-                    if row.folders_synced != count {
+                    let total = totals.get(&i64::from(row.id)).copied().unwrap_or(0);
+                    let total = i32::try_from(total).unwrap_or(i32::MAX);
+                    if row.folders_synced != count || row.messages_stored != total {
                         row.folders_synced = count;
+                        row.messages_stored = total;
                         model.set_row_data(index, row);
                     }
                 }
