@@ -17,7 +17,7 @@ chrono = { version = "0.4", features = ["serde"] }
 candle-core = { path = "crates/candle-core" }
 blitz-dom = { path = "crates/blitz-dom" }
 blitz-paint = { path = "crates/blitz-paint" }
-# Slint still uses Parley 0.11.1; Blitz's Parley 0.12 is already fixed upstream.
+# Slint still uses Parley 0.11.1; Blitz's Parley 0.14 is already fixed upstream.
 parley = { path = "crates/parley" }
 # Adds a proxy option; see patches/jmap-client/README.md.
 jmap-client = { path = "crates/jmap-client" }
@@ -31,7 +31,7 @@ repository = "https://github.com/btey/rustmail"
 homepage = "https://rustmail.org"
 publish = false
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.96"
 build = "build.rs"
 autobins = false
 
@@ -64,35 +64,35 @@ flatpak = []
 arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 rfd = { version = "0.16", default-features = false, features = ["tokio", "xdg-portal"] }
 pdfium-render = { version = "=0.9.4", default-features = false, features = ["pdfium_7881", "thread_safe"] }
-anyrender = "0.14"
-anyrender_vello = { version = "0.15", optional = true }
-anyrender_vello_cpu = "0.18"
+anyrender = "0.16"
+anyrender_vello = { version = "0.17", optional = true }
+anyrender_vello_cpu = "0.20"
 # Email templates use CSS floats and legacy table/image align attributes.
 # Keep float layout enabled on every platform, including minimal builds.
-blitz-dom = { version = "=0.3.0-beta.3", features = ["floats"] }
-blitz-html = "=0.3.0-beta.3"
-blitz-paint = "=0.3.0-beta.3"
-blitz-traits = "=0.3.0-beta.3"
+blitz-dom = { version = "=0.3.0-beta.7", features = ["floats"] }
+blitz-html = "=0.3.0-beta.7"
+blitz-paint = "=0.3.0-beta.7"
+blitz-traits = "=0.3.0-beta.7"
 base64 = "0.22"
 percent-encoding = "2"
 data-url = "0.3"
 html5ever = "0.40"
 cssparser = "0.38"
 # Match Blitz's Stylo version when adapting resolved CSS colors and gradients.
-style = { package = "stylo", version = "=0.22.0" }
-style_traits = { package = "stylo_traits", version = "=0.22.0" }
+style = { package = "stylo", version = "=0.25.0" }
+style_traits = { package = "stylo_traits", version = "=0.25.0" }
 unicode-segmentation = "1.13"
-# Parley 0.12 includes the upstream emoji presentation fix.
-parley = "=0.12.0"
+# Parley 0.14 includes the upstream emoji presentation fix.
+parley = "=0.14.0"
 pulldown-cmark = "0.13.4"
-vello = { version = "0.11", optional = true }
+vello = { version = "0.12.1", optional = true }
 # This native shell currently exposes keyword/FTS search, not local semantic
 # search. Do not link Candle, tokenizers, or Hugging Face into every AppImage.
 rustmail-core = { path = "crates/rustmail-core", default-features = false }
-# Slint uses Fontique 0.11; Blitz beta.3 uses 0.12. Both must load
+# Slint uses Fontique 0.11; Blitz beta.7 uses 0.14. Both must load
 # Fontconfig dynamically so the rendering stacks agree on the native ABI.
 fontique_0_11 = { package = "fontique", version = "=0.11.1", features = ["fontconfig-dlopen"] }
-fontique_0_12 = { package = "fontique", version = "=0.12.0", features = ["fontconfig-dlopen"] }
+fontique_0_14 = { package = "fontique", version = "=0.14.0", features = ["fontconfig-dlopen"] }
 chrono.workspace = true
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
@@ -194,7 +194,7 @@ auto_link_exclude_list = [
 # These do not appear as normal Rust paths on every host, so dependency
 # scanners need the explicit exceptions.
 [package.metadata.cargo-machete]
-ignored = ["fontique_0_11", "fontique_0_12", "wayland-backend", "slint-build", "winresource", "cfg_aliases"]
+ignored = ["fontique_0_11", "fontique_0_14", "wayland-backend", "slint-build", "winresource", "cfg_aliases"]
 
 # tests/text_fit.rs measures laid-out text through Slint's item tree, which
 # only the internal crate exposes. It must stay on the version `slint` uses.

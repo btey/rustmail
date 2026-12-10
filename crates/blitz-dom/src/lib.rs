@@ -44,7 +44,6 @@ mod config;
 mod cssom;
 mod debug;
 mod events;
-mod font_metrics;
 mod form;
 mod html;
 /// Loading of `<iframe>` elements into sub-documents.
@@ -52,7 +51,6 @@ mod iframe;
 /// Integration of taffy and the DOM.
 mod layout;
 mod mutator;
-mod presentational_hints;
 mod query_selector;
 mod resolve;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
@@ -62,10 +60,10 @@ mod scrolling;
 mod selection;
 /// Implementations that interact with servo's style engine
 mod stylo;
-mod stylo_device;
 mod stylo_to_cursor_icon;
 mod stylo_to_kurbo;
-mod stylo_to_parley;
+pub mod text;
+/// White space collapsing and offset mapping for inline layout text.
 pub mod traversal;
 /// Versioned storage for the nodes of the DOM tree.
 mod tree;
@@ -76,6 +74,7 @@ pub use cssom::{CssRuleInfo, CssomError};
 pub use resolved_style::{
     css_property_is_supported, parse_transform_matrix, resolved_style_property_names,
 };
+pub use stylo_taffy::CopyStyleGetters;
 pub use stylo_to_kurbo::resolve_2d_transform;
 
 pub mod net;
@@ -84,12 +83,13 @@ pub mod util;
 #[cfg(feature = "accessibility")]
 mod accessibility;
 
+pub use crate::layout::LayoutPassState;
 pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
 pub use crate::layout::replaced::IntrinsicSizes;
-pub use crate::layout::text_transform::{full_size_kana, full_width};
 pub use crate::layout::table::{CollapsedBorders, CollapsedEdge};
 #[cfg(feature = "custom-widget")]
 pub use crate::node::Widget;
+pub use parley_web::{full_size_kana, full_width};
 
 pub use blitz_traits::node_id::NodeId;
 // Re-export taffy: it is part of blitz-dom's public API (e.g. `Node::style`,
@@ -104,6 +104,7 @@ pub use mutator::DocumentMutator;
 pub use node::{Attribute, DocumentData, ElementData, Node, NodeData, TextNodeData};
 pub use parley::FontContext;
 pub use scrolling::{ScrollBehavior, ScrollLogicalPosition};
+pub use stylo::UserAgentStylesheet;
 pub use tree::NodeTree;
 
 /// Convert a Blitz [`NodeId`] into a [`taffy::NodeId`] (which wraps a `u64`).

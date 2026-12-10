@@ -1,4 +1,5 @@
 use super::*;
+use blitz_dom::CopyStyleGetters as _;
 
 pub(super) fn visible(node: &blitz_dom::Node) -> bool {
     node.primary_styles().is_none_or(|style| {

@@ -1,9 +1,12 @@
-use anyrender::PaintScene;
+use anyrender::filters::{Filter, FilterEffect};
+use anyrender::{AntiAliasing, PaintScene};
+use blitz_dom::CopyStyleGetters;
 use blitz_dom::{BaseDocument, NodeId, node::TextBrush, util::ToColorColor};
-use kurbo::{Affine, BezPath, Cap, Circle, Rect, Stroke};
-use parley::{Affinity, Cursor, Layout, Line, PositionedLayoutItem, Selection};
-use peniko::Fill;
+use kurbo::{Affine, BezPath, Cap, Circle, Rect, Stroke, Vec2};
+use parley::Line;
+use peniko::{Fill, Mix};
 use std::collections::HashMap;
+use std::sync::Arc;
 use style::properties::generated::longhands::text_decoration_style::computed_value::T as TextDecorationStyle;
 use style::values::computed::{
     Length, LengthPercentage, TextDecorationLength, TextDecorationLine, TextUnderlinePosition,
@@ -11,83 +14,12 @@ use style::values::computed::{
 use style::values::generics::text::{GenericTextDecorationInset, GenericTextDecorationLength};
 
 use crate::color::{Color, ToColorColor as _};
-use crate::{FONT_EMBOLDEN_ENABLED, SELECTION_COLOR};
-
-/// Draw the backgrounds of inline elements (e.g. `<span style="background: ...">`).
-///
-/// Each glyph run carries the node id of the innermost inline element it belongs to
-/// (via its brush). We look up that node's `background-color` and, if non-transparent,
-/// fill a rectangle covering the run's advance and its font's ascent/descent so that the
-/// background sits behind the text.
-///
-/// The inline root's own background is painted separately (as a normal block box), so
-/// runs belonging to the root are skipped to avoid drawing it twice.
-pub(crate) fn draw_inline_backgrounds<'a>(
-    scene: &mut impl PaintScene,
-    lines: impl Iterator<Item = Line<'a, TextBrush>>,
-    doc: &BaseDocument,
-    transform: Affine,
-    inline_root_id: NodeId,
-) {
-    for line in lines {
-        for item in line.items() {
-            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                continue;
-            };
-
-            let node_id = glyph_run.style().brush.id;
-            if node_id == inline_root_id {
-                continue;
-            }
-
-            // Parley commonly associates a run with its text node. Backgrounds
-            // used by email CTA links live on an enclosing inline `<a>` or
-            // `<span>`, so walk toward the inline root until a painted
-            // background is found. Looking at the run node alone makes white
-            // button labels appear to vanish on the white message canvas.
-            let mut candidate_id = Some(node_id);
-            let mut bg_color = Color::TRANSPARENT;
-            while let Some(id) = candidate_id {
-                if id == inline_root_id {
-                    break;
-                }
-                let Some(node) = doc.get_node(id) else {
-                    break;
-                };
-                if let Some(styles) = node.primary_styles() {
-                    let current_color = styles.clone_color();
-                    bg_color = styles
-                        .get_background()
-                        .background_color
-                        .resolve_to_absolute(&current_color)
-                        .as_srgb_color();
-                    if bg_color != Color::TRANSPARENT {
-                        break;
-                    }
-                }
-                candidate_id = node.parent;
-            }
-            if bg_color == Color::TRANSPARENT {
-                continue;
-            }
-
-            let metrics = glyph_run.run().font_metrics();
-            let x = glyph_run.offset() as f64;
-            let w = glyph_run.advance() as f64;
-            let baseline = glyph_run.baseline() as f64;
-            let y0 = baseline - metrics.ascent as f64;
-            let y1 = baseline + metrics.descent as f64;
-            let rect = Rect::new(x, y0, x + w, y1);
-
-            scene.fill(Fill::NonZero, transform, bg_color, None, &rect);
-        }
-    }
-}
+use crate::text::{RunRecord, TextPaintOptions, draw_glyph_run, glyph_run_rect, glyph_runs};
 
 /// Per-font-face cache of the OS/2 `usWinAscent / unitsPerEm` ratio, keyed by the font
 /// blob's unique id and face index. `None` is cached for fonts without a usable OS/2 or
 /// head table so they aren't re-parsed either.
-type WinAscentCache = HashMap<(u64, u32), Option<f32>>;
+pub(crate) type WinAscentCache = HashMap<(u64, u32), Option<f32>>;
 
 /// The font's OS/2 `usWinAscent`, in the same (device) pixels as `font_size`.
 ///
@@ -142,7 +74,7 @@ fn select_best_dash_gap(stroke_length: f64, dash_length: f64, gap_length: f64) -
 /// decorating box. The `text-decoration-inset` and `text-underline-offset` values
 /// depend on the run's advance/font-size and are resolved lazily when drawing.
 #[derive(Clone)]
-struct ResolvedDecoration {
+pub(crate) struct ResolvedDecoration {
     line: TextDecorationLine,
     style: TextDecorationStyle,
     color: Color,
@@ -157,31 +89,107 @@ struct ResolvedDecoration {
     inset: GenericTextDecorationInset<LengthPercentage>,
 }
 
+impl ResolvedDecoration {
+    /// The underline under the text an input method is composing: solid, `auto` thick, and in
+    /// the text's colour.
+    pub(crate) fn composition_underline(color: Color) -> Self {
+        Self {
+            line: TextDecorationLine::UNDERLINE,
+            style: TextDecorationStyle::Solid,
+            color,
+            thickness: GenericTextDecorationLength::Auto,
+            underline_offset: None,
+            underline_under: false,
+            underline_from_font: false,
+            inset: GenericTextDecorationInset::Auto,
+        }
+    }
+}
+
 /// An element on the current ancestor path (inline root -> run node), caching the
 /// values resolved from its computed style so descending into the same node across
 /// consecutive runs doesn't re-resolve them.
-struct DecorationStackEntry {
-    node_id: NodeId,
-    /// This node's (inherited) text colour, used for the glyphs of runs whose
+pub(crate) struct DecorationStackEntry {
+    pub(crate) node_id: NodeId,
+    /// This node's (inherited) text fill colour, used for the glyphs of runs whose
     /// innermost node is this one.
-    text_color: Color,
+    pub(crate) fill_color: Color,
     /// The decoration this node introduces as a decorating box, if any.
-    decoration: Option<ResolvedDecoration>,
+    pub(crate) decoration: Option<ResolvedDecoration>,
+    /// This node's (inherited) `text-shadow` list, or `None` for `text-shadow: none`.
+    /// Shared (via `Arc`) with the per-run records and decorating boxes so that
+    /// consecutive runs with the same shadow can be batched by pointer equality.
+    pub(crate) text_shadows: Option<Arc<[ResolvedTextShadow]>>,
+}
+
+/// One `text-shadow` layer with all lengths resolved to device pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ResolvedTextShadow {
+    offset: Vec2,
+    /// Gaussian standard deviation (half the CSS blur radius); `0.0` for a sharp shadow.
+    std_dev: f64,
+    color: Color,
+}
+
+impl ResolvedTextShadow {
+    fn is_blurred(&self) -> bool {
+        self.std_dev > 0.0
+    }
 }
 
 /// Resolve the cached style values for a single node into a [`DecorationStackEntry`].
-fn resolve_decoration_entry(doc: &BaseDocument, node_id: NodeId) -> DecorationStackEntry {
+pub(crate) fn resolve_decoration_entry(
+    doc: &BaseDocument,
+    node_id: NodeId,
+    parent: Option<&DecorationStackEntry>,
+    scale: f64,
+) -> DecorationStackEntry {
     let Some(styles) = doc.get_node(node_id).and_then(|node| node.primary_styles()) else {
         return DecorationStackEntry {
             node_id,
-            text_color: Color::BLACK,
+            fill_color: Color::BLACK,
             decoration: None,
+            text_shadows: None,
         };
     };
 
     let itext = styles.get_inherited_text();
     let text = styles.get_text();
     let text_color = itext.color.as_color_color();
+    let fill_color = itext
+        ._webkit_text_fill_color
+        .resolve_to_absolute(&itext.color)
+        .as_srgb_color();
+
+    // `text-shadow` inherits, so the run's innermost node carries the effective list.
+    // Lengths are in CSS pixels; glyph runs are laid out in device pixels, so scale here.
+    let text_shadows = (!itext.text_shadow.0.is_empty()).then(|| {
+        itext
+            .text_shadow
+            .0
+            .iter()
+            .map(|shadow| ResolvedTextShadow {
+                offset: Vec2::new(
+                    shadow.horizontal.px() as f64 * scale,
+                    shadow.vertical.px() as f64 * scale,
+                ),
+                // CSS specifies the blur as a radius approximating a Gaussian with a
+                // standard deviation of half that radius.
+                std_dev: shadow.blur.px() as f64 * scale / 2.0,
+                color: shadow
+                    .color
+                    .resolve_to_absolute(&itext.color)
+                    .as_srgb_color(),
+            })
+            .collect::<Arc<[_]>>()
+    });
+    // `text-shadow` is usually inherited unchanged, so share the parent's list: the shadow
+    // painter batches runs by `Arc` identity, and this keeps e.g. `<b>`/`<i>` children of
+    // a shadowed span in the same batch as their parent's text.
+    let text_shadows = match (text_shadows, parent.and_then(|p| p.text_shadows.as_ref())) {
+        (Some(own), Some(inherited)) if *own == **inherited => Some(inherited.clone()),
+        (own, _) => own,
+    };
 
     let drawn_lines = TextDecorationLine::UNDERLINE
         | TextDecorationLine::OVERLINE
@@ -217,8 +225,9 @@ fn resolve_decoration_entry(doc: &BaseDocument, node_id: NodeId) -> DecorationSt
 
     DecorationStackEntry {
         node_id,
-        text_color,
+        fill_color,
         decoration,
+        text_shadows,
     }
 }
 
@@ -227,18 +236,18 @@ fn resolve_decoration_entry(doc: &BaseDocument, node_id: NodeId) -> DecorationSt
 /// the box's own font, so we prefer the values from a run whose innermost node *is* the
 /// decorating box (its own text), falling back to the first run it covers.
 #[derive(Clone)]
-struct DecorationRunGeometry {
+pub(crate) struct DecorationRunGeometry {
     /// The baseline the decoration is positioned from (the run's own, `vertical-align`
     /// shifted, baseline).
-    baseline: f32,
-    ascent: f32,
-    descent: f32,
-    underline_offset: f32,
-    underline_size: f32,
-    strikethrough_size: f32,
-    font: parley::FontData,
-    font_size: f32,
-    css_font_size: f64,
+    pub(crate) baseline: f32,
+    pub(crate) ascent: f32,
+    pub(crate) descent: f32,
+    pub(crate) underline_offset: f32,
+    pub(crate) underline_size: f32,
+    pub(crate) strikethrough_size: f32,
+    pub(crate) font: parley::FontData,
+    pub(crate) font_size: f32,
+    pub(crate) css_font_size: f64,
 }
 
 /// A decoration accumulated across the runs of a single line for one decorating box.
@@ -246,120 +255,16 @@ struct DecorationRunGeometry {
 /// The `text-decoration-*` properties describe the whole box, so we gather the horizontal
 /// extent it covers on the line (`min_x`/`max_x`) and the font geometry to draw with, then
 /// paint a single line spanning the box rather than one segment per run.
-struct LineDecoration {
-    node_id: NodeId,
-    deco: ResolvedDecoration,
-    min_x: f64,
-    max_x: f64,
+pub(crate) struct LineDecoration {
+    pub(crate) node_id: NodeId,
+    pub(crate) deco: ResolvedDecoration,
+    pub(crate) min_x: f64,
+    pub(crate) max_x: f64,
     /// Geometry from a run whose innermost node is the decorating box itself.
-    own: Option<DecorationRunGeometry>,
+    pub(crate) own: Option<DecorationRunGeometry>,
     /// Geometry from the first run the box covers (fallback when it has no own text on
     /// this line, e.g. it only wraps differently-sized descendants).
-    first: Option<DecorationRunGeometry>,
-}
-
-/// Reusable scratch storage for drawing text across all inline formatting contexts in a
-/// document. The vectors are cleared between uses without releasing their allocations.
-#[derive(Default)]
-pub(crate) struct DrawTextContext {
-    stack: Vec<DecorationStackEntry>,
-    path_scratch: Vec<NodeId>,
-    deco_boxes: Vec<LineDecoration>,
-    win_ascent_ratios: WinAscentCache,
-    outline_bounds: HashMap<(u64, u32), Option<Rect>>,
-}
-
-// The font-wide outline bounds include accents and overhangs which line-height
-// does not. Unknown, variable and color fonts keep the normal paint path.
-fn font_outline_bounds(font: &parley::FontData) -> Option<Rect> {
-    use skrifa::raw::{FontRef, TableProvider as _};
-    let font = FontRef::from_index(font.data.as_ref(), font.index).ok()?;
-    if font.fvar().is_ok()
-        || font.colr().is_ok()
-        || font.cbdt().is_ok()
-        || font.sbix().is_ok()
-        || font.svg().is_ok()
-    {
-        return None;
-    }
-    let head = font.head().ok()?;
-    let units = f64::from(head.units_per_em());
-    if units == 0.0 || head.x_min() >= head.x_max() || head.y_min() >= head.y_max() {
-        return None;
-    }
-    Some(Rect::new(
-        f64::from(head.x_min()) / units,
-        -f64::from(head.y_max()) / units,
-        f64::from(head.x_max()) / units,
-        -f64::from(head.y_min()) / units,
-    ))
-}
-
-/// Local paint bounds for each line, computed once per layout. Unknown font
-/// bounds and authored decorations conservatively retain the original path.
-pub(crate) fn line_paint_bounds(
-    layout: &Layout<TextBrush>,
-    doc: &BaseDocument,
-    root: NodeId,
-) -> Vec<Option<Rect>> {
-    let mut fonts = HashMap::new();
-    let mut decorated = HashMap::new();
-    layout
-        .lines()
-        .map(|line| {
-            let mut bounds: Option<Rect> = None;
-            for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                    continue;
-                };
-                let id = glyph_run.style().brush.id;
-                let has_decoration = *decorated.entry(id).or_insert_with(|| {
-                    let mut ancestor = Some(id);
-                    while let Some(id) = ancestor {
-                        if resolve_decoration_entry(doc, id).decoration.is_some() {
-                            return true;
-                        }
-                        if id == root {
-                            break;
-                        }
-                        ancestor = doc.get_node(id).and_then(|node| node.parent);
-                    }
-                    false
-                });
-                if has_decoration {
-                    return None;
-                }
-                let run = glyph_run.run();
-                let font = run.font();
-                let font_bounds = (*fonts
-                    .entry((font.data.id(), font.index))
-                    .or_insert_with(|| font_outline_bounds(font)))?;
-                let glyph_bounds = Affine::scale(run.font_size() as f64)
-                    .transform_rect_bbox(font_bounds)
-                    .inflate(2.0, 2.0);
-                let synthesis = run
-                    .synthesis()
-                    .skew()
-                    .map(|angle| Affine::skew(angle.to_radians().tan() as f64, 0.0))
-                    .unwrap_or(Affine::IDENTITY);
-                let glyph_bounds = synthesis.transform_rect_bbox(glyph_bounds);
-                let metrics = run.font_metrics();
-                // Inline backgrounds may extend past the glyph outlines.
-                let mut run_bounds = Rect::new(
-                    glyph_run.offset() as f64,
-                    (glyph_run.baseline() - metrics.ascent) as f64,
-                    (glyph_run.offset() + glyph_run.advance()) as f64,
-                    (glyph_run.baseline() + metrics.descent) as f64,
-                );
-                for glyph in glyph_run.positioned_glyphs() {
-                    run_bounds = run_bounds
-                        .union(glyph_bounds + kurbo::Vec2::new(glyph.x as f64, glyph.y as f64));
-                }
-                bounds = Some(bounds.map_or(run_bounds, |bounds| bounds.union(run_bounds)));
-            }
-            bounds.filter(|bounds| bounds.is_finite())
-        })
-        .collect()
+    pub(crate) first: Option<DecorationRunGeometry>,
 }
 
 /// Resolve the CSS `text-decoration-thickness` to a device-pixel size.
@@ -423,13 +328,20 @@ fn draw_decoration_line(
     let butt_stroke = Stroke::new(size).with_caps(Cap::Butt);
 
     match deco_style {
-        TextDecorationStyle::MozNone => {
+        TextDecorationStyle::None => {
             // no line. Equivalent to `text-decoration-line: none`
         }
         // `solid`
         TextDecorationStyle::Solid => {
             let line = kurbo::Line::new((x, y), (x + w, y));
-            scene.stroke(&butt_stroke, transform, brush, None, &line);
+            scene.stroke(
+                &butt_stroke,
+                transform,
+                brush,
+                None,
+                &line,
+                AntiAliasing::Enabled,
+            );
         }
         // Two lines, each `size` thick, separated by a 1px (CSS) gap. This
         // matches Chrome, where the second line is offset by `thickness + 1px`
@@ -439,7 +351,14 @@ fn draw_decoration_line(
             let one_css_px = scale;
             for cy in [y, y + double_dir * (size + one_css_px)] {
                 let line = kurbo::Line::new((x, cy), (x + w, cy));
-                scene.stroke(&butt_stroke, transform, brush, None, &line);
+                scene.stroke(
+                    &butt_stroke,
+                    transform,
+                    brush,
+                    None,
+                    &line,
+                    AntiAliasing::Enabled,
+                );
             }
         }
         // Round dots (diameter = line thickness) spaced one dot apart.
@@ -449,7 +368,14 @@ fn draw_decoration_line(
             let mut cx = x + radius;
             while cx <= x + w - radius {
                 let dot = Circle::new((cx, y), radius);
-                scene.fill(Fill::NonZero, transform, brush, None, &dot);
+                scene.fill(
+                    Fill::NonZero,
+                    transform,
+                    brush,
+                    None,
+                    &dot,
+                    AntiAliasing::Enabled,
+                );
                 cx += step;
             }
         }
@@ -470,7 +396,14 @@ fn draw_decoration_line(
             while dx < x + w {
                 let end = (dx + dash).min(x + w);
                 let rect = Rect::new(dx, y - size / 2.0, end, y + size / 2.0);
-                scene.fill(Fill::NonZero, transform, brush, None, &rect);
+                scene.fill(
+                    Fill::NonZero,
+                    transform,
+                    brush,
+                    None,
+                    &rect,
+                    AntiAliasing::Enabled,
+                );
                 dx += dash + gap;
             }
         }
@@ -496,24 +429,55 @@ fn draw_decoration_line(
                 up = !up;
             }
             let stroke = Stroke::new(size).with_caps(Cap::Round);
-            scene.stroke(&stroke, transform, brush, None, &path);
+            scene.stroke(
+                &stroke,
+                transform,
+                brush,
+                None,
+                &path,
+                AntiAliasing::Enabled,
+            );
         }
     }
 }
 
 /// Paint the decorations accumulated for one line, one line per decorating box.
-fn flush_line_decorations(
+///
+/// When `shadow` is set, the decorations are drawn as that text shadow: offset, in the
+/// shadow colour and clipped to the given rect (the extent of the shadowed runs), since a
+/// decoration takes the `text-shadow` of the text it is drawn under, as in Blink and Gecko.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn flush_line_decorations(
     scene: &mut impl PaintScene,
     transform: Affine,
-    scale: f64,
+    options: TextPaintOptions,
     deco_boxes: &[LineDecoration],
     win_ascent_ratios: &mut WinAscentCache,
     inline_root_id: NodeId,
     line_baseline: f32,
+    shadow: Option<(&ResolvedTextShadow, Rect)>,
 ) {
+    let TextPaintOptions {
+        scale,
+        brush_override,
+    } = options;
+    let (transform, brush_override) = match shadow {
+        Some((shadow, _)) => (
+            transform * Affine::translate(shadow.offset),
+            Some(shadow.color),
+        ),
+        None => (transform, brush_override),
+    };
     // Draw innermost boxes first so ancestors' decorations paint on top, matching the
     // per-run drawing order this replaced (`stack.iter().rev()`).
     for acc in deco_boxes.iter().rev() {
+        let shadow_clip = shadow.map(|(_, clip)| clip);
+        if let Some(clip) = shadow_clip
+            && (acc.max_x <= clip.x0 || acc.min_x >= clip.x1)
+        {
+            continue;
+        }
+
         let deco = &acc.deco;
         // Prefer the decorating box's own font; fall back to the first run it covers.
         let geom = match (&acc.own, &acc.first) {
@@ -535,7 +499,11 @@ fn flush_line_decorations(
         if width <= 0.0 {
             continue;
         }
-        let brush = anyrender::Paint::from(deco.color);
+        let clip = shadow_clip.filter(|clip| acc.min_x < clip.x0 || acc.max_x > clip.x1);
+        if let Some(clip) = &clip {
+            scene.push_clip_layer(Fill::NonZero, transform, clip);
+        }
+        let brush = anyrender::Paint::from(brush_override.unwrap_or(deco.color));
 
         // `text-decoration-inset` shortens (or, when negative, extends) the line from the
         // inline-start/end edges. Percentages resolve against the decoration line length
@@ -670,237 +638,121 @@ fn flush_line_decorations(
                 inset_end,
             );
         }
+        if clip.is_some() {
+            scene.pop_layer();
+        }
     }
 }
 
+/// Paint the `text-shadow`s of one line.
+///
+/// Like Blink and Gecko, a shadow is painted by drawing the text again, offset and in the
+/// shadow colour, beneath the real text; the shadows in a list are drawn last-to-first so
+/// the first one ends up on top. An unblurred shadow is just an extra glyph draw. A
+/// blurred one needs a blur filter layer, which is the expensive part, so consecutive runs
+/// that share the same `text-shadow` list (by `Arc` identity: a paragraph's runs normally
+/// all inherit one list) are batched into a single layer per shadow.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn stroke_text<'a>(
+pub(crate) fn draw_line_text_shadows(
     scene: &mut impl PaintScene,
-    lines: impl Iterator<Item = Line<'a, TextBrush>>,
-    doc: &BaseDocument,
+    line: &Line<'_, TextBrush>,
+    run_records: &[RunRecord],
+    deco_boxes: &[LineDecoration],
+    win_ascent_ratios: &mut WinAscentCache,
     transform: Affine,
-    scale: f64,
+    options: TextPaintOptions,
     inline_root_id: NodeId,
-    context: &mut DrawTextContext,
-    viewport: Option<Rect>,
 ) {
-    let DrawTextContext {
-        stack,
-        path_scratch,
-        deco_boxes,
-        win_ascent_ratios,
-        outline_bounds,
-    } = context;
-    stack.clear();
-    path_scratch.clear();
-    deco_boxes.clear();
+    let line_metrics = line.metrics();
+    let line_baseline = line_metrics.baseline;
+    let line_height = (line_metrics.block_max_coord - line_metrics.block_min_coord) as f64;
 
-    // Persistent stack mirroring the ancestor path (inline root -> current run's
-    // node) as we walk the runs. The `text-decoration-*` properties are *not*
-    // inherited; instead a decoration set on an ancestor is propagated to the
-    // descendant text it wraps. Rather than re-resolving styles for the whole
-    // ancestor chain on every run, we cache each node's resolved values here and,
-    // for each run, only resolve styles for the nodes newly descended into (popping
-    // as we ascend). `path_scratch` is a reusable buffer for the run's node path.
-    for line in lines {
-        // Decorations accumulated for this line, keyed by decorating box, so each box is
-        // painted once (spanning all its runs) using its own font — matching Firefox, which
-        // draws one decoration per box rather than one stepped segment per differently-sized
-        // run. Clearing preserves the allocation for the next line and inline context.
-        deco_boxes.clear();
+    let mut start = 0;
+    while start < run_records.len() {
+        let Some(shadow_list) = &run_records[start].shadows else {
+            start += 1;
+            continue;
+        };
 
-        for item in line.items() {
-            if let PositionedLayoutItem::GlyphRun(glyph_run) = item {
-                let run = glyph_run.run();
-                let font = run.font();
-                let font_size = run.font_size();
-                let metrics = run.font_metrics();
-                let style = glyph_run.style();
-                let synthesis = run.synthesis();
-                let glyph_xform = synthesis
-                    .skew()
-                    .map(|angle| Affine::skew(angle.to_radians().tan() as f64, 0.0));
+        // The batch: this run plus following runs with the same shadow list.
+        let end = start
+            + run_records[start..]
+                .iter()
+                .take_while(|record| {
+                    record
+                        .shadows
+                        .as_ref()
+                        .is_some_and(|list| Arc::ptr_eq(list, shadow_list))
+                })
+                .count();
+        let batch = || glyph_runs(line).skip(start).take(end - start);
 
-                let css_font_size = font_size as f64 / scale;
+        let glyph_bounds = batch()
+            .map(|run| glyph_run_rect(&run))
+            .reduce(|a, b| a.union(b))
+            .unwrap_or(Rect::ZERO);
+        // Decorations drawn under these runs are shadowed with them, clipped to the runs'
+        // horizontal extent. The vertical extent is generous to cover any decoration style.
+        let has_decorations = deco_boxes
+            .iter()
+            .any(|acc| acc.max_x > glyph_bounds.x0 && acc.min_x < glyph_bounds.x1);
+        let deco_clip = Rect::new(
+            glyph_bounds.x0,
+            line_metrics.block_min_coord as f64 - line_height,
+            glyph_bounds.x1,
+            line_metrics.block_max_coord as f64 + line_height,
+        );
+        let batch_bounds = if has_decorations {
+            glyph_bounds.union(deco_clip)
+        } else {
+            glyph_bounds
+        };
 
-                // Reconcile the stack with this run's ancestor path. Build the path
-                // (inline root -> run node), keep the shared prefix already on the stack,
-                // pop the rest, and resolve styles only for the newly-descended nodes.
-                path_scratch.clear();
-                let mut walk_id = Some(style.brush.id);
-                while let Some(node_id) = walk_id {
-                    path_scratch.push(node_id);
-                    if node_id == inline_root_id {
-                        break;
-                    }
-                    walk_id = doc.get_node(node_id).and_then(|node| node.parent);
-                }
-                path_scratch.reverse();
+        for shadow in shadow_list.iter().rev() {
+            if shadow.color.components[3] <= 0.0 {
+                continue;
+            }
+            if shadow.is_blurred() {
+                let filter = Arc::new(Filter::single(
+                    FilterEffect::blur(shadow.std_dev as f32),
+                    batch_bounds + shadow.offset,
+                ));
+                // Layer clip: the shadowed content's bounds, offset, plus room for the blur.
+                let margin = 3.0 * shadow.std_dev;
+                let clip = (batch_bounds + shadow.offset).inflate(margin, margin);
+                scene.push_layer(
+                    Fill::NonZero,
+                    Mix::Normal,
+                    1.0,
+                    transform,
+                    &clip,
+                    Some(filter),
+                    None,
+                );
+            }
 
-                let shared = stack
-                    .iter()
-                    .zip(path_scratch.iter())
-                    .take_while(|(entry, node_id)| entry.node_id == **node_id)
-                    .count();
-                stack.truncate(shared);
-                for &node_id in &path_scratch[shared..] {
-                    stack.push(resolve_decoration_entry(doc, node_id));
-                }
+            let shadow_transform = transform * Affine::translate(shadow.offset);
+            for run in batch() {
+                draw_glyph_run(scene, &run, shadow.color, shadow_transform);
+            }
+            if has_decorations {
+                flush_line_decorations(
+                    scene,
+                    transform,
+                    options,
+                    deco_boxes,
+                    win_ascent_ratios,
+                    inline_root_id,
+                    line_baseline,
+                    Some((shadow, deco_clip)),
+                );
+            }
 
-                // The glyph colour comes from the run's own node (the stack top): `color`
-                // inherits, so the innermost inline element already carries the right value.
-                let text_color = stack.last().map(|e| e.text_color).unwrap_or(Color::BLACK);
-
-                let embolden = if FONT_EMBOLDEN_ENABLED {
-                    let fs = font_size as f64 / scale;
-                    kurbo::Vec2::new((0.015125 * fs).min(0.3), (0.0121 * fs).min(0.3))
-                } else {
-                    kurbo::Vec2::default()
-                };
-
-                let outside = viewport.is_some_and(|viewport| {
-                    let bounds = *outline_bounds
-                        .entry((font.data.id(), font.index))
-                        .or_insert_with(|| font_outline_bounds(font));
-                    let Some(bounds) = bounds else {
-                        return false;
-                    };
-                    // Include hinting and synthetic emboldening before applying
-                    // italic synthesis and the complete CSS transform.
-                    let bounds = Affine::scale(font_size as f64)
-                        .transform_rect_bbox(bounds)
-                        .inflate(2.0, 2.0);
-                    let bounds = glyph_xform
-                        .unwrap_or(Affine::IDENTITY)
-                        .transform_rect_bbox(bounds);
-                    let mut glyphs = glyph_run.positioned_glyphs();
-                    let Some(first) = glyphs.next() else {
-                        return true;
-                    };
-                    let mut positions = Rect::new(
-                        first.x as f64,
-                        first.y as f64,
-                        first.x as f64,
-                        first.y as f64,
-                    );
-                    for glyph in glyphs {
-                        positions = positions.union_pt((glyph.x as f64, glyph.y as f64));
-                    }
-                    let painted = transform.transform_rect_bbox(Rect::new(
-                        positions.x0 + bounds.x0,
-                        positions.y0 + bounds.y0,
-                        positions.x1 + bounds.x1,
-                        positions.y1 + bounds.y1,
-                    ));
-                    painted.is_finite()
-                        && (painted.x1 < viewport.x0
-                            || painted.x0 > viewport.x1
-                            || painted.y1 < viewport.y0
-                            || painted.y0 > viewport.y1)
-                });
-                if !outside {
-                    scene.draw_glyphs(
-                        font,
-                        font_size,
-                        // Email content is continuously scalable. Drawing the
-                        // source outlines avoids font-program-specific hinting
-                        // failures that can turn otherwise valid glyphs into
-                        // empty paths (notably Segoe UI digits on Windows).
-                        false, // hint
-                        bytemuck::cast_slice(run.normalized_coords()),
-                        embolden,
-                        Fill::NonZero,
-                        &anyrender::Paint::from(text_color),
-                        1.0, // alpha
-                        transform,
-                        glyph_xform,
-                        glyph_run.positioned_glyphs().map(|glyph| anyrender::Glyph {
-                            id: glyph.id as _,
-                            x: glyph.x,
-                            y: glyph.y,
-                        }),
-                    );
-                }
-
-                // Accumulate this run's contribution to each decorating box on its ancestor
-                // path. The decoration is drawn once per box after the whole line has been
-                // walked (see `flush_line_decorations`), so mixed font sizes within a box
-                // produce a single straight line rather than one stepped segment per run.
-                let geometry = DecorationRunGeometry {
-                    baseline: glyph_run.baseline(),
-                    ascent: metrics.ascent,
-                    descent: metrics.descent,
-                    underline_offset: metrics.underline_offset,
-                    underline_size: metrics.underline_size,
-                    strikethrough_size: metrics.strikethrough_size,
-                    font: font.clone(),
-                    font_size,
-                    css_font_size,
-                };
-                let run_node_id = style.brush.id;
-                let run_x0 = glyph_run.offset() as f64;
-                let run_x1 = run_x0 + glyph_run.advance() as f64;
-
-                for entry in stack.iter() {
-                    if entry.decoration.is_none() {
-                        continue;
-                    }
-                    let idx = match deco_boxes.iter().position(|d| d.node_id == entry.node_id) {
-                        Some(idx) => idx,
-                        None => {
-                            deco_boxes.push(LineDecoration {
-                                node_id: entry.node_id,
-                                deco: entry.decoration.clone().unwrap(),
-                                min_x: f64::INFINITY,
-                                max_x: f64::NEG_INFINITY,
-                                own: None,
-                                first: None,
-                            });
-                            deco_boxes.len() - 1
-                        }
-                    };
-                    let acc = &mut deco_boxes[idx];
-                    acc.min_x = acc.min_x.min(run_x0);
-                    acc.max_x = acc.max_x.max(run_x1);
-                    if acc.first.is_none() {
-                        acc.first = Some(geometry.clone());
-                    }
-                    // A run whose innermost node is the box itself is the box's own text, so
-                    // its font is the one Firefox positions and sizes the decoration with.
-                    if entry.node_id == run_node_id {
-                        acc.own = Some(geometry.clone());
-                    }
-                }
+            if shadow.is_blurred() {
+                scene.pop_layer();
             }
         }
 
-        flush_line_decorations(
-            scene,
-            transform,
-            scale,
-            deco_boxes,
-            win_ascent_ratios,
-            inline_root_id,
-            line.metrics().baseline,
-        );
+        start = end;
     }
-}
-
-/// Draw selection highlight rectangles for the given byte range in a layout.
-/// Uses Parley's Selection type for accurate geometry calculation.
-pub(crate) fn draw_text_selection(
-    scene: &mut impl PaintScene,
-    layout: &Layout<TextBrush>,
-    transform: Affine,
-    selection_start: usize,
-    selection_end: usize,
-) {
-    let anchor = Cursor::from_byte_index(layout, selection_start, Affinity::Downstream);
-    let focus = Cursor::from_byte_index(layout, selection_end, Affinity::Downstream);
-    let selection = Selection::new(anchor, focus);
-
-    selection.geometry_with(layout, |rect, _line_idx| {
-        let rect = kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1);
-        scene.fill(Fill::NonZero, transform, SELECTION_COLOR, None, &rect);
-    });
 }

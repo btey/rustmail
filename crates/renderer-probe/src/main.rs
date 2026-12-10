@@ -52,7 +52,7 @@ fn main() {
                     },
                 );
                 let start = Instant::now();
-                doc.resolve(0.0);
+                doc.resolve_frame(blitz_traits::time::Timestamp::ZERO);
                 let layout = start.elapsed();
                 let cache = PaintCache::default();
                 let mut painter = VelloCpuImageRenderer::with_image_cache_config(

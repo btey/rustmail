@@ -1,7 +1,7 @@
 # Emoji presentation backport
 
-Slint 1.18.1 still uses patched Parley 0.11.1. Blitz 0.3.0-beta.3 uses
-upstream Parley 0.12.0, which already includes
+Slint 1.18.1 still uses patched Parley 0.11.1. Blitz 0.3.0-beta.7 uses
+upstream Parley 0.14.0, which already includes
 [Parley #811](https://github.com/linebender/parley/pull/811),
 which fixes [#744](https://github.com/linebender/parley/issues/744). Plain
 digits, `#`, `*`, `©`, and `®` have the Unicode `Emoji` property, but default

@@ -7,6 +7,7 @@ use markup5ever::local_name;
 use style::color::AbsoluteColor;
 use style::logical_geometry::WritingMode;
 use style::properties::ComputedValues;
+use stylo_taffy::CopyStyleGetters;
 use style::servo_arc::Arc as ServoArc;
 use style::typed_om::NumericBaseType;
 use style::values::computed::calc::CalcPercentageLeaf;
@@ -23,7 +24,8 @@ use style::{
 use style_traits::values::specified::AllowedNumericType;
 use taffy::CoreStyle as _;
 use taffy::{
-    DetailedGridInfo, LayoutPartialTree as _, ResolveOrZero, TrackSizingFunction, style_helpers,
+    CalcHandle, DetailedGridInfo, LayoutPartialTree as _, ResolveOrZero, TrackSizingFunction,
+    style_helpers,
 };
 
 use crate::BaseDocument;
@@ -96,7 +98,7 @@ impl CellVerticalAlign {
         use style::values::generics::box_::{BaselineShift, BaselineShiftKeyword};
         // `vertical-align` is a shorthand: `top`/`bottom` become baseline
         // shifts, `middle` an alignment baseline.
-        match style.clone_baseline_shift() {
+        match style.slow_clone_baseline_shift() {
             BaselineShift::Keyword(BaselineShiftKeyword::Top) => return Self::Top,
             BaselineShift::Keyword(BaselineShiftKeyword::Bottom) => return Self::Bottom,
             BaselineShift::Keyword(BaselineShiftKeyword::Center) => return Self::Middle,
@@ -342,7 +344,9 @@ fn percent_plus_length(
             let ptr = calc as *const CalcLengthPercentage as *const ();
             // SAFETY: the pointer targets the heap allocation owned by `value`, which
             // is kept alive by `calc_values` for as long as the TableContext exists.
-            unsafe { taffy::Dimension::from_raw(taffy::CompactLength::calc(ptr)) }
+            unsafe {
+                taffy::Dimension::from_raw(taffy::CompactLength::calc(CalcHandle::from_ptr(ptr)))
+            }
         }
         UnpackedLengthPercentage::Length(len) => style_helpers::length(len.px()),
         UnpackedLengthPercentage::Percentage(p) => style_helpers::percent(p.0),
@@ -997,7 +1001,14 @@ impl TableCollector {
             DisplayInside::Flow
             | DisplayInside::FlowRoot
             | DisplayInside::Flex
-            | DisplayInside::Grid => {
+            | DisplayInside::Grid
+            | DisplayInside::GridLanes
+            | DisplayInside::Ruby
+            | DisplayInside::RubyBase
+            | DisplayInside::RubyBaseContainer
+            | DisplayInside::RubyText
+            | DisplayInside::RubyTextContainer
+            | DisplayInside::WebkitBox => {
                 if display.outside() == DisplayOutside::TableCaption {
                     node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
                 } else {
@@ -1286,8 +1297,8 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
         &self.ctx.style
     }
 
-    fn resolve_calc_value(&self, calc_ptr: *const (), parent_size: f32) -> f32 {
-        resolve_calc_value(calc_ptr, parent_size)
+    fn resolve_calc_value(&self, calc: CalcHandle, parent_size: f32) -> f32 {
+        resolve_calc_value(calc, parent_size)
     }
 
     fn set_unrounded_layout(&mut self, node_id: taffy::NodeId, layout: &taffy::Layout) {
@@ -1420,7 +1431,7 @@ fn wraps_text_only(doc: &BaseDocument, node_id: NodeId) -> bool {
         let Some(styles) = node.primary_styles() else {
             return false;
         };
-        if styles.clone_overflow_wrap() == OverflowWrap::Normal
+        if styles.slow_clone_overflow_wrap() == OverflowWrap::Normal
             || styles.clone_text_wrap_mode() != TextWrapMode::Wrap
         {
             return false;

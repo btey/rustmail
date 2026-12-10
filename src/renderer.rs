@@ -8,7 +8,7 @@ use crate::message_appearance::{AppearanceDocument, EmailAppearance};
 use anyrender::ImageRenderer;
 #[cfg(test)]
 use anyrender::render_to_buffer;
-use blitz_dom::{Document, DocumentConfig, Point as DomPoint, local_name};
+use blitz_dom::{Document, DocumentConfig, Point as DomPoint, UserAgentStylesheet, local_name};
 use blitz_html::HtmlDocument;
 #[cfg(test)]
 use blitz_paint::paint_scene;
@@ -1506,7 +1506,7 @@ fn content_surface_width(document: &HtmlDocument, viewport: f32) -> f32 {
         if node.try_stylo_element_data().is_some() && visible(node) {
             let layout = node.final_layout();
             let right = node.absolute_position(0.0, 0.0).x
-                + layout.size.width.max(layout.scrollable_overflow_rect.right);
+                + layout.size.width.max(layout.scrollable_overflow_rect.right());
             if right.is_finite() {
                 width = width.max(right);
             }
@@ -1761,7 +1761,10 @@ fn prepare_email_html_at_with_font_ctx(
             ..Default::default()
         },
     );
-    document.add_user_agent_stylesheet(EMAIL_USER_AGENT_STYLE);
+    // Parsed once and shared, so documents also share Stylo's user-agent cascade data.
+    static EMAIL_SHEET: std::sync::LazyLock<UserAgentStylesheet> =
+        std::sync::LazyLock::new(|| UserAgentStylesheet::parse(EMAIL_USER_AGENT_STYLE));
+    document.add_user_agent_stylesheet(EMAIL_SHEET.clone());
 
     let mut stack = vec![(document.root_node().id, 0usize)];
     let mut count = 0usize;
@@ -2095,7 +2098,7 @@ mod tests {
             </body></html>"#,
         );
         let mut prepared = prepare_email_html(&html).expect("email should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
 
         let preheader_id = prepared
             .document
@@ -2301,7 +2304,7 @@ mod tests {
             r#"<html><body style="margin:0"><p style="margin:0"><a href="https://example.com" style="background-color:#4b5fff;color:white;font-size:20px">Open mail</a></p></body></html>"#,
         )
         .expect("CTA should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
             |scene| paint_scene(scene, &mut prepared.document, 1.0, 240, 60, 0, 0),
             240,
@@ -2332,7 +2335,7 @@ mod tests {
             </tr></table></body></html>"##,
         )
         .expect("Instagram CTA should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
             |scene| paint_scene(scene, &mut prepared.document, 1.0, 520, 100, 0, 0),
             520,
@@ -2363,7 +2366,7 @@ mod tests {
             </body></html>"#,
         )
         .expect("collapsed table should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
             |scene| paint_scene(scene, &mut prepared.document, 1.0, 260, 80, 0, 0),
             260,
@@ -2394,7 +2397,7 @@ mod tests {
             </body></html>"#,
         )
         .expect("borderless table should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
 
         let table = prepared
             .document
@@ -2454,7 +2457,7 @@ mod tests {
             </body></html>"#,
         );
         let mut prepared = prepare_email_html(&html).expect("CSS table should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
 
         let cell = prepared
             .document
@@ -2519,7 +2522,7 @@ mod tests {
             </body></html>"##,
         );
         let mut prepared = prepare_email_html(&html).expect("inline table button should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
             |scene| paint_scene(scene, &mut prepared.document, 1.0, 180, 70, 0, 0),
             180,
@@ -2752,7 +2755,7 @@ mod tests {
             r#"<html><body style="margin:0"><table style="border-collapse:collapse;width:200px;height:100px"><tr><td></td><td></td></tr><tr><td></td><td></td></tr></table></body></html>"#,
         )
         .expect("email should parse");
-        prepared.document.resolve(0.0);
+        prepared.document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
             |scene| {
                 paint_scene(scene, &mut prepared.document, 1.0, 220, 120, 0, 0);

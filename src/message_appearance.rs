@@ -6,7 +6,7 @@
 //! untouched. UA !important declarations also cover legacy bgcolor attributes
 //! and inline !important styles without rewriting the message.
 use blitz_dom::{
-    QualName, ns,
+    CopyStyleGetters, QualName, UserAgentStylesheet, ns,
     util::{Color, ToColorColor},
 };
 use blitz_html::HtmlDocument;
@@ -166,7 +166,9 @@ impl Backdrop {
 pub(crate) struct AppearanceDocument {
     pub colors: EmailAppearance,
     base: String,
+    base_sheet: Option<UserAgentStylesheet>,
     overrides: String,
+    overrides_sheet: Option<UserAgentStylesheet>,
     indexed: bool,
 }
 
@@ -179,10 +181,10 @@ impl AppearanceDocument {
     }
 
     pub fn resolve(&mut self, document: &mut HtmlDocument) {
-        if !self.overrides.is_empty() {
-            document.remove_user_agent_stylesheet(&self.overrides);
-            self.overrides.clear();
+        if let Some(sheet) = self.overrides_sheet.take() {
+            document.remove_user_agent_stylesheet(&sheet);
         }
+        self.overrides.clear();
         let base = if self.colors.original {
             String::new()
         } else {
@@ -192,11 +194,13 @@ impl AppearanceDocument {
             )
         };
         if base != self.base {
-            if !self.base.is_empty() {
-                document.remove_user_agent_stylesheet(&self.base);
+            if let Some(sheet) = self.base_sheet.take() {
+                document.remove_user_agent_stylesheet(&sheet);
             }
             if !base.is_empty() {
-                document.add_user_agent_stylesheet(&base);
+                let sheet = UserAgentStylesheet::parse(&base);
+                document.add_user_agent_stylesheet(sheet.clone());
+                self.base_sheet = Some(sheet);
             }
             self.base = base;
         }
@@ -229,14 +233,16 @@ impl AppearanceDocument {
             }
             self.indexed = true;
         }
-        document.resolve(0.0);
+        document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         if self.colors.original {
             return;
         }
         self.overrides = self.stylesheet(document);
         if !self.overrides.is_empty() {
-            document.add_user_agent_stylesheet(&self.overrides);
-            document.resolve(0.0);
+            let sheet = UserAgentStylesheet::parse(&self.overrides);
+            document.add_user_agent_stylesheet(sheet.clone());
+            self.overrides_sheet = Some(sheet);
+            document.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         }
     }
 

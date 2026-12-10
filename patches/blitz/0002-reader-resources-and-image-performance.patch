@@ -1,22 +1,30 @@
 diff --git a/crates/blitz-dom/src/config.rs b/crates/blitz-dom/src/config.rs
-index f1a9a5e..cd6d9d0 100644
+index 2607fe0..b045f10 100644
 --- a/crates/blitz-dom/src/config.rs
 +++ b/crates/blitz-dom/src/config.rs
 @@ -31,6 +31,8 @@ pub enum StyleThreading {
+ 
  /// Options used when constructing a [`BaseDocument`](crate::BaseDocument)
- #[derive(Default)]
  pub struct DocumentConfig {
 +    /// Optional bounded raster decoding for untrusted email content.
 +    pub image_decode_limits: Option<crate::net::ImageDecodeLimits>,
      /// The initial `Viewport`
      pub viewport: Option<Viewport>,
      /// The base url which relative URLs are resolved against
+@@ -80,6 +82,7 @@ pub struct DocumentConfig {
+ impl Default for DocumentConfig {
+     fn default() -> Self {
+         Self {
++            image_decode_limits: None,
+             viewport: None,
+             base_url: None,
+             ua_stylesheets: vec![UserAgentStylesheet::default_sheet()],
 diff --git a/crates/blitz-dom/src/document.rs b/crates/blitz-dom/src/document.rs
-index 1db0b4d..e301989 100644
+index 8e9e728..546c452 100644
 --- a/crates/blitz-dom/src/document.rs
 +++ b/crates/blitz-dom/src/document.rs
-@@ -194,7 +194,31 @@ pub enum DocumentEvent {
-     },
+@@ -262,7 +262,31 @@ pub(crate) struct ResizeObserverEntry {
+     pub(crate) last_size: Option<BlitzResizeEvent>,
  }
  
 +/// Damage from delivered resources. Paint-only updates preserve resolved layout.
@@ -47,7 +55,7 @@ index 1db0b4d..e301989 100644
      /// ID of the document
      id: usize,
  
-@@ -440,6 +464,7 @@ impl BaseDocument {
+@@ -548,6 +572,7 @@ impl BaseDocument {
          let (tx, rx) = sync_channel(DOCUMENT_EVENT_QUEUE_CAPACITY);
  
          let mut doc = Self {
@@ -55,7 +63,17 @@ index 1db0b4d..e301989 100644
              id,
              tx,
              rx: Some(rx),
-@@ -1231,16 +1256,58 @@ impl BaseDocument {
+@@ -751,7 +776,8 @@ impl BaseDocument {
+                 self.id(),
+                 None, // Don't pass node_id, we'll handle it via pending_images
+                 self.shell_provider.clone(),
+-                ImageHandler::new(image_type, self.font_ctx.clone()),
++                ImageHandler::new(image_type, self.font_ctx.clone())
++                    .with_limits(self.image_decode_limits),
+             ),
+         );
+     }
+@@ -1603,16 +1629,58 @@ impl BaseDocument {
      }
  
      pub fn handle_messages(&mut self) {
@@ -114,7 +132,7 @@ index 1db0b4d..e301989 100644
      }
  
      pub fn handle_message(&mut self, msg: DocumentEvent) {
-@@ -1283,6 +1350,11 @@ impl BaseDocument {
+@@ -1655,6 +1723,11 @@ impl BaseDocument {
          };
  
          match resource {
@@ -126,7 +144,7 @@ index 1db0b4d..e301989 100644
              Resource::Css(css) => {
                  let node_id = res.node_id.unwrap();
                  self.add_stylesheet_for_node(css, node_id);
-@@ -1390,6 +1462,7 @@ impl BaseDocument {
+@@ -1766,6 +1839,7 @@ impl BaseDocument {
  
              match image_type {
                  ImageType::Image => {
@@ -134,7 +152,7 @@ index 1db0b4d..e301989 100644
                      let element = node.element_data_mut().unwrap();
                      #[cfg(feature = "custom-widget")]
                      if element.custom_widget_data().is_some() {
-@@ -1398,8 +1471,10 @@ impl BaseDocument {
+@@ -1774,8 +1848,10 @@ impl BaseDocument {
                      element.special_data = SpecialElementData::Image(Box::new(image.clone()));
  
                      // Clear layout cache
@@ -147,22 +165,17 @@ index 1db0b4d..e301989 100644
                  }
                  ImageType::Background(idx) | ImageType::Mask(idx) => {
                      let layer_image = node.element_data_mut().and_then(|el| {
-@@ -2620,9 +2695,11 @@ impl BaseDocument {
+@@ -3307,7 +3383,7 @@ impl BaseDocument {
              }
  
              if !result.is_empty() {
 -                result.push(' ');
 +                result.push('\n');
-+            }
-+            if let Some(text) = inline_layout.text.get(*start..*end) {
-+                result.push_str(text);
              }
--            result.push_str(&inline_layout.text[*start..*end]);
+             result.extend(chars);
          }
- 
-         if result.is_empty() {
 diff --git a/crates/blitz-dom/src/iframe.rs b/crates/blitz-dom/src/iframe.rs
-index 6fa0f02..03520ae 100644
+index f337a65..d82950a 100644
 --- a/crates/blitz-dom/src/iframe.rs
 +++ b/crates/blitz-dom/src/iframe.rs
 @@ -55,6 +55,7 @@ impl BaseDocument {
@@ -172,86 +185,21 @@ index 6fa0f02..03520ae 100644
 +            image_decode_limits: self.image_decode_limits,
              viewport: None,
              base_url,
-             ua_stylesheets: None,
+             ua_stylesheets: vec![UserAgentStylesheet::default_sheet()],
 diff --git a/crates/blitz-dom/src/layout/damage.rs b/crates/blitz-dom/src/layout/damage.rs
-index aaa5f5e..a48384e 100644
+index 94e2bc6..b18e656 100644
 --- a/crates/blitz-dom/src/layout/damage.rs
 +++ b/crates/blitz-dom/src/layout/damage.rs
-@@ -611,7 +611,8 @@ impl BaseDocument {
+@@ -627,7 +627,8 @@ impl BaseDocument {
                                  doc_id,
                                  None, // Don't pass node_id, we'll handle via pending_images
                                  self.shell_provider.clone(),
--                                ImageHandler::new(kind.image_type(idx)),
-+                                ImageHandler::new(kind.image_type(idx))
+-                                ImageHandler::new(kind.image_type(idx), self.font_ctx.clone()),
++                                ImageHandler::new(kind.image_type(idx), self.font_ctx.clone())
 +                                    .with_limits(self.image_decode_limits),
                              ),
                          );
  
-diff --git a/crates/blitz-dom/src/mutator.rs b/crates/blitz-dom/src/mutator.rs
-index 8bd4f9f..2cb27d4 100644
---- a/crates/blitz-dom/src/mutator.rs
-+++ b/crates/blitz-dom/src/mutator.rs
-@@ -1192,7 +1192,8 @@ impl<'doc> DocumentMutator<'doc> {
-                         self.doc.id(),
-                         None, // Don't pass node_id, we'll handle it via pending_images
-                         self.doc.shell_provider.clone(),
--                        ImageHandler::new(ImageType::Image),
-+                        ImageHandler::new(ImageType::Image)
-+                            .with_limits(self.doc.image_decode_limits),
-                     ),
-                 );
-             }
-diff --git a/crates/blitz-dom/src/net.rs b/crates/blitz-dom/src/net.rs
-index a24ee9f..e9765fa 100644
---- a/crates/blitz-dom/src/net.rs
-+++ b/crates/blitz-dom/src/net.rs
-@@ -24,6 +24,9 @@ use blitz_traits::shell::ShellProvider;
- 
- use url::Url;
- 
-+mod image_decode;
-+pub use image_decode::ImageDecodeLimits;
-+
- use crate::{document::DocumentEvent, util::ImageType};
- 
- pub(crate) fn stamped_request(url: Url, signal: Option<&AbortSignal>) -> Request {
-@@ -56,6 +59,7 @@ pub struct FontFaceOverrides {
- 
- #[derive(Clone, Debug)]
- pub enum Resource {
-+    Raster(ImageType, crate::node::RasterImageData),
-     Image(ImageType, u32, u32, Arc<Vec<u8>>),
-     #[cfg(feature = "svg")]
-     Svg(ImageType, crate::node::SvgImageData),
-@@ -553,10 +557,15 @@ impl NetHandler for ResourceHandler<DocumentSrcHandler> {
- 
- pub struct ImageHandler {
-     kind: ImageType,
-+    limits: Option<ImageDecodeLimits>,
- }
- impl ImageHandler {
-     pub fn new(kind: ImageType) -> Self {
--        Self { kind }
-+        Self { kind, limits: None }
-+    }
-+    pub fn with_limits(mut self, limits: Option<ImageDecodeLimits>) -> Self {
-+        self.limits = limits;
-+        self
-     }
- }
- 
-@@ -569,6 +578,11 @@ impl NetHandler for ResourceHandler<ImageHandler> {
- 
- impl ImageHandler {
-     fn parse(&self, bytes: Bytes) -> Result<Resource, String> {
-+        if let Some(limits) = self.limits {
-+            return limits
-+                .decode(&bytes)
-+                .map(|image| Resource::Raster(self.kind, image));
-+        }
-         let image_err = match image::ImageReader::new(Cursor::new(&bytes))
-             .with_guessed_format()
-             .expect("IO errors impossible with Cursor")
 diff --git a/crates/blitz-dom/src/net/image_decode.rs b/crates/blitz-dom/src/net/image_decode.rs
 new file mode 100644
 index 0000000..92aebeb
@@ -380,3 +328,58 @@ index 0000000..92aebeb
 +        })
 +    }
 +}
+diff --git a/crates/blitz-dom/src/net.rs b/crates/blitz-dom/src/net.rs
+index dbda799..afd3c76 100644
+--- a/crates/blitz-dom/src/net.rs
++++ b/crates/blitz-dom/src/net.rs
+@@ -25,6 +25,9 @@ use blitz_traits::shell::ShellProvider;
+ use parley::FontContext;
+ use url::Url;
+ 
++mod image_decode;
++pub use image_decode::ImageDecodeLimits;
++
+ use crate::text::FaceDescriptors;
+ pub use crate::text::FontFaceOverrides;
+ use crate::{document::DocumentEvent, util::ImageType};
+@@ -47,6 +50,7 @@ pub(crate) fn stylesheet_request(mut request: Request) -> Request {
+ 
+ #[derive(Clone, Debug)]
+ pub enum Resource {
++    Raster(ImageType, crate::node::RasterImageData),
+     Image(ImageType, u32, u32, Arc<Vec<u8>>),
+     #[cfg(feature = "svg")]
+     Svg(ImageType, crate::node::SvgImageData),
+@@ -559,10 +563,19 @@ pub struct ImageHandler {
+     /// The document's font context, which SVG text uses
+     #[cfg_attr(not(feature = "svg"), allow(dead_code))]
+     font_ctx: Arc<Mutex<FontContext>>,
++    limits: Option<ImageDecodeLimits>,
+ }
+ impl ImageHandler {
+     pub fn new(kind: ImageType, font_ctx: Arc<Mutex<FontContext>>) -> Self {
+-        Self { kind, font_ctx }
++        Self {
++            kind,
++            font_ctx,
++            limits: None,
++        }
++    }
++    pub fn with_limits(mut self, limits: Option<ImageDecodeLimits>) -> Self {
++        self.limits = limits;
++        self
+     }
+ }
+ 
+@@ -575,6 +588,11 @@ impl NetHandler for ResourceHandler<ImageHandler> {
+ 
+ impl ImageHandler {
+     fn parse(&self, bytes: Bytes) -> Result<Resource, String> {
++        if let Some(limits) = self.limits {
++            return limits
++                .decode(&bytes)
++                .map(|image| Resource::Raster(self.kind, image));
++        }
+         let image_err = match image::ImageReader::new(Cursor::new(&bytes))
+             .with_guessed_format()
+             .expect("IO errors impossible with Cursor")

@@ -23,7 +23,7 @@ checksums, and patch order are recorded in
 
 ## Parley emoji presentation
 
-Blitz uses upstream Parley 0.12.0; Slint still uses locally patched Parley
+Blitz uses upstream Parley 0.14.0; Slint still uses locally patched Parley
 0.11.1. Both are used under the Apache-2.0 option. The `parley_emoji`
 sequence detector includes the fix from
 [Parley PR #811](https://github.com/linebender/parley/pull/811), based on

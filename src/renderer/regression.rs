@@ -1103,7 +1103,7 @@ fn float_text_wrap_and_clear() {
                     if let PositionedLayoutItem::GlyphRun(run) = item {
                         let left = origin.x + run.offset() / inline.layout.scale();
                         let right = left + run.advance() / inline.layout.scale();
-                        // Parley 0.12 includes trailing whitespace in a run's
+                        // Parley 0.14 includes trailing whitespace in a run's
                         // advance. That whitespace may hang beyond the line's
                         // edge, but must not count as text overlapping a float.
                         let content_end = origin.x

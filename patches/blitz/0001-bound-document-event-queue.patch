@@ -1,8 +1,8 @@
 diff --git a/crates/blitz-dom/src/document.rs b/crates/blitz-dom/src/document.rs
-index 5331a89..1db0b4d 100644
+index fc1f254..8e9e728 100644
 --- a/crates/blitz-dom/src/document.rs
 +++ b/crates/blitz-dom/src/document.rs
-@@ -38,7 +38,7 @@ use std::ops::{Deref, DerefMut};
+@@ -47,7 +47,7 @@ use std::ops::{Deref, DerefMut};
  use std::rc::Rc;
  use std::str::FromStr;
  use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,10 +10,10 @@ index 5331a89..1db0b4d 100644
 +use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
  use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLockReadGuard, RwLockWriteGuard};
  use std::task::{Context as TaskContext, Waker};
- use style::Atom;
-@@ -69,6 +69,11 @@ use thin_vec::ThinVec;
+ use std::time::Duration;
+@@ -78,6 +78,11 @@ use stylo_taffy::CopyStyleGetters;
+ use thin_vec::ThinVec;
  use url::Url;
- use web_time::Instant;
  
 +// Resource completions may retain decoded image buffers until the document is
 +// polled. Keep the queue bounded so a hidden or stalled view has a fixed
@@ -23,7 +23,7 @@ index 5331a89..1db0b4d 100644
  #[cfg(feature = "parallel-construct")]
  use thread_local::ThreadLocal;
  
-@@ -217,7 +222,7 @@ pub struct BaseDocument {
+@@ -291,7 +296,7 @@ pub struct BaseDocument {
      pub(crate) subdocument_depth: usize,
  
      // Events
@@ -32,7 +32,7 @@ index 5331a89..1db0b4d 100644
      // rx will always be Some, except temporarily while processing events
      pub(crate) rx: Option<Receiver<DocumentEvent>>,
  
-@@ -432,7 +437,7 @@ impl BaseDocument {
+@@ -540,7 +545,7 @@ impl BaseDocument {
              .html_parser_provider
              .unwrap_or_else(|| Arc::new(DummyHtmlParserProvider));
  
@@ -42,7 +42,7 @@ index 5331a89..1db0b4d 100644
          let mut doc = Self {
              id,
 diff --git a/crates/blitz-dom/src/iframe.rs b/crates/blitz-dom/src/iframe.rs
-index 801366d..6fa0f02 100644
+index 1698d9d..f337a65 100644
 --- a/crates/blitz-dom/src/iframe.rs
 +++ b/crates/blitz-dom/src/iframe.rs
 @@ -1,7 +1,7 @@
@@ -64,19 +64,19 @@ index 801366d..6fa0f02 100644
  }
  
 diff --git a/crates/blitz-dom/src/net.rs b/crates/blitz-dom/src/net.rs
-index 786b5bd..a24ee9f 100644
+index 6eb2318..dbda799 100644
 --- a/crates/blitz-dom/src/net.rs
 +++ b/crates/blitz-dom/src/net.rs
 @@ -3,7 +3,7 @@ use selectors::context::QuirksMode;
  use std::sync::atomic::Ordering as Ao;
  use std::{
      io::Cursor,
--    sync::{Arc, atomic::AtomicUsize, mpsc::Sender},
-+    sync::{Arc, atomic::AtomicUsize, mpsc::SyncSender},
+-    sync::{Arc, Mutex, atomic::AtomicUsize, mpsc::Sender},
++    sync::{Arc, Mutex, atomic::AtomicUsize, mpsc::SyncSender},
  };
  use style::{
-     font_face::{FontFaceSourceFormat, FontFaceSourceFormatKeyword, FontStyleRange, Source},
-@@ -72,14 +72,14 @@ pub(crate) struct ResourceHandler<T: Send + Sync + 'static> {
+     font_face::{FontFaceSourceFormat, FontFaceSourceFormatKeyword, Source, SourceList},
+@@ -63,14 +63,14 @@ pub(crate) struct ResourceHandler<T: Send + Sync + 'static> {
      doc_id: usize,
      request_id: usize,
      node_id: Option<NodeId>,
@@ -93,7 +93,7 @@ index 786b5bd..a24ee9f 100644
          doc_id: usize,
          node_id: Option<NodeId>,
          shell_provider: Arc<dyn ShellProvider>,
-@@ -97,7 +97,7 @@ impl<T: Send + Sync + 'static> ResourceHandler<T> {
+@@ -88,7 +88,7 @@ impl<T: Send + Sync + 'static> ResourceHandler<T> {
      }
  
      pub(crate) fn boxed(
@@ -102,7 +102,7 @@ index 786b5bd..a24ee9f 100644
          doc_id: usize,
          node_id: Option<NodeId>,
          shell_provider: Arc<dyn ShellProvider>,
-@@ -183,7 +183,7 @@ const MAX_IMPORT_DEPTH: usize = 16;
+@@ -175,7 +175,7 @@ const MAX_IMPORT_DEPTH: usize = 16;
  
  #[derive(Clone)]
  pub(crate) struct StylesheetLoader {
@@ -111,7 +111,7 @@ index 786b5bd..a24ee9f 100644
      pub(crate) doc_id: usize,
      pub(crate) net_provider: Arc<dyn NetProvider>,
      pub(crate) shell_provider: Arc<dyn ShellProvider>,
-@@ -379,7 +379,7 @@ impl FontFaceHandler {
+@@ -377,7 +377,7 @@ impl FontFaceHandler {
  /// Fetch the fonts of all `@font-face` rules in `sheet`
  #[allow(clippy::too_many_arguments)]
  pub(crate) fn fetch_font_face(
@@ -120,7 +120,7 @@ index 786b5bd..a24ee9f 100644
      doc_id: usize,
      node_id: Option<NodeId>,
      sheet: &Stylesheet,
-@@ -404,7 +404,7 @@ pub(crate) fn fetch_font_face(
+@@ -402,7 +402,7 @@ pub(crate) fn fetch_font_face(
  #[allow(clippy::too_many_arguments)]
  pub(crate) fn fetch_font_face_rules<'a>(
      rules: impl Iterator<Item = &'a CssRule>,
@@ -129,3 +129,12 @@ index 786b5bd..a24ee9f 100644
      doc_id: usize,
      node_id: Option<NodeId>,
      network_provider: &Arc<dyn NetProvider>,
+@@ -714,7 +714,7 @@ mod tests {
+     fn import_with_unparsable_url_is_refused() {
+         // `http://[::1` does not parse, so the rule has no resolved URL.
+         let net = Arc::new(CountingNetProvider::default());
+-        let (tx, _rx) = std::sync::mpsc::channel();
++        let (tx, _rx) = std::sync::mpsc::sync_channel(16);
+         let loader = StylesheetLoader {
+             tx,
+             doc_id: 0,

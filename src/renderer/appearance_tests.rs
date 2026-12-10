@@ -1,4 +1,5 @@
 use super::*;
+use blitz_dom::CopyStyleGetters as _;
 use blitz_dom::util::{Color, ToColorColor};
 
 fn dark() -> EmailAppearance {

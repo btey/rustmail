@@ -1,8 +1,8 @@
 diff --git a/crates/blitz-paint/src/lib.rs b/crates/blitz-paint/src/lib.rs
-index afae3e2..9705020 100644
+index 8f0366c..fd816d1 100644
 --- a/crates/blitz-paint/src/lib.rs
 +++ b/crates/blitz-paint/src/lib.rs
-@@ -19,6 +19,22 @@ use anyrender::{PaintScene, Scene};
+@@ -21,6 +21,22 @@ use anyrender::{PaintScene, Scene};
  use blitz_dom::{BaseDocument, NodeId, util::Color};
  use render::BlitzDomPainter;
  
@@ -25,7 +25,7 @@ index afae3e2..9705020 100644
  const FONT_EMBOLDEN_ENABLED: bool = cfg!(any(
      feature = "font-embolden",
      all(feature = "apple-font-embolden", target_os = "macos"),
-@@ -48,6 +64,43 @@ pub fn paint_scene(
+@@ -50,6 +66,43 @@ pub fn paint_scene(
      height: u32,
      x_offset: u32,
      y_offset: u32,
@@ -69,7 +69,7 @@ index afae3e2..9705020 100644
  ) {
      // Run `.paint()` on every custom widget in the document (and all subdocuments) ahead of time.
      // This helps us avoid borrow-checker issues as we recurse down the tree (`.paint()` require `&mut self`).
-@@ -58,7 +111,7 @@ pub fn paint_scene(
+@@ -60,7 +113,7 @@ pub fn paint_scene(
      #[cfg(feature = "custom-widget")]
      build_custom_widget_scenes(&mut custom_widget_scenes, doc, scene, scale);
  
@@ -78,7 +78,7 @@ index afae3e2..9705020 100644
          doc,
          scale,
          width,
-@@ -67,6 +120,7 @@ pub fn paint_scene(
+@@ -69,6 +122,7 @@ pub fn paint_scene(
          y_offset as f64,
          &custom_widget_scenes,
      );
@@ -86,251 +86,11 @@ index afae3e2..9705020 100644
      generator.paint_scene(scene);
  
      // println!(
-diff --git a/crates/blitz-paint/src/render.rs b/crates/blitz-paint/src/render.rs
-index f1ff10d..237a30d 100644
---- a/crates/blitz-paint/src/render.rs
-+++ b/crates/blitz-paint/src/render.rs
-@@ -45,65 +45,10 @@ use peniko::{self, Fill, ImageData, ImageSampler};
- use style::values::generics::color::GenericColor;
- use taffy::Layout;
- 
--/// A view of the track positions reported by taffy in physical (left-to-right /
--/// top-to-bottom) order. Taffy reports tracks in logical order, which for RTL grid
--/// containers is physically reversed.
--#[derive(Clone, Copy)]
--pub(crate) struct PhysicalTracks<'a> {
--    positions: &'a [taffy::Line<f32>],
--    reversed: bool,
--}
--
--impl<'a> PhysicalTracks<'a> {
--    pub(crate) fn from_tracks<S: taffy::CheapCloneStr>(
--        tracks: &'a taffy::DetailedGridTracksInfo<S>,
--    ) -> Self {
--        let positions = tracks.positions.as_slice();
--        let reversed = positions
--            .first()
--            .zip(positions.last())
--            .is_some_and(|(first, last)| first.start > last.start);
--        Self {
--            positions,
--            reversed,
--        }
--    }
--
--    fn get(self, index: usize) -> taffy::Line<f32> {
--        if self.reversed {
--            self.positions[self.positions.len() - 1 - index]
--        } else {
--            self.positions[index]
--        }
--    }
--
--    /// Iterate track positions in physical order
--    pub(crate) fn iter(self) -> impl ExactSizeIterator<Item = taffy::Line<f32>> + 'a {
--        (0..self.positions.len()).map(move |index| self.get(index))
--    }
--
--    /// The physical start position of the first track
--    pub(crate) fn origin(self) -> f32 {
--        if self.positions.is_empty() {
--            0.0
--        } else {
--            self.get(0).start
--        }
--    }
--
--    /// Total distance from the start of the first track to the end of the last track
--    pub(crate) fn span(self) -> f32 {
--        if self.positions.is_empty() {
--            0.0
--        } else {
--            self.get(self.positions.len() - 1).end - self.get(0).start
--        }
--    }
--}
--
- /// A short-lived struct which holds a bunch of parameters for rendering a scene so
- /// that we don't have to pass them down as parameters
- pub struct BlitzDomPainter<'dom, 'a> {
-+    pub(crate) paint_cache: Option<&'a crate::PaintCache>,
-     /// Input parameters (read only) for generating the Scene
-     pub(crate) dom: &'dom BaseDocument,
-     pub(crate) scale: f64,
-@@ -149,6 +94,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
-         let root_element_id = dom.try_root_element().map(|el| el.id);
- 
-         Self {
-+            paint_cache: None,
-             dom,
-             scale,
-             width,
-@@ -529,7 +475,6 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
-                         cx.draw_background(scene);
-                         cx.draw_inset_box_shadow(scene);
-                         cx.draw_table_row_backgrounds(scene);
--                        cx.draw_table_borders(scene);
-                         cx.draw_border(scene);
-                         cx.stroke_devtools(scene);
- 
-@@ -574,6 +519,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
-                             },
-                         );
- 
-+                        // Collapsed table borders sit above the cells'
-+                        // backgrounds, inside the table's opacity and filters.
-+                        cx.transform = unscrolled_transform;
-+                        cx.draw_collapsed_table_borders(scene);
-+
-                         // Overlay scrollbars, drawn unscrolled above the
-                         // clipped content.
-                         #[cfg(feature = "scrollbars")]
-@@ -675,8 +625,8 @@ fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> pe
-         image: ImageData {
-             data: image.data.clone(),
-             format: peniko::ImageFormat::Rgba8,
--            width: image.width,
--            height: image.height,
-+            width: image.pixel_width,
-+            height: image.pixel_height,
-             alpha_type: peniko::ImageAlphaType::Alpha,
-         },
-         sampler: ImageSampler {
-@@ -853,16 +803,79 @@ impl ElementCx<'_, '_> {
-             let transform =
-                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
- 
--            // Render inline element backgrounds (e.g. `<span style="background: ...">`)
--            // behind the text and selection highlight.
-+            // Render text
-+            // Filters can bring offscreen source pixels into the viewport.
-+            // Keep their source intact, including filters on ancestor boxes.
-+            let mut ancestor = Some(self.node.id);
-+            let mut viewport = Some(Rect::new(
-+                0.0,
-+                0.0,
-+                self.context.width as f64,
-+                self.context.height as f64,
-+            ));
-+            while let Some(id) = ancestor {
-+                let Some(node) = self.context.dom.get_node(id) else {
-+                    break;
-+                };
-+                if node.primary_styles().is_some_and(|style| {
-+                    let effects = style.get_effects();
-+                    !effects.filter.0.is_empty() || !effects.backdrop_filter.0.is_empty()
-+                }) {
-+                    viewport = None;
-+                    break;
-+                }
-+                ancestor = node.parent;
-+            }
-+            let mut cached = self
-+                .context
-+                .paint_cache
-+                .map(|cache| cache.lines.borrow_mut());
-+            if let Some(cache) = cached.as_mut() {
-+                // Bound auxiliary geometry to ~640 KiB even for huge messages.
-+                let count = text_layout.layout.len();
-+                if viewport.is_some()
-+                    && count >= 16
-+                    && !cache.contains_key(&self.node.id)
-+                    && cache.values().map(Vec::len).sum::<usize>() + count <= 16_000
-+                {
-+                    cache.insert(
-+                        self.node.id,
-+                        crate::text::line_paint_bounds(
-+                            &text_layout.layout,
-+                            self.context.dom,
-+                            self.node.id,
-+                        ),
-+                    );
-+                }
-+            }
-+            let bounds = cached.as_ref().and_then(|cache| cache.get(&self.node.id));
-+            let lines = text_layout
-+                .layout
-+                .lines()
-+                .enumerate()
-+                .filter_map(|(index, line)| {
-+                    let outside = viewport
-+                        .zip(bounds)
-+                        .and_then(|(viewport, bounds)| {
-+                            bounds[index].map(|bounds| {
-+                                let bounds = transform.transform_rect_bbox(bounds);
-+                                bounds.is_finite()
-+                                    && (bounds.x1 < viewport.x0
-+                                        || bounds.x0 > viewport.x1
-+                                        || bounds.y1 < viewport.y0
-+                                        || bounds.y0 > viewport.y1)
-+                            })
-+                        })
-+                        .unwrap_or(false);
-+                    (!outside).then_some(line)
-+                });
-             crate::text::draw_inline_backgrounds(
-                 scene,
--                text_layout.layout.lines(),
-+                lines.clone(),
-                 self.context.dom,
-                 transform,
-                 self.node.id,
-             );
--
-             // Render text selection highlight (if any) using cached selection ranges
-             if let Some(&(sel_start, sel_end)) = self.context.selection_ranges.get(&self.node.id) {
-                 crate::text::draw_text_selection(
-@@ -874,16 +887,16 @@ impl ElementCx<'_, '_> {
-                 );
-             }
- 
--            // Render text
-             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-             crate::text::stroke_text(
-                 scene,
--                text_layout.layout.lines(),
-+                lines,
-                 self.context.dom,
-                 transform,
-                 self.scale,
-                 self.node.id,
-                 &mut draw_text_context,
-+                viewport,
-             );
-         }
-     }
-@@ -950,6 +963,7 @@ impl ElementCx<'_, '_> {
-                 self.scale,
-                 self.node.id,
-                 &mut draw_text_context,
-+                None,
-             );
-         }
-     }
-@@ -1005,6 +1019,7 @@ impl ElementCx<'_, '_> {
-                 self.scale,
-                 self.node.id,
-                 &mut draw_text_context,
-+                None,
-             );
-         }
-     }
-@@ -1157,8 +1172,8 @@ impl ElementCx<'_, '_> {
-             let x = x + x_offset.px() as f64;
-             let y = y + y_offset.px() as f64;
- 
--            let x_scale = paint_size.width as f64 / object_size.width as f64;
--            let y_scale = paint_size.height as f64 / object_size.height as f64;
-+            let x_scale = paint_size.width as f64 / image.pixel_width as f64;
-+            let y_scale = paint_size.height as f64 / image.pixel_height as f64;
-             let transform = self
-                 .transform
-                 .pre_translate(Vec2 { x, y })
 diff --git a/crates/blitz-paint/src/render/background.rs b/crates/blitz-paint/src/render/background.rs
-index ba7e5b0..7099236 100644
+index 616a7cf..e2a595c 100644
 --- a/crates/blitz-paint/src/render/background.rs
 +++ b/crates/blitz-paint/src/render/background.rs
-@@ -255,16 +255,13 @@ impl ElementCx<'_, '_> {
+@@ -301,16 +301,13 @@ impl ElementCx<'_, '_> {
                  ]
              })
              .collect();
@@ -354,7 +114,7 @@ index ba7e5b0..7099236 100644
          let has_color =
              |colors: &[[Option<Color>; 2]]| colors.iter().flatten().any(Option::is_some);
          if !has_color(&column_colors) && !has_color(&row_colors) {
-@@ -529,7 +526,10 @@ impl ElementCx<'_, '_> {
+@@ -588,7 +585,10 @@ impl ElementCx<'_, '_> {
                      peniko::Fill::NonZero,
                      transform,
                      to_peniko_image(image_data, quality).as_ref(),
@@ -364,15 +124,16 @@ index ba7e5b0..7099236 100644
 +                        image_data.height as f64 / image_data.pixel_height as f64,
 +                    )),
                      &tile_rect,
+                     AntiAliasing::Enabled,
                  );
-             }
 diff --git a/crates/blitz-paint/src/render/border.rs b/crates/blitz-paint/src/render/border.rs
-index c7ecb2e..65ea196 100644
+index aa1597d..07c20fc 100644
 --- a/crates/blitz-paint/src/render/border.rs
 +++ b/crates/blitz-paint/src/render/border.rs
-@@ -1,17 +1,17 @@
- use anyrender::PaintScene;
+@@ -1,18 +1,18 @@
+ use anyrender::{AntiAliasing, PaintScene};
 +use blitz_dom::CollapsedEdge;
+ use blitz_dom::CopyStyleGetters;
  use blitz_dom::node::SpecialElementData;
 -use kurbo::{BezPath, Cap, Circle, Insets, Join, PathEl, Point, Rect, Shape as _, Stroke, Vec2};
 +use kurbo::{
@@ -382,29 +143,29 @@ index c7ecb2e..65ea196 100644
  use smallvec::SmallVec;
 -use style::{
 -    computed_values::border_collapse::T as BorderCollapse,
--    values::computed::{BorderStyle, OutlineStyle},
+-    values::computed::{BorderStyle, Color as StyloColor, OutlineStyle},
 -};
-+use style::values::computed::{BorderStyle, OutlineStyle};
++use style::values::computed::{BorderStyle, Color as StyloColor, OutlineStyle};
  
  use crate::{
      color::{ToColorColor as _, contrast_ratio},
-     kurbo_css::Edge,
+     kurbo_css::{CssBox, Edge},
 -    render::{ElementCx, PhysicalTracks},
 +    render::ElementCx,
  };
  
  /// A darker version of a colour (mirrors WebKit/Blink's `Color::Dark`): the
-@@ -147,6 +147,9 @@ fn sample_points_along_path(path: &BezPath, spacing: f64, count: usize) -> Vec<P
+@@ -155,6 +155,9 @@ struct BorderSide {
  impl ElementCx<'_, '_> {
      /// Draw all borders for a node
      pub(crate) fn draw_border(&self, scene: &mut impl PaintScene) {
 +        if self.border_painted_by_table() {
 +            return;
 +        }
-         let style = &*self.style;
-         let border = style.get_border();
-         let current_color = style.clone_color();
-@@ -509,83 +512,205 @@ impl ElementCx<'_, '_> {
+         let border = self.style.get_border();
+         let current_color = self.style.clone_color();
+         let side = |style: BorderStyle, color: &StyloColor| BorderSide {
+@@ -542,90 +545,212 @@ impl ElementCx<'_, '_> {
          scene.pop_layer();
      }
  
@@ -485,7 +246,14 @@ index c7ecb2e..65ea196 100644
 -
 -        let mut fill = |x0: f64, y0: f64, x1: f64, y1: f64| {
 -            let shape = Rect::new(x0, y0, x1, y1).scale_from_origin(self.scale);
--            scene.fill(Fill::NonZero, self.transform, border_color, None, &shape);
+-            scene.fill(
+-                Fill::NonZero,
+-                self.transform,
+-                border_color,
+-                None,
+-                &shape,
+-                AntiAliasing::Enabled,
+-            );
 +        let rtl = table.rtl;
 +        // Grid line positions in the table's border box. Vertical lines are
 +        // numbered in column order, which runs right to left in RTL tables.
@@ -664,15 +432,280 @@ index c7ecb2e..65ea196 100644
 +            _ => path.extend(rect.path_elements(0.1)),
          }
 +        path.apply_affine(Affine::scale(self.scale));
-+        scene.fill(Fill::NonZero, self.transform, color, None, &path);
++        scene.fill(
++            Fill::NonZero,
++            self.transform,
++            color,
++            None,
++            &path,
++            AntiAliasing::Enabled,
++        );
      }
  
-     /// ❌ dotted - Defines a dotted border
-diff --git a/crates/blitz-paint/src/text.rs b/crates/blitz-paint/src/text.rs
-index 8887f03..2515abb 100644
---- a/crates/blitz-paint/src/text.rs
-+++ b/crates/blitz-paint/src/text.rs
-@@ -40,16 +40,33 @@ pub(crate) fn draw_inline_backgrounds<'a>(
+     /// Draw a node's outline as a uniform border around its border box, pushed out by
+diff --git a/crates/blitz-paint/src/render.rs b/crates/blitz-paint/src/render.rs
+index e7e784b..78c3fcd 100644
+--- a/crates/blitz-paint/src/render.rs
++++ b/crates/blitz-paint/src/render.rs
+@@ -57,65 +57,10 @@ use taffy::Layout;
+ /// element's own content.
+ pub(super) const ALMOST_OPAQUE: f32 = 1.0 - f32::EPSILON;
+ 
+-/// A view of the track positions reported by taffy in physical (left-to-right /
+-/// top-to-bottom) order. Taffy reports tracks in logical order, which for RTL grid
+-/// containers is physically reversed.
+-#[derive(Clone, Copy)]
+-pub(crate) struct PhysicalTracks<'a> {
+-    positions: &'a [taffy::Line<f32>],
+-    reversed: bool,
+-}
+-
+-impl<'a> PhysicalTracks<'a> {
+-    pub(crate) fn from_tracks<S: taffy::CheapCloneStr>(
+-        tracks: &'a taffy::DetailedGridTracksInfo<S>,
+-    ) -> Self {
+-        let positions = tracks.positions.as_slice();
+-        let reversed = positions
+-            .first()
+-            .zip(positions.last())
+-            .is_some_and(|(first, last)| first.start > last.start);
+-        Self {
+-            positions,
+-            reversed,
+-        }
+-    }
+-
+-    fn get(self, index: usize) -> taffy::Line<f32> {
+-        if self.reversed {
+-            self.positions[self.positions.len() - 1 - index]
+-        } else {
+-            self.positions[index]
+-        }
+-    }
+-
+-    /// Iterate track positions in physical order
+-    pub(crate) fn iter(self) -> impl ExactSizeIterator<Item = taffy::Line<f32>> + 'a {
+-        (0..self.positions.len()).map(move |index| self.get(index))
+-    }
+-
+-    /// The physical start position of the first track
+-    pub(crate) fn origin(self) -> f32 {
+-        if self.positions.is_empty() {
+-            0.0
+-        } else {
+-            self.get(0).start
+-        }
+-    }
+-
+-    /// Total distance from the start of the first track to the end of the last track
+-    pub(crate) fn span(self) -> f32 {
+-        if self.positions.is_empty() {
+-            0.0
+-        } else {
+-            self.get(self.positions.len() - 1).end - self.get(0).start
+-        }
+-    }
+-}
+-
+ /// A short-lived struct which holds a bunch of parameters for rendering a scene so
+ /// that we don't have to pass them down as parameters
+ pub struct BlitzDomPainter<'dom, 'a> {
++    pub(crate) paint_cache: Option<&'a crate::PaintCache>,
+     /// Input parameters (read only) for generating the Scene
+     pub(crate) dom: &'dom BaseDocument,
+     pub(crate) scale: f64,
+@@ -179,6 +124,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+         });
+ 
+         Self {
++            paint_cache: None,
+             dom,
+             scale,
+             width,
+@@ -426,6 +372,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+                     },
+                     node.id,
+                     &mut self.draw_text_context.borrow_mut(),
++                    None,
+                 );
+             }
+         }
+@@ -699,7 +646,6 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+                             cx.draw_inset_box_shadow(scene);
+                         }
+                         cx.draw_table_row_backgrounds(scene);
+-                        cx.draw_table_borders(scene);
+                         if paints_own_box {
+                             cx.draw_border(scene);
+                         }
+@@ -744,6 +690,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+                             },
+                         );
+ 
++                        // Collapsed table borders sit above the cells'
++                        // backgrounds, inside the table's opacity and filters.
++                        cx.transform = unscrolled_transform;
++                        cx.draw_collapsed_table_borders(scene);
++
+                         // Overlay scrollbars, drawn unscrolled above the
+                         // clipped content.
+                         #[cfg(feature = "scrollbars")]
+@@ -857,8 +808,8 @@ fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> pe
+         image: ImageData {
+             data: image.data.clone(),
+             format: peniko::ImageFormat::Rgba8,
+-            width: image.width,
+-            height: image.height,
++            width: image.pixel_width,
++            height: image.pixel_height,
+             alpha_type: peniko::ImageAlphaType::Alpha,
+         },
+         sampler: ImageSampler {
+@@ -1040,16 +991,79 @@ impl ElementCx<'_, '_> {
+             let transform =
+                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
+ 
+-            // Render inline element backgrounds (e.g. `<span style="background: ...">`)
+-            // behind the text and selection highlight.
++            // Render text
++            // Filters can bring offscreen source pixels into the viewport.
++            // Keep their source intact, including filters on ancestor boxes.
++            let mut ancestor = Some(self.node.id);
++            let mut viewport = Some(Rect::new(
++                0.0,
++                0.0,
++                self.context.width as f64,
++                self.context.height as f64,
++            ));
++            while let Some(id) = ancestor {
++                let Some(node) = self.context.dom.get_node(id) else {
++                    break;
++                };
++                if node.primary_styles().is_some_and(|style| {
++                    let effects = style.get_effects();
++                    !effects.filter.0.is_empty() || !effects.backdrop_filter.0.is_empty()
++                }) {
++                    viewport = None;
++                    break;
++                }
++                ancestor = node.parent;
++            }
++            let mut cached = self
++                .context
++                .paint_cache
++                .map(|cache| cache.lines.borrow_mut());
++            if let Some(cache) = cached.as_mut() {
++                // Bound auxiliary geometry to ~640 KiB even for huge messages.
++                let count = text_layout.layout.len();
++                if viewport.is_some()
++                    && count >= 16
++                    && !cache.contains_key(&self.node.id)
++                    && cache.values().map(Vec::len).sum::<usize>() + count <= 16_000
++                {
++                    cache.insert(
++                        self.node.id,
++                        crate::text::line_paint_bounds(
++                            &text_layout.layout,
++                            self.context.dom,
++                            self.node.id,
++                        ),
++                    );
++                }
++            }
++            let bounds = cached.as_ref().and_then(|cache| cache.get(&self.node.id));
++            let lines = text_layout
++                .layout
++                .lines()
++                .enumerate()
++                .filter_map(|(index, line)| {
++                    let outside = viewport
++                        .zip(bounds)
++                        .and_then(|(viewport, bounds)| {
++                            bounds[index].map(|bounds| {
++                                let bounds = transform.transform_rect_bbox(bounds);
++                                bounds.is_finite()
++                                    && (bounds.x1 < viewport.x0
++                                        || bounds.x0 > viewport.x1
++                                        || bounds.y1 < viewport.y0
++                                        || bounds.y0 > viewport.y1)
++                            })
++                        })
++                        .unwrap_or(false);
++                    (!outside).then_some(line)
++                });
+             crate::text::draw_inline_backgrounds(
+                 scene,
+-                text_layout.layout.lines(),
++                lines.clone(),
+                 self.context.dom,
+                 transform,
+                 self.node.id,
+             );
+-
+             // Render text selection highlight (if any) using cached selection ranges
+             if let Some(&(sel_start, sel_end)) = self.context.selection_ranges.get(&self.node.id) {
+                 crate::text::draw_text_selection(
+@@ -1061,11 +1075,10 @@ impl ElementCx<'_, '_> {
+                 );
+             }
+ 
+-            // Render text
+             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+             crate::text::stroke_text(
+                 scene,
+-                text_layout.layout.lines(),
++                lines,
+                 self.context.dom,
+                 transform,
+                 TextPaintOptions {
+@@ -1074,6 +1087,7 @@ impl ElementCx<'_, '_> {
+                 },
+                 self.node.id,
+                 &mut draw_text_context,
++                viewport,
+             );
+         }
+     }
+@@ -1146,6 +1160,7 @@ impl ElementCx<'_, '_> {
+                 },
+                 self.node.id,
+                 &mut draw_text_context,
++                None,
+             );
+         }
+     }
+@@ -1205,6 +1220,7 @@ impl ElementCx<'_, '_> {
+                 },
+                 self.node.id,
+                 &mut draw_text_context,
++                None,
+             );
+         }
+     }
+@@ -1433,8 +1449,8 @@ impl ElementCx<'_, '_> {
+             let x = x + x_offset.px() as f64;
+             let y = y + y_offset.px() as f64;
+ 
+-            let x_scale = paint_size.width as f64 / object_size.width as f64;
+-            let y_scale = paint_size.height as f64 / object_size.height as f64;
++            let x_scale = paint_size.width as f64 / image.pixel_width as f64;
++            let y_scale = paint_size.height as f64 / image.pixel_height as f64;
+             let transform = self
+                 .transform
+                 .pre_translate(Vec2 { x, y })
+diff --git a/crates/blitz-paint/src/text/parley.rs b/crates/blitz-paint/src/text/parley.rs
+index 84eeeec..17b0a90 100644
+--- a/crates/blitz-paint/src/text/parley.rs
++++ b/crates/blitz-paint/src/text/parley.rs
+@@ -4,6 +4,7 @@ use blitz_dom::{BaseDocument, NodeId, node::TextBrush};
+ use kurbo::{Affine, Rect};
+ use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
+ use peniko::Fill;
++use std::collections::HashMap;
+ use std::sync::Arc;
+ 
+ use crate::color::{Color, ToColorColor as _};
+@@ -41,16 +42,33 @@ pub(crate) fn draw_inline_backgrounds<'a>(
                  continue;
              }
  
@@ -716,9 +749,9 @@ index 8887f03..2515abb 100644
              if bg_color == Color::TRANSPARENT {
                  continue;
              }
-@@ -249,6 +266,100 @@ pub(crate) struct DrawTextContext {
-     path_scratch: Vec<NodeId>,
+@@ -91,6 +109,100 @@ pub(crate) struct DrawTextContext {
      deco_boxes: Vec<LineDecoration>,
+     run_records: Vec<RunRecord>,
      win_ascent_ratios: WinAscentCache,
 +    outline_bounds: HashMap<(u64, u32), Option<Rect>>,
 +}
@@ -770,7 +803,7 @@ index 8887f03..2515abb 100644
 +                let has_decoration = *decorated.entry(id).or_insert_with(|| {
 +                    let mut ancestor = Some(id);
 +                    while let Some(id) = ancestor {
-+                        if resolve_decoration_entry(doc, id).decoration.is_some() {
++                        if resolve_decoration_entry(doc, id, None, 1.0).decoration.is_some() {
 +                            return true;
 +                        }
 +                        if id == root {
@@ -816,115 +849,118 @@ index 8887f03..2515abb 100644
 +        .collect()
  }
  
- /// Resolve the CSS `text-decoration-thickness` to a device-pixel size.
-@@ -562,6 +673,7 @@ fn flush_line_decorations(
-     }
+ #[derive(Clone, Copy)]
+@@ -99,6 +211,7 @@ pub(crate) struct TextPaintOptions {
+     pub brush_override: Option<Color>,
  }
  
 +#[allow(clippy::too_many_arguments)]
  pub(crate) fn stroke_text<'a>(
      scene: &mut impl PaintScene,
      lines: impl Iterator<Item = Line<'a, TextBrush>>,
-@@ -570,12 +682,14 @@ pub(crate) fn stroke_text<'a>(
-     scale: f64,
+@@ -107,6 +220,7 @@ pub(crate) fn stroke_text<'a>(
+     options: TextPaintOptions,
      inline_root_id: NodeId,
      context: &mut DrawTextContext,
 +    viewport: Option<Rect>,
  ) {
-     let DrawTextContext {
-         stack,
-         path_scratch,
+     let TextPaintOptions {
+         scale,
+@@ -118,6 +232,7 @@ pub(crate) fn stroke_text<'a>(
          deco_boxes,
+         run_records,
          win_ascent_ratios,
 +        outline_bounds,
      } = context;
      stack.clear();
      path_scratch.clear();
-@@ -644,24 +758,69 @@ pub(crate) fn stroke_text<'a>(
-                     kurbo::Vec2::default()
-                 };
+@@ -280,6 +395,9 @@ pub(crate) fn stroke_text<'a>(
  
--                let normalized_coords: &[i16] = bytemuck::cast_slice(run.normalized_coords());
--                scene.draw_glyphs(
--                    font,
--                    font_size,
--                    !FONT_EMBOLDEN_ENABLED, // hint
--                    normalized_coords,
--                    embolden,
--                    Fill::NonZero,
--                    &anyrender::Paint::from(text_color),
--                    1.0, // alpha
--                    transform,
--                    glyph_xform,
--                    glyph_run.positioned_glyphs().map(|glyph| anyrender::Glyph {
--                        id: glyph.id as _,
--                        x: glyph.x,
--                        y: glyph.y,
--                    }),
--                );
-+                let outside = viewport.is_some_and(|viewport| {
-+                    let bounds = *outline_bounds
-+                        .entry((font.data.id(), font.index))
-+                        .or_insert_with(|| font_outline_bounds(font));
-+                    let Some(bounds) = bounds else {
-+                        return false;
-+                    };
-+                    // Include hinting and synthetic emboldening before applying
-+                    // italic synthesis and the complete CSS transform.
-+                    let bounds = Affine::scale(font_size as f64)
-+                        .transform_rect_bbox(bounds)
-+                        .inflate(2.0, 2.0);
-+                    let bounds = glyph_xform
-+                        .unwrap_or(Affine::IDENTITY)
-+                        .transform_rect_bbox(bounds);
-+                    let mut glyphs = glyph_run.positioned_glyphs();
-+                    let Some(first) = glyphs.next() else {
-+                        return true;
-+                    };
-+                    let mut positions = Rect::new(
-+                        first.x as f64,
-+                        first.y as f64,
-+                        first.x as f64,
-+                        first.y as f64,
-+                    );
-+                    for glyph in glyphs {
-+                        positions = positions.union_pt((glyph.x as f64, glyph.y as f64));
-+                    }
-+                    let painted = transform.transform_rect_bbox(Rect::new(
-+                        positions.x0 + bounds.x0,
-+                        positions.y0 + bounds.y0,
-+                        positions.x1 + bounds.x1,
-+                        positions.y1 + bounds.y1,
-+                    ));
-+                    painted.is_finite()
-+                        && (painted.x1 < viewport.x0
-+                            || painted.x0 > viewport.x1
-+                            || painted.y1 < viewport.y0
-+                            || painted.y0 > viewport.y1)
-+                });
-+                if !outside {
-+                    scene.draw_glyphs(
-+                        font,
-+                        font_size,
-+                        // Email content is continuously scalable. Drawing the
-+                        // source outlines avoids font-program-specific hinting
-+                        // failures that can turn otherwise valid glyphs into
-+                        // empty paths (notably Segoe UI digits on Windows).
-+                        false, // hint
-+                        bytemuck::cast_slice(run.normalized_coords()),
-+                        embolden,
-+                        Fill::NonZero,
-+                        &anyrender::Paint::from(text_color),
-+                        1.0, // alpha
-+                        transform,
-+                        glyph_xform,
-+                        glyph_run.positioned_glyphs().map(|glyph| anyrender::Glyph {
-+                            id: glyph.id as _,
-+                            x: glyph.x,
-+                            y: glyph.y,
-+                        }),
-+                    );
-+                }
+         // Pass 3: the glyphs themselves.
+         for (glyph_run, record) in glyph_runs(&line).zip(run_records.iter()) {
++            if glyph_run_outside_viewport(&glyph_run, transform, viewport, outline_bounds) {
++                continue;
++            }
+             draw_glyph_run(scene, &glyph_run, record.fill_color, transform);
+         }
  
-                 // Accumulate this run's contribution to each decorating box on its ancestor
-                 // path. The decoration is drawn once per box after the whole line has been
+@@ -319,6 +437,63 @@ pub(crate) fn glyph_runs<'a, 'b>(
+     })
+ }
+ 
++/// Whether none of a glyph run's ink can reach `viewport` (in the space `transform` maps to).
++/// Runs in fonts whose outline bounds are unknown are always painted.
++fn glyph_run_outside_viewport(
++    glyph_run: &GlyphRun<'_, TextBrush>,
++    transform: Affine,
++    viewport: Option<Rect>,
++    outline_bounds: &mut HashMap<(u64, u32), Option<Rect>>,
++) -> bool {
++    let Some(viewport) = viewport else {
++        return false;
++    };
++    let run = glyph_run.run();
++    let font = run.font();
++    let bounds = *outline_bounds
++        .entry((font.data.id(), font.index))
++        .or_insert_with(|| font_outline_bounds(font));
++    let Some(bounds) = bounds else {
++        return false;
++    };
++    let glyph_xform = run
++        .synthesis()
++        .skew()
++        .map(|angle| Affine::skew(-angle.to_radians().tan() as f64, 0.0));
++    // Include hinting and synthetic emboldening before applying
++    // italic synthesis and the complete CSS transform.
++    let bounds = Affine::scale(run.font_size() as f64)
++        .transform_rect_bbox(bounds)
++        .inflate(2.0, 2.0);
++    let bounds = glyph_xform
++        .unwrap_or(Affine::IDENTITY)
++        .transform_rect_bbox(bounds);
++    let mut glyphs = glyph_run.positioned_glyphs();
++    let Some(first) = glyphs.next() else {
++        return true;
++    };
++    let mut positions = Rect::new(
++        first.x as f64,
++        first.y as f64,
++        first.x as f64,
++        first.y as f64,
++    );
++    for glyph in glyphs {
++        positions = positions.union_pt((glyph.x as f64, glyph.y as f64));
++    }
++    let painted = transform.transform_rect_bbox(Rect::new(
++        positions.x0 + bounds.x0,
++        positions.y0 + bounds.y0,
++        positions.x1 + bounds.x1,
++        positions.y1 + bounds.y1,
++    ));
++    painted.is_finite()
++        && (painted.x1 < viewport.x0
++            || painted.x0 > viewport.x1
++            || painted.y1 < viewport.y0
++            || painted.y0 > viewport.y1)
++}
++
+ /// Draw a glyph run's glyphs in a single colour.
+ pub(crate) fn draw_glyph_run(
+     scene: &mut impl PaintScene,
+@@ -348,11 +523,10 @@ pub(crate) fn draw_glyph_run(
+     scene.draw_glyphs(
+         run.font(),
+         font_size,
+-        if FONT_EMBOLDEN_ENABLED {
+-            GlyphPixelSnap::Baseline
+-        } else {
+-            GlyphPixelSnap::Hinted
+-        },
++        // Email content is continuously scalable. Drawing the source outlines
++        // avoids font-program-specific hinting failures that can turn otherwise
++        // valid glyphs into empty paths (notably Segoe UI digits on Windows).
++        GlyphPixelSnap::Baseline,
+         normalized_coords,
+         embolden,
+         Fill::NonZero,

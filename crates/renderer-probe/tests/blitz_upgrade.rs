@@ -13,7 +13,7 @@ fn document(html: &str) -> HtmlDocument {
             ..Default::default()
         },
     );
-    doc.resolve(0.0);
+    doc.resolve_frame(blitz_traits::time::Timestamp::ZERO);
     doc
 }
 
@@ -74,14 +74,17 @@ fn collapsed_cell_alignment_preserves_authored_style_and_repeated_layout() {
     );
     for width in [400, 320, 400] {
         doc.set_viewport(Viewport::new(width, 300, 1.0, ColorScheme::Light));
-        doc.resolve(0.0);
+        doc.resolve_frame(blitz_traits::time::Timestamp::ZERO);
         let cell = node(&doc, "#cell");
         let content = node(&doc, "#content");
         close(cell.final_layout().border.bottom, 2.0);
         close(content.final_layout().location.y, 73.0);
         let style = cell.primary_styles().unwrap();
         close(style.get_border().border_bottom_width.0.to_f32_px(), 4.0);
-        close(style.clone_padding_top().0.to_length().unwrap().px(), 5.0);
+        close(
+            style.slow_clone_padding_top().0.to_length().unwrap().px(),
+            5.0,
+        );
     }
 }
 
@@ -107,7 +110,7 @@ fn rowgroup_background_and_absolute_children_remain_visible() {
     assert_eq!(at(20, 20), &[20, 180, 40, 255]);
     assert_eq!(at(95, 5), &[255, 0, 0, 255]);
     // Re-resolving must not retain any transient table-cell style override.
-    doc.resolve(0.0);
+    doc.resolve_frame(blitz_traits::time::Timestamp::ZERO);
 }
 
 #[test]
@@ -120,7 +123,7 @@ fn language_hints_keep_xml_precedence_and_locale_sensitive_transform() {
         node(&doc, "#override")
             .primary_styles()
             .unwrap()
-            .clone__x_lang()
+            .slow_clone__x_lang()
             .0
             .to_string(),
         "tr"
@@ -130,7 +133,7 @@ fn language_hints_keep_xml_precedence_and_locale_sensitive_transform() {
         turkish
             .primary_styles()
             .unwrap()
-            .clone__x_lang()
+            .slow_clone__x_lang()
             .0
             .to_string(),
         "tr"

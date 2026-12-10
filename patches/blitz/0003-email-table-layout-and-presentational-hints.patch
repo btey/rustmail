@@ -1,8 +1,8 @@
 diff --git a/crates/blitz-dom/src/layout/mod.rs b/crates/blitz-dom/src/layout/mod.rs
-index 0a5fbc1..f0963ad 100644
+index aa21086..a1fa9e0 100644
 --- a/crates/blitz-dom/src/layout/mod.rs
 +++ b/crates/blitz-dom/src/layout/mod.rs
-@@ -531,12 +531,42 @@ impl LayoutPassState<'_> {
+@@ -574,12 +574,42 @@ impl LayoutPassState<'_> {
                      };
                      let context = Arc::clone(context);
  
@@ -46,14 +46,15 @@ index 0a5fbc1..f0963ad 100644
                      // static position is the top-left of the table's content box.
                      let context = table_wrapper.ctx;
 diff --git a/crates/blitz-dom/src/layout/table.rs b/crates/blitz-dom/src/layout/table.rs
-index 30b96f0..607eb32 100644
+index 9c070a0..475bb4f 100644
 --- a/crates/blitz-dom/src/layout/table.rs
 +++ b/crates/blitz-dom/src/layout/table.rs
-@@ -1,11 +1,12 @@
+@@ -1,12 +1,13 @@
  use blitz_traits::node_id::NodeId;
  use std::{ops::Range, sync::Arc};
 -use style::logical_geometry::WritingMode;
 -use style::properties::ComputedValues;
+-use stylo_taffy::CopyStyleGetters;
  
 +use crate::layout::LayoutPassState;
  use atomic_refcell::AtomicRefCell;
@@ -62,16 +63,18 @@ index 30b96f0..607eb32 100644
 +use style::color::AbsoluteColor;
 +use style::logical_geometry::WritingMode;
 +use style::properties::ComputedValues;
++use stylo_taffy::CopyStyleGetters;
  use style::servo_arc::Arc as ServoArc;
  use style::typed_om::NumericBaseType;
  use style::values::computed::calc::CalcPercentageLeaf;
-@@ -20,12 +21,12 @@ use style::{
+@@ -21,13 +22,13 @@ use style::{
      computed_values::table_layout::T as TableLayout, values::computed::BorderStyle,
  };
  use style_traits::values::specified::AllowedNumericType;
 +use taffy::CoreStyle as _;
  use taffy::{
-     DetailedGridInfo, LayoutPartialTree as _, ResolveOrZero, TrackSizingFunction, style_helpers,
+     CalcHandle, DetailedGridInfo, LayoutPartialTree as _, ResolveOrZero, TrackSizingFunction,
+     style_helpers,
  };
  
  use crate::BaseDocument;
@@ -79,7 +82,7 @@ index 30b96f0..607eb32 100644
  
  use super::damage::{CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC};
  use super::resolve_calc_value;
-@@ -35,108 +36,267 @@ pub struct TableTreeWrapper<'a, 'doc> {
+@@ -37,108 +38,267 @@ pub struct TableTreeWrapper<'a, 'doc> {
      pub(crate) ctx: Arc<TableContext>,
  }
  
@@ -178,7 +181,7 @@ index 30b96f0..607eb32 100644
 +        use style::values::generics::box_::{BaselineShift, BaselineShiftKeyword};
 +        // `vertical-align` is a shorthand: `top`/`bottom` become baseline
 +        // shifts, `middle` an alignment baseline.
-+        match style.clone_baseline_shift() {
++        match style.slow_clone_baseline_shift() {
 +            BaselineShift::Keyword(BaselineShiftKeyword::Top) => return Self::Top,
 +            BaselineShift::Keyword(BaselineShiftKeyword::Bottom) => return Self::Bottom,
 +            BaselineShift::Keyword(BaselineShiftKeyword::Center) => return Self::Middle,
@@ -190,11 +193,7 @@ index 30b96f0..607eb32 100644
          }
      }
 +}
- 
--    /// Advance past occupied columns, returning the column of the next cell
--    fn next_free(&mut self) -> u16 {
--        while self.rowspans.get(self.col as usize).is_some_and(|r| *r > 0) {
--            self.col += 1;
++
 +#[derive(Debug, Clone)]
 +pub struct TableRow {
 +    pub node_id: NodeId,
@@ -247,7 +246,11 @@ index 30b96f0..607eb32 100644
 +    pub fn horizontal(&self, line: usize, column: usize) -> Option<&CollapsedEdge> {
 +        self.horizontal.get(line * self.columns + column)?.as_ref()
 +    }
-+
+ 
+-    /// Advance past occupied columns, returning the column of the next cell
+-    fn next_free(&mut self) -> u16 {
+-        while self.rowspans.get(self.col as usize).is_some_and(|r| *r > 0) {
+-            self.col += 1;
 +    /// The edge on vertical line `line` (0..=columns) beside `row`.
 +    pub fn vertical(&self, row: usize, line: usize) -> Option<&CollapsedEdge> {
 +        self.vertical.get(row * (self.columns + 1) + line)?.as_ref()
@@ -412,7 +415,7 @@ index 30b96f0..607eb32 100644
  /// The writing mode the table's grid runs in (the table's own)
  #[cfg_attr(not(feature = "writing-mode"), allow(unused_variables))]
  fn table_wm(doc: &BaseDocument, table_root_node_id: NodeId) -> WritingMode {
-@@ -159,14 +319,6 @@ fn table_taffy_style(style: &ComputedValues, table_wm: WritingMode) -> taffy::St
+@@ -161,14 +321,6 @@ fn table_taffy_style(style: &ComputedValues, table_wm: WritingMode) -> taffy::St
      stylo_taffy::to_taffy_style_in(style, table_wm)
  }
  
@@ -427,7 +430,7 @@ index 30b96f0..607eb32 100644
  /// Build a `calc(<percent> + <length>)` track sizing function. The calc value is
  /// boxed and stored in `calc_values` so that the raw pointer Taffy holds stays valid.
  fn percent_plus_length(
-@@ -203,12 +355,6 @@ pub(crate) fn build_table_context(
+@@ -207,12 +359,6 @@ pub(crate) fn build_table_context(
      doc: &mut BaseDocument,
      table_root_node_id: NodeId,
  ) -> (TableContext, Vec<NodeId>) {
@@ -440,7 +443,7 @@ index 30b96f0..607eb32 100644
      let wm = table_wm(doc, table_root_node_id);
      let root_node = &mut doc.nodes[table_root_node_id];
  
-@@ -220,16 +366,12 @@ pub(crate) fn build_table_context(
+@@ -224,16 +370,12 @@ pub(crate) fn build_table_context(
  
      let mut style = table_taffy_style(&stylo_styles, wm);
      style.item_is_table = true;
@@ -459,7 +462,7 @@ index 30b96f0..607eb32 100644
      let is_fixed = match stylo_styles.clone_table_layout() {
          TableLayout::Fixed => !style.size.width.is_auto(),
          TableLayout::Auto => false,
-@@ -237,142 +379,93 @@ pub(crate) fn build_table_context(
+@@ -241,142 +383,93 @@ pub(crate) fn build_table_context(
  
      let border_collapse = stylo_styles.clone_border_collapse();
      let border_spacing = stylo_styles.clone_border_spacing().0;
@@ -593,8 +596,7 @@ index 30b96f0..607eb32 100644
 -                percent_plus_length(&mut calc_values, percent, extra)
 -            }
 -        };
-+    column_count = column_count.max(column_sizes.len());
- 
+-
 -        for column in column_sizes.iter_mut() {
 -            if column.max.is_auto() {
 -                *column = remaining_column;
@@ -602,7 +604,8 @@ index 30b96f0..607eb32 100644
 -                *column = percent_track(column.max.into_raw().value(), 0.0);
 -            }
 -        }
--
++    column_count = column_count.max(column_sizes.len());
+ 
 -        // Percentage widths on cells apply to the cell's content box, so the
 -        // cell's horizontal padding and border must be added to the column width.
 -        for (col_idx, percent, extra) in percent_columns {
@@ -665,7 +668,7 @@ index 30b96f0..607eb32 100644
              style.padding = taffy::Rect {
                  left: style_helpers::length(padding.left + spacing_x),
                  right: style_helpers::length(padding.right + spacing_x),
-@@ -384,36 +477,185 @@ pub(crate) fn build_table_context(
+@@ -388,36 +481,185 @@ pub(crate) fn build_table_context(
                  height: style_helpers::length(spacing_y),
              }
          }
@@ -689,7 +692,9 @@ index 30b96f0..607eb32 100644
 +                    &row_borders,
 +                    &groups,
 +                    &table_borders,
-+                );
+                 );
+-                let y = side_width(border.border_top_width.0, border.border_top_style).max(
+-                    side_width(border.border_bottom_width.0, border.border_bottom_style),
 +                // The table box holds the outer half of its edges.
 +                let outer = |edges: &mut dyn Iterator<Item = Option<&CollapsedEdge>>,
 +                             part: fn(&CollapsedEdge) -> f32| {
@@ -700,18 +705,16 @@ index 30b96f0..607eb32 100644
 +                    &mut (0..rows_n).map(|r| borders.vertical(r, 0)),
 +                    CollapsedEdge::before,
                  );
--                let y = side_width(border.border_top_width.0, border.border_top_style).max(
--                    side_width(border.border_bottom_width.0, border.border_bottom_style),
-+                let end_border = outer(
-+                    &mut (0..rows_n).map(|r| borders.vertical(r, cols_n)),
-+                    CollapsedEdge::after,
-                 );
 -                taffy::Size {
 -                    width: style_helpers::length(x),
 -                    height: style_helpers::length(y),
 -                }
 -            })
 -            .unwrap_or(taffy::Size::ZERO.map(style_helpers::length)),
++                let end_border = outer(
++                    &mut (0..rows_n).map(|r| borders.vertical(r, cols_n)),
++                    CollapsedEdge::after,
++                );
 +                let (left, right) = if rtl {
 +                    (end_border, start_border)
 +                } else {
@@ -785,8 +788,8 @@ index 30b96f0..607eb32 100644
 +        if is_fixed {
 +            cell.style.min_size.width = style_helpers::length(0.0);
 +        }
-+    }
-+
+     }
+ 
 +    // Column widths come from the cells' authored widths, measured with the
 +    // borders the cells actually have (resolved half-edges when collapsed).
 +    // Fixed layout takes its columns from the first row alone. Auto layout
@@ -810,7 +813,7 @@ index 30b96f0..607eb32 100644
 +                hint.merge(&share);
 +            }
 +        }
-     }
++    }
 +    // When every column has an authored length in a table of definite width,
 +    // browsers grow those columns in proportion to the authored widths.
 +    let table_width_is_definite = style.size().width.tag() != taffy::CompactLength::AUTO_TAG;
@@ -823,7 +826,7 @@ index 30b96f0..607eb32 100644
 +        .iter()
 +        .map(|hint| hint.track(is_fixed, grow_lengths).into())
 +        .collect();
- 
++
 +    // Explicit columns take precedence over first-row cell widths in fixed layout.
 +    // Percentages exclude inner spacing and include a content-box cell's padding/border.
 +    let mut calc_values = Vec::new();
@@ -872,7 +875,7 @@ index 30b96f0..607eb32 100644
          .collect();
      let root_node = &mut doc.nodes[table_root_node_id];
      root_node.children = children;
-@@ -422,13 +664,16 @@ pub(crate) fn build_table_context(
+@@ -426,13 +668,16 @@ pub(crate) fn build_table_context(
          TableContext {
              style,
              cells,
@@ -892,7 +895,7 @@ index 30b96f0..607eb32 100644
          },
          layout_children,
      )
-@@ -471,7 +716,7 @@ fn collect_columns(
+@@ -475,7 +720,7 @@ fn collect_columns(
                  .and_then(|val| val.parse::<u16>().ok())
                  .map(|v| v.max(1))
                  .unwrap_or(1);
@@ -901,7 +904,7 @@ index 30b96f0..607eb32 100644
                  taffy::CompactLength::LENGTH_TAG => {
                      // A definite `max-width` clamps the column width; a zero width is treated as auto
                      let mut width = style.size.width.value();
-@@ -491,9 +736,9 @@ fn collect_columns(
+@@ -495,9 +740,9 @@ fn collect_columns(
                  _ => style_helpers::auto(),
              };
              // A definite `min-width` on a column acts as a floor on its width
@@ -913,7 +916,7 @@ index 30b96f0..607eb32 100644
                      style_helpers::auto(),
                  ),
                  _ => column,
-@@ -511,250 +756,489 @@ fn collect_columns(
+@@ -515,257 +760,496 @@ fn collect_columns(
  }
  
  #[allow(clippy::too_many_arguments)]
@@ -1039,14 +1042,14 @@ index 30b96f0..607eb32 100644
 +                if let Some(group) = group_of_row[line - 1].filter(|g| usize::from(g.1) == line - 1)
 +                {
 +                    candidates.push(group.2[BOTTOM]);
-+                }
-+            }
+                 }
+             }
 +            if line < rows {
 +                candidates.extend(row_sides[line].map(|row| row[TOP]));
 +                if let Some(group) = group_of_row[line].filter(|g| usize::from(g.0) == line) {
 +                    candidates.push(group.2[TOP]);
-                 }
-             }
++                }
++            }
 +            if line == 0 {
 +                candidates.push(table_borders[TOP]);
 +            }
@@ -1061,7 +1064,7 @@ index 30b96f0..607eb32 100644
 -            cursor.start_row();
 -
 -            let height = node.primary_styles().and_then(|style| {
--                let height = stylo_taffy::convert::dimension(&style.clone_height());
+-                let height = stylo_taffy::convert::dimension(style.get_height());
 -                (height.tag() == taffy::CompactLength::LENGTH_TAG).then(|| height.value())
 -            });
 -            rows.push(TableRow {
@@ -1325,7 +1328,14 @@ index 30b96f0..607eb32 100644
 +            DisplayInside::Flow
 +            | DisplayInside::FlowRoot
 +            | DisplayInside::Flex
-+            | DisplayInside::Grid => {
++            | DisplayInside::Grid
++            | DisplayInside::GridLanes
++            | DisplayInside::Ruby
++            | DisplayInside::RubyBase
++            | DisplayInside::RubyBaseContainer
++            | DisplayInside::RubyText
++            | DisplayInside::RubyTextContainer
++            | DisplayInside::WebkitBox => {
 +                if display.outside() == DisplayOutside::TableCaption {
 +                    node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
                  } else {
@@ -1349,18 +1359,7 @@ index 30b96f0..607eb32 100644
 +            }
 +        }
 +    }
- 
--            // The margin properties do not apply to table-internal elements
--            style.margin = taffy::Rect::ZERO.map(style_helpers::length);
--
--            // Let Taffy auto-place the column. Combined with
--            // `grid_auto_flow: RowDense` set on the table root, each cell
--            // scans from the first track in its row for a free position,
--            // which makes cells automatically skip columns occupied by
--            // rowspan cells from earlier rows.
--            style.grid_column = taffy::Line {
--                start: style_helpers::auto(),
--                end: style_helpers::span(colspan),
++
 +    fn push_cell(&mut self, doc: &mut BaseDocument, node_id: NodeId, use_spans: bool) {
 +        // A table without an explicit row still gets an anonymous first row.
 +        if self.row == 0 {
@@ -1390,7 +1389,18 @@ index 30b96f0..607eb32 100644
 +                CellVerticalAlign::from_style(&stylo_style),
 +            )
 +        };
-+
+ 
+-            // The margin properties do not apply to table-internal elements
+-            style.margin = taffy::Rect::ZERO.map(style_helpers::length);
+-
+-            // Let Taffy auto-place the column. Combined with
+-            // `grid_auto_flow: RowDense` set on the table root, each cell
+-            // scans from the first track in its row for a free position,
+-            // which makes cells automatically skip columns occupied by
+-            // rowspan cells from earlier rows.
+-            style.grid_column = taffy::Line {
+-                start: style_helpers::auto(),
+-                end: style_helpers::span(colspan),
 +        // Skip slots still covered by a rowspan from an earlier row.
 +        let mut column = usize::from(self.col);
 +        while self.occupied.get(column).is_some_and(|&rows| rows > 0) {
@@ -1431,7 +1441,6 @@ index 30b96f0..607eb32 100644
 -            if rowspan == 1 && style.size.height.tag() == taffy::CompactLength::LENGTH_TAG {
 -                if let Some(row) = rows.last_mut() {
 -                    row.is_constrained = true;
--                }
 +        }
 +
 +        // The margin properties do not apply to table-internal elements.
@@ -1448,7 +1457,7 @@ index 30b96f0..607eb32 100644
 +        if rowspan == 1 && style.size.height.tag() == taffy::CompactLength::LENGTH_TAG {
 +            if let Some(row) = self.rows.last_mut() {
 +                row.is_constrained = true;
-             }
++            }
 +        }
 +        let authored_width = style.size.width;
 +        style.size.width = style_helpers::auto();
@@ -1472,14 +1481,7 @@ index 30b96f0..607eb32 100644
 +        self.cell_borders.push(borders);
 +    }
 +}
- 
--            style.size.width = style_helpers::auto();
--            cells.push(TableCell {
--                node_id,
--                row: row.saturating_sub(1),
--                column: col,
--                style,
--            });
++
 +/// What the cells of one column ask for, before it becomes a grid track.
 +#[derive(Debug, Clone, Default)]
 +pub(crate) struct ColumnHint {
@@ -1491,8 +1493,7 @@ index 30b96f0..607eb32 100644
 +    /// A `calc()` width, which only fixed layout resolves.
 +    calc: Option<taffy::Dimension>,
 +}
- 
--            cursor.place(colspan, rowspan);
++
 +impl ColumnHint {
 +    fn from_cell(cell: &TableCell) -> Self {
 +        let style = &cell.style;
@@ -1510,8 +1511,8 @@ index 30b96f0..607eb32 100644
 +                Self {
 +                    length: Some(length),
 +                    ..Self::default()
-+                }
-+            }
+                 }
+             }
 +            taffy::CompactLength::PERCENT_TAG => Self {
 +                percent: Some(width.value()),
 +                percent_extra: if style.box_sizing == taffy::BoxSizing::ContentBox {
@@ -1529,19 +1530,36 @@ index 30b96f0..607eb32 100644
 +                calc: Some(width),
 +                ..Self::default()
 +            },
-         }
++        }
++    }
+ 
+-            style.size.width = style_helpers::auto();
+-            cells.push(TableCell {
+-                node_id,
+-                row: row.saturating_sub(1),
+-                column: col,
+-                style,
+-            });
+-
+-            cursor.place(colspan, rowspan);
+-        }
 -        DisplayInside::Flow
 -        | DisplayInside::FlowRoot
 -        | DisplayInside::Flex
--        | DisplayInside::Grid => {
+-        | DisplayInside::Grid
+-        | DisplayInside::GridLanes
+-        | DisplayInside::Ruby
+-        | DisplayInside::RubyBase
+-        | DisplayInside::RubyBaseContainer
+-        | DisplayInside::RubyText
+-        | DisplayInside::RubyTextContainer
+-        | DisplayInside::WebkitBox => {
 -            node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
 -            // Probably a table caption: ignore
 -            // println!(
 -            //     "Warning: ignoring non-table typed descendent of table ({:?})",
 -            //     display.inside()
 -            // );
-+    }
-+
 +    fn merge(&mut self, other: &Self) {
 +        self.length = max_option(self.length, other.length);
 +        if other.percent.is_some() && other.percent >= self.percent {
@@ -1614,7 +1632,7 @@ index 30b96f0..607eb32 100644
  }
  
  pub struct RangeIter(Range<usize>);
-@@ -817,8 +1301,203 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
+@@ -828,8 +1312,203 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
          inputs: taffy::tree::LayoutInput,
      ) -> taffy::LayoutOutput {
          let cell = &self.ctx.cells[usize::from(node_id)];
@@ -1739,7 +1757,7 @@ index 30b96f0..607eb32 100644
 +        let Some(styles) = node.primary_styles() else {
 +            return false;
 +        };
-+        if styles.clone_overflow_wrap() == OverflowWrap::Normal
++        if styles.slow_clone_overflow_wrap() == OverflowWrap::Normal
 +            || styles.clone_text_wrap_mode() != TextWrapMode::Wrap
 +        {
 +            return false;
@@ -1820,7 +1838,7 @@ index 30b96f0..607eb32 100644
      }
  }
  
-@@ -849,3 +1528,65 @@ impl taffy::LayoutGridContainer for TableTreeWrapper<'_, '_> {
+@@ -860,3 +1539,65 @@ impl taffy::LayoutGridContainer for TableTreeWrapper<'_, '_> {
          *self.ctx.computed_grid_info.borrow_mut() = Some(detailed_grid_info);
      }
  }
@@ -1887,26 +1905,18 @@ index 30b96f0..607eb32 100644
 +    }
 +}
 diff --git a/crates/blitz-dom/src/lib.rs b/crates/blitz-dom/src/lib.rs
-index 792aaf1..e3fc3f0 100644
+index ca1ee26..97b9f02 100644
 --- a/crates/blitz-dom/src/lib.rs
 +++ b/crates/blitz-dom/src/lib.rs
-@@ -52,6 +52,7 @@ mod iframe;
- /// Integration of taffy and the DOM.
- mod layout;
- mod mutator;
-+mod presentational_hints;
- mod query_selector;
- mod resolve;
- /// Computation of resolved CSS property values (`getComputedStyle()`)
-@@ -86,6 +87,7 @@ mod accessibility;
+@@ -86,6 +86,7 @@ mod accessibility;
+ pub use crate::layout::LayoutPassState;
  pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
  pub use crate::layout::replaced::IntrinsicSizes;
- pub use crate::layout::text_transform::{full_size_kana, full_width};
 +pub use crate::layout::table::{CollapsedBorders, CollapsedEdge};
  #[cfg(feature = "custom-widget")]
  pub use crate::node::Widget;
- 
-@@ -156,3 +158,6 @@ pub fn build_single_font_ctx(font_data: &[u8]) -> FontContext {
+ pub use parley_web::{full_size_kana, full_width};
+@@ -158,3 +159,6 @@ pub fn build_single_font_ctx(font_data: &[u8]) -> FontContext {
      }
      ctx
  }
@@ -1914,10 +1924,10 @@ index 792aaf1..e3fc3f0 100644
 +// Host integrations use computed visibility when projecting native semantics.
 +pub use style::computed_values::visibility::T as Visibility;
 diff --git a/crates/blitz-dom/src/node/element.rs b/crates/blitz-dom/src/node/element.rs
-index 313a073..787b7ab 100644
+index 4a21bcd..3bacdb2 100644
 --- a/crates/blitz-dom/src/node/element.rs
 +++ b/crates/blitz-dom/src/node/element.rs
-@@ -124,6 +124,8 @@ pub struct ElementData {
+@@ -143,6 +143,8 @@ pub struct ElementData {
  /// nodes on text-heavy pages never allocate one.
  #[derive(Debug, Clone)]
  pub struct LayoutData {
@@ -1926,7 +1936,7 @@ index 313a073..787b7ab 100644
      pub cache: Cache,
      pub unrounded_layout: Layout,
      pub final_layout: Layout,
-@@ -138,6 +140,7 @@ pub struct LayoutData {
+@@ -157,6 +159,7 @@ pub struct LayoutData {
  impl LayoutData {
      pub const fn new() -> Self {
          Self {
@@ -1934,16 +1944,16 @@ index 313a073..787b7ab 100644
              cache: Cache::new(),
              unrounded_layout: Layout::new(),
              final_layout: Layout::new(),
-@@ -214,6 +217,8 @@ pub struct DocumentData {
+@@ -233,6 +236,8 @@ pub struct DocumentData {
      /// Layout output state (`None` until layout first writes to this node).
      pub layout_data: Option<Box<LayoutData>>,
      pub transform: Option<Box<Affine>>,
 +    /// Interned presentational-hint blocks shared by this document's elements.
-+    pub(crate) presentational_hints: crate::presentational_hints::PresentationalHintCache,
++    pub(crate) presentational_hints: crate::stylo::PresentationalHintCache,
  }
  
  // Hand-written like `ElementData`'s, because `ElementSelectorFlags` does not
-@@ -249,6 +254,7 @@ impl DocumentData {
+@@ -268,6 +273,7 @@ impl DocumentData {
              display_constructed_as: StyloDisplay::Block,
              layout_data: None,
              transform: None,
@@ -1951,7 +1961,7 @@ index 313a073..787b7ab 100644
          }
      }
  }
-@@ -833,6 +839,9 @@ impl ElementData {
+@@ -904,6 +910,9 @@ impl ElementData {
  
  #[derive(Debug, Clone, PartialEq)]
  pub struct RasterImageData {
@@ -1961,7 +1971,7 @@ index 313a073..787b7ab 100644
      /// The width of the image
      pub width: u32,
      /// The height of the image
-@@ -843,6 +852,8 @@ pub struct RasterImageData {
+@@ -914,6 +923,8 @@ pub struct RasterImageData {
  impl RasterImageData {
      pub fn new(width: u32, height: u32, data: Arc<Vec<u8>>) -> Self {
          Self {
@@ -1971,10 +1981,10 @@ index 313a073..787b7ab 100644
              height,
              data: Blob::new(data),
 diff --git a/crates/blitz-dom/src/node/node.rs b/crates/blitz-dom/src/node/node.rs
-index 66190f4..dea0f6e 100644
+index 476be73..d9c8e37 100644
 --- a/crates/blitz-dom/src/node/node.rs
 +++ b/crates/blitz-dom/src/node/node.rs
-@@ -1115,10 +1115,13 @@ impl Node {
+@@ -1241,10 +1241,13 @@ impl Node {
      /// styling, and the only unstyled nodes (text, comments, descendants of
      /// `display: none`) are never queried by Taffy.
      pub fn layout_style(&self) -> stylo_taffy::TaffyStyloStyle<ComputedStyleRef<'_>> {
@@ -1992,7 +2002,7 @@ index 66190f4..dea0f6e 100644
  
          let mut flags = stylo_taffy::StyleFlags::empty();
          if let Some(el) = self.data.downcast_element() {
-@@ -1363,6 +1366,26 @@ impl Node {
+@@ -1498,6 +1501,26 @@ impl Node {
      ///
      /// TODO: z-index
      /// (If multiple children are positioned at the position then a random one will be recursed into)
@@ -2007,7 +2017,7 @@ index 66190f4..dea0f6e 100644
 +            return false;
 +        }
 +        let display = styles.clone_display();
-+        let containment = styles.get_box().clone_contain().contains(Contain::PAINT)
++        let containment = styles.get_box().slow_clone_contain().contains(Contain::PAINT)
 +            && !display.is_inline_flow()
 +            && !(display.outside() == DisplayOutside::InternalTable
 +                && display.inside() != DisplayInside::TableCell);
@@ -2019,7 +2029,7 @@ index 66190f4..dea0f6e 100644
      pub fn hit(&self, x: f32, y: f32, scale: f64) -> Option<HitResult> {
          self.hit_inner(x, y, scale, &mut None)
      }
-@@ -1406,7 +1429,18 @@ impl Node {
+@@ -1541,7 +1564,18 @@ impl Node {
              y = (p.y / scale) as f32;
          }
  
@@ -2035,9 +2045,9 @@ index 66190f4..dea0f6e 100644
 +        {
 +            return None;
 +        }
-         let matches_self = !(x < 0.0
+         let matches_self = !(x < self.scroll_offset().x as f32
              || x > size.width + self.scroll_offset().x as f32
-             || y < 0.0
+             || y < self.scroll_offset().y as f32
 diff --git a/crates/blitz-dom/src/node/stylo_data.rs b/crates/blitz-dom/src/node/stylo_data.rs
 index 7323ebf..3d0cc7a 100644
 --- a/crates/blitz-dom/src/node/stylo_data.rs
@@ -2072,47 +2082,76 @@ index 7323ebf..3d0cc7a 100644
 +        }
      }
  }
-diff --git a/crates/blitz-dom/src/presentational_hints.rs b/crates/blitz-dom/src/presentational_hints.rs
-new file mode 100644
-index 0000000..e2cc2ec
---- /dev/null
-+++ b/crates/blitz-dom/src/presentational_hints.rs
-@@ -0,0 +1,654 @@
-+//! Legacy HTML presentational attributes, mapped to CSS as the HTML rendering
-+//! section describes.
-+//!
-+//! Every hint for an element is serialized as one small, canonical CSS
-+//! declaration list and parsed once per document. Stylo compares hint blocks
-+//! by pointer when deciding whether siblings may share a computed style, so
-+//! handing out the same block for the same attributes keeps style sharing
-+//! effective for large legacy tables, where nearly every cell carries
-+//! `align`, `valign`, `width` or `bgcolor`.
-+//!
-+//! Attribute values are untrusted. Each value is parsed into a number, color
-+//! or keyword before it is written to the declaration list; raw attribute text
-+//! is never copied into CSS, except font family names, which are serialized as
-+//! escaped CSS strings.
-+
+diff --git a/crates/blitz-dom/src/stylo/mod.rs b/crates/blitz-dom/src/stylo/mod.rs
+index a5b96c0..33ce16d 100644
+--- a/crates/blitz-dom/src/stylo/mod.rs
++++ b/crates/blitz-dom/src/stylo/mod.rs
+@@ -13,7 +13,7 @@ mod user_agent;
+ pub(crate) use device::{DeviceChanges, make_device, make_media_data};
+ pub(crate) use dom::BlitzNode;
+ pub(crate) use prefs::init_stylo_prefs;
+-pub(crate) use presentational_hints::PresentationalHints;
++pub(crate) use presentational_hints::{PresentationalHintCache, PresentationalHints};
+ pub use user_agent::UserAgentStylesheet;
+ 
+ use crate::BaseDocument;
+diff --git a/crates/blitz-dom/src/stylo/presentational_hints.rs b/crates/blitz-dom/src/stylo/presentational_hints.rs
+index 62fb21e..ce298ca 100644
+--- a/crates/blitz-dom/src/stylo/presentational_hints.rs
++++ b/crates/blitz-dom/src/stylo/presentational_hints.rs
+@@ -2,23 +2,28 @@
+ //! `width` or `cellpadding` map to.
+ //! <https://html.spec.whatwg.org/multipage/rendering.html#presentational-hints>
+ 
 +use std::collections::HashMap;
-+use std::fmt::Write as _;
-+use std::sync::{LazyLock, Mutex};
++use std::sync::{LazyLock, Mutex, PoisonError};
 +
-+use markup5ever::{local_name, ns};
-+use selectors::sink::Push;
-+use style::applicable_declarations::ApplicableDeclarationBlock;
+ use markup5ever::{local_name, ns};
+ use selectors::sink::Push;
+ use style::Atom;
+ use style::applicable_declarations::ApplicableDeclarationBlock;
+-use style::color::AbsoluteColor;
+-use style::properties::{Importance, PropertyDeclaration, PropertyDeclarationBlock};
 +use style::context::QuirksMode;
-+use style::properties::{PropertyDeclarationBlock, parse_style_attribute};
-+use style::rule_tree::{CascadeLevel, CascadeOrigin};
-+use style::servo_arc::Arc as ServoArc;
-+use style::shared_lock::Locked;
-+use style::stylesheets::layer_rule::LayerOrder;
++use style::properties::{
++    Importance, PropertyDeclaration, PropertyDeclarationBlock, parse_style_attribute,
++};
+ use style::rule_tree::{CascadeLevel, CascadeOrigin, StyleSourceBorrow};
+ use style::servo_arc::Arc as ServoArc;
+ use style::shared_lock::Locked;
+ use style::stylesheets::layer_rule::LayerOrder;
+-use style::values::computed::text::TextAlign as StyloTextAlign;
 +use style::stylesheets::{CssRuleType, UrlExtraData};
-+
+ use style::values::generics::{NonNegative, length::Size};
+ use style::values::specified::{
+-    BorderSideWidth, LengthPercentage, Margin, NoCalcLength, NoCalcPercentage, XLang,
++    BorderSideWidth, Color, LengthPercentage, Margin, NoCalcLength, NoCalcPercentage, XLang,
+ };
+ 
+-use crate::node::{ElementData, Node};
 +use crate::node::{ElementData, Node, NodeData};
+ 
+ /// Whether the local name `$tag` is one of the listed names.
+ macro_rules! matches_tag {
+@@ -50,10 +55,143 @@ fn parse_pixels(value: &str) -> Option<u32> {
+     style::servo::attr::parse_unsigned_integer(value.chars()).ok()
+ }
+ 
++// Hints never contain URLs, so author-style parsing resolves against an inert base.
++static HINT_URL_DATA: LazyLock<UrlExtraData> = LazyLock::new(|| {
++    UrlExtraData(ServoArc::new(
++        url::Url::parse("about:blank").expect("static URL is valid"),
++    ))
++});
 +
 +type HintBlock = ServoArc<Locked<PropertyDeclarationBlock>>;
 +
 +/// Hint blocks for one document, keyed by their canonical CSS text.
++///
++/// Stylo compares hint blocks by pointer when deciding whether siblings may share a computed
++/// style. Handing out the same block for the same declarations keeps style sharing effective
++/// for large legacy tables, where nearly every cell carries `align`, `valign`, `width` or
++/// `bgcolor`.
 +#[derive(Default)]
 +pub struct PresentationalHintCache(Mutex<HashMap<Box<str>, HintBlock>>);
 +
@@ -2125,315 +2164,55 @@ index 0000000..e2cc2ec
 +    }
 +}
 +
-+// Hints never contain URLs, so they resolve against an inert base.
-+static HINT_URL_DATA: LazyLock<UrlExtraData> = LazyLock::new(|| {
-+    UrlExtraData(ServoArc::new(
-+        url::Url::parse("about:blank").expect("static URL is valid"),
-+    ))
-+});
-+
-+pub(crate) fn synthesize<V>(node: &Node, hints: &mut V)
-+where
-+    V: Push<ApplicableDeclarationBlock>,
-+{
-+    let Some(elem) = node.data.downcast_element() else {
-+        return;
-+    };
-+    let accepts_lang = elem.name.ns == ns!(html) || elem.name.ns == ns!(svg);
-+    let mut lang = None;
-+    for attr in elem.attrs() {
-+        if attr.name.local == local_name!("lang") {
-+            if attr.name.ns == ns!(xml) {
-+                lang = Some(attr.value.as_str());
-+            } else if attr.name.ns == ns!() && accepts_lang {
-+                lang = lang.or(Some(attr.value.as_str()));
-+            }
-+        }
++/// The shared block for `block`'s declarations.
++fn interned(node: &Node, block: PropertyDeclarationBlock) -> HintBlock {
++    let wrap = |block| ServoArc::new(node.guard().wrap(block));
++    let mut key = String::new();
++    let mut document = node;
++    while let Some(parent) = document.parent {
++        document = document.with(parent);
 +    }
-+    if let Some(lang) = lang {
-+        use style::properties::{Importance, PropertyDeclaration};
-+        use style::values::specified::XLang;
-+        let block = ServoArc::new(node.guard().wrap(PropertyDeclarationBlock::with_one(
-+            PropertyDeclaration::XLang(XLang(style::Atom::from(lang))),
-+            Importance::Normal,
-+        )));
-+        hints.push(ApplicableDeclarationBlock::from_declarations(
-+            block,
-+            CascadeLevel::new(CascadeOrigin::PresHints),
-+            LayerOrder::root(),
-+        ));
-+    }
-+    // Cells also inherit hints from their table's attributes.
-+    let is_cell = elem.name.local == local_name!("td") || elem.name.local == local_name!("th");
-+    if elem.attrs().is_empty() && !is_cell {
-+        return;
-+    }
-+
-+    let mut css = String::new();
-+    collect(node, elem, &mut css);
-+    if css.is_empty() {
-+        return;
-+    }
-+
-+    let block = cached_block(node, css);
-+    hints.push(ApplicableDeclarationBlock::from_declarations(
-+        block,
-+        CascadeLevel::new(CascadeOrigin::PresHints),
-+        LayerOrder::root(),
-+    ));
-+}
-+
-+fn cached_block(node: &Node, css: String) -> HintBlock {
-+    let parse = |css: &str| {
-+        ServoArc::new(node.guard().wrap(parse_style_attribute(
-+            css,
-+            &HINT_URL_DATA,
-+            None,
-+            QuirksMode::NoQuirks,
-+            CssRuleType::Style,
-+        )))
-+    };
-+
-+    let mut doc = node;
-+    while let Some(parent) = doc.parent {
-+        doc = doc.with(parent);
-+    }
-+    let NodeData::Document(data) = &doc.data else {
++    let NodeData::Document(data) = &document.data else {
 +        // Detached subtrees are styled rarely; they just skip the cache.
-+        return parse(&css);
++        return wrap(block);
 +    };
-+
++    if block.to_css(&mut key).is_err() || key.is_empty() {
++        return wrap(block);
++    }
 +    let mut cache = data
 +        .presentational_hints
 +        .0
 +        .lock()
-+        .unwrap_or_else(std::sync::PoisonError::into_inner);
-+    if let Some(block) = cache.get(css.as_str()) {
-+        return block.clone();
++        .unwrap_or_else(PoisonError::into_inner);
++    if let Some(shared) = cache.get(key.as_str()) {
++        return shared.clone();
 +    }
-+    let block = parse(&css);
-+    cache.insert(css.into_boxed_str(), block.clone());
-+    block
++    let shared = wrap(block);
++    cache.insert(key.into_boxed_str(), shared.clone());
++    shared
 +}
 +
-+fn attr<'a>(elem: &'a ElementData, name: &str) -> Option<&'a str> {
-+    elem.attrs()
-+        .iter()
-+        .find(|attr| &*attr.name.local == name)
-+        .map(|attr| attr.value.as_str())
++/// The largest pixel count a legacy attribute may ask for.
++const MAX_PIXELS: u32 = 100_000;
++
++/// The table `border` attribute: a parse error means 1px.
++fn table_border_width(value: &str) -> u32 {
++    parse_pixels(value).unwrap_or(1).min(MAX_PIXELS)
 +}
 +
-+/// The `<table>` that owns a cell or row, following the table model's
-+/// parent links (`td` → `tr` → optional row group → `table`).
-+fn owning_table(node: &Node) -> Option<&Node> {
-+    let mut current = node;
-+    for _ in 0..3 {
-+        current = current.with(current.parent?);
-+        let name = &current.element_data()?.name.local;
-+        if *name == local_name!("table") {
-+            return Some(current);
-+        }
-+        if *name != local_name!("tr")
-+            && *name != local_name!("tbody")
-+            && *name != local_name!("thead")
-+            && *name != local_name!("tfoot")
-+        {
-+            return None;
-+        }
-+    }
-+    None
-+}
-+
-+fn collect(node: &Node, elem: &ElementData, css: &mut String) {
-+    let tag = &elem.name.local;
-+    let is_cell = *tag == local_name!("td") || *tag == local_name!("th");
-+
-+    // `<input type=image>` is the only input type that is replaced content,
-+    // and the only one that takes the embedded-content attributes.
-+    let is_image_input = *tag == local_name!("input")
-+        && attr(elem, "type").is_some_and(|value| value.eq_ignore_ascii_case("image"));
-+    let is_embedded = *tag == local_name!("iframe")
-+        || *tag == local_name!("embed")
-+        || *tag == local_name!("video")
-+        || *tag == local_name!("object")
-+        || *tag == local_name!("img")
-+        || *tag == local_name!("marquee")
-+        || is_image_input;
-+
-+    // Inherited table attributes come first so the cell's own attributes,
-+    // such as `bgcolor`, win where they overlap.
-+    if is_cell {
-+        if let Some(table) = owning_table(node).and_then(|table| table.element_data()) {
-+            if let Some(padding) = attr(table, "cellpadding").and_then(parse_non_negative_integer) {
-+                let _ = write!(css, "padding:{padding}px;");
-+            }
-+            if table_border_width(table).is_some_and(|width| width > 0)
-+                && attr(table, "rules").is_none()
-+                && attr(table, "frame").is_none()
-+            {
-+                css.push_str("border:1px inset gray;");
-+            }
-+        }
-+    }
-+
-+    for attr in elem.attrs() {
-+        let name = &*attr.name.local;
-+        let value = attr.value.as_str();
-+
-+        match name {
-+            "align" => align_hint(tag, is_embedded, value, css),
-+            "valign"
-+                if is_cell
-+                    || *tag == local_name!("tr")
-+                    || *tag == local_name!("tbody")
-+                    || *tag == local_name!("thead")
-+                    || *tag == local_name!("tfoot")
-+                    || *tag == local_name!("col")
-+                    || *tag == local_name!("colgroup") =>
-+            {
-+                let keyword = match value.trim().to_ascii_lowercase().as_str() {
-+                    "top" => "top",
-+                    "middle" | "center" => "middle",
-+                    "bottom" => "bottom",
-+                    "baseline" => "baseline",
-+                    _ => continue,
-+                };
-+                let _ = write!(css, "vertical-align:{keyword};");
-+            }
-+            "width" | "height" => {
-+                let is_width = name == "width";
-+                // https://html.spec.whatwg.org/multipage/rendering.html#dimRendering
-+                let maps_to_dimension = is_embedded
-+                    || is_cell
-+                    || *tag == local_name!("table")
-+                    || *tag == local_name!("tr")
-+                    || if is_width {
-+                        *tag == local_name!("col")
-+                            || *tag == local_name!("colgroup")
-+                            || *tag == local_name!("hr")
-+                    } else {
-+                        *tag == local_name!("thead")
-+                            || *tag == local_name!("tbody")
-+                            || *tag == local_name!("tfoot")
-+                    };
-+                if maps_to_dimension {
-+                    // `table width` and `td`/`th` in both axes use the
-+                    // "(ignoring zero)" variant, where zero is dropped.
-+                    let ignoring_zero = is_cell || (is_width && *tag == local_name!("table"));
-+                    if let Some(size) = parse_dimension(value, ignoring_zero) {
-+                        let _ = write!(css, "{name}:{size};");
-+                    }
-+                } else if *tag == local_name!("svg") {
-+                    // SVG presentation attributes take any CSS length.
-+                    if let Some(size) = parse_svg_size(value) {
-+                        let _ = write!(css, "{name}:{size};");
-+                    }
-+                }
-+            }
-+            // hspace/vspace apply to a smaller set than width/height: not
-+            // `iframe` or `video`.
-+            "hspace" | "vspace"
-+                if is_embedded && *tag != local_name!("iframe") && *tag != local_name!("video") =>
-+            {
-+                if let Some(size) = parse_dimension(value, false) {
-+                    let (a, b) = if name == "hspace" {
-+                        ("left", "right")
-+                    } else {
-+                        ("top", "bottom")
-+                    };
-+                    let _ = write!(css, "margin-{a}:{size};margin-{b}:{size};");
-+                }
-+            }
-+            "border" => {
-+                if *tag == local_name!("table") {
-+                    if let Some(width) = table_border_width(elem) {
-+                        let _ = write!(css, "border-width:{width}px;");
-+                        if width > 0 {
-+                            css.push_str("border-style:outset;border-color:gray;");
-+                        }
-+                    }
-+                } else if *tag == local_name!("img")
-+                    || *tag == local_name!("object")
-+                    || is_image_input
-+                {
-+                    // Width alone would compute back to zero against the
-+                    // default border-style of `none`.
-+                    if let Some(width) = parse_non_negative_integer(value) {
-+                        let _ = write!(css, "border:{width}px solid;");
-+                    }
-+                }
-+            }
-+            "cellspacing" if *tag == local_name!("table") => {
-+                if let Some(spacing) = parse_non_negative_integer(value) {
-+                    let _ = write!(css, "border-spacing:{spacing}px;");
-+                }
-+            }
-+            "bordercolor" if *tag == local_name!("table") => {
-+                if let Some(color) = parse_legacy_color(value) {
-+                    let _ = write!(css, "border-color:{color};");
-+                }
-+            }
-+            "nowrap" if is_cell => css.push_str("white-space:nowrap;"),
-+            "bgcolor" => {
-+                if let Some(color) = parse_legacy_color(value) {
-+                    let _ = write!(css, "background-color:{color};");
-+                }
-+            }
-+            "text" if *tag == local_name!("body") => {
-+                if let Some(color) = parse_legacy_color(value) {
-+                    let _ = write!(css, "color:{color};");
-+                }
-+            }
-+            "color" if *tag == local_name!("font") => {
-+                if let Some(color) = parse_legacy_color(value) {
-+                    let _ = write!(css, "color:{color};");
-+                }
-+            }
-+            "face" if *tag == local_name!("font") => {
-+                if let Some(families) = font_family_list(value) {
-+                    let _ = write!(css, "font-family:{families};");
-+                }
-+            }
-+            "size" if *tag == local_name!("font") => {
-+                if let Some(size) = legacy_font_size(value) {
-+                    let _ = write!(css, "font-size:{size};");
-+                }
-+            }
-+            "hidden" => css.push_str("display:none;"),
-+            // `body` margin attributes, as pixel lengths. There is
-+            // deliberately no `rightmargin` or `bottommargin`.
-+            "marginwidth" | "marginheight" | "leftmargin" | "topmargin"
-+                if *tag == local_name!("body") =>
-+            {
-+                if let Some(px) = parse_non_negative_integer(value) {
-+                    let sides: &[&str] = match name {
-+                        "marginwidth" => &["left", "right"],
-+                        "marginheight" => &["top", "bottom"],
-+                        "leftmargin" => &["left"],
-+                        _ => &["top"],
-+                    };
-+                    for side in sides {
-+                        let _ = write!(css, "margin-{side}:{px}px;");
-+                    }
-+                }
-+            }
-+            _ => {}
-+        }
-+    }
-+}
-+
-+fn align_hint(tag: &markup5ever::LocalName, is_embedded: bool, value: &str, css: &mut String) {
++/// The declarations an `align` attribute maps to on `tag`.
++fn align_css(tag: &markup5ever::LocalName, is_embedded: bool, value: &str) -> &'static str {
 +    let value = value.trim().to_ascii_lowercase();
 +    if *tag == local_name!("table") {
 +        // A table aligns itself, not its contents.
-+        css.push_str(match value.as_str() {
++        match value.as_str() {
 +            "left" => "float:left;",
 +            "right" => "float:right;",
 +            "center" | "middle" => "margin-left:auto;margin-right:auto;",
 +            _ => "",
-+        });
++        }
 +    } else if is_embedded {
-+        css.push_str(match value.as_str() {
++        match value.as_str() {
 +            "left" => "float:left;",
 +            "right" => "float:right;",
 +            "top" => "vertical-align:top;",
@@ -2442,669 +2221,317 @@ index 0000000..e2cc2ec
 +            "texttop" => "vertical-align:text-top;",
 +            "absbottom" => "vertical-align:bottom;",
 +            _ => "",
-+        });
++        }
 +    } else if *tag == local_name!("hr") {
-+        css.push_str(match value.as_str() {
++        match value.as_str() {
 +            "left" => "margin-left:0;margin-right:auto;",
 +            "right" => "margin-left:auto;margin-right:0;",
 +            "center" => "margin-left:auto;margin-right:auto;",
 +            _ => "",
-+        });
-+    } else if *tag == local_name!("div")
-+        || *tag == local_name!("caption")
-+        || *tag == local_name!("thead")
-+        || *tag == local_name!("tbody")
-+        || *tag == local_name!("tfoot")
-+        || *tag == local_name!("tr")
-+        || *tag == local_name!("td")
-+        || *tag == local_name!("th")
-+    {
++        }
++    } else if matches_tag!(
++        tag,
++        "div" | "caption" | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th"
++    ) {
 +        // These also align block-level descendants, which is what the
 +        // `-moz-` keywords add over their plain counterparts.
-+        css.push_str(match value.as_str() {
++        match value.as_str() {
 +            "left" => "text-align:-moz-left;",
 +            "right" => "text-align:-moz-right;",
 +            "center" | "middle" => "text-align:-moz-center;",
 +            "justify" => "text-align:justify;",
 +            _ => "",
-+        });
-+    } else if *tag == local_name!("p")
-+        || *tag == local_name!("h1")
-+        || *tag == local_name!("h2")
-+        || *tag == local_name!("h3")
-+        || *tag == local_name!("h4")
-+        || *tag == local_name!("h5")
-+        || *tag == local_name!("h6")
-+        || *tag == local_name!("legend")
-+    {
-+        css.push_str(match value.as_str() {
++        }
++    } else if matches_tag!(tag, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "legend") {
++        match value.as_str() {
 +            "left" => "text-align:left;",
 +            "right" => "text-align:right;",
 +            "center" | "middle" => "text-align:center;",
 +            "justify" => "text-align:justify;",
 +            _ => "",
-+        });
-+    }
-+}
-+
-+/// The table `border` attribute: a missing value or a parse error means 1px.
-+fn table_border_width(table: &ElementData) -> Option<u32> {
-+    attr(table, "border").map(|value| parse_non_negative_integer(value).unwrap_or(1))
-+}
-+
-+/// https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-non-negative-integers
-+fn parse_non_negative_integer(value: &str) -> Option<u32> {
-+    let value = value.trim_start_matches(|c: char| c.is_ascii_whitespace());
-+    let value = value.strip_prefix('+').unwrap_or(value);
-+    let digits = value.len() - value.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-+    if digits == 0 {
-+        return None;
-+    }
-+    // Saturate absurd values instead of rejecting them, as browsers clamp.
-+    Some(value[..digits].parse().unwrap_or(u32::MAX).min(100_000))
-+}
-+
-+/// https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-dimension-values
-+fn parse_dimension(value: &str, ignoring_zero: bool) -> Option<String> {
-+    use style::servo::attr::{LengthOrPercentageOrAuto, parse_length, parse_nonzero_length};
-+    let parsed = if ignoring_zero {
-+        parse_nonzero_length(value)
++        }
 +    } else {
-+        parse_length(value)
-+    };
-+    match parsed {
-+        LengthOrPercentageOrAuto::Length(length) => Some(format!("{}px", length.to_f32_px())),
-+        LengthOrPercentageOrAuto::Percentage(fraction) => Some(format!("{}%", fraction * 100.0)),
-+        LengthOrPercentageOrAuto::Auto => None,
++        ""
 +    }
 +}
 +
-+/// An SVG `width`/`height`: any non-negative CSS length or percentage, where
-+/// a unitless number means user units (CSS px).
-+fn parse_svg_size(value: &str) -> Option<String> {
-+    let value = value.trim();
-+    if let Some(number) = value.strip_suffix('%') {
-+        let number: f32 = number.trim().parse().ok()?;
-+        return (number >= 0.0 && number.is_finite()).then(|| format!("{number}%"));
-+    }
-+    // The unit is the trailing run of ASCII letters, which never eats into a
-+    // scientific exponent such as `1e3`.
-+    let number_len = value
-+        .trim_end_matches(|c: char| c.is_ascii_alphabetic())
-+        .len();
-+    let (number, unit) = value.split_at(number_len);
-+    let number: f32 = number.trim().parse().ok()?;
-+    if number < 0.0 || !number.is_finite() {
-+        return None;
-+    }
-+    if unit.is_empty() {
-+        return Some(format!("{number}px"));
-+    }
-+    const UNITS: &[&str] = &[
-+        "px", "em", "ex", "ch", "rem", "vw", "vh", "vmin", "vmax", "cm", "mm", "q", "in", "pt",
-+        "pc",
-+    ];
-+    let unit = unit.to_ascii_lowercase();
-+    UNITS
-+        .contains(&unit.as_str())
-+        .then(|| format!("{number}{unit}"))
-+}
-+
-+/// https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-a-legacy-colour-value
-+///
-+/// Email commonly relies on the legacy forms: named colors, hex without `#`
-+/// and malformed values such as `#fffff`, which browsers still accept.
-+fn parse_legacy_color(value: &str) -> Option<String> {
-+    let value = value.trim_matches(|c: char| c.is_ascii_whitespace());
-+    if value.is_empty() || value.eq_ignore_ascii_case("transparent") {
-+        return None;
-+    }
-+    if let Ok((r, g, b)) = cssparser::color::parse_named_color(&value.to_ascii_lowercase()) {
-+        return Some(format!("#{r:02x}{g:02x}{b:02x}"));
-+    }
-+    let bytes = value.as_bytes();
-+    if bytes.len() == 4 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit) {
-+        let expand = |c: u8| (c as char).to_digit(16).unwrap() * 17;
-+        return Some(format!(
-+            "#{:02x}{:02x}{:02x}",
-+            expand(bytes[1]),
-+            expand(bytes[2]),
-+            expand(bytes[3])
-+        ));
-+    }
-+
-+    let mut digits: Vec<u8> = Vec::with_capacity(value.len().min(128));
-+    for c in value.chars() {
-+        if c as u32 > 0xFFFF {
-+            digits.extend_from_slice(b"00");
-+        } else if c.is_ascii_hexdigit() {
-+            digits.push(c as u8);
-+        } else {
-+            digits.push(b'0');
-+        }
-+    }
-+    digits.truncate(128);
-+    if value.starts_with('#') {
-+        digits.remove(0);
-+    }
-+    while digits.is_empty() || digits.len() % 3 != 0 {
-+        digits.push(b'0');
-+    }
-+    let mut length = digits.len() / 3;
-+    let mut parts: Vec<&[u8]> = digits.chunks(length).collect();
-+    if length > 8 {
-+        for part in &mut parts {
-+            *part = &part[length - 8..];
-+        }
-+        length = 8;
-+    }
-+    while length > 2 && parts.iter().all(|part| part[0] == b'0') {
-+        for part in &mut parts {
-+            *part = &part[1..];
-+        }
-+        length -= 1;
-+    }
-+    let component = |part: &[u8]| {
-+        let part = &part[..part.len().min(2)];
-+        u8::from_str_radix(std::str::from_utf8(part).ok()?, 16).ok()
-+    };
-+    Some(format!(
-+        "#{:02x}{:02x}{:02x}",
-+        component(parts[0])?,
-+        component(parts[1])?,
-+        component(parts[2])?
-+    ))
-+}
-+
-+/// The `<font face>` list as CSS. Generic families stay keywords; every other
-+/// name is serialized as an escaped string.
-+fn font_family_list(value: &str) -> Option<String> {
-+    const GENERICS: &[&str] = &[
-+        "serif",
-+        "sans-serif",
-+        "monospace",
-+        "cursive",
-+        "fantasy",
-+        "system-ui",
-+    ];
-+    let mut out = String::new();
-+    for family in value.split(',') {
-+        let family = family.trim().trim_matches(|c| c == '"' || c == '\'').trim();
-+        if family.is_empty() || family.chars().any(char::is_control) {
-+            continue;
-+        }
-+        if !out.is_empty() {
-+            out.push(',');
-+        }
-+        let lower = family.to_ascii_lowercase();
-+        if GENERICS.contains(&lower.as_str()) {
-+            out.push_str(&lower);
-+        } else {
-+            out.push('"');
-+            for c in family.chars() {
-+                if c == '"' || c == '\\' {
-+                    out.push('\\');
-+                }
-+                out.push(c);
-+            }
-+            out.push('"');
-+        }
-+    }
-+    (!out.is_empty()).then_some(out)
-+}
-+
-+/// https://html.spec.whatwg.org/multipage/rendering.html#rules-for-parsing-a-legacy-font-size
-+fn legacy_font_size(value: &str) -> Option<&'static str> {
-+    let value = value.trim_start_matches(|c: char| c.is_ascii_whitespace());
-+    let (sign, digits) = match value.as_bytes().first()? {
-+        b'+' => (1, &value[1..]),
-+        b'-' => (-1, &value[1..]),
-+        _ => (0, value),
-+    };
-+    let len = digits.len()
-+        - digits
-+            .trim_start_matches(|c: char| c.is_ascii_digit())
-+            .len();
-+    if len == 0 {
-+        return None;
-+    }
-+    let number: i64 = digits[..len].parse().unwrap_or(i64::MAX).min(7);
-+    let size = match sign {
-+        1 => 3 + number,
-+        -1 => 3 - number,
-+        _ => number,
-+    }
-+    .clamp(1, 7);
-+    Some(match size {
-+        1 => "x-small",
-+        2 => "small",
-+        3 => "medium",
-+        4 => "large",
-+        5 => "x-large",
-+        6 => "xx-large",
-+        _ => "xxx-large",
-+    })
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn legacy_colors_follow_the_html_algorithm() {
-+        assert_eq!(parse_legacy_color("#FFF").as_deref(), Some("#ffffff"));
-+        assert_eq!(parse_legacy_color("ff0000").as_deref(), Some("#ff0000"));
-+        assert_eq!(parse_legacy_color(" Red ").as_deref(), Some("#ff0000"));
-+        assert_eq!(parse_legacy_color("#fffff").as_deref(), Some("#fffff0"));
-+        assert_eq!(
-+            parse_legacy_color("chucknorris").as_deref(),
-+            Some("#c00000")
-+        );
-+        assert_eq!(parse_legacy_color("transparent"), None);
-+        assert_eq!(parse_legacy_color(""), None);
-+    }
-+
-+    #[test]
-+    fn legacy_font_sizes_are_relative_to_three() {
-+        assert_eq!(legacy_font_size("+2"), Some("x-large"));
-+        assert_eq!(legacy_font_size("-1"), Some("small"));
-+        assert_eq!(legacy_font_size("1"), Some("x-small"));
-+        assert_eq!(legacy_font_size("99"), Some("xxx-large"));
-+        assert_eq!(legacy_font_size("x"), None);
-+    }
-+
-+    #[test]
-+    fn font_faces_cannot_escape_the_declaration() {
-+        assert_eq!(
-+            font_family_list(r#"Georgia, "Times New Roman", serif"#).as_deref(),
-+            Some(r#""Georgia","Times New Roman",serif"#)
-+        );
-+        assert_eq!(
-+            font_family_list(r#"a"\;}x{color:red"#).as_deref(),
-+            Some(r#""a\"\\;}x{color:red""#)
-+        );
-+    }
-+
-+    #[test]
-+    fn integers_ignore_trailing_garbage() {
-+        assert_eq!(parse_non_negative_integer(" 10px"), Some(10));
-+        assert_eq!(parse_non_negative_integer("0"), Some(0));
-+        assert_eq!(parse_non_negative_integer("-1"), None);
-+    }
-+}
-diff --git a/crates/blitz-dom/src/stylo.rs b/crates/blitz-dom/src/stylo.rs
-index 96998d7..42a97ac 100644
---- a/crates/blitz-dom/src/stylo.rs
-+++ b/crates/blitz-dom/src/stylo.rs
-@@ -10,7 +10,7 @@ use crate::StyleThreading;
- use crate::layout::damage::compute_layout_damage;
- use crate::node::Node;
- use crate::node::NodeData;
--use markup5ever::{LocalName, LocalNameStaticSet, Namespace, NamespaceStaticSet, local_name, ns};
-+use markup5ever::{LocalName, LocalNameStaticSet, Namespace, NamespaceStaticSet, local_name};
- use selectors::bloom::BLOOM_HASH_MASK;
- use selectors::{
-     Element, OpaqueElement,
-@@ -21,22 +21,15 @@ use selectors::{
- use style::CaseSensitivityExt;
- use style::animation::AnimationSetKey;
- use style::animation::AnimationState;
--use style::applicable_declarations::ApplicableDeclarationBlock;
- use style::bloom::each_relevant_element_hash;
--use style::color::AbsoluteColor;
- use style::data::{ElementDataMut, ElementDataRef};
- use style::global_style_data::STYLE_THREAD_POOL;
- use style::invalidation::element::restyle_hints::RestyleHint;
- use style::properties::ComputedValues;
--use style::properties::{Importance, PropertyDeclaration};
--use style::rule_tree::CascadeLevel;
--use style::rule_tree::CascadeOrigin;
- use style::selector_parser::PseudoElement;
- use style::selector_parser::RestyleDamage;
--use style::stylesheets::layer_rule::LayerOrder;
--use style::stylesheets::scope_rule::ImplicitScopeRoot;
- use style::values::AtomString;
--use style::values::specified::{NoCalcPercentage, XLang};
-+use style::stylesheets::scope_rule::ImplicitScopeRoot;
- use style::{
-     Atom,
-     context::{
-@@ -57,7 +50,6 @@ use style::{
- };
- use style_dom::ElementState;
+ /// The declaration block that collects an element's hints.
+ struct Hints(PropertyDeclarationBlock);
  
--use style::values::computed::text::TextAlign as StyloTextAlign;
+ impl Hints {
++    /// Add the declarations of a CSS declaration list built from parsed attribute values.
++    /// Attribute text is never copied into `css`.
++    fn extend_css(&mut self, css: &str) {
++        let block = parse_style_attribute(
++            css,
++            &HINT_URL_DATA,
++            None,
++            QuirksMode::NoQuirks,
++            CssRuleType::Style,
++        );
++        for declaration in block.declarations() {
++            self.push(declaration.clone());
++        }
++    }
++
+     fn push(&mut self, declaration: PropertyDeclaration) {
+         self.0.push(declaration, Importance::Normal);
+     }
+@@ -70,9 +208,12 @@ impl Hints {
+ pub(crate) struct PresentationalHints {
+     /// The hints for the element itself.
+     pub own: Option<ServoArc<Locked<PropertyDeclarationBlock>>>,
+-    /// For a table, the padding its `cellpadding` attribute gives its cells. Kept on the table
+-    /// so that the cells' hints don't depend on their ancestors.
+-    pub cell_padding: Option<ServoArc<Locked<PropertyDeclarationBlock>>>,
++    /// The `lang` hint, which is per element and never shared.
++    pub lang: Option<ServoArc<Locked<PropertyDeclarationBlock>>>,
++    /// For a table, the padding its `cellpadding` attribute and the border its `border`
++    /// attribute give its cells. Kept on the table so that the cells' hints don't depend on
++    /// their ancestors.
++    pub cell: Option<ServoArc<Locked<PropertyDeclarationBlock>>>,
+ }
  
- impl crate::document::BaseDocument {
-     pub fn resolve_stylist(&mut self, now: f64) {
-@@ -874,329 +866,7 @@ impl<'a> TElement for BlitzNode<'a> {
-     ) where
-         V: Push<style::applicable_declarations::ApplicableDeclarationBlock>,
+ /// Push the declaration blocks of the node's presentational hints into `hints`.
+@@ -84,14 +225,15 @@ where
+         return;
+     };
+     let element_hints = presentational_hints(node, elem);
+-    let cell_padding = if matches_tag!(&elem.name.local, "td" | "th") {
++    let cell = if matches_tag!(&elem.name.local, "td" | "th") {
+         table_of_cell(node)
+             .and_then(|table| Some(presentational_hints(table, table.data.downcast_element()?)))
+-            .and_then(|table| table.cell_padding.as_ref())
++            .and_then(|table| table.cell.as_ref())
+     } else {
+         None
+     };
+-    for block in [element_hints.own.as_ref(), cell_padding]
++    // The table's cell hints come first so the cell's own attributes win where they overlap.
++    for block in [cell, element_hints.own.as_ref(), element_hints.lang.as_ref()]
+         .into_iter()
+         .flatten()
      {
--        let Some(elem) = self.data.downcast_element() else {
--            return;
--        };
--
--        let tag = &elem.name.local;
--
--        let mut push_style = |decl: PropertyDeclaration| {
--            hints.push(ApplicableDeclarationBlock::from_declarations(
--                Arc::new(
--                    self.guard()
--                        .wrap(PropertyDeclarationBlock::with_one(decl, Importance::Normal)),
--                ),
--                CascadeLevel::new(CascadeOrigin::PresHints),
--                LayerOrder::root(),
--            ));
--        };
--
--        fn parse_color_attr(value: &str) -> Option<(u8, u8, u8, f32)> {
--            if !value.starts_with('#') {
--                return None;
--            }
--
--            let value = &value[1..];
--            if value.len() == 3 {
--                let r = u8::from_str_radix(&value[0..1], 16).ok()?;
--                let g = u8::from_str_radix(&value[1..2], 16).ok()?;
--                let b = u8::from_str_radix(&value[2..3], 16).ok()?;
--                return Some((r, g, b, 1.0));
--            }
--
--            if value.len() == 6 {
--                let r = u8::from_str_radix(&value[0..2], 16).ok()?;
--                let g = u8::from_str_radix(&value[2..4], 16).ok()?;
--                let b = u8::from_str_radix(&value[4..6], 16).ok()?;
--                return Some((r, g, b, 1.0));
--            }
--
--            None
+@@ -129,27 +271,14 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+ 
+     let mut hints = Hints(PropertyDeclarationBlock::new());
+ 
+-    fn parse_color_attr(value: &str) -> Option<(u8, u8, u8, f32)> {
+-        if !value.starts_with('#') {
+-            return None;
 -        }
 -
--        /// The HTML "rules for parsing dimension values" -- Stylo's
--        /// implementation of them -- packaged as a specified
--        /// `<length-percentage>`. `ignoring_zero` selects the spec's separate
--        /// "maps to the dimension property (ignoring zero)" mapping, where a
--        /// zero value is dropped rather than honoured.
--        ///
--        /// https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-dimension-values
--        fn parse_size_attr(
--            value: &str,
--            ignoring_zero: bool,
--        ) -> Option<style::values::specified::LengthPercentage> {
--            use style::servo::attr::{
--                LengthOrPercentageOrAuto, parse_length, parse_nonzero_length,
--            };
--            use style::values::specified::{LengthPercentage, NoCalcLength};
--            let parsed = if ignoring_zero {
--                parse_nonzero_length(value)
--            } else {
--                parse_length(value)
--            };
--            match parsed {
--                LengthOrPercentageOrAuto::Length(length) => Some(LengthPercentage::Length(
--                    NoCalcLength::from_px(length.to_f32_px()),
--                )),
--                LengthOrPercentageOrAuto::Percentage(fraction) => Some(
--                    LengthPercentage::Percentage(NoCalcPercentage::new(fraction)),
--                ),
--                LengthOrPercentageOrAuto::Auto => None,
--            }
+-        let value = &value[1..];
+-        if value.len() == 3 {
+-            let r = u8::from_str_radix(&value[0..1], 16).ok()?;
+-            let g = u8::from_str_radix(&value[1..2], 16).ok()?;
+-            let b = u8::from_str_radix(&value[2..3], 16).ok()?;
+-            return Some((r, g, b, 1.0));
 -        }
 -
--        /// Parse the value of an SVG `width`/`height` presentation attribute.
--        /// Unlike the legacy HTML dimension attributes, these accept any CSS
--        /// <length-percentage> (e.g. `1em`), and a unitless number means user
--        /// units, which map to CSS px.
--        fn parse_svg_size_attr(value: &str) -> Option<style::values::specified::LengthPercentage> {
--            use style::values::specified::{LengthPercentage, NoCalcLength};
--            use style_traits::ParsingMode;
--
--            let value = value.trim();
--            if let Some(number) = value.strip_suffix('%') {
--                let val: f32 = number.trim().parse().ok()?;
--                return (val >= 0.0)
--                    .then(|| LengthPercentage::Percentage(NoCalcPercentage::new(val / 100.0)));
--            }
--
--            // Split into number and unit: the unit is the trailing run of
--            // ASCII alphabetic characters (this never eats into a scientific
--            // exponent such as `1e3`, which ends in a digit).
--            let number_len = value
--                .trim_end_matches(|c: char| c.is_ascii_alphabetic())
--                .len();
--            let (number, unit) = value.split_at(number_len);
--            let val: f32 = number.trim().parse().ok().filter(|v| *v >= 0.0)?;
--            let length = if unit.is_empty() {
--                NoCalcLength::from_px(val)
--            } else {
--                NoCalcLength::parse_dimension_with_flags(ParsingMode::DEFAULT, false, val, unit)
--                    .ok()?
--            };
--            Some(LengthPercentage::Length(length))
+-        if value.len() == 6 {
+-            let r = u8::from_str_radix(&value[0..2], 16).ok()?;
+-            let g = u8::from_str_radix(&value[2..4], 16).ok()?;
+-            let b = u8::from_str_radix(&value[4..6], 16).ok()?;
+-            return Some((r, g, b, 1.0));
 -        }
 -
--        // `<input type=image>` is the only input type that is replaced
--        // content, and it is the only one that takes the embedded-content
--        // presentational attributes. The type attribute is matched ASCII
--        // case-insensitively, as attribute keywords always are.
--        let is_image_input = *tag == local_name!("input")
--            && elem.attrs().iter().any(|attr| {
--                attr.name.local == local_name!("type") && attr.value.eq_ignore_ascii_case("image")
--            });
--
--        // https://html.spec.whatwg.org/multipage/#the-lang-and-xml:lang-attributes
--        let accepts_lang = elem.name.ns == ns!(html) || elem.name.ns == ns!(svg);
--        let mut lang = None;
--
--        for attr in elem.attrs() {
--            let name = &attr.name.local;
--            let value = attr.value.as_str();
--
--            if *name == local_name!("lang") {
--                if attr.name.ns == ns!(xml) {
--                    lang = Some(value);
--                } else if attr.name.ns == ns!() && accepts_lang {
--                    lang = lang.or(Some(value));
--                }
--            }
--
--            if *name == local_name!("align") {
--                use style::values::specified::TextAlign;
--                let keyword = match value {
--                    "left" => Some(StyloTextAlign::MozLeft),
--                    "right" => Some(StyloTextAlign::MozRight),
--                    "center" => Some(StyloTextAlign::MozCenter),
--                    _ => None,
--                };
--
--                if let Some(keyword) = keyword {
--                    push_style(PropertyDeclaration::TextAlign(TextAlign::Keyword(keyword)));
--                }
--            }
--
--            // The width/height attributes on these elements map to the
--            // corresponding dimension properties (percentages allowed):
--            // https://html.spec.whatwg.org/multipage/rendering.html#dimRendering
--            // https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images
--            let is_width = *name == local_name!("width");
--            let is_height = *name == local_name!("height");
--            // The elements whose width/height attributes map to the dimension
--            // properties. `input` only joins them as type=image, which is the
--            // one replaced input type.
--            let is_embedded = *tag == local_name!("iframe")
--                || *tag == local_name!("embed")
--                || *tag == local_name!("video")
--                || *tag == local_name!("object")
--                || *tag == local_name!("img")
--                || *tag == local_name!("marquee")
--                || is_image_input;
--            let maps_to_dimension = if is_width {
--                is_embedded
--                    || *tag == local_name!("table")
--                    || *tag == local_name!("col")
--                    || *tag == local_name!("colgroup")
--                    || *tag == local_name!("tr")
--                    || *tag == local_name!("td")
--                    || *tag == local_name!("th")
--                    || *tag == local_name!("hr")
--            } else if is_height {
--                is_embedded
--                    || *tag == local_name!("table")
--                    || *tag == local_name!("thead")
--                    || *tag == local_name!("tbody")
--                    || *tag == local_name!("tfoot")
--                    || *tag == local_name!("tr")
--                    || *tag == local_name!("td")
--                    || *tag == local_name!("th")
--            } else {
--                false
--            };
--            if maps_to_dimension {
--                // Three of these use the "(ignoring zero)" variant of the
--                // mapping, where a zero is dropped instead of honoured:
--                // `table width`, and `td`/`th` in both axes.
--                let is_cell = *tag == local_name!("td") || *tag == local_name!("th");
--                let ignoring_zero = is_cell || (is_width && *tag == local_name!("table"));
--                if let Some(size) = parse_size_attr(value, ignoring_zero) {
--                    use style::values::generics::{NonNegative, length::Size};
--                    let size = Size::LengthPercentage(NonNegative(size));
--                    push_style(if is_width {
--                        PropertyDeclaration::Width(size)
--                    } else {
--                        PropertyDeclaration::Height(size)
--                    });
--                }
--            }
--
--            // hspace/vspace map to the horizontal and vertical margins as
--            // dimension properties. This is a *smaller* set than the one that
--            // takes width/height: `iframe` and `video` take width and height
--            // but not hspace/vspace, and html/rendering/unmapped-attributes
--            // checks exactly that -- browsers have got it wrong before.
--            let takes_spacing = *tag == local_name!("embed")
--                || *tag == local_name!("img")
--                || *tag == local_name!("object")
--                || *tag == local_name!("marquee")
--                || is_image_input;
--            if takes_spacing {
--                let is_hspace = *name == local_name!("hspace");
--                let is_vspace = *name == local_name!("vspace");
--                if is_hspace || is_vspace {
--                    if let Some(size) = parse_size_attr(value, false) {
--                        use style::values::generics::length::GenericMargin;
--                        let margin = GenericMargin::LengthPercentage(size);
--                        if is_hspace {
--                            push_style(PropertyDeclaration::MarginLeft(margin.clone()));
--                            push_style(PropertyDeclaration::MarginRight(margin));
--                        } else {
--                            push_style(PropertyDeclaration::MarginTop(margin.clone()));
--                            push_style(PropertyDeclaration::MarginBottom(margin));
--                        }
--                    }
--                }
--            }
--
--            // https://svgwg.org/svg2-draft/geometry.html#Sizing
--            // The `width` and `height` attributes on an `<svg>` element are
--            // presentation attributes that map to the CSS `width`/`height`
--            // properties, so e.g. `width="1em"` must resolve against the
--            // element's font-size like any other CSS length.
--            if *tag == local_name!("svg")
--                && (*name == local_name!("width") || *name == local_name!("height"))
--            {
--                if let Some(size) = parse_svg_size_attr(value) {
--                    use style::values::generics::{NonNegative, length::Size};
--                    let size = Size::LengthPercentage(NonNegative(size));
--                    push_style(if *name == local_name!("width") {
--                        PropertyDeclaration::Width(size)
--                    } else {
--                        PropertyDeclaration::Height(size)
--                    });
--                }
--            }
--
--            // The `border` attribute maps to the four border widths as a
--            // pixel length, plus the four border styles as `solid` -- width
--            // alone would compute back to zero against the default
--            // border-style of `none`. It is only these three elements:
--            // `embed`, `iframe`, `marquee` and non-image `input` all have a
--            // `border` attribute that must stay unmapped.
--            if *name == local_name!("border")
--                && (*tag == local_name!("img") || *tag == local_name!("object") || is_image_input)
--            {
--                if let Ok(px) = style::servo::attr::parse_unsigned_integer(value.chars()) {
--                    use style::values::specified::{BorderSideWidth, BorderStyle};
--                    let width = BorderSideWidth::from_px(px as f32);
--                    push_style(PropertyDeclaration::BorderTopWidth(width.clone()));
--                    push_style(PropertyDeclaration::BorderRightWidth(width.clone()));
--                    push_style(PropertyDeclaration::BorderBottomWidth(width.clone()));
--                    push_style(PropertyDeclaration::BorderLeftWidth(width));
--                    push_style(PropertyDeclaration::BorderTopStyle(BorderStyle::Solid));
--                    push_style(PropertyDeclaration::BorderRightStyle(BorderStyle::Solid));
--                    push_style(PropertyDeclaration::BorderBottomStyle(BorderStyle::Solid));
--                    push_style(PropertyDeclaration::BorderLeftStyle(BorderStyle::Solid));
--                }
--            }
--
--            // `body` carries four legacy margin attributes, as pixel lengths:
--            // marginwidth and marginheight set both sides of an axis, and
--            // leftmargin and topmargin set one side each.
--            //
--            // There is deliberately no `rightmargin` or `bottommargin`. They
--            // look like the obvious counterparts to the two that exist, but
--            // the spec does not define them and browsers ignore them in both
--            // standards and quirks mode -- body-margin-3a/3b assert exactly
--            // that.
--            if *tag == local_name!("body") {
--                // Matched as strings: these are not in the static atom set,
--                // so `local_name!` will not compile for them.
--                let sides: &[u8] = match &**name {
--                    "marginwidth" => b"lr",
--                    "marginheight" => b"tb",
--                    "leftmargin" => b"l",
--                    "topmargin" => b"t",
--                    _ => b"",
--                };
--                if !sides.is_empty() {
--                    if let Ok(px) = style::servo::attr::parse_unsigned_integer(value.chars()) {
--                        use style::values::generics::length::GenericMargin;
--                        use style::values::specified::{LengthPercentage, NoCalcLength};
--                        let margin = GenericMargin::LengthPercentage(LengthPercentage::Length(
--                            NoCalcLength::from_px(px as f32),
--                        ));
--                        for side in sides {
--                            push_style(match side {
--                                b'l' => PropertyDeclaration::MarginLeft(margin.clone()),
--                                b'r' => PropertyDeclaration::MarginRight(margin.clone()),
--                                b't' => PropertyDeclaration::MarginTop(margin.clone()),
--                                b'b' => PropertyDeclaration::MarginBottom(margin.clone()),
--                                _ => unreachable!("side table above only yields lrtb"),
--                            });
--                        }
--                    }
--                }
--            }
--
--            if *name == local_name!("bgcolor") {
--                use style::values::specified::Color;
--                if let Some((r, g, b, a)) = parse_color_attr(value) {
--                    push_style(PropertyDeclaration::BackgroundColor(
--                        Color::from_absolute_color(AbsoluteColor::srgb_legacy(r, g, b, a)),
--                    ));
--                }
--            }
--
--            if *name == local_name!("hidden") {
--                use style::values::specified::Display;
--                push_style(PropertyDeclaration::Display(Display::None));
--            }
--        }
--
--        if let Some(lang) = lang {
--            push_style(PropertyDeclaration::XLang(XLang(Atom::from(lang))));
--        }
-+        crate::presentational_hints::synthesize(self, hints);
+-        None
++    /// The HTML "rules for parsing a legacy colour value". Email relies on the legacy
++    /// forms: named colours, hex without `#`, and malformed values such as `#fffff`.
++    ///
++    /// https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-a-legacy-colour-value
++    fn parse_color_attr(value: &str) -> Option<Color> {
++        style::servo::attr::parse_legacy_color(value)
++            .ok()
++            .map(Color::from_absolute_color)
      }
  
-     fn local_name(&self) -> &LocalName {
+     /// The HTML "rules for parsing dimension values" -- Stylo's
+@@ -315,6 +444,15 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+             attr.name.local == local_name!("type") && attr.value.eq_ignore_ascii_case("image")
+         });
+ 
++    // The elements whose width/height attributes map to the dimension
++    // properties. `input` only joins them as type=image, which is the
++    // one replaced input type.
++    let is_embedded = is_image_input
++        || matches_tag!(
++            tag,
++            "iframe" | "embed" | "video" | "object" | "img" | "marquee"
++        );
++
+     // An `hr` with `color` or `noshade` takes its `size` as border widths
+     // rather than as a height.
+     let is_solid_hr = *tag == local_name!("hr")
+@@ -366,18 +504,11 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+             }
+         }
+ 
++        // `align` maps differently per element: a table, image or `hr` aligns itself, while a
++        // block aligns its content.
++        // https://html.spec.whatwg.org/multipage/rendering.html#flow-content-3
+         if *name == local_name!("align") {
+-            use style::values::specified::TextAlign;
+-            let keyword = match value {
+-                "left" => Some(StyloTextAlign::MozLeft),
+-                "right" => Some(StyloTextAlign::MozRight),
+-                "center" => Some(StyloTextAlign::MozCenter),
+-                _ => None,
+-            };
+-
+-            if let Some(keyword) = keyword {
+-                hints.push(PropertyDeclaration::TextAlign(TextAlign::Keyword(keyword)));
+-            }
++            hints.extend_css(align_css(tag, is_embedded, value));
+         }
+ 
+         // `valign` on HTML table row groups, rows and cells maps to
+@@ -387,7 +518,10 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+         // https://html.spec.whatwg.org/multipage/rendering.html#tables-2
+         if *name == local_name!("valign")
+             && elem.name.ns == ns!(html)
+-            && matches_tag!(tag, "thead" | "tbody" | "tfoot" | "tr" | "td" | "th")
++            && matches_tag!(
++                tag,
++                "thead" | "tbody" | "tfoot" | "tr" | "td" | "th" | "col" | "colgroup"
++            )
+         {
+             use style::values::generics::box_::BaselineShiftKeyword;
+             use style::values::specified::{AlignmentBaseline, BaselineShift, BaselineSource};
+@@ -422,14 +556,6 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+         // https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images
+         let is_width = *name == local_name!("width");
+         let is_height = *name == local_name!("height");
+-        // The elements whose width/height attributes map to the dimension
+-        // properties. `input` only joins them as type=image, which is the
+-        // one replaced input type.
+-        let is_embedded = is_image_input
+-            || matches_tag!(
+-                tag,
+-                "iframe" | "embed" | "video" | "object" | "img" | "marquee"
+-            );
+         let maps_to_dimension = if is_width {
+             is_embedded
+                 || matches_tag!(
+@@ -486,7 +612,7 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+         // https://html.spec.whatwg.org/multipage/rendering.html#the-hr-element-2
+         if *tag == local_name!("hr") {
+             if *name == local_name!("color") {
+-                use style::values::specified::{Color, ColorPropertyValue};
++                use style::values::specified::ColorPropertyValue;
+                 if let Ok(color) = style::servo::attr::parse_legacy_color(value) {
+                     hints.push(PropertyDeclaration::Color(ColorPropertyValue(
+                         Color::from_absolute_color(color),
+@@ -624,11 +750,45 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+             )));
+         }
+ 
+-        if *name == local_name!("bgcolor") {
+-            use style::values::specified::Color;
+-            if let Some((r, g, b, a)) = parse_color_attr(value) {
+-                hints.push(PropertyDeclaration::BackgroundColor(
+-                    Color::from_absolute_color(AbsoluteColor::srgb_legacy(r, g, b, a)),
++        if *name == local_name!("bgcolor")
++            && let Some(color) = parse_color_attr(value)
++        {
++            hints.push(PropertyDeclaration::BackgroundColor(color));
++        }
++
++        // Legacy text colours: `body text` and `font color`.
++        // https://html.spec.whatwg.org/multipage/rendering.html#the-page
++        if (*name == local_name!("text") && *tag == local_name!("body"))
++            || (*name == local_name!("color") && *tag == local_name!("font"))
++        {
++            use style::values::specified::ColorPropertyValue;
++            if let Some(color) = parse_color_attr(value) {
++                hints.push(PropertyDeclaration::Color(ColorPropertyValue(color)));
++            }
++        }
++
++        // `nowrap` on a cell keeps its content on one line.
++        if *name == local_name!("nowrap") && matches_tag!(tag, "td" | "th") {
++            hints.extend_css("white-space:nowrap;");
++        }
++
++        if *tag == local_name!("table") {
++            // The table `border` attribute: a missing value or a parse error means 1px.
++            // https://html.spec.whatwg.org/multipage/rendering.html#tables-2
++            if *name == local_name!("border") {
++                let width = table_border_width(value);
++                hints.extend(apply_to_all!(BorderSideWidth::from_px(width as f32) =>
++                    BorderTopWidth, BorderRightWidth, BorderBottomWidth, BorderLeftWidth,
++                ));
++                if width > 0 {
++                    hints.extend_css("border-style:outset;border-color:gray;");
++                }
++            }
++            if &**name == "bordercolor"
++                && let Some(color) = parse_color_attr(value)
++            {
++                hints.extend(apply_to_all!(color =>
++                    BorderTopColor, BorderRightColor, BorderBottomColor, BorderLeftColor,
+                 ));
+             }
+         }
+@@ -639,31 +799,43 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
+         }
+     }
+ 
+-    if let Some(lang) = lang {
+-        hints.push(PropertyDeclaration::XLang(XLang(Atom::from(lang))));
+-    }
++    let lang = lang.map(|lang| {
++        ServoArc::new(node.guard().wrap(PropertyDeclarationBlock::with_one(
++            PropertyDeclaration::XLang(XLang(Atom::from(lang))),
++            Importance::Normal,
++        )))
++    });
+ 
+-    let wrap = |block: PropertyDeclarationBlock| {
+-        (!block.is_empty()).then(|| ServoArc::new(node.guard().wrap(block)))
+-    };
++    let wrap = |block: PropertyDeclarationBlock| (!block.is_empty()).then(|| interned(node, block));
+ 
+     // A table's `cellpadding` attribute maps to the padding of its cells (not
+-    // those of nested tables), as a pixel length.
++    // those of nested tables), as a pixel length. A bordered table without `rules` or `frame`
++    // also gives its cells a 1px inset border.
+     // https://html.spec.whatwg.org/multipage/rendering.html#tables-2
+-    let cell_padding = (*tag == local_name!("table"))
+-        .then(|| elem.attr(local_name!("cellpadding")))
+-        .flatten()
+-        .and_then(parse_pixels)
+-        .and_then(|padding| {
++    let cell = (*tag == local_name!("table"))
++        .then(|| {
+             let mut block = Hints(PropertyDeclarationBlock::new());
+-            block.extend(apply_to_all!(NonNegative(px(padding as f32)) =>
+-                PaddingTop, PaddingRight, PaddingBottom, PaddingLeft,
+-            ));
++            if let Some(padding) = elem.attr(local_name!("cellpadding")).and_then(parse_pixels) {
++                block.extend(apply_to_all!(NonNegative(px(padding.min(MAX_PIXELS) as f32)) =>
++                    PaddingTop, PaddingRight, PaddingBottom, PaddingLeft,
++                ));
++            }
++            let bordered = elem
++                .attr(local_name!("border"))
++                .is_some_and(|value| table_border_width(value) > 0);
++            if bordered
++                && !elem.has_attr(local_name!("rules"))
++                && !elem.has_attr(local_name!("frame"))
++            {
++                block.extend_css("border:1px inset gray;");
++            }
+             wrap(block.0)
+-        });
++        })
++        .flatten();
+ 
+     PresentationalHints {
+         own: wrap(hints.0),
+-        cell_padding,
++        lang,
++        cell,
+     }
+ }

@@ -22,7 +22,7 @@
     <a href="https://translate.rustmail.org/engage/rustmail/"><img src="https://translate.rustmail.org/widget/rustmail/svg-badge.svg" alt="Translation status"></a>
   </p>
   <p>
-    <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.92%2B-dea584?style=flat" alt="Language: Rust 1.92+"></a>
+    <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.96%2B-dea584?style=flat" alt="Language: Rust 1.96+"></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-475569?style=flat" alt="Platforms: Linux, Windows, macOS">
   </p>
 </div>
