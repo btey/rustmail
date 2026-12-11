@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-11 03:57+0000\n"
+"POT-Creation-Date: 2026-12-11 12:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2578,15 +2578,15 @@ msgstr ""
 #: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398
 #: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398
 #: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680 ui/views/files-view.slint:620
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
-#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:152 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680 ui/views/files-view.slint:620
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
+#: ui/components/account-mail-preferences.slint:234 ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132 ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142 ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250 ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
 msgid "Cancel"
 msgstr ""
 
@@ -2686,9 +2686,9 @@ msgstr ""
 #: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265
 #: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120
 #: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120
-#: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120 ui/dialogs/gpg-keys-dialog.slint:95
-#: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120 ui/dialogs/gpg-keys-dialog.slint:95 ui/views/files-view.slint:581
-#: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120 ui/dialogs/gpg-keys-dialog.slint:95 ui/views/files-view.slint:581 ui/views/tasks-view.slint:4017
+#: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120 ui/dialogs/gpg-keys-dialog.slint:98
+#: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120 ui/dialogs/gpg-keys-dialog.slint:98 ui/views/files-view.slint:581
+#: ui/components/account-mail-preferences.slint:265 ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120 ui/dialogs/gpg-keys-dialog.slint:98 ui/views/files-view.slint:581 ui/views/tasks-view.slint:4017
 msgid "Delete"
 msgstr ""
 
@@ -3920,6 +3920,7 @@ msgstr ""
 msgid "Send and link"
 msgstr ""
 
+#: ui/components/composer-actions.slint:608
 #: ui/components/composer-actions.slint:608
 msgid "Send"
 msgstr ""
@@ -6167,149 +6168,206 @@ msgstr ""
 msgid "Create folder"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:22 ui/dialogs/gpg-keys-dialog.slint:45
-#: ui/dialogs/gpg-keys-dialog.slint:22 ui/dialogs/gpg-keys-dialog.slint:45
+#: ui/dialogs/gpg-keys-dialog.slint:25 ui/dialogs/gpg-keys-dialog.slint:48
+#: ui/dialogs/gpg-keys-dialog.slint:25 ui/dialogs/gpg-keys-dialog.slint:48
 msgid "OpenPGP keys"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:51
+#: ui/dialogs/gpg-keys-dialog.slint:54
 msgid ""
 "Split GPG: this qube holds public keys only. Signing and decrypting are done "
 "by the backend qube, which asks you to approve each use. Create, extend and "
 "delete keys in the backend qube."
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:55
+#: ui/dialogs/gpg-keys-dialog.slint:58
 msgid ""
 "Split GPG backend: the secret keys stay here. Share only the public keys and "
 "the trust file with client qubes; never copy private keys."
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:65
+#: ui/dialogs/gpg-keys-dialog.slint:68
 msgid "Loading keys…"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:65
+#: ui/dialogs/gpg-keys-dialog.slint:68
 msgid "No keys yet."
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:74
+#: ui/dialogs/gpg-keys-dialog.slint:77
 msgid "post-quantum encryption"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:88 ui/dialogs/gpg-keys-dialog.slint:139
+#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
 msgid "No expiry"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:88 ui/dialogs/gpg-keys-dialog.slint:139
-#: ui/dialogs/gpg-keys-dialog.slint:88 ui/dialogs/gpg-keys-dialog.slint:139
+#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
+#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
 msgid "1 year"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:88 ui/dialogs/gpg-keys-dialog.slint:139
+#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
 msgid "2 years"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:88 ui/dialogs/gpg-keys-dialog.slint:139
+#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
 msgid "5 years"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:89
+#: ui/dialogs/gpg-keys-dialog.slint:92
 msgid "Set expiry"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:90 ui/views/files-view.slint:561
+#: ui/dialogs/gpg-keys-dialog.slint:93 ui/views/files-view.slint:561
 msgid "Delete…"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:94
+#: ui/dialogs/gpg-keys-dialog.slint:97
 msgid "Delete this key and its private key for good?"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:94
+#: ui/dialogs/gpg-keys-dialog.slint:97
 msgid "Delete this public key?"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:103 ui/dialogs/settings-dialog.slint:242
-#: ui/dialogs/gpg-keys-dialog.slint:103 ui/dialogs/settings-dialog.slint:242
-msgid "Refresh"
+#: ui/dialogs/gpg-keys-dialog.slint:106
+msgid "Trust: unknown"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:104
-msgid "Import key file…"
+#: ui/dialogs/gpg-keys-dialog.slint:106
+msgid "Trust: never"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:105
-msgid "Create key…"
+#: ui/dialogs/gpg-keys-dialog.slint:106
+msgid "Trust: marginal"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:109
-msgid "Import keys sent by the backend qube"
+#: ui/dialogs/gpg-keys-dialog.slint:106
+msgid "Trust: full"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:113
-msgid "Save public keys for client qubes…"
+#: ui/dialogs/gpg-keys-dialog.slint:106
+msgid "Trust: ultimate"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:114
-msgid "Send to a qube…"
+#: ui/dialogs/gpg-keys-dialog.slint:107
+msgid "Set trust"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:108
+msgid "Publish…"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:112
+msgid ""
+"Send this public key to the key server? Anyone can then read it, and it may "
+"not be possible to remove it later."
 msgstr ""
 
 #: ui/dialogs/gpg-keys-dialog.slint:121
-msgid "New key pair"
-msgstr ""
-
-#: ui/dialogs/gpg-keys-dialog.slint:122 ui/views/files-view.slint:543
-#: ui/dialogs/gpg-keys-dialog.slint:122 ui/views/files-view.slint:543
-msgid "Name"
+msgid "Email address or fingerprint"
 msgstr ""
 
 #: ui/dialogs/gpg-keys-dialog.slint:122
-msgid "Name (optional)"
+msgid "Key server"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:122
+msgid "Key server (hkps://)"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:123
+msgid "Find online"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:125
+msgid ""
+"Finding or publishing a key contacts the key server (and, for an address, "
+"the address's own domain) and tells them what you look for. Everything else "
+"here stays on this computer."
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:128 ui/dialogs/settings-dialog.slint:242
+#: ui/dialogs/gpg-keys-dialog.slint:128 ui/dialogs/settings-dialog.slint:242
+msgid "Refresh"
 msgstr ""
 
 #: ui/dialogs/gpg-keys-dialog.slint:129
-msgid "GnuPG default"
+msgid "Import key file…"
 msgstr ""
 
 #: ui/dialogs/gpg-keys-dialog.slint:130
-msgid "Curve25519 (Ed25519 + X25519)"
-msgstr ""
-
-#: ui/dialogs/gpg-keys-dialog.slint:131
-msgid "Curve448 (Ed448 + X448)"
-msgstr ""
-
-#: ui/dialogs/gpg-keys-dialog.slint:132
-msgid "RSA 3072"
-msgstr ""
-
-#: ui/dialogs/gpg-keys-dialog.slint:133
-msgid "RSA 4096"
+msgid "Create key…"
 msgstr ""
 
 #: ui/dialogs/gpg-keys-dialog.slint:134
+msgid "Import keys sent by the backend qube"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:138
+msgid "Save public keys for client qubes…"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:139
+msgid "Send to a qube…"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:146
+msgid "New key pair"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:147 ui/views/files-view.slint:543
+#: ui/dialogs/gpg-keys-dialog.slint:147 ui/views/files-view.slint:543
+msgid "Name"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:147
+msgid "Name (optional)"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:154
+msgid "GnuPG default"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:155
+msgid "Curve25519 (Ed25519 + X25519)"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:156
+msgid "Curve448 (Ed448 + X448)"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:157
+msgid "RSA 3072"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:158
+msgid "RSA 4096"
+msgstr ""
+
+#: ui/dialogs/gpg-keys-dialog.slint:159
 msgid "Post-quantum hybrid: Ed25519 + ML-KEM-768/X25519"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:135
+#: ui/dialogs/gpg-keys-dialog.slint:160
 msgid "Post-quantum hybrid: Ed448 + ML-KEM-1024/X448"
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:144
+#: ui/dialogs/gpg-keys-dialog.slint:169
 msgid ""
 "Post-quantum applies to encryption only: GnuPG has no post-quantum "
 "signatures yet, so signatures stay Ed25519/Ed448. Mail encrypted to this key "
 "can be read only by programs that support these keys."
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:145
+#: ui/dialogs/gpg-keys-dialog.slint:170
 msgid ""
 "The installed GnuPG cannot make post-quantum keys. GnuPG 2.5 or newer is "
 "needed."
 msgstr ""
 
-#: ui/dialogs/gpg-keys-dialog.slint:148
+#: ui/dialogs/gpg-keys-dialog.slint:173
 msgid ""
 "GnuPG asks for the passphrase in its own window. It also saves a revocation "
 "certificate in the openpgp-revocs.d folder of its home folder; keep a copy."

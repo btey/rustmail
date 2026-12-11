@@ -23,8 +23,12 @@ export global GpgKeysUi {
     in-out property <[GpgKeyRow]> rows;
     in-out property <int> selected: -1;
     in-out property <bool> create-open: false;
+    // The key server for lookups and publishing (hkps:// only).
+    in-out property <string> keyserver;
     // "refresh", "import-file", "export", "set-expiry" (fingerprint, lifetime
     // index), "delete" (fingerprint, "secret" or "public"), "qubes-import",
+    // "set-trust" (fingerprint, level index 0-4), "find-online" (address or
+    // fingerprint, key server), "publish" (fingerprint, key server),
     // "qubes-save", "qubes-send", "close".
     callback command(string, string, string);
     callback create(string, string, int, int);

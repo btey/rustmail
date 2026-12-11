@@ -54,8 +54,8 @@ pub(crate) fn limit_open_files(cmd: &mut tokio::process::Command) {
     let _ = cmd;
 }
 pub use keys::{
-    GpgInfo, KeyKind, KeyRow, Lifetime, SubKey, merge_listings, parse_listing, parse_version,
-    user_id,
+    DEFAULT_KEYSERVER, GpgInfo, KeyKind, KeyRow, Lifetime, OwnerTrust, SubKey, merge_listings,
+    parse_listing, parse_version, user_id,
 };
 pub use smime::Smime;
 

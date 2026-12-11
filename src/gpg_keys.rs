@@ -5,7 +5,7 @@
 //! keys are never exported.
 use super::*;
 use rustmail_core::mail_security::{
-    Gpg, KeyKind, KeyRow, Lifetime,
+    DEFAULT_KEYSERVER, Gpg, KeyKind, KeyRow, Lifetime, OwnerTrust,
     split_gpg::{self, Role},
     user_id,
 };
@@ -88,6 +88,13 @@ fn describe(row: &KeyRow, now: i64) -> (String, String, String) {
     } else {
         "public key".to_owned()
     };
+    match OwnerTrust::from_letter(row.owner_trust) {
+        OwnerTrust::Unknown => {}
+        OwnerTrust::Never => badge.push_str(" · owner trust: never"),
+        OwnerTrust::Marginal => badge.push_str(" · owner trust: marginal"),
+        OwnerTrust::Full => badge.push_str(" · owner trust: full"),
+        OwnerTrust::Ultimate => badge.push_str(" · owner trust: ultimate"),
+    }
     if row.validity == 'r' {
         badge.push_str(" · revoked");
     } else if row.validity == 'e' || row.expires.is_some_and(|when| when <= now) {
@@ -211,6 +218,25 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
                 .map_err(|e| e.to_string())?;
             Ok("Key deleted.".into())
         }
+        "set-trust" => {
+            let trust = b
+                .parse::<i32>()
+                .ok()
+                .and_then(OwnerTrust::from_index)
+                .ok_or("Choose a trust level.")?;
+            gpg.set_owner_trust(a, trust)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok("Trust saved on this computer only. It is never uploaded.".into())
+        }
+        "find-online" => {
+            gpg.find_online(a, b).await.map_err(|e| e.to_string())?;
+            Ok("Key found and added. Compare its fingerprint with one you got from its owner by another way before you trust it.".into())
+        }
+        "publish" => {
+            gpg.publish_key(a, b).await.map_err(|e| e.to_string())?;
+            Ok("Public key sent to the key server. Many servers ask you to confirm the address by email before they show it.".into())
+        }
         "qubes-import" => {
             let home = std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)
@@ -303,6 +329,9 @@ pub(super) fn register(app: &AppWindow, runtime: &Rc<tokio::runtime::Runtime>) {
                     Role::Backend => 2,
                 });
                 ui.set_qubes_copy_available(split_gpg::qvm_copy_available());
+                if ui.get_keyserver().is_empty() {
+                    ui.set_keyserver(DEFAULT_KEYSERVER.into());
+                }
                 ui.set_status("".into());
                 ui.set_create_open(false);
                 ui.set_open(true);

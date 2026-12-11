@@ -558,6 +558,25 @@ fn import_account_backup_document(
             {
                 settings.hide_read_receipt_requests = hide;
             }
+            if let Some(width) = preferences
+                .get("mailSidebarWidth")
+                .and_then(|value| value.as_u64())
+            {
+                settings.mail_sidebar_width = u32::try_from(width).unwrap_or(0).min(480);
+            }
+            if let Some(mode) = preferences
+                .get("attachmentOpenMode")
+                .and_then(|value| value.as_u64())
+            {
+                settings.attachment_open_mode = u8::try_from(mode).unwrap_or(0).min(1);
+            }
+            if let Some(qube) = preferences
+                .get("attachmentOpenQube")
+                .and_then(|value| value.as_str())
+                .filter(|name| name.is_empty() || crate::attachment_open::valid_qube(name))
+            {
+                settings.attachment_open_qube = qube.to_owned();
+            }
             if let Some(style) = preferences
                 .get("cornerStyle")
                 .and_then(|value| value.as_u64())
@@ -985,7 +1004,13 @@ pub(super) fn register_data_management_callbacks(
                             .map(|color| (account.email.clone(), color.clone()))
                     })
                     .collect::<HashMap<_, _>>();
-                serde_json::json!({
+                // Split in two: one `json!` this long hits the macro recursion limit.
+                let mut preferences = serde_json::json!({
+                    "mailSidebarWidth": settings.mail_sidebar_width,
+                    "attachmentOpenMode": settings.attachment_open_mode,
+                    "attachmentOpenQube": settings.attachment_open_qube,
+                });
+                let rest = serde_json::json!({
                     "theme": settings.theme,
                     "messageAppearance": settings.message_appearance,
                     "showAvatars": settings.show_avatars,
@@ -1025,7 +1050,11 @@ pub(super) fn register_data_management_callbacks(
                     "showAccountMarkers": settings.show_account_badges,
                     "accountColors": account_colors,
                     "mailProfiles": mail_profiles
-                })
+                });
+                if let (Some(all), Some(rest)) = (preferences.as_object_mut(), rest.as_object()) {
+                    all.extend(rest.clone());
+                }
+                preferences
             })
             .unwrap_or_else(|| serde_json::json!({}));
         let accounts = configs

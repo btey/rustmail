@@ -121,6 +121,9 @@ pub struct KeyRow {
     /// GnuPG's validity letter: `u` ultimate, `f` full, `m` marginal, `-`/`q`
     /// unknown, `e` expired, `r` revoked, `n` never.
     pub validity: char,
+    /// GnuPG's owner-trust letter: `u` ultimate, `f` full, `m` marginal,
+    /// `n` never, `-`/`q` not set.
+    pub owner_trust: char,
     /// Secret subkeys (or the whole key) are available to GnuPG.
     pub has_secret: bool,
     /// The secret primary key is missing: only secret subkeys are here (a
@@ -185,6 +188,7 @@ pub fn parse_listing(listing: &str) -> Vec<KeyRow> {
                     created: number(f.get(5)).unwrap_or(0),
                     expires: number(f.get(6)),
                     validity: f.get(1).and_then(|v| v.chars().next()).unwrap_or('-'),
+                    owner_trust: f.get(8).and_then(|v| v.chars().next()).unwrap_or('-'),
                     has_secret: kind != "pub",
                     primary_secret_missing: kind == "sec#",
                     ..KeyRow::default()
@@ -239,6 +243,111 @@ pub fn merge_listings(public: Vec<KeyRow>, secret: Vec<KeyRow>) -> Vec<KeyRow> {
         }
     }
     merged
+}
+
+/// How far the user trusts the owner of a key to certify other keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnerTrust {
+    Unknown,
+    Never,
+    Marginal,
+    Full,
+    Ultimate,
+}
+
+impl OwnerTrust {
+    /// The order of the choices in the menu.
+    pub fn from_index(index: i32) -> Option<Self> {
+        Some(match index {
+            0 => Self::Unknown,
+            1 => Self::Never,
+            2 => Self::Marginal,
+            3 => Self::Full,
+            4 => Self::Ultimate,
+            _ => return None,
+        })
+    }
+
+    /// The number GnuPG's ownertrust file uses.
+    fn level(self) -> u8 {
+        match self {
+            Self::Unknown => 2,
+            Self::Never => 3,
+            Self::Marginal => 4,
+            Self::Full => 5,
+            Self::Ultimate => 6,
+        }
+    }
+
+    pub fn from_letter(letter: char) -> Self {
+        match letter {
+            'u' => Self::Ultimate,
+            'f' => Self::Full,
+            'm' => Self::Marginal,
+            'n' => Self::Never,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// The key server used when none is typed. Only `hkps://` is accepted, so a
+/// lookup is never sent in the clear.
+pub const DEFAULT_KEYSERVER: &str = "hkps://keys.openpgp.org";
+
+/// `hkps://host[:port]` with a plain host name: no user name, path or query.
+pub fn keyserver(value: &str) -> Result<String> {
+    let value = value.trim();
+    let value = if value.is_empty() {
+        DEFAULT_KEYSERVER
+    } else {
+        value
+    };
+    let host = value
+        .strip_prefix("hkps://")
+        .ok_or_else(|| error("The key server must start with hkps://"))?;
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let name_ok = !name.is_empty()
+        && name.len() <= 253
+        && !name.starts_with(['-', '.'])
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
+    let port_ok = port.is_none_or(|p| {
+        !p.is_empty() && p.len() <= 5 && p.chars().all(|c| c.is_ascii_digit()) && p != "0"
+    });
+    if !name_ok || !port_ok {
+        return Err(error(
+            "Enter the key server as hkps://host or hkps://host:port",
+        ));
+    }
+    Ok(value.to_owned())
+}
+
+/// What to look for online: an email address (found by WKD, then the key
+/// server) or a fingerprint or long key ID (found on the key server).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lookup {
+    Email(String),
+    Fingerprint(String),
+}
+
+pub fn lookup(query: &str) -> Result<Lookup> {
+    let query = query.trim();
+    let hex = query.strip_prefix("0x").unwrap_or(query);
+    let spaced: String = hex.split_whitespace().collect();
+    if matches!(spaced.len(), 16 | 32 | 40 | 64) && spaced.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(Lookup::Fingerprint(spaced.to_ascii_uppercase()));
+    }
+    if !query.starts_with('-')
+        && !query.chars().any(|c| c.is_whitespace() || c.is_control())
+        && query.parse::<lettre::Address>().is_ok()
+    {
+        return Ok(Lookup::Email(query.to_owned()));
+    }
+    Err(error("Enter an email address or a key fingerprint"))
 }
 
 /// The installed GnuPG, as `gpg --version` reports it.
@@ -361,6 +470,74 @@ impl Gpg {
                 key,
                 lifetime.gnupg(),
                 "*".into(),
+            ],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Sets how far the owner of a key is trusted. This changes only GnuPG's
+    /// local trust database; it is never uploaded.
+    pub async fn set_owner_trust(&self, key: &str, trust: OwnerTrust) -> Result<()> {
+        let key = fingerprint(key, false)?;
+        let line = format!("{key}:{}:\n", trust.level());
+        self.run(&["--import-ownertrust".into()], Some(line.as_bytes()))
+            .await?;
+        Ok(())
+    }
+
+    /// Looks a key up on the Internet and adds it to the keyring: by WKD and
+    /// then the key server for an address, on the key server for a
+    /// fingerprint. The address or fingerprint is sent to the other side.
+    /// Found keys are not trusted until the user checks the fingerprint.
+    pub async fn find_online(&self, query: &str, server: &str) -> Result<()> {
+        let server = keyserver(server)?;
+        match lookup(query)? {
+            Lookup::Email(address) => {
+                self.run(
+                    &[
+                        "--keyserver".into(),
+                        server,
+                        "--auto-key-locate".into(),
+                        "wkd,keyserver".into(),
+                        "--locate-keys".into(),
+                        "--".into(),
+                        address,
+                    ],
+                    None,
+                )
+                .await?;
+            }
+            Lookup::Fingerprint(id) => {
+                self.run(
+                    &[
+                        "--keyserver".into(),
+                        server,
+                        "--recv-keys".into(),
+                        "--".into(),
+                        id,
+                    ],
+                    None,
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Sends a public key to a key server (the key server may publish it for
+    /// anyone to read and may not be able to remove it later).
+    pub async fn publish_key(&self, key: &str, server: &str) -> Result<()> {
+        let key = fingerprint(key, false)?;
+        let server = keyserver(server)?;
+        self.run(
+            &[
+                "--keyserver".into(),
+                server,
+                "--send-keys".into(),
+                "--".into(),
+                key,
             ],
             None,
         )
@@ -525,6 +702,82 @@ uid:u::::1700000000::H::Only Secret <s@example.org>:::::::::0:
     }
 
     #[test]
+    fn owner_trust_is_read_and_has_gnupgs_levels() {
+        let keys = parse_listing(PUBLIC);
+        assert_eq!(keys[0].owner_trust, 'u');
+        assert_eq!(keys[1].owner_trust, '-');
+        assert_eq!(OwnerTrust::from_letter('f'), OwnerTrust::Full);
+        assert_eq!(OwnerTrust::from_letter('-'), OwnerTrust::Unknown);
+        assert_eq!(OwnerTrust::from_index(4), Some(OwnerTrust::Ultimate));
+        assert_eq!(OwnerTrust::from_index(5), None);
+        assert_eq!(
+            [
+                OwnerTrust::Unknown,
+                OwnerTrust::Never,
+                OwnerTrust::Marginal,
+                OwnerTrust::Full,
+                OwnerTrust::Ultimate
+            ]
+            .map(OwnerTrust::level),
+            [2, 3, 4, 5, 6]
+        );
+    }
+
+    #[test]
+    fn key_servers_must_be_hkps_with_a_plain_host() {
+        assert_eq!(keyserver("").unwrap(), DEFAULT_KEYSERVER);
+        assert_eq!(
+            keyserver(" hkps://keyserver.ubuntu.com ").unwrap(),
+            "hkps://keyserver.ubuntu.com"
+        );
+        assert_eq!(
+            keyserver("hkps://example.org:443").unwrap(),
+            "hkps://example.org:443"
+        );
+        for bad in [
+            "hkp://keys.example.org",
+            "http://keys.example.org",
+            "ldap://x",
+            "hkps://",
+            "hkps://user@host",
+            "hkps://host/path",
+            "hkps://host:0",
+            "hkps://host:abc",
+            "hkps://-host",
+            "hkps://ho st",
+            "keys.example.org",
+        ] {
+            assert!(keyserver(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn lookups_are_an_address_or_a_fingerprint() {
+        assert_eq!(
+            lookup(" ada@example.org ").unwrap(),
+            Lookup::Email("ada@example.org".into())
+        );
+        assert_eq!(
+            lookup("0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567").unwrap(),
+            Lookup::Fingerprint("0123456789ABCDEF0123456789ABCDEF01234567".into())
+        );
+        assert_eq!(
+            lookup("0xAAAA1111BBBB2222").unwrap(),
+            Lookup::Fingerprint("AAAA1111BBBB2222".into())
+        );
+        for bad in [
+            "",
+            "-ada@example.org",
+            "ada",
+            "Ada <a@b.org>",
+            "abcd",
+            "--import",
+        ] {
+            assert!(lookup(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn user_ids_are_checked() {
         assert_eq!(
             user_id(" Ada ", "ada@example.org").unwrap(),
@@ -595,5 +848,12 @@ uid:u::::1700000000::H::Only Secret <s@example.org>:::::::::0:
         assert_eq!(rows[0].algorithm, "ed25519");
         assert!(rows[0].expires.is_some());
         assert!(!gpg.export_all_public().await.unwrap().is_empty());
+        let fpr = rows[0].fingerprint.clone();
+        gpg.set_owner_trust(&fpr, OwnerTrust::Full).await.unwrap();
+        let rows = gpg.key_rows().await.unwrap();
+        assert_eq!(
+            OwnerTrust::from_letter(rows[0].owner_trust),
+            OwnerTrust::Full
+        );
     }
 }
