@@ -12,9 +12,10 @@
 //! Nothing in the profile is changed or followed through a link; the files are
 //! only read. Messages Thunderbird marked deleted are not brought over; read
 //! and starred marks are kept (see `mail_import::mozilla_marks`). Tags
-//! (`X-Mozilla-Keys`) become labels with the tag's name and colour. What is not
+//! (`X-Mozilla-Keys`) become labels with the tag's name and colour, and the
+//! address books (`abook.sqlite`) become saved contacts (`thunderbird_contacts`). What is not
 //! imported: accounts and passwords (the account form's "Import from
-//! Thunderbird…" reads `prefs.js`), filters, address books, and mail
+//! Thunderbird…" reads `prefs.js`), filters, and mail
 //! that an IMAP account never stored offline.
 
 use crate::Core;
@@ -307,6 +308,8 @@ pub struct ProfileImportReport {
     /// Messages Thunderbird had marked deleted.
     pub expunged: usize,
     pub attachments_saved: usize,
+    /// Contacts added from the profile's address books.
+    pub contacts: usize,
     /// Messages that got Thunderbird tags as labels.
     pub tagged: usize,
     /// Tag keys waiting to become labels (filled per folder, then emptied).
@@ -373,6 +376,7 @@ impl Core {
             ));
         }
         let prefs_path = profile.join("prefs.js");
+        let book_profile = profile.clone();
         let stores = tokio::task::spawn_blocking(move || scan_profile(&profile))
             .await
             .map_err(|error| CoreError::Other(error.to_string()))?;
@@ -517,6 +521,13 @@ impl Core {
                     Ok(count) => report.tagged += count,
                     Err(error) => note(&mut report, format!("{name}: tags: {error}")),
                 }
+            }
+        }
+        if !report.cancelled {
+            // The address books of the profile become saved contacts.
+            match self.import_thunderbird_contacts(book_profile).await {
+                Ok(summary) => report.contacts = summary.added,
+                Err(error) => note(&mut report, format!("address book: {error}")),
             }
         }
         Ok(report)

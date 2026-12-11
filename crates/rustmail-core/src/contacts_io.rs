@@ -271,7 +271,7 @@ fn clean_cell(cell: &str) -> String {
         .to_owned()
 }
 
-fn blank_record() -> ContactRecord {
+pub(crate) fn blank_record() -> ContactRecord {
     ContactRecord {
         id: 0,
         name: String::new(),
@@ -384,6 +384,17 @@ impl Core {
             ContactFormat::VCard => from_vcards(&text),
             ContactFormat::Csv => from_csv(&text)?,
         };
+        self.import_records(records, invalid, over_limit).await
+    }
+
+    /// Adds ready records to the address book, leaving alone any whose
+    /// e-mail address is already saved or that repeat inside the batch.
+    pub(crate) async fn import_records(
+        &self,
+        records: Vec<ContactRecord>,
+        invalid: usize,
+        over_limit: usize,
+    ) -> Result<ImportSummary> {
         let now_ms = chrono::Utc::now().timestamp_millis();
         let mut summary = self
             .db

@@ -423,3 +423,50 @@ async fn thunderbird_tags_become_labels_and_a_repeat_adds_no_duplicates() {
     assert_eq!(again.tagged, 0);
     assert_eq!(names(&core).await.len(), labels.len());
 }
+
+#[tokio::test]
+async fn the_address_book_of_a_profile_becomes_contacts_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = temp.path().join("profile");
+    let local = profile.join("Mail/Local Folders");
+    std::fs::create_dir_all(&local).unwrap();
+    std::fs::write(
+        local.join("Inbox"),
+        message("Hello", "ab1", Some("0001"), false),
+    )
+    .unwrap();
+    let book = rusqlite::Connection::open(profile.join("abook.sqlite")).unwrap();
+    book.execute_batch(
+        "CREATE TABLE properties (card TEXT, name TEXT, value TEXT);
+         INSERT INTO properties VALUES ('a','DisplayName','Ada Lovelace');
+         INSERT INTO properties VALUES ('a','PrimaryEmail','ada@example.org');
+         INSERT INTO properties VALUES ('b','DisplayName','No address');",
+    )
+    .unwrap();
+    drop(book);
+    let kept = temp.path().join("kept");
+    std::fs::create_dir_all(&kept).unwrap();
+    let core = start(temp.path()).await;
+    let account = local_account(&core, &kept).await;
+    let report = core
+        .import_thunderbird_profile(
+            profile.clone(),
+            account,
+            ProfileImportOptions::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.contacts, 1, "{report:?}");
+    let saved = core.list_contact_records(String::new(), 100).await.unwrap();
+    assert!(
+        saved
+            .iter()
+            .any(|c| c.email == "ada@example.org" && c.name == "Ada Lovelace")
+    );
+    let again = core
+        .import_thunderbird_profile(profile, account, ProfileImportOptions::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(again.contacts, 0);
+}
