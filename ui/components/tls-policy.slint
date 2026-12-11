@@ -1,0 +1,8 @@
+// Whether connections offer the post-quantum hybrid key exchange first
+// (Settings > Preferences). The choice is read at the next start; `active` is
+// what this run uses.
+export global TlsUi {
+    in-out property <bool> post-quantum: true;
+    in-out property <bool> active: true;
+    callback save(bool);
+}

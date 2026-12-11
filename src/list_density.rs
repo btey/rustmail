@@ -32,6 +32,13 @@ pub(super) fn register(
             refresh_rows_only(&app, &state_for_order, &runtime_for_order);
         }
     });
+    let tls = app.global::<TlsUi>();
+    tls.set_post_quantum(rustmail_core::tls::post_quantum_preferred());
+    tls.set_active(rustmail_core::tls::post_quantum_active());
+    tls.on_save(|on| {
+        // Read at the next start; a failure leaves the old choice in place.
+        let _ = rustmail_core::tls::set_post_quantum_preferred(on);
+    });
     let (state_for_width, runtime_for_width) = (Rc::clone(state), Rc::clone(runtime));
     app.global::<SidebarWidthUi>().on_save(move |width| {
         let Some(core) = state_for_width.borrow().core.clone() else {

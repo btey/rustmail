@@ -3,6 +3,7 @@ import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
 import { ReceiptUi } from "../components/receipt-policy.slint";
+import { TlsUi } from "../components/tls-policy.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
 import { ProfileImportUi } from "../components/profile-import.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
@@ -1402,6 +1403,21 @@ export component SettingsDialog inherits Rectangle {
                                         toggled(checked) => {
                                             ListDensityUi.oldest-first = checked;
                                             ListDensityUi.save-order(checked);
+                                        }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Post-quantum key exchange");
+                                        description: TlsUi.post-quantum == TlsUi.active
+                                            ? @tr("Connections offer a key exchange that quantum computers cannot break first. Turn it off only if a server or network device fails to connect.")
+                                            : @tr("Restart the app to apply this change.");
+                                        checked: TlsUi.post-quantum;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            TlsUi.post-quantum = checked;
+                                            TlsUi.save(checked);
                                         }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }

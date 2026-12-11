@@ -15,17 +15,69 @@
 //! classical (RSA or ECDSA, TLS 1.3 only for the protocols that allow it), as
 //! no public CA issues post-quantum certificates yet.
 //!
-//! `RUSTMAIL_TLS_NO_POST_QUANTUM=1` offers only the classical groups. It
-//! exists for a server or a middlebox that drops the larger ClientHello a
+//! `RUSTMAIL_TLS_NO_POST_QUANTUM=1`, or the switch in Settings > Preferences
+//! (a marker file, read at the next start), offers only the classical groups.
+//! It exists for a server or a middlebox that drops the larger ClientHello a
 //! post-quantum key share makes.
 
 use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
 use std::sync::{Arc, OnceLock};
 
+/// The file whose presence turns the post-quantum group off for the next
+/// start (Settings > Preferences). It is a file, not a setting in the
+/// database, because the provider is installed before the database opens.
+const OFF_MARKER: &str = "tls-no-post-quantum";
+
+fn marker_dir() -> Option<std::path::PathBuf> {
+    dirs::data_dir().map(|dir| dir.join("rustmail"))
+}
+
+/// The choice for the next start: the environment variable or the marker file
+/// switch the group off.
+fn wanted_from(env: Option<&str>, marker_exists: bool) -> bool {
+    env != Some("1") && !marker_exists
+}
+
 fn post_quantum_wanted() -> bool {
-    std::env::var("RUSTMAIL_TLS_NO_POST_QUANTUM")
-        .map(|value| value != "1")
-        .unwrap_or(true)
+    post_quantum_preferred()
+}
+
+/// Whether the next start will offer the post-quantum group first.
+pub fn post_quantum_preferred() -> bool {
+    let marker = marker_dir().is_some_and(|dir| dir.join(OFF_MARKER).exists());
+    wanted_from(
+        std::env::var("RUSTMAIL_TLS_NO_POST_QUANTUM")
+            .ok()
+            .as_deref(),
+        marker,
+    )
+}
+
+/// Whether this run offers the post-quantum group first (what is in use now).
+pub fn post_quantum_active() -> bool {
+    provider()
+        .kx_groups
+        .first()
+        .is_some_and(|group| format!("{:?}", group.name()) == "X25519MLKEM768")
+}
+
+/// Remembers the choice for the next start: no marker means on.
+pub fn set_post_quantum_preferred(on: bool) -> std::io::Result<()> {
+    let dir = marker_dir().ok_or_else(|| std::io::Error::other("no data folder"))?;
+    set_marker(&dir, on)
+}
+
+fn set_marker(dir: &std::path::Path, on: bool) -> std::io::Result<()> {
+    let marker = dir.join(OFF_MARKER);
+    if on {
+        match std::fs::remove_file(&marker) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    } else {
+        std::fs::create_dir_all(dir)?;
+        std::fs::write(&marker, b"off\n")
+    }
 }
 
 /// The key exchange groups in the order they are offered.
@@ -78,6 +130,23 @@ pub fn offered_groups() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_marker_and_the_variable_switch_the_group_off_and_back_on() {
+        assert!(wanted_from(None, false));
+        assert!(!wanted_from(Some("1"), false));
+        assert!(!wanted_from(None, true));
+        assert!(wanted_from(Some("0"), false));
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("rustmail");
+        set_marker(&folder, true).unwrap();
+        assert!(!folder.join(OFF_MARKER).exists());
+        set_marker(&folder, false).unwrap();
+        assert!(folder.join(OFF_MARKER).exists());
+        set_marker(&folder, false).unwrap();
+        set_marker(&folder, true).unwrap();
+        assert!(!folder.join(OFF_MARKER).exists());
+    }
 
     #[test]
     fn the_hybrid_group_comes_first_unless_it_is_switched_off() {
