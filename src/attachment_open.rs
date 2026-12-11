@@ -34,6 +34,45 @@ impl Target {
     }
 }
 
+/// Per-type choices from the settings text `pdf=@dispvm:viewer; docx=office;
+/// png=system`, separated by `;`, `,` or new lines. A target is `system` or a
+/// qube name; a line that is not understood is left out (at most 64 are kept).
+pub(crate) fn parse_rules(text: &str) -> Vec<(String, Target)> {
+    text.split([';', ',', '\n'])
+        .filter_map(|part| {
+            let (ext, target) = part.split_once('=')?;
+            let ext = ext.trim().trim_start_matches(['.', '*']).to_ascii_lowercase();
+            let target = target.trim();
+            let ext_ok = !ext.is_empty()
+                && ext.len() <= 16
+                && ext.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !ext_ok {
+                return None;
+            }
+            if target.eq_ignore_ascii_case("system") {
+                Some((ext, Target::System))
+            } else if valid_qube(target) {
+                Some((ext, Target::Qube(target.to_owned())))
+            } else {
+                None
+            }
+        })
+        .take(64)
+        .collect()
+}
+
+/// The target for one file: its type's rule, or the general choice.
+pub(crate) fn target_for(file_name: &str, rules: &str, general: Target) -> Target {
+    let Some((_, ext)) = file_name.trim_end_matches([' ', '.']).rsplit_once('.') else {
+        return general;
+    };
+    let ext = ext.to_ascii_lowercase();
+    parse_rules(rules)
+        .into_iter()
+        .find(|(rule, _)| *rule == ext)
+        .map_or(general, |(_, target)| target)
+}
+
 /// Qube names are letters, digits, `-`, `_` and `.`; `@dispvm` and
 /// `@dispvm:name` select a disposable qube. A name never starts with `-`, so
 /// it cannot be read as an option.
@@ -178,8 +217,9 @@ pub(crate) async fn open(
             .get_settings()
             .await
             .map_err(|error| error.to_string())?;
-        let target =
+        let general =
             Target::from_settings(settings.attachment_open_mode, &settings.attachment_open_qube)?;
+        let target = target_for(&file_name, &settings.attachment_open_rules, general);
         if target == Target::System && runs_code(&file_name) {
             return Err(
                 "This type of file would run on this computer. Save it, or open it in a qube."
@@ -229,7 +269,18 @@ pub(super) fn register(
                 let ui = app.global::<AttachmentOpenUi>();
                 ui.set_mode(i32::from(settings.attachment_open_mode.min(1)));
                 ui.set_qube(settings.attachment_open_qube.into());
+                ui.set_rules(settings.attachment_open_rules.into());
             });
+        });
+    });
+    let (rules_state, rules_runtime) = (Rc::clone(state), Rc::clone(runtime));
+    ui.on_save_rules(move |rules| {
+        let Some(core) = rules_state.borrow().core.clone() else {
+            return;
+        };
+        let rules = rules.trim().to_owned();
+        rules_runtime.spawn(async move {
+            let _ = core.set_attachment_open_rules(rules).await;
         });
     });
     let (state, runtime) = (Rc::clone(state), Rc::clone(runtime));
@@ -248,6 +299,31 @@ pub(super) fn register(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rule_picks_the_target_for_a_file_type() {
+        let rules = "pdf=@dispvm:viewer; .DOCX = office, png=system;bad;x=-no;=work;exe=ok";
+        let parsed = parse_rules(rules);
+        assert_eq!(
+            parsed,
+            [
+                ("pdf".to_owned(), Target::Qube("@dispvm:viewer".into())),
+                ("docx".to_owned(), Target::Qube("office".into())),
+                ("png".to_owned(), Target::System),
+                ("exe".to_owned(), Target::Qube("ok".into())),
+            ]
+        );
+        let general = Target::Qube("@dispvm".into());
+        assert_eq!(
+            target_for("Report.PDF", rules, general.clone()),
+            Target::Qube("@dispvm:viewer".into())
+        );
+        assert_eq!(target_for("pic.png", rules, general.clone()), Target::System);
+        assert_eq!(target_for("notes.txt", rules, general.clone()), general);
+        assert_eq!(target_for("README", rules, general.clone()), general);
+        assert_eq!(target_for("a.pdf", "", Target::System), Target::System);
+        assert!(parse_rules(&"a=b;".repeat(200)).len() <= 64);
+    }
 
     #[test]
     fn qube_names_cannot_become_options() {

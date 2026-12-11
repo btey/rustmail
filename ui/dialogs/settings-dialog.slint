@@ -1359,6 +1359,17 @@ export component SettingsDialog inherits Rectangle {
                                         }
                                         Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { AttachmentOpenUi.save(AttachmentOpenUi.mode, AttachmentOpenUi.qube); } }
                                     }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        LineEdit {
+                                            text: AttachmentOpenUi.rules;
+                                            input-label: @tr("Choice per file type");
+                                            placeholder-text: @tr("Per file type, e.g. pdf=@dispvm:viewer; png=system");
+                                            edited(text) => { AttachmentOpenUi.rules = text; }
+                                            accepted(text) => { AttachmentOpenUi.save-rules(text); }
+                                        }
+                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { AttachmentOpenUi.save-rules(AttachmentOpenUi.rules); } }
+                                    }
                                     Text {
                                         text: AttachmentOpenUi.mode == 1
                                             ? (AttachmentOpenUi.qubes-found
@@ -2612,6 +2623,7 @@ export component SettingsDialog inherits Rectangle {
                                         spacing: 8px;
                                         alignment: start;
                                         Button { text: ProfileImportUi.busy ? @tr("Importing…") : @tr("Import Thunderbird profile"); enabled: !ProfileImportUi.busy; width: max(190px, self.content-width + 28px); clicked => { ProfileImportUi.start(ProfileImportUi.save-attachments); } }
+                                        if ProfileImportUi.busy : Button { text: @tr("Stop"); width: max(90px, self.content-width + 28px); clicked => { ProfileImportUi.cancel(); } }
                                     }
                                 }
                             }

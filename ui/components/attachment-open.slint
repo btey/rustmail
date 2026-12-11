@@ -6,9 +6,12 @@ import { ComboBox } from "std-widgets.slint";
 export global AttachmentOpenUi {
     in-out property <int> mode: 0;
     in-out property <string> qube;
+    // `pdf=@dispvm:viewer; png=system`: a choice per file type.
+    in-out property <string> rules;
     in-out property <bool> qubes-found: false;
     callback load();
     callback save(int, string);
+    callback save-rules(string);
 }
 
 export component AttachmentOpenChoice inherits ComboBox {

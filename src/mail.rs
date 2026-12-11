@@ -1402,6 +1402,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_attachment_open_rules(&self, rules: String) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.attachment_open_rules = rules.chars().take(2000).collect();
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_gpg_keyserver(&self, server: String) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.gpg_keyserver = server.chars().take(300).collect();

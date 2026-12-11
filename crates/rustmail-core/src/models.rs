@@ -2296,6 +2296,9 @@ pub struct Settings {
     /// The qube for mode 1; empty means a new disposable qube.
     #[serde(default)]
     pub attachment_open_qube: String,
+    /// Per-file-type choices for "Open", like `pdf=@dispvm:viewer; png=system`.
+    #[serde(default)]
+    pub attachment_open_rules: String,
     /// Key server for OpenPGP lookups (`hkps://host`); empty is the default.
     #[serde(default)]
     pub gpg_keyserver: String,
@@ -2745,6 +2748,7 @@ impl Default for Settings {
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),
             gpg_keyserver: String::new(),
+            attachment_open_rules: String::new(),
             corner_style: 0,
             hide_read_receipt_requests: false,
             work_offline: false,

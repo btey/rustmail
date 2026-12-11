@@ -283,6 +283,17 @@ pub struct ProfileImportOptions {
     /// Also write every attachment as a file below this folder, in
     /// `<account>/<folder>/<date> <subject> [<id>]/<file name>`.
     pub attachments_dir: Option<PathBuf>,
+    /// Set to true to stop: the import ends after the folder or chunk it is
+    /// filing, and what was filed stays (a repeat import continues).
+    pub cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl ProfileImportOptions {
+    fn cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+    }
 }
 
 /// What a profile import did.
@@ -295,6 +306,8 @@ pub struct ProfileImportReport {
     /// Messages Thunderbird had marked deleted.
     pub expunged: usize,
     pub attachments_saved: usize,
+    /// The person stopped the import before it ended.
+    pub cancelled: bool,
     /// Messages still being filed when the wait ended.
     pub waiting: usize,
     /// Folders or messages that could not be imported (the first ones).
@@ -446,6 +459,10 @@ impl Core {
             let Some(source) = source else {
                 continue;
             };
+            if options.cancelled() {
+                report.cancelled = true;
+                break;
+            }
             done += 1;
             let name = path.join("/");
             if let Some(progress) = &progress {
@@ -467,8 +484,15 @@ impl Core {
                 root.extend(path.iter());
                 AttachmentSink { root }
             });
-            self.import_one_folder(folder_id, &name, source, sink.as_ref(), &mut report)
-                .await;
+            self.import_one_folder(
+                folder_id,
+                &name,
+                source,
+                sink.as_ref(),
+                &options,
+                &mut report,
+            )
+            .await;
         }
         Ok(report)
     }
@@ -495,6 +519,7 @@ impl Core {
         name: &str,
         source: &FolderSource,
         sink: Option<&AttachmentSink>,
+        options: &ProfileImportOptions,
         report: &mut ProfileImportReport,
     ) {
         let add = |part: crate::mail_import::ImportReport, report: &mut ProfileImportReport| {
@@ -514,6 +539,10 @@ impl Core {
                 }
                 let mut skip = 0usize;
                 loop {
+                    if options.cancelled() {
+                        report.cancelled = true;
+                        break;
+                    }
                     let limits = Limits {
                         files: 1,
                         messages: PASS_MESSAGES,
@@ -540,6 +569,10 @@ impl Core {
             FolderSource::Maildir(dir) => {
                 let files = maildir_files(dir);
                 for chunk in files.chunks(MAILDIR_CHUNK) {
+                    if options.cancelled() {
+                        report.cancelled = true;
+                        break;
+                    }
                     let limits = Limits {
                         files: MAILDIR_CHUNK,
                         messages: MAILDIR_CHUNK,

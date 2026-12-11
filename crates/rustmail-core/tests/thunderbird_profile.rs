@@ -205,6 +205,7 @@ async fn a_profile_is_imported_with_its_folders_marks_and_attachments() {
             account,
             ProfileImportOptions {
                 attachments_dir: Some(attachments.clone()),
+                ..Default::default()
             },
             Some(Arc::new(move |step| seen.lock().unwrap().push(step))),
         )
@@ -281,6 +282,7 @@ async fn a_profile_is_imported_with_its_folders_marks_and_attachments() {
             account,
             ProfileImportOptions {
                 attachments_dir: Some(attachments.clone()),
+                ..Default::default()
             },
             None,
         )
@@ -317,4 +319,36 @@ async fn only_a_local_folders_account_takes_a_profile_and_an_empty_folder_is_ref
         .await
         .is_err()
     );
+}
+
+#[tokio::test]
+async fn a_stopped_import_files_nothing_more_and_a_repeat_finishes_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = temp.path().join("profile");
+    make_profile(&profile);
+    let kept = temp.path().join("kept");
+    std::fs::create_dir_all(&kept).unwrap();
+    let core = start(temp.path()).await;
+    let account = local_account(&core, &kept).await;
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let report = core
+        .import_thunderbird_profile(
+            profile.clone(),
+            account,
+            ProfileImportOptions {
+                cancel: Some(stop),
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(report.cancelled);
+    assert_eq!(report.imported, 0);
+    let again = core
+        .import_thunderbird_profile(profile, account, ProfileImportOptions::default(), None)
+        .await
+        .unwrap();
+    assert!(!again.cancelled);
+    assert!(again.imported >= 5, "{}", again.imported);
 }

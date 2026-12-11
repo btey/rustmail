@@ -5,6 +5,8 @@ export global ProfileImportUi {
     // Also write every attachment as a file in a folder the person picks.
     in-out property <bool> save-attachments: false;
     callback start(bool);
+    // Stop a running import after the folder it is filing.
+    callback cancel();
     // The import ended: the account list has to be read again.
     callback finished();
 }

@@ -577,6 +577,13 @@ fn import_account_backup_document(
             {
                 settings.attachment_open_qube = qube.to_owned();
             }
+            if let Some(rules) = preferences
+                .get("attachmentOpenRules")
+                .and_then(|value| value.as_str())
+                .filter(|value| value.chars().count() <= 2000)
+            {
+                settings.attachment_open_rules = rules.to_owned();
+            }
             if let Some(server) = preferences
                 .get("gpgKeyserver")
                 .and_then(|value| value.as_str())
@@ -1019,6 +1026,7 @@ pub(super) fn register_data_management_callbacks(
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
                     "gpgKeyserver": settings.gpg_keyserver,
+                    "attachmentOpenRules": settings.attachment_open_rules,
                 });
                 let rest = serde_json::json!({
                     "theme": settings.theme,

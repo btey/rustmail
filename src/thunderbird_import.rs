@@ -52,6 +52,7 @@ async fn run(
     core: Arc<rustmail_core::Core>,
     save_attachments: bool,
     weak: slint::Weak<AppWindow>,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
 ) -> UiMessage {
     let mut dialog = rfd::AsyncFileDialog::new()
         .set_title("Choose your Thunderbird profile folder (it holds Mail and ImapMail)");
@@ -143,11 +144,18 @@ async fn run(
             account_id,
             ProfileImportOptions {
                 attachments_dir: attachments,
+                cancel: Some(cancel),
             },
             Some(progress),
         )
         .await
     {
+        Ok(report) if report.cancelled => UiMessage::three_arguments(
+            "Thunderbird import stopped: {} messages filed, {} already there, {} problems. Run it again to continue.",
+            report.imported,
+            report.already_there,
+            report.skipped.len(),
+        ),
         Ok(report) if saving => UiMessage::three_arguments(
             "Thunderbird profile imported: {} messages and {} attachments saved as files; {} problems.",
             report.imported,
@@ -190,6 +198,14 @@ pub(super) fn register(
             refresh_rows_only(&app, &finished_state, &finished_runtime);
         }
     });
+    let running: Rc<RefCell<Option<Arc<std::sync::atomic::AtomicBool>>>> =
+        Rc::new(RefCell::new(None));
+    let stop = Rc::clone(&running);
+    ui.on_cancel(move || {
+        if let Some(flag) = stop.borrow().as_ref() {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
     let (weak, start_state, start_runtime) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
     ui.on_start(move |save_attachments| {
         let Some(app) = weak.upgrade() else {
@@ -207,8 +223,10 @@ pub(super) fn register(
         };
         ui.set_busy(true);
         let weak = weak.clone();
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        *running.borrow_mut() = Some(Arc::clone(&cancel));
         start_runtime.spawn(async move {
-            let message = run(core, save_attachments, weak.clone()).await;
+            let message = run(core, save_attachments, weak.clone(), cancel).await;
             let _ = weak.upgrade_in_event_loop(move |app| {
                 let ui = app.global::<ProfileImportUi>();
                 ui.set_busy(false);
