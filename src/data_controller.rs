@@ -740,6 +740,9 @@ fn import_account_backup_document(
                 .set_index(i32::from(settings.corner_style.min(2)));
             app.global::<crate::ReceiptUi>()
                 .set_hide(settings.hide_read_receipt_requests);
+            app.global::<crate::SidebarWidthUi>().set_width(
+                crate::list_density::sidebar_width_px(settings.mail_sidebar_width),
+            );
             app.set_show_account_markers(settings.show_account_badges);
             crate::window_chrome::apply_preference(
                 app,
@@ -1695,6 +1698,7 @@ pub(super) fn register_data_management_callbacks(
                     app.global::<crate::ListDensityUi>().set_comfortable(false);
                     app.global::<crate::CornerUi>().set_index(0);
                     app.global::<crate::ReceiptUi>().set_hide(false);
+                    app.global::<crate::SidebarWidthUi>().set_width(230.0);
                     app.set_show_account_markers(false);
                     app.set_workspace_layout("default".into());
                     app.set_workspace_list_pane_width(MIN_WORKSPACE_LIST_PANE_WIDTH as f32);

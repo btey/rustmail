@@ -1,7 +1,10 @@
 import { ReadDelayChoice } from "../components/read-delay.slint";
 import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
+import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
 import { ReceiptUi } from "../components/receipt-policy.slint";
+import { GpgKeysUi } from "../components/gpg-keys.slint";
+import { ProfileImportUi } from "../components/profile-import.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
 import { McpSettingsFields } from "../components/mcp-ui.slint";
 import { AccountMailPreferencesPanel } from "../components/account-mail-preferences.slint";
@@ -1340,6 +1343,31 @@ export component SettingsDialog inherits Rectangle {
                                         }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
+                                    HorizontalBox {
+                                        height: 40px;
+                                        spacing: 16px;
+                                        Text { horizontal-stretch: 1; text: @tr("Open an attachment with"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
+                                        AttachmentOpenChoice { width: 230px; }
+                                    }
+                                    if AttachmentOpenUi.mode == 1 : HorizontalBox {
+                                        spacing: 8px;
+                                        LineEdit {
+                                            text: AttachmentOpenUi.qube;
+                                            placeholder-text: @tr("Qube name (empty: a new disposable qube)");
+                                            edited(text) => { AttachmentOpenUi.qube = text; }
+                                            accepted(text) => { AttachmentOpenUi.save(AttachmentOpenUi.mode, text); }
+                                        }
+                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { AttachmentOpenUi.save(AttachmentOpenUi.mode, AttachmentOpenUi.qube); } }
+                                    }
+                                    Text {
+                                        text: AttachmentOpenUi.mode == 1
+                                            ? (AttachmentOpenUi.qubes-found
+                                                ? @tr("The file is copied to that qube and opened there with its program. Qubes may ask you to confirm.")
+                                                : @tr("qvm-open-in-vm was not found, so this works only inside a Qubes OS qube."))
+                                            : @tr("Program-like files (such as .exe or .sh) are never opened this way; save them instead.");
+                                        color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap;
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Roomy mail list");
@@ -2534,6 +2562,56 @@ export component SettingsDialog inherits Rectangle {
                                         alignment: start;
                                         Button { text: @tr("Back up local mail"); width: max(150px, self.content-width + 28px); clicked => { root.backup_local_mail(); } }
                                         Button { text: @tr("Restore local mail"); width: max(150px, self.content-width + 28px); clicked => { root.restore_local_mail(); } }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: max(root.compact ? 190px : 140px, self.preferred-height);
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 15px;
+                                    padding-right: 20px;
+                                    padding-bottom: 15px;
+                                    padding-left: 20px;
+                                    spacing: 8px;
+                                    Text { text: @tr("OpenPGP keys"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    Text { text: @tr("See, create, import and export the keys of the GnuPG installed on this computer, including post-quantum hybrid encryption keys when GnuPG supports them. On Qubes OS it works with Split GPG: the secret keys can stay in another qube."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Button { text: @tr("Manage OpenPGP keys…"); width: max(190px, self.content-width + 28px); clicked => { GpgKeysUi.command("open", "", ""); } }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: max(root.compact ? 270px : 200px, self.preferred-height);
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 15px;
+                                    padding-right: 20px;
+                                    padding-bottom: 15px;
+                                    padding-left: 20px;
+                                    spacing: 8px;
+                                    Text { text: @tr("Thunderbird"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    Text { text: @tr("Bring in the mail of a Thunderbird profile, with its folders, into a Local folders account. Read and starred marks are kept and deleted messages are left out. Accounts and passwords are not read here: use \"Import from Thunderbird\" when you add an account."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Switch { checked: ProfileImportUi.save-attachments; toggled => { ProfileImportUi.save-attachments = self.checked; } }
+                                        Text { text: @tr("Also save the attachments as files"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; wrap: word-wrap; }
+                                    }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Button { text: ProfileImportUi.busy ? @tr("Importing…") : @tr("Import Thunderbird profile"); enabled: !ProfileImportUi.busy; width: max(190px, self.content-width + 28px); clicked => { ProfileImportUi.start(ProfileImportUi.save-attachments); } }
                                     }
                                 }
                             }

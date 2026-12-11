@@ -1,0 +1,10 @@
+// Importing a Thunderbird profile (Settings > Data): the work is done by the
+// Rust controller; this is its state and its two entry points.
+export global ProfileImportUi {
+    in-out property <bool> busy: false;
+    // Also write every attachment as a file in a folder the person picks.
+    in-out property <bool> save-attachments: false;
+    callback start(bool);
+    // The import ended: the account list has to be read again.
+    callback finished();
+}

@@ -3,6 +3,7 @@ import { ActionMenu, ActionMenuEntry } from "../components/action-menu.slint";
 import { UserActions } from "../components/user-actions.slint";
 import { ZoomControls } from "../components/zoom-controls.slint";
 import { CheckBox, HorizontalBox, ListView, ScrollView, VerticalBox } from "std-widgets.slint";
+import { AttachmentOpenUi } from "../components/attachment-open.slint";
 import { MailAttachments, EmailReader, EmailLink, EmailTile, MailLabelRow, ThreadMessageRow, RecipientGroup } from "../models.slint";
 import { Avatar } from "../components/avatar.slint";
 import { Button } from "../components/button.slint";
@@ -2068,6 +2069,13 @@ export component MailReadingPane inherits Rectangle {
                                                     mouse-cursor: pointer;
                                                 }
                                             }
+                                        }
+                                        ToolbarIconButton {
+                                            compact: root.compact;
+                                            icon: @image-url("../icons/lucide/outline/share.svg");
+                                            icon-color: AppTheme.secondary;
+                                            tooltip-text: AttachmentOpenUi.mode == 1 ? @tr("Open in another qube") : @tr("Open with another program");
+                                            clicked => { MailAttachments.command("open-external", attachment.id); }
                                         }
                                         ToolbarIconButton {
                                             compact: root.compact;

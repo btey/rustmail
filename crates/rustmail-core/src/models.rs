@@ -2286,6 +2286,16 @@ pub struct Settings {
     /// compact line (Settings > Preferences).
     #[serde(default)]
     pub mail_list_comfortable: bool,
+    /// Width in logical pixels of the mail folder sidebar; 0 is the default.
+    #[serde(default)]
+    pub mail_sidebar_width: u32,
+    /// Where "Open" sends an attachment: 0 the system's program for its type,
+    /// 1 another Qubes OS qube (`qvm-open-in-vm`).
+    #[serde(default)]
+    pub attachment_open_mode: u8,
+    /// The qube for mode 1; empty means a new disposable qube.
+    #[serde(default)]
+    pub attachment_open_qube: String,
     /// Roundness of the shared controls: 0 standard, 1 square, 2 round.
     #[serde(default)]
     pub corner_style: u8,
@@ -2728,6 +2738,9 @@ impl Default for Settings {
             mark_read_on_open: true,
             mark_read_delay_seconds: 0,
             mail_list_comfortable: false,
+            mail_sidebar_width: 0,
+            attachment_open_mode: 0,
+            attachment_open_qube: String::new(),
             corner_style: 0,
             hide_read_receipt_requests: false,
             work_offline: false,

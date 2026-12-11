@@ -4,3 +4,10 @@ export global ListDensityUi {
     in-out property <bool> comfortable: false;
     callback save(bool);
 }
+
+// Width of the mail folder sidebar. The user drags its edge; Rust saves the
+// committed width and restores it at start.
+export global SidebarWidthUi {
+    in-out property <length> width: 230px;
+    callback save(length);
+}

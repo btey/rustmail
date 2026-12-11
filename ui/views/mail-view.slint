@@ -2,7 +2,7 @@ import { HorizontalBox } from "std-widgets.slint";
 import { EmailLink, EmailRow, EmailTile, EmailReader, SidebarRow, MailLabelRow, MailListEntry, ThreadMessageRow, RecipientGroup } from "../models.slint";
 import { TaskSettingsUi } from "../components/task-compose.slint";
 import { LayoutMetrics } from "../design-system.slint";
-import { ListDensityUi } from "../components/list-density.slint";
+import { ListDensityUi, SidebarWidthUi } from "../components/list-density.slint";
 import { MailSidebar } from "../components/sidebar.slint";
 import { WorkspacePaneResizeHandle } from "../components/workspace-layout.slint";
 import { MailListPane } from "mail-list-pane.slint";
@@ -16,7 +16,8 @@ export component MailView inherits FocusScope {
     in property <bool> compact: false;
     in property <length> available-width: 0px;
     // Keep the animated geometry outside conditionally instantiated sidebars.
-    private property <length> desktop-sidebar-width: root.mail_sidebar_collapsed ? 0px : LayoutMetrics.sidebar-width;
+    private property <length> desktop-sidebar-width: root.mail_sidebar_collapsed ? 0px : root.sidebar-extent;
+    private property <length> sidebar-extent: SidebarWidthUi.width.clamp(LayoutMetrics.sidebar-width, 480px);
     animate desktop-sidebar-width { duration: 220ms; easing: spring(0); }
     in property <string> layout-mode: "default";
     in-out property <length> list-pane-width: LayoutMetrics.list-pane-width;
@@ -254,6 +255,25 @@ export component MailView inherits FocusScope {
         else { root.focus-list(false); }
     }
 
+        // Drag the folder sidebar's edge to make it wider (long folder names).
+        if root.active_view == "mail" && !root.compact && !root.mail_sidebar_collapsed : WorkspacePaneResizeHandle {
+            x: root.desktop-sidebar-width - LayoutMetrics.divider-width;
+            y: 0px;
+            height: parent.height;
+            z: 5;
+            leading-width: root.sidebar-extent;
+            minimum-leading-width: LayoutMetrics.sidebar-width;
+            maximum-leading-width: 480px;
+            divider-color: root.border;
+            active-color: root.accent;
+            accessibility-label: @tr("Folder sidebar width");
+            resizing(width) => { SidebarWidthUi.width = width; }
+            resize-finished(width) => {
+                SidebarWidthUi.width = width;
+                SidebarWidthUi.save(width);
+            }
+        }
+
         HorizontalBox {
             visible: root.active_view == "mail" && !root.single-pane;
             x: 0px;
@@ -267,6 +287,7 @@ export component MailView inherits FocusScope {
             spacing: 0px;
 
             if root.active_view == "mail" && !root.single-pane : MailSidebar {
+                expanded-width: root.sidebar-extent;
                 height: parent.height;
                 touch-mode: false;
                 rows: root.sidebar_rows;
@@ -488,6 +509,7 @@ export component MailView inherits FocusScope {
             // navigation. The Default collapsible sidebar remains, with the
             // list/reader stack consuming its animated remainder.
             if root.active_view == "mail" && root.single-pane && !root.compact : MailSidebar {
+                expanded-width: root.sidebar-extent;
                 x: 0px;
                 y: 0px;
                 height: parent.height;

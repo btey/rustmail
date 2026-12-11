@@ -27,10 +27,14 @@ import { ScheduledUi, TaskComposeUi } from "components/task-compose.slint";
 import { TaskReplyUi } from "components/task-reply.slint";
 import { NewMailUi } from "components/new-mail.slint";
 import { ReadDelayUi } from "components/read-delay.slint";
-import { ListDensityUi } from "components/list-density.slint";
+import { AttachmentOpenUi } from "components/attachment-open.slint";
+import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
 import { ReceiptUi } from "components/receipt-policy.slint";
 import { ContactDirectoryUi } from "components/contact-directory.slint";
+import { ProfileImportUi } from "components/profile-import.slint";
+import { GpgKeysUi } from "components/gpg-keys.slint";
+import { GpgKeysDialog } from "dialogs/gpg-keys-dialog.slint";
 import { DavDetectUi, MailDetectUi, ThunderbirdImportUi } from "components/account-setup-form.slint";
 import { LoadingSkeletonBlock } from "components/loading-skeleton.slint";
 import { AccountRow, AdvancedOptions, CalendarAgendaRow, CalendarAgendaFilterRow, CalendarDay, CalendarEventRow, CalendarSourceRow, CalendarWeekDay, ComposeAttachment, ComposeContact, ComposeEditorTile, ContactSidebarRow, ContactRow, EmailLink, EmailRow, EmailTemplateRow, EmailTile, LocalizedMessage, MailListEntry, MailProfileRow, SidebarRow, MailLabelRow, StorageUsageRow, ThreadMessageRow, RecipientGroup } from "models.slint";
@@ -60,10 +64,13 @@ export { ComposeScheduleUi, ScheduledRow, ScheduledUi, TaskComposeUi, TaskSettin
 export { TaskReplyUi } from "components/task-reply.slint";
 export { NewMailUi } from "components/new-mail.slint";
 export { ReadDelayUi } from "components/read-delay.slint";
-export { ListDensityUi } from "components/list-density.slint";
+export { AttachmentOpenUi } from "components/attachment-open.slint";
+export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
 export { ReceiptUi } from "components/receipt-policy.slint";
 export { ContactDirectoryUi, DirectoryHit } from "components/contact-directory.slint";
+export { ProfileImportUi } from "components/profile-import.slint";
+export { GpgKeysUi } from "components/gpg-keys.slint";
 export { DavDetectUi, MailDetectUi, ThunderbirdImportUi } from "components/account-setup-form.slint";
 export { NewsCancelUi } from "components/confirmation-dialog.slint";
 export { SendUndoUi } from "components/send-undo.slint";
@@ -282,6 +289,7 @@ export global I18n {
         if (key == "Workspace layout updated for this session.") { return @tr("Workspace layout updated for this session."); }
         if (key == "Workspace layout preference saved.") { return @tr("Workspace layout preference saved."); }
         if (key == "Could not save workspace layout: {}") { return @tr("Could not save workspace layout: {}", argument); }
+        if (key == "Could not open the attachment: {}") { return @tr("Could not open the attachment: {}", argument); }
         if (key == "Could not save list pane width: {}") { return @tr("Could not save list pane width: {}", argument); }
         return "";
     }
@@ -618,6 +626,12 @@ export global I18n {
         if (key == "Could not update the search: {}") { return @tr("Could not update the search: {}", argument); }
         if (key == "Could not remove the search: {}") { return @tr("Could not remove the search: {}", argument); }
         if (key == "Import mail files") { return @tr("Import mail files"); }
+        if (key == "Thunderbird import cancelled.") { return @tr("Thunderbird import cancelled."); }
+        if (key == "Local data storage is unavailable for the Thunderbird import.") { return @tr("Local data storage is unavailable for the Thunderbird import."); }
+        if (key == "Could not import the Thunderbird profile: {}") { return @tr("Could not import the Thunderbird profile: {}", argument); }
+        if (key == "Importing Thunderbird mail: folder {} of {}: {}") { return @tr("Importing Thunderbird mail: folder {} of {}: {}", argument, second-argument, third-argument); }
+        if (key == "Thunderbird profile imported: {} messages, {} already there, {} problems. Open the Thunderbird import account to read them.") { return @tr("Thunderbird profile imported: {} messages, {} already there, {} problems. Open the Thunderbird import account to read them.", argument, second-argument, third-argument); }
+        if (key == "Thunderbird profile imported: {} messages and {} attachments saved as files; {} problems.") { return @tr("Thunderbird profile imported: {} messages and {} attachments saved as files; {} problems.", argument, second-argument, third-argument); }
         if (key == "Imported {} messages; {} were already in the folder and {} could not be used.") { return @tr("Imported {} messages; {} were already in the folder and {} could not be used.", argument, second-argument, third-argument); }
         if (key == "The messages are still being filed; they will appear shortly.") { return @tr("The messages are still being filed; they will appear shortly."); }
         if (key == "Could not import mail: {}") { return @tr("Could not import mail: {}", argument); }
@@ -2682,6 +2696,13 @@ export component AppWindow inherits Window {
         }
     }
     AttachmentPreviewDialog {
+        x: root.content-x; y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        compact: root.compact-layout;
+    }
+
+    GpgKeysDialog {
         x: root.content-x; y: root.content-y;
         width: root.content-width;
         height: root.content-height;

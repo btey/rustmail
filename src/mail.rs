@@ -1392,6 +1392,25 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_attachment_open(&self, mode: u8, qube: String) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.attachment_open_mode = mode.min(1);
+        settings.attachment_open_qube = qube.chars().take(64).collect();
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_mail_sidebar_width(&self, width: u32) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.mail_sidebar_width = width.min(480);
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_mail_list_comfortable(&self, enabled: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.mail_list_comfortable = enabled;

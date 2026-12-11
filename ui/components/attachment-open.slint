@@ -1,0 +1,22 @@
+import { ComboBox } from "std-widgets.slint";
+
+// Where "Open" sends an attachment: mode 0 is the program the system uses for
+// its type, mode 1 another Qubes OS qube (empty qube name = a new disposable
+// qube). `qubes-found` says whether `qvm-open-in-vm` is on this system.
+export global AttachmentOpenUi {
+    in-out property <int> mode: 0;
+    in-out property <string> qube;
+    in-out property <bool> qubes-found: false;
+    callback load();
+    callback save(int, string);
+}
+
+export component AttachmentOpenChoice inherits ComboBox {
+    model: [@tr("The program for its type"), @tr("Another Qubes OS qube")];
+    current-index: AttachmentOpenUi.mode;
+    init => { AttachmentOpenUi.load(); }
+    selected(value) => {
+        AttachmentOpenUi.mode = self.current-index;
+        AttachmentOpenUi.save(self.current-index, AttachmentOpenUi.qube);
+    }
+}

@@ -42,6 +42,105 @@ pub struct ImportReport {
     pub waiting: usize,
     /// More messages than one import takes were found; the rest were left.
     pub over_limit: bool,
+    /// Messages Thunderbird had marked as deleted (it keeps them in the file
+    /// until the folder is compacted); they are not imported.
+    pub expunged: usize,
+    /// Messages looked at in this call, after the ones skipped at the start
+    /// (the next call of a long mailbox starts after them).
+    pub consumed: usize,
+    /// Attachments written to the attachments folder.
+    pub attachments_saved: usize,
+}
+
+/// Where the attachments of imported messages are also written as files: a
+/// folder per message below `root`.
+pub(crate) struct AttachmentSink {
+    pub root: PathBuf,
+}
+
+/// What a call may take: files and messages.
+#[derive(Clone, Copy)]
+pub(crate) struct Limits {
+    pub files: usize,
+    pub messages: usize,
+}
+
+impl Limits {
+    pub(crate) const fn interactive() -> Self {
+        Self {
+            files: MAX_FILES,
+            messages: MAX_MESSAGES,
+        }
+    }
+}
+
+/// The marks Thunderbird keeps in `X-Mozilla-Status`: a hex number with 1 =
+/// read, 2 = answered, 4 = starred and 8 = deleted (not yet compacted away).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct MozillaMarks {
+    pub seen: bool,
+    pub flagged: bool,
+    pub deleted: bool,
+}
+
+fn header_end(raw: &[u8]) -> usize {
+    raw.windows(2)
+        .position(|pair| pair == b"\n\n")
+        .map(|at| at + 1)
+        .or_else(|| {
+            raw.windows(4)
+                .position(|quad| quad == b"\r\n\r\n")
+                .map(|at| at + 2)
+        })
+        .unwrap_or(raw.len())
+}
+
+/// The `X-Mozilla-Status` of a message, if it has one.
+pub(crate) fn mozilla_marks(raw: &[u8]) -> Option<MozillaMarks> {
+    let head = String::from_utf8_lossy(&raw[..header_end(raw).min(raw.len())]).into_owned();
+    head.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.trim()
+            .eq_ignore_ascii_case("x-mozilla-status")
+            .then(|| u32::from_str_radix(value.trim(), 16).ok())
+            .flatten()
+            .map(|bits| MozillaMarks {
+                seen: bits & 0x1 != 0,
+                flagged: bits & 0x4 != 0,
+                deleted: bits & 0x8 != 0,
+            })
+    })
+}
+
+/// `raw` without Thunderbird's own bookkeeping headers (`X-Mozilla-Status`,
+/// `X-Mozilla-Status2`, `X-Mozilla-Keys`); they would go stale in the new
+/// store, where the read and starred marks are kept another way.
+pub(crate) fn without_mozilla_headers(raw: &[u8]) -> Vec<u8> {
+    let end = header_end(raw).min(raw.len());
+    let mut out = Vec::with_capacity(raw.len());
+    let mut skipping = false;
+    let head = &raw[..end];
+    let mut start = 0;
+    while start < head.len() {
+        let line_end = head[start..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(head.len(), |at| start + at + 1);
+        let line = &head[start..line_end];
+        let continuation = line.first().is_some_and(|b| *b == b' ' || *b == b'\t');
+        if !continuation {
+            let lower = String::from_utf8_lossy(line).to_ascii_lowercase();
+            skipping = lower.starts_with("x-mozilla-status:")
+                || lower.starts_with("x-mozilla-status2:")
+                || lower.starts_with("x-mozilla-keys:");
+        }
+        if !skipping {
+            out.extend_from_slice(line);
+        }
+        start = line_end;
+    }
+    out.extend_from_slice(&raw[end..]);
+    out
 }
 
 struct Candidate {
@@ -91,6 +190,88 @@ fn inspect(raw: &[u8]) -> Option<(String, Option<String>)> {
     Some((shorten(&subject), id))
 }
 
+/// Most attachments written for one message, and the largest one.
+const MAX_ATTACHMENTS_PER_MESSAGE: usize = 200;
+const MAX_ATTACHMENT_BYTES: usize = 256 * 1024 * 1024;
+
+/// Write the attachments of `raw` as files in a folder of their own below
+/// `sink.root`: `<date> <subject> [<id>]`. The folder name is the same for the
+/// same message, and a file that is already there is left alone, so repeating
+/// an import writes nothing twice. Returns how many files were written.
+async fn save_attachments(sink: &AttachmentSink, raw: &[u8], label: &str) -> usize {
+    let (root, raw, label) = (sink.root.clone(), raw.to_vec(), label.to_owned());
+    tokio::task::spawn_blocking(move || save_attachments_blocking(&root, &raw, &label))
+        .await
+        .unwrap_or(0)
+}
+
+fn save_attachments_blocking(root: &Path, raw: &[u8], label: &str) -> usize {
+    use mail_parser::MimeHeaders;
+    use sha2::{Digest, Sha256};
+    let Some(message) = mail_parser::MessageParser::default().parse(raw) else {
+        return 0;
+    };
+    let parts: Vec<_> = message
+        .attachments()
+        .take(MAX_ATTACHMENTS_PER_MESSAGE)
+        .collect();
+    if parts.is_empty() {
+        return 0;
+    }
+    let date = message
+        .date()
+        .map(|d| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day))
+        .unwrap_or_else(|| "undated".into());
+    let identity = message
+        .message_id()
+        .map(|id| id.as_bytes().to_vec())
+        .unwrap_or_else(|| raw.to_vec());
+    let hash = format!("{:x}", Sha256::digest(&identity));
+    let folder = root.join(format!(
+        "{date} {} [{}]",
+        crate::safe_filename(label),
+        &hash[..8]
+    ));
+    if std::fs::create_dir_all(&folder).is_err() {
+        return 0;
+    }
+    // The tree is ours, but a link left there must not lead out of it.
+    let inside = match (std::fs::canonicalize(&folder), std::fs::canonicalize(root)) {
+        (Ok(folder), Ok(root)) => folder.starts_with(root),
+        _ => false,
+    };
+    if !inside {
+        return 0;
+    }
+    let mut written = 0;
+    for (index, part) in parts.iter().enumerate() {
+        let contents = part.contents();
+        if contents.len() > MAX_ATTACHMENT_BYTES {
+            continue;
+        }
+        let name = part
+            .attachment_name()
+            .map(crate::safe_filename)
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| format!("attachment-{}", index + 1));
+        let mut path = folder.join(&name);
+        if std::fs::symlink_metadata(&path).is_ok() {
+            // Same name: the same file again (nothing to do), or another one.
+            if std::fs::metadata(&path).is_ok_and(|meta| meta.len() == contents.len() as u64) {
+                continue;
+            }
+            path = folder.join(format!("{}-{name}", index + 1));
+            if std::fs::symlink_metadata(&path).is_ok() {
+                continue;
+            }
+        }
+        if std::fs::write(&path, contents).is_ok() {
+            written += 1;
+        }
+    }
+    written
+}
+
 impl Core {
     /// Import the messages in `paths` (`.eml` files and mbox files) into a
     /// folder of a Local account. Nothing is deleted or changed in the files.
@@ -99,12 +280,28 @@ impl Core {
         target_folder_id: i64,
         paths: Vec<PathBuf>,
     ) -> Result<ImportReport> {
+        self.import_files_with(target_folder_id, paths, Limits::interactive(), 0, None)
+            .await
+    }
+
+    /// The import behind [`Core::import_mail_files`], with its limits, a count
+    /// of messages to skip at the start (for a mailbox larger than one call
+    /// takes) and an optional folder where attachments are also written.
+    pub(crate) async fn import_files_with(
+        &self,
+        target_folder_id: i64,
+        paths: Vec<PathBuf>,
+        limits: Limits,
+        skip: usize,
+        sink: Option<&AttachmentSink>,
+    ) -> Result<ImportReport> {
         if paths.is_empty() {
             return Ok(ImportReport::default());
         }
-        if paths.len() > MAX_FILES {
+        if paths.len() > limits.files {
             return Err(CoreError::Other(format!(
-                "choose at most {MAX_FILES} files at a time"
+                "choose at most {} files at a time",
+                limits.files
             )));
         }
         let (account_id, is_local, has_folder, imap) = self
@@ -151,6 +348,7 @@ impl Core {
 
         let mut report = ImportReport::default();
         let mut candidates: Vec<Candidate> = Vec::new();
+        let mut piece_index = 0usize;
         'files: for path in &paths {
             let file = name_of(path);
             let bytes = match crate::file_io::read(path, MAX_FILE_BYTES, "mail file").await {
@@ -172,17 +370,37 @@ impl Core {
                 report.skipped.push(format!("{file}: it holds no messages"));
                 continue;
             }
-            for (raw, seen, flagged) in pieces {
-                if candidates.len() >= MAX_MESSAGES {
+            for (raw, mut seen, mut flagged) in pieces {
+                if piece_index < skip {
+                    piece_index += 1;
+                    continue;
+                }
+                if candidates.len() >= limits.messages {
                     report.over_limit = true;
                     break 'files;
                 }
+                piece_index += 1;
+                report.consumed += 1;
                 if raw.len() > MAX_MESSAGE_BYTES {
                     report
                         .skipped
                         .push(format!("{file}: a message is too large"));
                     continue;
                 }
+                // Thunderbird's own marks win over the generic ones, and a
+                // message it marked deleted is not brought along.
+                let raw = match mozilla_marks(&raw) {
+                    Some(marks) => {
+                        if marks.deleted {
+                            report.expunged += 1;
+                            continue;
+                        }
+                        seen = marks.seen;
+                        flagged = marks.flagged;
+                        without_mozilla_headers(&raw)
+                    }
+                    None => raw,
+                };
                 match inspect(&raw) {
                     Some((label, message_id)) => candidates.push(Candidate {
                         label,
@@ -217,6 +435,10 @@ impl Core {
             {
                 report.already_there += 1;
                 continue;
+            }
+            if let Some(sink) = sink {
+                report.attachments_saved +=
+                    save_attachments(sink, &candidate.raw, &candidate.label).await;
             }
             if imap.is_some() {
                 to_append.push(candidate);
@@ -306,5 +528,57 @@ impl Core {
             }
         }
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thunderbirds_marks_are_read_from_its_hex_status() {
+        let read = b"X-Mozilla-Status: 0001\nSubject: a\n\nbody";
+        let starred = b"Subject: a\nX-Mozilla-Status: 0005\n\nbody";
+        let deleted = b"X-Mozilla-Status: 0009\nSubject: a\n\nbody";
+        let unread = b"X-Mozilla-Status: 0000\nSubject: a\n\nbody";
+        let none = b"Subject: a\n\nbody";
+        assert_eq!(
+            mozilla_marks(read),
+            Some(MozillaMarks {
+                seen: true,
+                flagged: false,
+                deleted: false
+            })
+        );
+        assert_eq!(
+            mozilla_marks(starred),
+            Some(MozillaMarks {
+                seen: true,
+                flagged: true,
+                deleted: false
+            })
+        );
+        assert!(mozilla_marks(deleted).unwrap().deleted);
+        assert!(!mozilla_marks(unread).unwrap().seen);
+        assert_eq!(mozilla_marks(none), None);
+        // A header in the body is not a mark.
+        assert_eq!(
+            mozilla_marks(b"Subject: a\n\nX-Mozilla-Status: 0001\n"),
+            None
+        );
+        assert_eq!(mozilla_marks(b"X-Mozilla-Status: zz\n\n"), None);
+    }
+
+    #[test]
+    fn thunderbirds_bookkeeping_headers_are_removed_and_nothing_else() {
+        let raw = b"X-Mozilla-Status: 0001\r\nX-Mozilla-Status2: 00000000\r\nX-Mozilla-Keys: $label1\r\n  folded\r\nSubject: keep me\r\nX-Other: yes\r\n\r\nX-Mozilla-Status: 0001 in the body\r\n";
+        let cleaned = String::from_utf8(without_mozilla_headers(raw)).unwrap();
+        assert_eq!(
+            cleaned,
+            "Subject: keep me\r\nX-Other: yes\r\n\r\nX-Mozilla-Status: 0001 in the body\r\n"
+        );
+        // A message without them is returned as it is.
+        let plain = b"Subject: a\n\nbody\n";
+        assert_eq!(without_mozilla_headers(plain), plain);
     }
 }

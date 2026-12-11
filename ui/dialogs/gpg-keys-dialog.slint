@@ -1,0 +1,160 @@
+import { HorizontalBox, StyleMetrics, VerticalBox, ScrollView, ComboBox } from "std-widgets.slint";
+import { GpgKeysUi } from "../components/gpg-keys.slint";
+import { Button } from "../components/button.slint";
+import { LineEdit, ToolbarIconButton } from "../components/controls.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+import { WindowChrome, WindowControlsClearance } from "../window-chrome.slint";
+
+export component GpgKeysDialog inherits Rectangle {
+    in property <bool> compact: false;
+    private property <bool> confirm-delete: false;
+    private property <string> new-name;
+    private property <string> new-email;
+    private property <int> new-kind: 1;
+    private property <int> new-lifetime: 2;
+    private property <int> expiry-lifetime: 2;
+    private property <string> selected-fingerprint: GpgKeysUi.selected >= 0 && GpgKeysUi.selected < GpgKeysUi.rows.length
+        ? GpgKeysUi.rows[GpgKeysUi.selected].fingerprint : "";
+    private property <bool> can-manage-secret: GpgKeysUi.role != 1;
+    visible: GpgKeysUi.open;
+    background: #00000088; z: 2100;
+    accessible-role: groupbox; accessible-label: @tr("OpenPGP keys");
+    changed visible => { if root.visible { keys.focus(); root.confirm-delete = false; } }
+    TouchArea {}
+    private property <length> controls-inset: WindowChrome.controls-visible && !root.compact ? WindowChrome.band-height : 0px;
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.controls-inset + (parent.height - root.controls-inset - self.height) / 2;
+        width: root.compact ? parent.width : min(900px, parent.width - 48px);
+        height: root.compact ? parent.height : parent.height - root.controls-inset - 48px;
+        background: AppTheme.surface; border-radius: root.compact ? 0px : 12px;
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape { GpgKeysUi.command("close", "", ""); return accept; }
+                return reject;
+            }
+            VerticalBox {
+                padding: root.compact ? 12px : 20px; spacing: 10px;
+                Rectangle {
+                    height: header-row.preferred-height;
+                    header-clearance := WindowControlsClearance { width: parent.width; height: parent.height; }
+                    header-row := HorizontalBox {
+                        padding-left: max(StyleMetrics.layout-padding, header-clearance.leading);
+                        padding-right: max(StyleMetrics.layout-padding, header-clearance.trailing);
+                        Text { text: @tr("OpenPGP keys"); color: AppTheme.heading; font-size: TypeScale.title; overflow: elide; horizontal-stretch: 1; }
+                        ToolbarIconButton { compact: root.compact; icon: @image-url("../icons/lucide/outline/x.svg"); icon-color: AppTheme.secondary; tooltip-text: @tr("Close"); clicked => { GpgKeysUi.command("close", "", ""); } }
+                    }
+                }
+                Text { text: GpgKeysUi.engine; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; }
+                if GpgKeysUi.role == 1 : Text {
+                    text: @tr("Split GPG: this qube holds public keys only. Signing and decrypting are done by the backend qube, which asks you to approve each use. Create, extend and delete keys in the backend qube.");
+                    color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap;
+                }
+                if GpgKeysUi.role == 2 : Text {
+                    text: @tr("Split GPG backend: the secret keys stay here. Share only the public keys and the trust file with client qubes; never copy private keys.");
+                    color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap;
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    min-height: 120px;
+                    content-width: self.visible-width;
+                    VerticalLayout {
+                        width: parent.visible-width;
+                        spacing: 4px;
+                        if GpgKeysUi.rows.length == 0 : Text { text: GpgKeysUi.busy ? @tr("Loading keys…") : @tr("No keys yet."); color: AppTheme.secondary; wrap: word-wrap; }
+                        for key[index] in GpgKeysUi.rows : Rectangle {
+                            height: key-text.preferred-height + 14px;
+                            border-radius: 6px;
+                            background: GpgKeysUi.selected == index ? AppTheme.selected-row : transparent;
+                            key-text := VerticalLayout {
+                                x: 10px; y: 7px; width: parent.width - 20px; spacing: 2px;
+                                Text { text: key.title; color: AppTheme.heading; font-weight: 600; overflow: elide; }
+                                Text { text: key.detail; color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; }
+                                Text { text: key.badge + (key.post-quantum ? "  ·  " + @tr("post-quantum encryption") : ""); color: key.post-quantum ? AppTheme.accent : AppTheme.faint; font-size: TypeScale.caption; wrap: word-wrap; }
+                            }
+                            TouchArea {
+                                clicked => { GpgKeysUi.selected = index; root.confirm-delete = false; }
+                                accessible-role: button;
+                                accessible-label: key.title;
+                                accessible-description: key.detail;
+                            }
+                        }
+                    }
+                }
+                HorizontalBox {
+                    spacing: 8px; alignment: start;
+                    Button { text: @tr("Export public key"); enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; width: max(140px, self.content-width + 28px); clicked => { GpgKeysUi.command("export", root.selected-fingerprint, ""); } }
+                    if root.can-manage-secret : ComboBox { width: 150px; model: [@tr("No expiry"), @tr("1 year"), @tr("2 years"), @tr("5 years")]; current-index <=> root.expiry-lifetime; enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; }
+                    if root.can-manage-secret : Button { text: @tr("Set expiry"); enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; width: max(110px, self.content-width + 28px); clicked => { GpgKeysUi.command("set-expiry", root.selected-fingerprint, "" + root.expiry-lifetime); } }
+                    Button { text: @tr("Delete…"); enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; width: max(100px, self.content-width + 28px); clicked => { root.confirm-delete = true; } }
+                }
+                if root.confirm-delete && root.selected-fingerprint != "" : HorizontalBox {
+                    spacing: 8px; alignment: start;
+                    Text { text: GpgKeysUi.rows[GpgKeysUi.selected].has-secret ? @tr("Delete this key and its private key for good?") : @tr("Delete this public key?"); color: AppTheme.heading; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    Button { text: @tr("Delete"); primary: true; width: max(90px, self.content-width + 28px); clicked => {
+                        GpgKeysUi.command("delete", root.selected-fingerprint, GpgKeysUi.rows[GpgKeysUi.selected].has-secret ? "secret" : "public");
+                        root.confirm-delete = false;
+                    } }
+                    Button { text: @tr("Cancel"); width: max(90px, self.content-width + 28px); clicked => { root.confirm-delete = false; } }
+                }
+                HorizontalBox {
+                    spacing: 8px; alignment: start;
+                    Button { text: @tr("Refresh"); enabled: !GpgKeysUi.busy; width: max(100px, self.content-width + 28px); clicked => { GpgKeysUi.command("refresh", "", ""); } }
+                    Button { text: @tr("Import key file…"); enabled: !GpgKeysUi.busy; width: max(150px, self.content-width + 28px); clicked => { GpgKeysUi.command("import-file", "", ""); } }
+                    if root.can-manage-secret : Button { text: @tr("Create key…"); primary: true; enabled: !GpgKeysUi.busy; width: max(130px, self.content-width + 28px); clicked => { GpgKeysUi.create-open = !GpgKeysUi.create-open; } }
+                }
+                if GpgKeysUi.role == 1 : HorizontalBox {
+                    spacing: 8px; alignment: start;
+                    Button { text: @tr("Import keys sent by the backend qube"); enabled: !GpgKeysUi.busy; width: max(260px, self.content-width + 28px); clicked => { GpgKeysUi.command("qubes-import", "", ""); } }
+                }
+                if GpgKeysUi.role == 2 : HorizontalBox {
+                    spacing: 8px; alignment: start;
+                    Button { text: @tr("Save public keys for client qubes…"); enabled: !GpgKeysUi.busy; width: max(260px, self.content-width + 28px); clicked => { GpgKeysUi.command("qubes-save", "", ""); } }
+                    if GpgKeysUi.qubes-copy-available : Button { text: @tr("Send to a qube…"); enabled: !GpgKeysUi.busy; width: max(150px, self.content-width + 28px); clicked => { GpgKeysUi.command("qubes-send", "", ""); } }
+                }
+                if GpgKeysUi.create-open && root.can-manage-secret : Rectangle {
+                    height: create-box.preferred-height + 16px;
+                    border-radius: 8px; border-width: 1px; border-color: AppTheme.border;
+                    create-box := VerticalLayout {
+                        x: 12px; y: 8px; width: parent.width - 24px; spacing: 8px;
+                        Text { text: @tr("New key pair"); color: AppTheme.heading; font-weight: 700; }
+                        LineEdit { text: root.new-name; input-label: @tr("Name"); placeholder-text: @tr("Name (optional)"); edited(t) => { root.new-name = t; } }
+                        LineEdit { text: root.new-email; input-label: @tr("Email address"); placeholder-text: @tr("Email address"); edited(t) => { root.new-email = t; } }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: [
+                                    @tr("GnuPG default"),
+                                    @tr("Curve25519 (Ed25519 + X25519)"),
+                                    @tr("Curve448 (Ed448 + X448)"),
+                                    @tr("RSA 3072"),
+                                    @tr("RSA 4096"),
+                                    @tr("Post-quantum hybrid: Ed25519 + ML-KEM-768/X25519"),
+                                    @tr("Post-quantum hybrid: Ed448 + ML-KEM-1024/X448")
+                                ];
+                                current-index <=> root.new-kind;
+                            }
+                            ComboBox { width: 150px; model: [@tr("No expiry"), @tr("1 year"), @tr("2 years"), @tr("5 years")]; current-index <=> root.new-lifetime; }
+                        }
+                        Text {
+                            visible: root.new-kind >= 5;
+                            text: GpgKeysUi.post-quantum-available
+                                ? @tr("Post-quantum applies to encryption only: GnuPG has no post-quantum signatures yet, so signatures stay Ed25519/Ed448. Mail encrypted to this key can be read only by programs that support these keys.")
+                                : @tr("The installed GnuPG cannot make post-quantum keys. GnuPG 2.5 or newer is needed.");
+                            color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap;
+                        }
+                        Text { text: @tr("GnuPG asks for the passphrase in its own window. It also saves a revocation certificate in the openpgp-revocs.d folder of its home folder; keep a copy."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 8px; alignment: start;
+                            Button { text: @tr("Create"); primary: true; enabled: !GpgKeysUi.busy && root.new-email != "" && (root.new-kind < 5 || GpgKeysUi.post-quantum-available); width: max(100px, self.content-width + 28px); clicked => { GpgKeysUi.create(root.new-name, root.new-email, root.new-kind, root.new-lifetime); } }
+                            Button { text: @tr("Cancel"); width: max(100px, self.content-width + 28px); clicked => { GpgKeysUi.create-open = false; } }
+                        }
+                    }
+                }
+                Text { text: GpgKeysUi.busy ? @tr("Working…") : GpgKeysUi.status; wrap: word-wrap; color: AppTheme.secondary; }
+            }
+        }
+    }
+}

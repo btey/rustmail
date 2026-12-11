@@ -51,7 +51,7 @@ impl ExternalUrlOpener {
 use std::process::{Command, Stdio};
 
 #[cfg(linux_desktop)]
-fn host_command(program: &str) -> Command {
+pub(crate) fn host_command(program: &str) -> Command {
     let mut command = Command::new(program);
     restore_library_path(
         &mut command,

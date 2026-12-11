@@ -61,6 +61,7 @@ pub mod spelling;
 pub mod sync;
 pub mod tasks;
 pub mod thunderbird;
+pub mod thunderbird_profile;
 pub mod tls;
 pub mod unsubscribe;
 
@@ -5335,7 +5336,7 @@ impl Core {
                     CoreError::Other("that folder name cannot be used in a Maildir".into())
                 })?;
                 tokio::task::spawn_blocking(move || {
-                    local::maildir::within_root(&root, &target.join("cur"))
+                    local::maildir::within_root(&root, &target)
                         .and_then(|()| local::maildir::ensure_maildir(&target))
                 })
                 .await

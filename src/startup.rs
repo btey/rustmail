@@ -935,6 +935,8 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
         .set_comfortable(settings.mail_list_comfortable);
     app.global::<crate::CornerUi>()
         .set_index(i32::from(settings.corner_style.min(2)));
+    app.global::<crate::SidebarWidthUi>()
+        .set_width(crate::list_density::sidebar_width_px(settings.mail_sidebar_width));
     app.global::<crate::ReceiptUi>()
         .set_hide(settings.hide_read_receipt_requests);
     app.set_group_mail_by_date(settings.group_mail_by_date);

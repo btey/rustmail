@@ -1,6 +1,7 @@
 //! Mail attachment metadata and an independent dialog session. Files and Mail
 //! share bounded decoders/PDF workers; opening Mail never changes Files state.
 use crate::document_preview::{Preview, image_thumbnail, preview};
+use crate::ui_message::AppWindowMessages;
 use crate::{
     AppWindow, EmailReader, InboxState, MailAttachment, MailAttachments, mail::MailMessage,
 };
@@ -384,7 +385,7 @@ pub(crate) fn register(
             let message = app.global::<EmailReader>().get_message_id();
             // A profile switch may happen before the lifecycle timer's next
             // tick. Never use a retained attachment ID with a different Core.
-            if (action == "page" || action == "download-current")
+            if (action == "page" || action == "download-current" || action == "open-current")
                 && !context
                     .borrow()
                     .as_ref()
@@ -393,7 +394,8 @@ pub(crate) fn register(
                 close(&ui, &generation, &session);
                 return;
             }
-            let selected = if action == "page" || action == "download-current" {
+            let selected = if action == "page" || action == "download-current" || action == "open-current"
+            {
                 session.borrow().selected.clone()
             } else {
                 value.parse::<i64>().ok().and_then(|id| {
@@ -427,6 +429,27 @@ pub(crate) fn register(
                         .borrow_mut()
                         .remove(&(core_id, message, selected.id));
                 }
+                return;
+            }
+            if action == "open-external" || action == "open-current" {
+                let weak = weak.clone();
+                let name = selected
+                    .filename
+                    .clone()
+                    .unwrap_or_else(|| "attachment".into());
+                handle.spawn(crate::attachment_open::open(
+                    core,
+                    selected.id,
+                    name,
+                    move |error| {
+                        let _ = weak.upgrade_in_event_loop(move |app| {
+                            app.set_sync_status(crate::UiMessage::detail(
+                                "Could not open the attachment: {}",
+                                error,
+                            ));
+                        });
+                    },
+                ));
                 return;
             }
             if ui.get_busy() {

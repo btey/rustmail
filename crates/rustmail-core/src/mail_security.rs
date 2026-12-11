@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, process::Stdio, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+mod keys;
 mod smime;
+pub mod split_gpg;
 
 /// Most descriptors GnuPG needs; far more than it uses.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -51,6 +53,10 @@ pub(crate) fn limit_open_files(cmd: &mut tokio::process::Command) {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let _ = cmd;
 }
+pub use keys::{
+    GpgInfo, KeyKind, KeyRow, Lifetime, SubKey, merge_listings, parse_listing, parse_version,
+    user_id,
+};
 pub use smime::Smime;
 
 const MAX_CRYPTO_BYTES: usize = 100 * 1024 * 1024;
@@ -239,7 +245,14 @@ impl Gpg {
             }
             Ok((data, status))
         };
-        tokio::time::timeout(Duration::from_secs(120), task)
+        // Through Split GPG every signature and decryption waits for the
+        // person to approve it in the backend qube, so allow longer.
+        let wait = if split_gpg::role() == split_gpg::Role::Client {
+            300
+        } else {
+            120
+        };
+        tokio::time::timeout(Duration::from_secs(wait), task)
             .await
             .map_err(|_| error("GnuPG timed out; no message was sent"))?
     }
@@ -1386,6 +1399,11 @@ impl Core {
         gpg: &Gpg,
         automatic: bool,
     ) -> Result<Option<OpenedMessage>> {
+        // Each decryption through Split GPG asks for approval in the backend
+        // qube; opening a folder must not raise a prompt per message.
+        if automatic && split_gpg::role() == split_gpg::Role::Client {
+            return Ok(None);
+        }
         if automatic {
             let wanted = self
                 .db

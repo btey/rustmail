@@ -17,6 +17,16 @@ pub(super) fn register(
             let _ = core.set_mail_list_comfortable(enabled).await;
         });
     });
+    let (state_for_width, runtime_for_width) = (Rc::clone(state), Rc::clone(runtime));
+    app.global::<SidebarWidthUi>().on_save(move |width| {
+        let Some(core) = state_for_width.borrow().core.clone() else {
+            return;
+        };
+        let width = width.round().max(0.0) as u32;
+        runtime_for_width.spawn(async move {
+            let _ = core.set_mail_sidebar_width(width).await;
+        });
+    });
     let (state_for_receipts, runtime_for_receipts) = (Rc::clone(state), Rc::clone(runtime));
     app.global::<ReceiptUi>().on_save(move |hide| {
         let Some(core) = state_for_receipts.borrow().core.clone() else {
@@ -36,4 +46,22 @@ pub(super) fn register(
             let _ = core.set_corner_style(style).await;
         });
     });
+}
+
+/// The saved sidebar width as the UI length; 0 or out of range is the default.
+pub(super) fn sidebar_width_px(saved: u32) -> f32 {
+    if saved == 0 { 230.0 } else { saved.clamp(230, 480) as f32 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sidebar_width_px;
+
+    #[test]
+    fn saved_sidebar_width_is_bounded() {
+        assert_eq!(sidebar_width_px(0), 230.0);
+        assert_eq!(sidebar_width_px(10), 230.0);
+        assert_eq!(sidebar_width_px(320), 320.0);
+        assert_eq!(sidebar_width_px(9000), 480.0);
+    }
 }
