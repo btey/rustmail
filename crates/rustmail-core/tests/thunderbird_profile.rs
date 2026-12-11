@@ -352,3 +352,74 @@ async fn a_stopped_import_files_nothing_more_and_a_repeat_finishes_it() {
     assert!(!again.cancelled);
     assert!(again.imported >= 5, "{}", again.imported);
 }
+
+#[tokio::test]
+async fn thunderbird_tags_become_labels_and_a_repeat_adds_no_duplicates() {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = temp.path().join("profile");
+    let local = profile.join("Mail/Local Folders");
+    std::fs::create_dir_all(&local).unwrap();
+    let tagged = "From - Mon Jan  1 10:00:00 2024\nX-Mozilla-Status: 0001\nX-Mozilla-Keys: $label1 family junk\nFrom: A <a@example.org>\nTo: me@example.org\nSubject: Tagged\nMessage-ID: <tag1@example.org>\nDate: Mon, 01 Jan 2024 10:00:00 +0000\n\nbody\n\n";
+    let plain = message("Plain", "tag2", Some("0001"), false);
+    std::fs::write(local.join("Inbox"), [tagged.to_owned(), plain].concat()).unwrap();
+    std::fs::write(
+        profile.join("prefs.js"),
+        "user_pref(\"mailnews.tags.family.tag\", \"Family\");\nuser_pref(\"mailnews.tags.family.color\", \"#112233\");\n",
+    )
+    .unwrap();
+    let kept = temp.path().join("kept");
+    std::fs::create_dir_all(&kept).unwrap();
+    let core = start(temp.path()).await;
+    let account = local_account(&core, &kept).await;
+    let report = core
+        .import_thunderbird_profile(
+            profile.clone(),
+            account,
+            ProfileImportOptions::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.tagged, 1, "{report:?}");
+    let names = |core: &Core| {
+        let core = core.clone();
+        async move {
+            core.list_labels()
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|l| !l.is_auto)
+                .map(|l| (l.name, l.color))
+                .collect::<Vec<_>>()
+        }
+    };
+    let labels = names(&core).await;
+    assert!(
+        labels.contains(&("Important".into(), "#FF0000".into())),
+        "{labels:?}"
+    );
+    assert!(
+        labels.contains(&("Family".into(), "#112233".into())),
+        "{labels:?}"
+    );
+    assert!(!labels.iter().any(|(n, _)| n == "junk"), "{labels:?}");
+    let count = core
+        .db
+        .read(|conn| {
+            Ok(conn.query_row(
+                "SELECT COUNT(*) FROM message_labels ml JOIN messages m ON m.id = ml.message_id
+                 WHERE m.subject = 'Tagged'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(count, 2);
+    let again = core
+        .import_thunderbird_profile(profile, account, ProfileImportOptions::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(again.tagged, 0);
+    assert_eq!(names(&core).await.len(), labels.len());
+}

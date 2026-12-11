@@ -113,6 +113,55 @@ fn parse_prefs_map(text: &str) -> HashMap<String, String> {
     map
 }
 
+/// Tag names and colours of a Thunderbird profile, by tag key. The five
+/// default tags (`$label1` to `$label5`) are always there; `prefs.js` renames
+/// them and adds the user's own (`mailnews.tags.<key>.tag` and `.color`).
+pub fn tag_definitions(prefs: &str) -> HashMap<String, (String, String)> {
+    let mut tags: HashMap<String, (String, String)> = [
+        ("$label1", "Important", "#FF0000"),
+        ("$label2", "Work", "#FF9900"),
+        ("$label3", "Personal", "#009900"),
+        ("$label4", "To Do", "#3333FF"),
+        ("$label5", "Later", "#993399"),
+    ]
+    .into_iter()
+    .map(|(key, name, color)| (key.to_owned(), (name.to_owned(), color.to_owned())))
+    .collect();
+    let map = parse_prefs_map(prefs);
+    for (name, value) in &map {
+        let Some(key) = name
+            .strip_prefix("mailnews.tags.")
+            .and_then(|rest| rest.strip_suffix(".tag"))
+        else {
+            continue;
+        };
+        let key_ok = !key.is_empty()
+            && key.len() <= 64
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '$' | '_' | '-' | '.'));
+        let tag = value.trim();
+        if !key_ok
+            || tag.is_empty()
+            || tag.chars().count() > 60
+            || tag.chars().any(char::is_control)
+        {
+            continue;
+        }
+        let color = map
+            .get(&format!("mailnews.tags.{key}.color"))
+            .map(|c| c.trim())
+            .filter(|c| {
+                c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|d| d.is_ascii_hexdigit())
+            })
+            .map(str::to_owned)
+            .or_else(|| tags.get(key).map(|(_, color)| color.clone()))
+            .unwrap_or_else(|| "#6b7280".to_owned());
+        tags.insert(key.to_owned(), (tag.to_owned(), color));
+    }
+    tags
+}
+
 fn host_ok(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 253
@@ -397,6 +446,28 @@ pub fn parse_k9_settings(text: &str) -> Vec<ThunderbirdAccount> {
             security,
             outgoing,
         })
+    }
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::*;
+
+    #[test]
+    fn tags_have_defaults_that_the_profile_can_rename_and_extend() {
+        let tags = tag_definitions(
+            "user_pref(\"mailnews.tags.$label1.tag\", \"Urgent\");\n\
+             user_pref(\"mailnews.tags.family.tag\", \"Family\");\n\
+             user_pref(\"mailnews.tags.family.color\", \"#112233\");\n\
+             user_pref(\"mailnews.tags.bad key.tag\", \"Bad\");\n\
+             user_pref(\"mailnews.tags.x.tag\", \"\");\n",
+        );
+        assert_eq!(tags["$label1"], ("Urgent".into(), "#FF0000".into()));
+        assert_eq!(tags["$label4"].0, "To Do");
+        assert_eq!(tags["family"], ("Family".into(), "#112233".into()));
+        assert!(!tags.contains_key("bad key"));
+        assert!(!tags.contains_key("x"));
+        assert_eq!(tag_definitions("")["$label5"].0, "Later");
     }
 }
 

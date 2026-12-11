@@ -11,9 +11,10 @@
 //!
 //! Nothing in the profile is changed or followed through a link; the files are
 //! only read. Messages Thunderbird marked deleted are not brought over; read
-//! and starred marks are kept (see `mail_import::mozilla_marks`). What is not
+//! and starred marks are kept (see `mail_import::mozilla_marks`). Tags
+//! (`X-Mozilla-Keys`) become labels with the tag's name and colour. What is not
 //! imported: accounts and passwords (the account form's "Import from
-//! Thunderbird…" reads `prefs.js`), tags, filters, address books, and mail
+//! Thunderbird…" reads `prefs.js`), filters, address books, and mail
 //! that an IMAP account never stored offline.
 
 use crate::Core;
@@ -306,6 +307,10 @@ pub struct ProfileImportReport {
     /// Messages Thunderbird had marked deleted.
     pub expunged: usize,
     pub attachments_saved: usize,
+    /// Messages that got Thunderbird tags as labels.
+    pub tagged: usize,
+    /// Tag keys waiting to become labels (filled per folder, then emptied).
+    pub(crate) pending_tags: Vec<(String, Vec<String>)>,
     /// The person stopped the import before it ended.
     pub cancelled: bool,
     /// Messages still being filed when the wait ended.
@@ -367,6 +372,7 @@ impl Core {
                 "a Thunderbird profile can only be imported into a Local folders account".into(),
             ));
         }
+        let prefs_path = profile.join("prefs.js");
         let stores = tokio::task::spawn_blocking(move || scan_profile(&profile))
             .await
             .map_err(|error| CoreError::Other(error.to_string()))?;
@@ -453,6 +459,15 @@ impl Core {
             }
         }
 
+        // The profile's tag names; the default ones are there without it.
+        let tag_defs = {
+            let text = crate::file_io::read(&prefs_path, 4 * 1024 * 1024, "prefs.js")
+                .await
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default();
+            crate::thunderbird::tag_definitions(&text)
+        };
+        let mut label_ids: HashMap<String, i64> = HashMap::new();
         let total = wanted.iter().filter(|(_, source)| source.is_some()).count();
         let mut done = 0usize;
         for (path, source) in &wanted {
@@ -493,8 +508,100 @@ impl Core {
                 &mut report,
             )
             .await;
+            let pending = std::mem::take(&mut report.pending_tags);
+            if !pending.is_empty() {
+                match self
+                    .apply_tags(folder_id, pending, &tag_defs, &mut label_ids)
+                    .await
+                {
+                    Ok(count) => report.tagged += count,
+                    Err(error) => note(&mut report, format!("{name}: tags: {error}")),
+                }
+            }
         }
         Ok(report)
+    }
+
+    /// Gives the filed messages their Thunderbird tags as labels: a label of
+    /// the same name is reused, otherwise a local one is made. Keys the
+    /// profile does not name (Thunderbird's own bookkeeping such as
+    /// `$forwarded` or `junk`) are left out. Returns the messages tagged.
+    async fn apply_tags(
+        &self,
+        folder_id: i64,
+        pending: Vec<(String, Vec<String>)>,
+        defs: &HashMap<String, (String, String)>,
+        label_ids: &mut HashMap<String, i64>,
+    ) -> Result<usize> {
+        let mut by_label: HashMap<i64, Vec<i64>> = HashMap::new();
+        let mut tagged: HashSet<i64> = HashSet::new();
+        for (message_id, keys) in pending {
+            let wanted: Vec<&(String, String)> =
+                keys.iter().filter_map(|key| defs.get(key)).collect();
+            if wanted.is_empty() {
+                continue;
+            }
+            let lookup = message_id.clone();
+            let Some(row) = self
+                .db
+                .read(move |conn| {
+                    Ok(conn
+                        .query_row(
+                            "SELECT id FROM messages WHERE folder_id = ?1 AND message_id = ?2 LIMIT 1",
+                            rusqlite::params![folder_id, lookup],
+                            |row| row.get::<_, i64>(0),
+                        )
+                        .ok())
+                })
+                .await?
+            else {
+                continue;
+            };
+            for (name, color) in wanted {
+                let key = name.to_lowercase();
+                let label = match label_ids.get(&key) {
+                    Some(id) => *id,
+                    None => {
+                        let existing = self.list_labels().await?;
+                        let id = match existing.iter().find(|l| {
+                            l.owner_account_id.is_none()
+                                && !l.is_auto
+                                && l.name.to_lowercase() == key
+                        }) {
+                            Some(label) => label.id,
+                            None => {
+                                self.save_label(
+                                    None,
+                                    name.clone(),
+                                    color.clone(),
+                                    existing.len() as i64,
+                                    None,
+                                )
+                                .await?
+                                .id
+                            }
+                        };
+                        label_ids.insert(key, id);
+                        id
+                    }
+                };
+                by_label.entry(label).or_default().push(row);
+                tagged.insert(row);
+            }
+        }
+        for (label_id, ids) in by_label {
+            self.perform_message_action(
+                crate::models::ActionKind::AddLabel,
+                ids,
+                Some(crate::models::ActionParams {
+                    wake_at: None,
+                    target_folder_id: None,
+                    label_id: Some(label_id),
+                }),
+            )
+            .await?;
+        }
+        Ok(tagged.len())
     }
 
     /// `Account/Folder` paths of the account's folders and their ids.
@@ -528,6 +635,7 @@ impl Core {
             report.expunged += part.expunged;
             report.attachments_saved += part.attachments_saved;
             report.waiting += part.waiting;
+            report.pending_tags.extend(part.pending_tags);
             for line in part.skipped {
                 note(report, format!("{name}: {line}"));
             }

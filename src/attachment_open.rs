@@ -43,9 +43,14 @@ pub(crate) fn parse_rules(text: &str) -> Vec<(String, Target)> {
             let (ext, target) = part.split_once('=')?;
             let ext = ext.trim().trim_start_matches(['.', '*']).to_ascii_lowercase();
             let target = target.trim();
+            // `tar.gz` is one type of two parts.
             let ext_ok = !ext.is_empty()
-                && ext.len() <= 16
-                && ext.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                && ext.len() <= 24
+                && !ext.ends_with('.')
+                && !ext.contains("..")
+                && ext
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.'));
             if !ext_ok {
                 return None;
             }
@@ -61,16 +66,92 @@ pub(crate) fn parse_rules(text: &str) -> Vec<(String, Target)> {
         .collect()
 }
 
-/// The target for one file: its type's rule, or the general choice.
+/// The target for one file: the rule for its type (the longest ending wins,
+/// so `tar.gz` beats `gz`), or the general choice.
 pub(crate) fn target_for(file_name: &str, rules: &str, general: Target) -> Target {
-    let Some((_, ext)) = file_name.trim_end_matches([' ', '.']).rsplit_once('.') else {
-        return general;
-    };
-    let ext = ext.to_ascii_lowercase();
-    parse_rules(rules)
+    let name = file_name
+        .trim_end_matches([' ', '.'])
+        .to_ascii_lowercase();
+    let rules = parse_rules(rules);
+    // Every ending after a dot, from the longest to the shortest.
+    for (at, _) in name.match_indices('.') {
+        let ext = &name[at + 1..];
+        if let Some((_, target)) = rules.iter().find(|(rule, _)| rule == ext) {
+            return target.clone();
+        }
+    }
+    general
+}
+
+/// The qubes the rules and the general choice name that the system does not
+/// know (`known` is what `qvm-ls` lists). A disposable-qube template after
+/// `@dispvm:` is checked; plain `@dispvm` is always there.
+pub(crate) fn unknown_qubes(
+    general: &str,
+    rules: &str,
+    known: &[String],
+) -> Vec<String> {
+    let mut wanted: Vec<String> = parse_rules(rules)
         .into_iter()
-        .find(|(rule, _)| *rule == ext)
-        .map_or(general, |(_, target)| target)
+        .filter_map(|(_, target)| match target {
+            Target::Qube(name) => Some(name),
+            Target::System => None,
+        })
+        .collect();
+    if valid_qube(general.trim()) {
+        wanted.push(general.trim().to_owned());
+    }
+    let mut missing: Vec<String> = wanted
+        .into_iter()
+        .filter_map(|name| {
+            let name = name.strip_prefix("@dispvm").unwrap_or(&name).to_owned();
+            let name = name.strip_prefix(':').unwrap_or(&name).to_owned();
+            (!name.is_empty() && !known.contains(&name)).then_some(name)
+        })
+        .collect();
+    missing.sort();
+    missing.dedup();
+    missing
+}
+
+/// The names `qvm-ls --raw-list` prints, or nothing when it is not there.
+async fn known_qubes() -> Vec<String> {
+    let run = tokio::process::Command::new("qvm-ls")
+        .arg("--raw-list")
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    match tokio::time::timeout(std::time::Duration::from_secs(5), run).await {
+        Ok(Ok(out)) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Tells the person which named qubes do not exist (Qubes only; nothing is
+/// said when `qvm-ls` is not available).
+async fn warn_unknown(weak: slint::Weak<AppWindow>, general: String, rules: String) {
+    if !qubes_available() {
+        return;
+    }
+    let known = known_qubes().await;
+    if known.is_empty() {
+        return;
+    }
+    let missing = unknown_qubes(&general, &rules, &known);
+    if missing.is_empty() {
+        return;
+    }
+    let _ = weak.upgrade_in_event_loop(move |app| {
+        use crate::ui_message::AppWindowMessages;
+        app.set_sync_status(UiMessage::detail(
+            "No qube with this name: {}",
+            missing.join(", "),
+        ));
+    });
 }
 
 /// Qube names are letters, digits, `-`, `_` and `.`; `@dispvm` and
@@ -273,25 +354,47 @@ pub(super) fn register(
             });
         });
     });
-    let (rules_state, rules_runtime) = (Rc::clone(state), Rc::clone(runtime));
+    let (rules_state, rules_runtime, rules_weak) =
+        (Rc::clone(state), Rc::clone(runtime), app.as_weak());
     ui.on_save_rules(move |rules| {
         let Some(core) = rules_state.borrow().core.clone() else {
             return;
         };
         let rules = rules.trim().to_owned();
+        let weak = rules_weak.clone();
+        let general = rules_weak
+            .upgrade()
+            .map(|app| {
+                let ui = app.global::<AttachmentOpenUi>();
+                if ui.get_mode() == 1 {
+                    ui.get_qube().to_string()
+                } else {
+                    String::new()
+                }
+            })
+            .unwrap_or_default();
         rules_runtime.spawn(async move {
-            let _ = core.set_attachment_open_rules(rules).await;
+            let _ = core.set_attachment_open_rules(rules.clone()).await;
+            warn_unknown(weak, general, rules).await;
         });
     });
-    let (state, runtime) = (Rc::clone(state), Rc::clone(runtime));
+    let (state, runtime, save_weak) = (Rc::clone(state), Rc::clone(runtime), app.as_weak());
     ui.on_save(move |mode, qube| {
         let Some(core) = state.borrow().core.clone() else {
             return;
         };
         let mode = u8::try_from(mode).unwrap_or(0).min(1);
         let qube = qube.trim().to_owned();
+        let weak = save_weak.clone();
+        let rules = save_weak
+            .upgrade()
+            .map(|app| app.global::<AttachmentOpenUi>().get_rules().to_string())
+            .unwrap_or_default();
         runtime.spawn(async move {
-            let _ = core.set_attachment_open(mode, qube).await;
+            let _ = core.set_attachment_open(mode, qube.clone()).await;
+            if mode == 1 {
+                warn_unknown(weak, qube, rules).await;
+            }
         });
     });
 }
@@ -321,8 +424,27 @@ mod tests {
         assert_eq!(target_for("pic.png", rules, general.clone()), Target::System);
         assert_eq!(target_for("notes.txt", rules, general.clone()), general);
         assert_eq!(target_for("README", rules, general.clone()), general);
+        // The longest ending wins.
+        let tar = "gz=system; tar.gz=archiver";
+        assert_eq!(
+            target_for("backup.TAR.GZ", tar, general.clone()),
+            Target::Qube("archiver".into())
+        );
+        assert_eq!(target_for("data.gz", tar, general.clone()), Target::System);
+        assert!(parse_rules("a..b=x; .=y; tar.=z").is_empty());
         assert_eq!(target_for("a.pdf", "", Target::System), Target::System);
         assert!(parse_rules(&"a=b;".repeat(200)).len() <= 64);
+    }
+
+    #[test]
+    fn unknown_qubes_are_named_once() {
+        let known = ["work".to_owned(), "viewer".to_owned()];
+        assert!(unknown_qubes("@dispvm", "pdf=@dispvm:viewer; doc=work", &known).is_empty());
+        assert_eq!(
+            unknown_qubes("vault", "pdf=@dispvm:gone; doc=gone; png=system", &known),
+            ["gone", "vault"]
+        );
+        assert!(unknown_qubes("", "", &known).is_empty());
     }
 
     #[test]

@@ -42,6 +42,9 @@ pub struct ImportReport {
     pub waiting: usize,
     /// More messages than one import takes were found; the rest were left.
     pub over_limit: bool,
+    /// Thunderbird tag keys of the messages filed, by Message-ID (for the
+    /// profile import, which turns them into labels).
+    pub(crate) pending_tags: Vec<(String, Vec<String>)>,
     /// Messages Thunderbird had marked as deleted (it keeps them in the file
     /// until the folder is compacted); they are not imported.
     pub expunged: usize,
@@ -112,6 +115,38 @@ pub(crate) fn mozilla_marks(raw: &[u8]) -> Option<MozillaMarks> {
     })
 }
 
+/// The tag keys in `X-Mozilla-Keys` (space separated, the header may be
+/// folded): `$label1`, `$label4` or a custom key. At most 32 are read.
+pub(crate) fn mozilla_keys(raw: &[u8]) -> Vec<String> {
+    let head = String::from_utf8_lossy(&raw[..header_end(raw).min(raw.len())]).into_owned();
+    let mut value = String::new();
+    let mut inside = false;
+    for line in head.lines() {
+        if line.starts_with([' ', '\t']) {
+            if inside {
+                value.push(' ');
+                value.push_str(line.trim());
+            }
+            continue;
+        }
+        if inside {
+            break;
+        }
+        if let Some((name, rest)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("x-mozilla-keys")
+        {
+            inside = true;
+            value.push_str(rest.trim());
+        }
+    }
+    value
+        .split_whitespace()
+        .filter(|key| key.len() <= 64)
+        .take(32)
+        .map(str::to_owned)
+        .collect()
+}
+
 /// `raw` without Thunderbird's own bookkeeping headers (`X-Mozilla-Status`,
 /// `X-Mozilla-Status2`, `X-Mozilla-Keys`); they would go stale in the new
 /// store, where the read and starred marks are kept another way.
@@ -149,6 +184,7 @@ struct Candidate {
     seen: bool,
     flagged: bool,
     message_id: Option<String>,
+    tags: Vec<String>,
 }
 
 fn name_of(path: &Path) -> String {
@@ -389,6 +425,7 @@ impl Core {
                 }
                 // Thunderbird's own marks win over the generic ones, and a
                 // message it marked deleted is not brought along.
+                let tags = mozilla_keys(&raw);
                 let raw = match mozilla_marks(&raw) {
                     Some(marks) => {
                         if marks.deleted {
@@ -408,6 +445,7 @@ impl Core {
                         seen,
                         flagged,
                         message_id,
+                        tags,
                     }),
                     None => report.skipped.push(format!("{file}: not a mail message")),
                 }
@@ -514,7 +552,16 @@ impl Core {
         let outcome = self.wait_for_actions(&action_ids).await?;
         for ((candidate, _), id) in staged.iter().zip(&action_ids) {
             match outcome.get(id) {
-                Some((state, _)) if state == "done" => report.imported += 1,
+                Some((state, _)) if state == "done" => {
+                    report.imported += 1;
+                    if let (Some(message_id), false) =
+                        (&candidate.message_id, candidate.tags.is_empty())
+                    {
+                        report
+                            .pending_tags
+                            .push((message_id.clone(), candidate.tags.clone()));
+                    }
+                }
                 Some((state, error)) if state == "failed" || state == "cancelled" => {
                     report.skipped.push(format!(
                         "{}: {}",
@@ -534,6 +581,15 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tag_keys_are_read_from_a_folded_header() {
+        let raw = b"X-Mozilla-Status: 0001\r\nX-Mozilla-Keys: $label1 family\r\n  $label4\r\nSubject: a\r\nX-Mozilla-Keys: body\r\n\r\nX-Mozilla-Keys: nope\r\n";
+        assert_eq!(mozilla_keys(raw), ["$label1", "family", "$label4"]);
+        assert!(mozilla_keys(b"Subject: a\n\nbody").is_empty());
+        let many = format!("X-Mozilla-Keys: {}\n\n", "k ".repeat(100));
+        assert_eq!(mozilla_keys(many.as_bytes()).len(), 32);
+    }
 
     #[test]
     fn thunderbirds_marks_are_read_from_its_hex_status() {
