@@ -1,4 +1,4 @@
-import { ComboBox } from "std-widgets.slint";
+import { ComboBox, TextEdit } from "std-widgets.slint";
 
 // Qubes OS features (Settings > Preferences). The card is shown only when the
 // app runs in Qubes OS (`available`). `enabled` is the master switch: with it
@@ -15,6 +15,13 @@ export global QubesUi {
     in-out property <bool> preview-disposable: false;
     // Rust reads the properties above and saves them.
     callback save();
+    // A sentence when this is a template or a disposable qube.
+    in-out property <string> notice;
+    // `qvm-copy` is here, so "Send to qube…" can be offered.
+    in-out property <bool> copy-found: false;
+    // The text of the setup check, empty until it is run.
+    in-out property <string> report;
+    callback check();
 }
 
 // Where a web link of a message opens.
@@ -25,4 +32,11 @@ export component QubesLinkChoice inherits ComboBox {
         QubesUi.link-mode = self.current-index;
         QubesUi.save();
     }
+}
+
+// The setup check's text: read-only, selectable so the policy lines can be copied.
+export component QubesReport inherits TextEdit {
+    read-only: true;
+    text: QubesUi.report;
+    wrap: word-wrap;
 }

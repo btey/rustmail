@@ -328,6 +328,52 @@ pub(crate) async fn open(
     }
 }
 
+/// Sends one stored attachment to another qube with `qvm-copy`: a private
+/// copy under its own name is handed over, and Qubes asks which qube and
+/// whether to allow it. Nothing is opened or run. Runs on the Tokio runtime.
+pub(crate) async fn send_to_qube(
+    core: Arc<rustmail_core::Core>,
+    attachment_id: i64,
+    file_name: String,
+    report: impl Fn(String) + Send + 'static,
+) {
+    let result: Result<PathBuf, String> = async {
+        if !rustmail_core::qubes::tool_found("qvm-copy") {
+            return Err("qvm-copy was not found; this works only inside a Qubes OS qube.".into());
+        }
+        let cached = core
+            .get_attachment(attachment_id)
+            .await
+            .map_err(|error| error.to_string())?;
+        tokio::task::spawn_blocking(move || {
+            private_copy(Path::new(&cached), &file_name, &std::env::temp_dir())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+    .await;
+    match result {
+        Err(error) => report(error),
+        Ok(copy) => {
+            let on_failure = report;
+            std::thread::spawn(move || {
+                // qvm-copy shows its own dialog and waits for the answer.
+                match std::process::Command::new("qvm-copy")
+                    .arg(&copy)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                {
+                    Ok(status) if status.success() => {}
+                    Ok(status) => on_failure(format!("qvm-copy ended with {status}")),
+                    Err(error) => on_failure(error.to_string()),
+                }
+            });
+        }
+    }
+}
+
 pub(super) fn register(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,

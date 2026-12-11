@@ -11,6 +11,37 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     ui.set_link_mode(i32::from(settings.qubes_link_mode.min(1)));
     ui.set_link_qube(settings.qubes_link_qube.clone().into());
     ui.set_preview_disposable(settings.qubes_preview_disposable);
+    ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
+    ui.set_notice(
+        rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
+            .unwrap_or_default()
+            .into(),
+    );
+}
+
+/// The qubes the features send things to, for the setup check: the link
+/// qube, the attachment qube and the qubes of the per-type rules.
+pub(super) fn targets(link_mode: i32, link_qube: &str, attach: &str, rules: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut add = |name: &str| {
+        let name = name.trim();
+        let name = if name.is_empty() { "@dispvm" } else { name };
+        if rustmail_core::qubes::valid_qube(name) && !found.iter().any(|known| known == name) {
+            found.push(name.to_owned());
+        }
+    };
+    if link_mode == 1 {
+        add(link_qube);
+    }
+    if !attach.trim().is_empty() {
+        add(attach);
+    }
+    for (_, target) in crate::attachment_open::parse_rules(rules) {
+        if let crate::attachment_open::Target::Qube(name) = target {
+            add(&name);
+        }
+    }
+    found
 }
 
 /// The qube name for links as it will be saved: empty or valid, else refused.
@@ -30,6 +61,41 @@ pub(super) fn register(
 ) {
     let ui = app.global::<QubesUi>();
     ui.set_available(rustmail_core::qubes::is_qubes());
+    let check_weak = app.as_weak();
+    ui.on_check(move || {
+        let Some(app) = check_weak.upgrade() else {
+            return;
+        };
+        let ui = app.global::<QubesUi>();
+        let open = app.global::<AttachmentOpenUi>();
+        let attach = if open.get_mode() == 1 {
+            open.get_qube().to_string()
+        } else {
+            String::new()
+        };
+        let targets = targets(
+            ui.get_link_mode(),
+            ui.get_link_qube().as_str(),
+            &attach,
+            open.get_rules().as_str(),
+        );
+        use rustmail_core::mail_security::split_gpg::{self, Role};
+        let report = rustmail_core::qubes::setup_report(&rustmail_core::qubes::SetupFacts {
+            this_qube: &rustmail_core::qubes::this_qube(),
+            kind: rustmail_core::qubes::kind(),
+            open_in_vm: rustmail_core::qubes::tool_found("qvm-open-in-vm"),
+            copy: rustmail_core::qubes::tool_found("qvm-copy"),
+            convert_pdf: rustmail_core::qubes::tool_found("qvm-convert-pdf"),
+            list: rustmail_core::qubes::tool_found("qvm-ls"),
+            split_gpg: match split_gpg::role() {
+                Role::None => "not used",
+                Role::Client => "client",
+                Role::Backend => "backend",
+            },
+            targets: &targets,
+        });
+        ui.set_report(report.into());
+    });
     let (weak, state, runtime) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
     ui.on_save(move || {
         let Some(app) = weak.upgrade() else {
@@ -70,6 +136,18 @@ pub(super) fn register(
 #[cfg(test)]
 mod tests {
     use super::checked_qube;
+
+    #[test]
+    fn the_setup_check_covers_each_qube_once_and_skips_bad_names() {
+        use super::targets;
+        assert_eq!(
+            targets(1, "viewer", "", "pdf=viewer; doc=office; png=system; x=-bad"),
+            ["viewer", "office"]
+        );
+        assert_eq!(targets(0, "viewer", "", ""), Vec::<String>::new());
+        assert_eq!(targets(1, "", "work", ""), ["@dispvm", "work"]);
+        assert!(targets(1, "a b", "", "").is_empty());
+    }
 
     #[test]
     fn a_link_qube_is_empty_or_a_valid_name() {

@@ -135,6 +135,143 @@ pub fn open_link(url: &str) -> Option<Result<(), String>> {
     }))
 }
 
+/// What kind of qube this is, as Qubes reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Unknown,
+    App,
+    Template,
+    Standalone,
+    Disposable,
+}
+
+/// Reads the text `qubesdb-read /qubes-vm-type` prints (`AppVM`, `TemplateVM`,
+/// `StandaloneVM`, `DispVM`).
+pub fn parse_kind(text: &str) -> Kind {
+    match text.trim() {
+        "AppVM" => Kind::App,
+        "TemplateVM" => Kind::Template,
+        "StandaloneVM" => Kind::Standalone,
+        "DispVM" => Kind::Disposable,
+        _ => Kind::Unknown,
+    }
+}
+
+/// The kind of this qube; `Unknown` outside Qubes or when it cannot be read.
+pub fn kind() -> Kind {
+    if !is_qubes() {
+        return Kind::Unknown;
+    }
+    std::process::Command::new("qubesdb-read")
+        .arg("/qubes-vm-type")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| parse_kind(&String::from_utf8_lossy(&out.stdout)))
+        .unwrap_or(Kind::Unknown)
+}
+
+/// A sentence about this qube when it matters, else nothing.
+pub fn kind_notice(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Template => Some(
+            "This is a template qube: whatever is saved here is shared with every qube based on it. Run the mail app in an app qube instead.",
+        ),
+        Kind::Disposable => Some(
+            "This is a disposable qube: the mailbox, settings and keys are lost when it closes. Use it for reading one message, not as your mail qube.",
+        ),
+        _ => None,
+    }
+}
+
+/// The name of this qube: the host name Qubes gives it.
+pub fn this_qube() -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| valid_qube(name))
+        .unwrap_or_else(|| "this-qube".to_owned())
+}
+
+/// True when `program` is an executable file on `PATH`.
+pub fn tool_found(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+}
+
+/// What the setup check looks at.
+pub struct SetupFacts<'a> {
+    pub this_qube: &'a str,
+    pub kind: Kind,
+    pub open_in_vm: bool,
+    pub copy: bool,
+    pub convert_pdf: bool,
+    pub list: bool,
+    /// `none`, `client` or `backend` (Split GPG 2).
+    pub split_gpg: &'a str,
+    /// The qubes the app sends links, files and previews to (valid names).
+    pub targets: &'a [String],
+}
+
+/// A readable report: which Qubes programs this qube has, and the dom0 policy
+/// lines each enabled feature needs. Nothing is written anywhere; policy is
+/// edited in dom0 by the person. The service names other than Split GPG's are
+/// from memory of Qubes' defaults: compare them with the policy in dom0.
+pub fn setup_report(facts: &SetupFacts<'_>) -> String {
+    let mark = |found: bool| if found { "found" } else { "missing" };
+    let mut out = format!(
+        "Qubes OS setup check for the qube \"{}\"\n\n",
+        facts.this_qube
+    );
+    if let Some(notice) = kind_notice(facts.kind) {
+        out.push_str(notice);
+        out.push_str("\n\n");
+    }
+    out.push_str("Programs in this qube:\n");
+    for (found, name, what) in [
+        (
+            facts.open_in_vm,
+            "qvm-open-in-vm",
+            "open files and web links in another qube",
+        ),
+        (facts.copy, "qvm-copy", "send a file to another qube"),
+        (
+            facts.convert_pdf,
+            "qvm-convert-pdf",
+            "convert a PDF in a disposable before showing it",
+        ),
+        (facts.list, "qvm-ls", "check that a named qube exists"),
+    ] {
+        out.push_str(&format!("  {name}: {} ({what})\n", mark(found)));
+    }
+    out.push_str(&format!("  Split GPG 2: {}\n\n", facts.split_gpg));
+    out.push_str(
+        "Policy lines to review in dom0 (file /etc/qubes/policy.d/30-user.policy; the first matching line wins). Start with ask, then change to allow for a fixed target you trust: every extra prompt is a chance for a mistake, and never allow a service for every qube.\n",
+    );
+    let me = facts.this_qube;
+    for target in facts.targets {
+        if facts.open_in_vm {
+            out.push_str(&format!("  qubes.OpenInVM * {me} {target} ask\n"));
+            out.push_str(&format!("  qubes.OpenURL * {me} {target} ask\n"));
+        }
+    }
+    if facts.copy {
+        out.push_str(&format!("  qubes.Filecopy * {me} @default ask\n"));
+    }
+    if facts.convert_pdf {
+        out.push_str(&format!("  qubes.PdfConvert * {me} @dispvm allow\n"));
+    }
+    if facts.split_gpg == "client" {
+        out.push_str(&format!(
+            "  qubes.Gpg2 + {me} @default allow target=<backend-qube>   (from the Split GPG 2 guide; the backend asks you on each use)\n"
+        ));
+    }
+    out.push_str("\nNothing was changed. Never use qubes.VMShell for any of this.\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,6 +312,55 @@ mod tests {
         apply(&settings);
         assert!(!neutral_hello());
         assert_eq!(link_target(), None);
+    }
+
+    #[test]
+    fn the_kind_is_read_and_only_template_and_disposable_get_a_notice() {
+        assert_eq!(parse_kind("AppVM\n"), Kind::App);
+        assert_eq!(parse_kind("TemplateVM"), Kind::Template);
+        assert_eq!(parse_kind("DispVM"), Kind::Disposable);
+        assert_eq!(parse_kind("StandaloneVM"), Kind::Standalone);
+        assert_eq!(parse_kind("dom0"), Kind::Unknown);
+        assert!(kind_notice(Kind::Template).is_some());
+        assert!(kind_notice(Kind::Disposable).is_some());
+        assert!(kind_notice(Kind::App).is_none());
+        assert!(kind_notice(Kind::Unknown).is_none());
+    }
+
+    #[test]
+    fn the_setup_report_lists_tools_and_policy_for_the_named_targets_only() {
+        let targets = vec!["viewer".to_owned(), "@dispvm".to_owned()];
+        let report = setup_report(&SetupFacts {
+            this_qube: "mail",
+            kind: Kind::App,
+            open_in_vm: true,
+            copy: false,
+            convert_pdf: true,
+            list: false,
+            split_gpg: "client",
+            targets: &targets,
+        });
+        assert!(report.contains("qvm-open-in-vm: found"));
+        assert!(report.contains("qvm-copy: missing"));
+        assert!(report.contains("qubes.OpenInVM * mail viewer ask"));
+        assert!(report.contains("qubes.OpenURL * mail @dispvm ask"));
+        assert!(report.contains("qubes.PdfConvert * mail @dispvm allow"));
+        assert!(report.contains("qubes.Gpg2 + mail @default allow target=<backend-qube>"));
+        assert!(!report.contains("qubes.Filecopy"));
+        assert!(report.contains("Nothing was changed"));
+        // A template qube is warned about first.
+        let template = setup_report(&SetupFacts {
+            this_qube: "fedora",
+            kind: Kind::Template,
+            open_in_vm: false,
+            copy: false,
+            convert_pdf: false,
+            list: false,
+            split_gpg: "none",
+            targets: &[],
+        });
+        assert!(template.contains("template qube"));
+        assert!(!template.contains("qubes.OpenInVM"));
     }
 
     #[test]

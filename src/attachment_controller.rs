@@ -390,7 +390,10 @@ pub(crate) fn register(
             let message = app.global::<EmailReader>().get_message_id();
             // A profile switch may happen before the lifecycle timer's next
             // tick. Never use a retained attachment ID with a different Core.
-            if (action == "page" || action == "download-current" || action == "open-current")
+            if (action == "page"
+                || action == "download-current"
+                || action == "open-current"
+                || action == "send-current")
                 && !context
                     .borrow()
                     .as_ref()
@@ -399,7 +402,10 @@ pub(crate) fn register(
                 close(&ui, &generation, &session);
                 return;
             }
-            let selected = if action == "page" || action == "download-current" || action == "open-current"
+            let selected = if action == "page"
+                || action == "download-current"
+                || action == "open-current"
+                || action == "send-current"
             {
                 session.borrow().selected.clone()
             } else {
@@ -434,6 +440,27 @@ pub(crate) fn register(
                         .borrow_mut()
                         .remove(&(core_id, message, selected.id));
                 }
+                return;
+            }
+            if action == "send-current" {
+                let weak = weak.clone();
+                let name = selected
+                    .filename
+                    .clone()
+                    .unwrap_or_else(|| "attachment".into());
+                handle.spawn(crate::attachment_open::send_to_qube(
+                    core,
+                    selected.id,
+                    name,
+                    move |error| {
+                        let _ = weak.upgrade_in_event_loop(move |app| {
+                            app.set_sync_status(crate::UiMessage::detail(
+                                "Could not send the attachment to a qube: {}",
+                                error,
+                            ));
+                        });
+                    },
+                ));
                 return;
             }
             if action == "open-external" || action == "open-current" {

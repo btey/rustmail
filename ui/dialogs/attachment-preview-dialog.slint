@@ -2,6 +2,7 @@ import { HorizontalBox, StyleMetrics, VerticalBox, ScrollView } from "std-widget
 import { MailAttachments } from "../models.slint";
 import { DocumentPreview } from "../components/document-preview.slint";
 import { AttachmentOpenUi } from "../components/attachment-open.slint";
+import { QubesUi } from "../components/qubes-features.slint";
 import { Button } from "../components/button.slint";
 import { ToolbarIconButton } from "../components/controls.slint";
 import { AppTheme } from "../design-system.slint";
@@ -39,6 +40,7 @@ export component AttachmentPreviewDialog inherits Rectangle {
                         padding-right: max(StyleMetrics.layout-padding, header-clearance.trailing);
                         Text { text: MailAttachments.name; color: AppTheme.heading; font-size: TypeScale.title; overflow: elide; horizontal-stretch: 1; }
                         Button { text: AttachmentOpenUi.mode == 1 ? @tr("Open in qube") : @tr("Open externally"); enabled: !MailAttachments.busy; clicked => { MailAttachments.command("open-current", ""); } }
+                        if QubesUi.enabled && QubesUi.copy-found : Button { text: @tr("Send to qube…"); enabled: !MailAttachments.busy; clicked => { MailAttachments.command("send-current", ""); } }
                         Button { text: @tr("Download"); enabled: !MailAttachments.busy; clicked => { MailAttachments.command("download-current", ""); } }
                         ToolbarIconButton { compact: root.compact; icon: @image-url("../icons/lucide/outline/x.svg"); icon-color: AppTheme.secondary; tooltip-text: @tr("Close"); clicked => { MailAttachments.command("close", ""); } }
                     }

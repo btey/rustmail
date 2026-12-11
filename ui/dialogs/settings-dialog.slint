@@ -4,7 +4,7 @@ import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
 import { ReceiptUi } from "../components/receipt-policy.slint";
 import { TlsUi } from "../components/tls-policy.slint";
-import { QubesUi, QubesLinkChoice } from "../components/qubes-features.slint";
+import { QubesUi, QubesLinkChoice, QubesReport } from "../components/qubes-features.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
 import { ProfileImportUi } from "../components/profile-import.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
@@ -1475,6 +1475,13 @@ export component SettingsDialog inherits Rectangle {
                                         }
                                         Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
+                                    if QubesUi.available && QubesUi.notice != "" : Text { text: QubesUi.notice; color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    if QubesUi.available : HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Button { text: @tr("Check Qubes setup"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.check(); } }
+                                    }
+                                    if QubesUi.available && QubesUi.report != "" : QubesReport { height: 260px; }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {
                                         compact: root.compact;
