@@ -558,6 +558,12 @@ fn import_account_backup_document(
             {
                 settings.hide_read_receipt_requests = hide;
             }
+            if let Some(oldest) = preferences
+                .get("mailOldestFirst")
+                .and_then(|value| value.as_bool())
+            {
+                settings.mail_oldest_first = oldest;
+            }
             if let Some(width) = preferences
                 .get("mailSidebarWidth")
                 .and_then(|value| value.as_u64())
@@ -771,6 +777,8 @@ fn import_account_backup_document(
             app.set_show_avatars(settings.show_avatars);
             app.global::<crate::ListDensityUi>()
                 .set_comfortable(settings.mail_list_comfortable);
+            app.global::<crate::ListDensityUi>()
+                .set_oldest_first(settings.mail_oldest_first);
             app.global::<crate::CornerUi>()
                 .set_index(i32::from(settings.corner_style.min(2)));
             app.global::<crate::ReceiptUi>()
@@ -1023,6 +1031,7 @@ pub(super) fn register_data_management_callbacks(
                 // Split in two: one `json!` this long hits the macro recursion limit.
                 let mut preferences = serde_json::json!({
                     "mailSidebarWidth": settings.mail_sidebar_width,
+                    "mailOldestFirst": settings.mail_oldest_first,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
                     "gpgKeyserver": settings.gpg_keyserver,
@@ -1743,6 +1752,7 @@ pub(super) fn register_data_management_callbacks(
                         .set_cross_account_drop_moves(false);
                     app.set_show_avatars(true);
                     app.global::<crate::ListDensityUi>().set_comfortable(false);
+                    app.global::<crate::ListDensityUi>().set_oldest_first(false);
                     app.global::<crate::CornerUi>().set_index(0);
                     app.global::<crate::ReceiptUi>().set_hide(false);
                     app.global::<crate::SidebarWidthUi>().set_width(230.0);

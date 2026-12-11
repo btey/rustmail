@@ -4480,9 +4480,10 @@ impl Core {
                 _ => None,
             }
         };
+        let oldest_first = self.mail_oldest_first().await;
         self.db
             .read(move |conn| {
-                repo::threads::list(
+                repo::threads::list_ordered(
                     conn,
                     &repo::threads::ListArgs {
                         view,
@@ -4492,9 +4493,18 @@ impl Core {
                         cursor,
                         limit: limit.clamp(1, 200),
                     },
+                    oldest_first,
                 )
             })
             .await
+    }
+
+    /// The saved list order: true when the oldest mail comes first.
+    async fn mail_oldest_first(&self) -> bool {
+        self.get_settings()
+            .await
+            .map(|settings| settings.mail_oldest_first)
+            .unwrap_or(false)
     }
 
     /// One page of the message timeline: `list_threads` for mail lists that
@@ -4511,9 +4521,10 @@ impl Core {
     ) -> Result<MessagePage> {
         let MessagePageRequest { cursor, limit } = page.into();
         let tab = self.tab_filter(split_id, label_id).await?;
+        let oldest_first = self.mail_oldest_first().await;
         self.db
             .read(move |conn| {
-                repo::threads::list_messages(
+                repo::threads::list_messages_ordered(
                     conn,
                     &repo::threads::ListArgs {
                         view,
@@ -4524,6 +4535,7 @@ impl Core {
                         limit: limit.clamp(1, 200),
                     },
                     cursor,
+                    oldest_first,
                 )
             })
             .await

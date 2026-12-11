@@ -308,6 +308,7 @@ fn build_filter(
     args: &ListArgs,
     grouping: MailGrouping,
     include_cursor: bool,
+    ascending: bool,
 ) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
     let mut where_clauses: Vec<String> = Vec::new();
     let mut bind: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
@@ -479,8 +480,9 @@ fn build_filter(
         let timestamp_parameter = bind.len();
         bind.push(Box::new(cur.thread_id));
         let id_parameter = bind.len();
+        let direction = if ascending { ">" } else { "<" };
         where_clauses.push(format!(
-            "(t.last_message_at, t.id) < (?{timestamp_parameter}, ?{id_parameter})"
+            "(t.last_message_at, t.id) {direction} (?{timestamp_parameter}, ?{id_parameter})"
         ));
     }
 
@@ -493,7 +495,13 @@ fn build_filter(
 }
 
 pub fn list(conn: &Connection, args: &ListArgs) -> Result<ThreadPage> {
-    let (sql, bind) = list_sql(args);
+    list_ordered(conn, args, false)
+}
+
+/// `list`, oldest conversation first when `oldest_first` is set (the cursor
+/// then continues forward in time).
+pub fn list_ordered(conn: &Connection, args: &ListArgs, oldest_first: bool) -> Result<ThreadPage> {
+    let (sql, bind) = list_sql(args, oldest_first);
 
     let mut stmt = conn.prepare(&sql)?;
     let params_ref: Vec<&dyn rusqlite::types::ToSql> = bind.iter().map(|b| b.as_ref()).collect();
@@ -516,12 +524,13 @@ pub fn list(conn: &Connection, args: &ListArgs) -> Result<ThreadPage> {
     })
 }
 
-fn list_sql(args: &ListArgs) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
-    let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, true);
+fn list_sql(args: &ListArgs, oldest_first: bool) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
+    let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, true, oldest_first);
+    let order = if oldest_first { "ASC" } else { "DESC" };
     (
         format!(
             "{SUMMARY_SELECT} {where_sql}
-             ORDER BY t.last_message_at DESC, t.id DESC LIMIT {}",
+             ORDER BY t.last_message_at {order}, t.id {order} LIMIT {}",
             args.limit + 1
         ),
         bind,
@@ -530,7 +539,7 @@ fn list_sql(args: &ListArgs) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
 
 /// Query-plan details for the exact list shape, including its cursor/filter.
 pub fn list_query_plan(conn: &Connection, args: &ListArgs) -> Result<Vec<String>> {
-    let (sql, bind) = list_sql(args);
+    let (sql, bind) = list_sql(args, false);
     let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
     let params_ref: Vec<&dyn rusqlite::types::ToSql> = bind.iter().map(|b| b.as_ref()).collect();
     Ok(stmt
@@ -542,7 +551,7 @@ pub fn list_query_plan(conn: &Connection, args: &ListArgs) -> Result<Vec<String>
 /// thread summaries or walking cursor pages. Keeping this on the same filter
 /// builder as `list` prevents sidebar totals from drifting from list contents.
 pub fn count(conn: &Connection, args: &ListArgs) -> Result<usize> {
-    let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, false);
+    let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, false, false);
     let sql = format!(
         "SELECT COUNT(*)
          FROM threads t
@@ -619,24 +628,27 @@ const MESSAGE_SUMMARY_SELECT: &str = "
 fn list_messages_sql(
     args: &ListArgs,
     cursor: Option<MessageCursor>,
+    oldest_first: bool,
 ) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
-    let (mut where_sql, mut bind) = build_filter(args, MailGrouping::Messages, false);
+    let (mut where_sql, mut bind) = build_filter(args, MailGrouping::Messages, false, false);
     if let Some(cursor) = cursor {
         bind.push(Box::new(cursor.date));
         let date_parameter = bind.len();
         bind.push(Box::new(cursor.message_id));
         let id_parameter = bind.len();
-        let clause = format!("(m.date, m.id) < (?{date_parameter}, ?{id_parameter})");
+        let direction = if oldest_first { ">" } else { "<" };
+        let clause = format!("(m.date, m.id) {direction} (?{date_parameter}, ?{id_parameter})");
         where_sql = if where_sql.is_empty() {
             format!("WHERE {clause}")
         } else {
             format!("{where_sql} AND {clause}")
         };
     }
+    let order = if oldest_first { "ASC" } else { "DESC" };
     (
         format!(
             "{MESSAGE_SUMMARY_SELECT} {where_sql}
-             ORDER BY m.date DESC, m.id DESC LIMIT {}",
+             ORDER BY m.date {order}, m.id {order} LIMIT {}",
             args.limit + 1
         ),
         bind,
@@ -680,7 +692,17 @@ pub fn list_messages(
     args: &ListArgs,
     cursor: Option<MessageCursor>,
 ) -> Result<MessagePage> {
-    let (sql, bind) = list_messages_sql(args, cursor);
+    list_messages_ordered(conn, args, cursor, false)
+}
+
+/// `list_messages`, oldest first when `oldest_first` is set.
+pub fn list_messages_ordered(
+    conn: &Connection,
+    args: &ListArgs,
+    cursor: Option<MessageCursor>,
+    oldest_first: bool,
+) -> Result<MessagePage> {
+    let (sql, bind) = list_messages_sql(args, cursor, oldest_first);
     let mut stmt = conn.prepare(&sql)?;
     let params_ref: Vec<&dyn rusqlite::types::ToSql> = bind.iter().map(|b| b.as_ref()).collect();
     let mut messages = stmt
@@ -703,7 +725,7 @@ pub fn list_messages(
 
 /// Exact number of messages a message list for `args` holds.
 pub fn count_messages(conn: &Connection, args: &ListArgs) -> Result<usize> {
-    let (where_sql, bind) = build_filter(args, MailGrouping::Messages, false);
+    let (where_sql, bind) = build_filter(args, MailGrouping::Messages, false, false);
     let sql = format!(
         "SELECT COUNT(*)
          FROM messages m
@@ -944,6 +966,40 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(ids, vec![3, 2, 1]);
         assert!(second.next_cursor.is_none());
+    }
+
+    #[test]
+    fn oldest_first_lists_pages_forward_without_skipping_or_repeating() {
+        let conn = crate::db::testutil::conn();
+        crate::db::testutil::seed_account(&conn);
+        for subject in ["one", "two", "three"] {
+            crate::db::testutil::seed_message(&conn, "sender@example.com", subject, false);
+        }
+        let args = |cursor| ListArgs {
+            view: View::Inbox,
+            tab: None,
+            account_id: None,
+            folder_id: None,
+            cursor,
+            limit: 2,
+        };
+        let first = list_ordered(&conn, &args(None), true).unwrap();
+        let second = list_ordered(&conn, &args(first.next_cursor), true).unwrap();
+        let ids = first
+            .threads
+            .iter()
+            .chain(second.threads.iter())
+            .map(|thread| thread.id)
+            .collect::<Vec<_>>();
+        assert_eq!(ids, vec![1, 2, 3]);
+        assert!(second.next_cursor.is_none());
+        let newest: Vec<i64> = list(&conn, &args(None))
+            .unwrap()
+            .threads
+            .iter()
+            .map(|thread| thread.id)
+            .collect();
+        assert_eq!(newest, vec![3, 2]);
     }
 
     #[test]

@@ -933,6 +933,8 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     app.set_show_avatars(settings.show_avatars);
     app.global::<crate::ListDensityUi>()
         .set_comfortable(settings.mail_list_comfortable);
+    app.global::<crate::ListDensityUi>()
+        .set_oldest_first(settings.mail_oldest_first);
     app.global::<crate::CornerUi>()
         .set_index(i32::from(settings.corner_style.min(2)));
     app.global::<crate::SidebarWidthUi>()

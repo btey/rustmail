@@ -1420,6 +1420,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_mail_oldest_first(&self, oldest_first: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.mail_oldest_first = oldest_first;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_mail_sidebar_width(&self, width: u32) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.mail_sidebar_width = width.min(480);

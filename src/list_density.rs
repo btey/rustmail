@@ -17,6 +17,21 @@ pub(super) fn register(
             let _ = core.set_mail_list_comfortable(enabled).await;
         });
     });
+    let (weak, state_for_order, runtime_for_order) =
+        (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    app.global::<ListDensityUi>().on_save_order(move |oldest_first| {
+        let Some(core) = state_for_order.borrow().core.clone() else {
+            return;
+        };
+        // The list is read again with the new order as soon as it is saved.
+        if runtime_for_order
+            .block_on(core.set_mail_oldest_first(oldest_first))
+            .is_ok()
+            && let Some(app) = weak.upgrade()
+        {
+            refresh_rows_only(&app, &state_for_order, &runtime_for_order);
+        }
+    });
     let (state_for_width, runtime_for_width) = (Rc::clone(state), Rc::clone(runtime));
     app.global::<SidebarWidthUi>().on_save(move |width| {
         let Some(core) = state_for_width.borrow().core.clone() else {

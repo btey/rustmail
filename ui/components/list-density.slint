@@ -3,6 +3,9 @@
 export global ListDensityUi {
     in-out property <bool> comfortable: false;
     callback save(bool);
+    // The oldest mail first instead of the newest (every mail list).
+    in-out property <bool> oldest-first: false;
+    callback save-order(bool);
 }
 
 // Width of the mail folder sidebar. The user drags its edge; Rust saves the

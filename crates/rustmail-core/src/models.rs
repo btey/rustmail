@@ -2286,6 +2286,9 @@ pub struct Settings {
     /// compact line (Settings > Preferences).
     #[serde(default)]
     pub mail_list_comfortable: bool,
+    /// Mail lists show the oldest mail first instead of the newest.
+    #[serde(default)]
+    pub mail_oldest_first: bool,
     /// Width in logical pixels of the mail folder sidebar; 0 is the default.
     #[serde(default)]
     pub mail_sidebar_width: u32,
@@ -2745,6 +2748,7 @@ impl Default for Settings {
             mark_read_delay_seconds: 0,
             mail_list_comfortable: false,
             mail_sidebar_width: 0,
+            mail_oldest_first: false,
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),
             gpg_keyserver: String::new(),

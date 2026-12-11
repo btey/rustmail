@@ -1394,6 +1394,19 @@ export component SettingsDialog inherits Rectangle {
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {
                                         compact: root.compact;
+                                        title: @tr("Oldest mail first");
+                                        description: @tr("List the oldest messages at the top instead of the newest.");
+                                        checked: ListDensityUi.oldest-first;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            ListDensityUi.oldest-first = checked;
+                                            ListDensityUi.save-order(checked);
+                                        }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
                                         title: @tr("Work offline");
                                         description: @tr("Microsoft 365 accounts make no network request; changes wait and are sent when you turn this off.");
                                         checked: root.work_offline;
