@@ -8,6 +8,7 @@ export struct GpgKeyRow {
     badge: string,
     post-quantum: bool,
     has-secret: bool,
+    user-ids: [string],
 }
 
 export global GpgKeysUi {
@@ -29,7 +30,9 @@ export global GpgKeysUi {
     // index), "delete" (fingerprint, "secret" or "public"), "qubes-import",
     // "set-trust" (fingerprint, level index 0-4), "find-online" (address or
     // fingerprint, key server), "publish" (fingerprint, key server),
-    // "qubes-save", "qubes-send", "close".
+    // "revoke-cert" (fingerprint), "add-uid" (fingerprint, "name\nemail"),
+    // "revoke-uid" (fingerprint, user ID), "refresh-online" (fingerprint, key
+    // server), "mark-verified" (fingerprint), "qubes-save", "qubes-send", "close".
     callback command(string, string, string);
     callback create(string, string, int, int);
 }

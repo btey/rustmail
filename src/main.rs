@@ -8492,7 +8492,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     list_density::register(&app, &state, &runtime);
     contact_directory::register(&app, &state, &runtime);
     thunderbird_import::register(&app, &state, &runtime);
-    gpg_keys::register(&app, &runtime);
+    gpg_keys::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());
     let begin_exchange = exchange_controller::register(

@@ -6,6 +6,7 @@
 use super::*;
 use rustmail_core::mail_security::{
     DEFAULT_KEYSERVER, Gpg, KeyKind, KeyRow, Lifetime, OwnerTrust,
+    keyserver,
     split_gpg::{self, Role},
     user_id,
 };
@@ -117,6 +118,12 @@ fn rows(keys: &[KeyRow]) -> Vec<GpgKeyRow> {
                 badge: badge.into(),
                 post_quantum: key.post_quantum(),
                 has_secret: key.has_secret,
+                user_ids: ModelRc::new(VecModel::from(
+                    key.user_ids
+                        .iter()
+                        .map(|id| id.as_str().into())
+                        .collect::<Vec<slint::SharedString>>(),
+                )),
             }
         })
         .collect()
@@ -237,6 +244,43 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
             gpg.publish_key(a, b).await.map_err(|e| e.to_string())?;
             Ok("Public key sent to the key server. Many servers ask you to confirm the address by email before they show it.".into())
         }
+        "revoke-cert" => {
+            let data = gpg
+                .revocation_certificate(a)
+                .await
+                .map_err(|e| e.to_string())?;
+            let name = format!("revocation-{}.asc", a.chars().take(16).collect::<String>());
+            match rfd::AsyncFileDialog::new()
+                .set_title("Save the revocation certificate")
+                .set_file_name(name)
+                .save_file()
+                .await
+            {
+                Some(file) => {
+                    file.write(&data).await.map_err(|e| e.to_string())?;
+                    Ok("Revocation certificate saved. Keep it private and offline: anyone who has it can revoke this key.".into())
+                }
+                None => Ok("Cancelled.".into()),
+            }
+        }
+        "add-uid" => {
+            let (name, email) = b.split_once('\n').unwrap_or(("", b));
+            let id = user_id(name, email).map_err(|e| e.to_string())?;
+            gpg.add_user_id(a, &id).await.map_err(|e| e.to_string())?;
+            Ok("User ID added. Send the updated public key to the people who use it.".into())
+        }
+        "revoke-uid" => {
+            gpg.revoke_user_id(a, b).await.map_err(|e| e.to_string())?;
+            Ok("User ID revoked. Send the updated public key to the people who use it.".into())
+        }
+        "refresh-online" => {
+            gpg.refresh_key(a, b).await.map_err(|e| e.to_string())?;
+            Ok("Key refreshed from the key server.".into())
+        }
+        "mark-verified" => {
+            gpg.mark_verified(a).await.map_err(|e| e.to_string())?;
+            Ok("Marked as verified with a local signature that stays on this computer.".into())
+        }
         "qubes-import" => {
             let home = std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)
@@ -307,9 +351,13 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
     }
 }
 
-pub(super) fn register(app: &AppWindow, runtime: &Rc<tokio::runtime::Runtime>) {
+pub(super) fn register(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &Rc<tokio::runtime::Runtime>,
+) {
     let ui = app.global::<GpgKeysUi>();
-    let (weak, rt) = (app.as_weak(), Rc::clone(runtime));
+    let (weak, rt, state) = (app.as_weak(), Rc::clone(runtime), Rc::clone(state));
     ui.on_command(move |action, a, b| {
         let Some(app) = weak.upgrade() else {
             return;
@@ -332,6 +380,22 @@ pub(super) fn register(app: &AppWindow, runtime: &Rc<tokio::runtime::Runtime>) {
                 if ui.get_keyserver().is_empty() {
                     ui.set_keyserver(DEFAULT_KEYSERVER.into());
                 }
+                // The key server chosen last time.
+                if let Some(core) = state.borrow().core.as_ref().map(|c| c.file_core()) {
+                    let weak = weak.clone();
+                    rt.spawn(async move {
+                        let Ok(settings) = core.get_settings().await else {
+                            return;
+                        };
+                        if settings.gpg_keyserver.is_empty() {
+                            return;
+                        }
+                        let _ = weak.upgrade_in_event_loop(move |app| {
+                            app.global::<GpgKeysUi>()
+                                .set_keyserver(settings.gpg_keyserver.into());
+                        });
+                    });
+                }
                 ui.set_status("".into());
                 ui.set_create_open(false);
                 ui.set_open(true);
@@ -344,7 +408,16 @@ pub(super) fn register(app: &AppWindow, runtime: &Rc<tokio::runtime::Runtime>) {
         ui.set_busy(true);
         let weak = weak.clone();
         let (a, b) = (a.to_string(), b.to_string());
+        // A key server that works is kept for next time.
+        let remember = matches!(action.as_str(), "find-online" | "publish" | "refresh-online")
+            .then(|| state.borrow().core.clone())
+            .flatten()
+            .filter(|_| keyserver(&b).is_ok());
+        let server = b.trim().to_owned();
         rt.spawn(async move {
+            if let Some(core) = remember {
+                let _ = core.set_gpg_keyserver(server).await;
+            }
             let result = if matches!(action.as_str(), "open" | "refresh") {
                 Ok("Keys loaded. Verify fingerprints before trusting a key.".to_owned())
             } else {

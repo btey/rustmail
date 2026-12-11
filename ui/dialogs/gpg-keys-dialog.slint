@@ -17,13 +17,18 @@ export component GpgKeysDialog inherits Rectangle {
     private property <int> trust-level: 0;
     private property <string> online-query;
     private property <bool> confirm-publish: false;
+    private property <bool> confirm-verify: false;
+    private property <bool> more-open: false;
+    private property <int> uid-index: 0;
+    private property <string> uid-name;
+    private property <string> uid-email;
     private property <string> selected-fingerprint: GpgKeysUi.selected >= 0 && GpgKeysUi.selected < GpgKeysUi.rows.length
         ? GpgKeysUi.rows[GpgKeysUi.selected].fingerprint : "";
     private property <bool> can-manage-secret: GpgKeysUi.role != 1;
     visible: GpgKeysUi.open;
     background: #00000088; z: 2100;
     accessible-role: groupbox; accessible-label: @tr("OpenPGP keys");
-    changed visible => { if root.visible { keys.focus(); root.confirm-delete = false; root.confirm-publish = false; } }
+    changed visible => { if root.visible { keys.focus(); root.confirm-delete = false; root.confirm-publish = false; root.confirm-verify = false; root.uid-index = 0; } }
     TouchArea {}
     private property <length> controls-inset: WindowChrome.controls-visible && !root.compact ? WindowChrome.band-height : 0px;
     panel := Rectangle {
@@ -77,7 +82,7 @@ export component GpgKeysDialog inherits Rectangle {
                                 Text { text: key.badge + (key.post-quantum ? "  ·  " + @tr("post-quantum encryption") : ""); color: key.post-quantum ? AppTheme.accent : AppTheme.faint; font-size: TypeScale.caption; wrap: word-wrap; }
                             }
                             TouchArea {
-                                clicked => { GpgKeysUi.selected = index; root.confirm-delete = false; root.confirm-publish = false; }
+                                clicked => { GpgKeysUi.selected = index; root.confirm-delete = false; root.confirm-publish = false; root.confirm-verify = false; root.uid-index = 0; }
                                 accessible-role: button;
                                 accessible-label: key.title;
                                 accessible-description: key.detail;
@@ -122,7 +127,48 @@ export component GpgKeysDialog inherits Rectangle {
                     LineEdit { width: 230px; text: GpgKeysUi.keyserver; input-label: @tr("Key server"); placeholder-text: @tr("Key server (hkps://)"); edited(t) => { GpgKeysUi.keyserver = t; } }
                     Button { text: @tr("Find online"); enabled: !GpgKeysUi.busy && root.online-query != ""; width: max(120px, self.content-width + 28px); clicked => { GpgKeysUi.command("find-online", root.online-query, GpgKeysUi.keyserver); } }
                 }
-                Text { text: @tr("Finding or publishing a key contacts the key server (and, for an address, the address's own domain) and tells them what you look for. Everything else here stays on this computer."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; }
+                HorizontalBox {
+                    spacing: 8px; alignment: start;
+                    Button { text: root.more-open ? @tr("Fewer actions") : @tr("More key actions…"); width: max(150px, self.content-width + 28px); clicked => { root.more-open = !root.more-open; } }
+                }
+                if root.more-open : Rectangle {
+                    height: more-box.preferred-height + 16px;
+                    border-radius: 8px; border-width: 1px; border-color: AppTheme.border;
+                    more-box := VerticalLayout {
+                        x: 12px; y: 8px; width: parent.width - 24px; spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 8px; alignment: start;
+                            Button { text: @tr("Refresh from key server"); enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; width: max(200px, self.content-width + 28px); clicked => { GpgKeysUi.command("refresh-online", root.selected-fingerprint, GpgKeysUi.keyserver); } }
+                            Button { text: @tr("Mark as verified…"); enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; width: max(170px, self.content-width + 28px); clicked => { root.confirm-verify = true; } }
+                            if root.can-manage-secret : Button { text: @tr("Revocation certificate…"); enabled: !GpgKeysUi.busy && root.selected-fingerprint != ""; width: max(200px, self.content-width + 28px); clicked => { GpgKeysUi.command("revoke-cert", root.selected-fingerprint, ""); } }
+                        }
+                        if root.confirm-verify && root.selected-fingerprint != "" : HorizontalLayout {
+                            spacing: 8px; alignment: start;
+                            Text { text: @tr("Mark this key as verified only after you compared its fingerprint with the owner by another way, such as in person or by phone. This adds a signature that stays on this computer."); color: AppTheme.heading; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                            Button { text: @tr("Mark verified"); primary: true; width: max(130px, self.content-width + 28px); clicked => {
+                                GpgKeysUi.command("mark-verified", root.selected-fingerprint, "");
+                                root.confirm-verify = false;
+                            } }
+                            Button { text: @tr("Cancel"); width: max(90px, self.content-width + 28px); clicked => { root.confirm-verify = false; } }
+                        }
+                        if root.can-manage-secret && root.selected-fingerprint != "" && GpgKeysUi.rows[GpgKeysUi.selected].has-secret : VerticalLayout {
+                            spacing: 8px;
+                            Text { text: @tr("User IDs of the selected key"); color: AppTheme.heading; font-weight: 700; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ComboBox { horizontal-stretch: 1; model: GpgKeysUi.rows[GpgKeysUi.selected].user-ids; current-index <=> root.uid-index; enabled: !GpgKeysUi.busy; }
+                                Button { text: @tr("Revoke user ID"); enabled: !GpgKeysUi.busy && GpgKeysUi.rows[GpgKeysUi.selected].user-ids.length > 1 && root.uid-index >= 0 && root.uid-index < GpgKeysUi.rows[GpgKeysUi.selected].user-ids.length; width: max(160px, self.content-width + 28px); clicked => { GpgKeysUi.command("revoke-uid", root.selected-fingerprint, GpgKeysUi.rows[GpgKeysUi.selected].user-ids[root.uid-index]); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                LineEdit { horizontal-stretch: 1; text: root.uid-name; input-label: @tr("Name"); placeholder-text: @tr("Name (optional)"); edited(t) => { root.uid-name = t; } }
+                                LineEdit { horizontal-stretch: 1; text: root.uid-email; input-label: @tr("Email address"); placeholder-text: @tr("Email address"); edited(t) => { root.uid-email = t; } }
+                                Button { text: @tr("Add user ID"); enabled: !GpgKeysUi.busy && root.uid-email != ""; width: max(130px, self.content-width + 28px); clicked => { GpgKeysUi.command("add-uid", root.selected-fingerprint, root.uid-name + "\n" + root.uid-email); } }
+                            }
+                        }
+                    }
+                }
+                Text { text: @tr("Finding, refreshing or publishing a key contacts the key server (and, for an address, the address's own domain) and tells them what you look for. Everything else here stays on this computer."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; }
                 HorizontalBox {
                     spacing: 8px; alignment: start;
                     Button { text: @tr("Refresh"); enabled: !GpgKeysUi.busy; width: max(100px, self.content-width + 28px); clicked => { GpgKeysUi.command("refresh", "", ""); } }

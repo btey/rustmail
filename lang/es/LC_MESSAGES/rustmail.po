@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-11 12:12+0000\n"
+"POT-Creation-Date: 2026-12-11 13:18+0000\n"
 "PO-Revision-Date: 2026-09-20 23:21+0000\n"
 "Last-Translator: Admin <admin@rustmail.org>\n"
 "Language-Team: Spanish <https://translate.rustmail.org/projects/rustmail/"
@@ -2624,6 +2624,7 @@ msgstr ""
 "mensaje."
 
 #: ui/components/account-mail-preferences.slint:227
+#: ui/dialogs/gpg-keys-dialog.slint:194
 msgid "Email address"
 msgstr "Dirección de correo"
 
@@ -2657,7 +2658,7 @@ msgstr "Añadir dirección de remitente"
 
 #: ui/components/account-mail-preferences.slint:234
 #: ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132
-#: ui/dialogs/gpg-keys-dialog.slint:117 ui/dialogs/oauth-setup-dialog.slint:142
+#: ui/dialogs/gpg-keys-dialog.slint:122 ui/dialogs/gpg-keys-dialog.slint:223
 #: ui/dialogs/settings-dialog.slint:2431 ui/dialogs/settings-dialog.slint:3250
 #: ui/dialogs/settings-dialog.slint:3485 ui/views/contacts-view.slint:680
 #: ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
@@ -2769,7 +2770,7 @@ msgstr "Guardar firma"
 
 #: ui/components/account-mail-preferences.slint:265
 #: ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120
-#: ui/dialogs/gpg-keys-dialog.slint:98 ui/views/files-view.slint:581
+#: ui/dialogs/gpg-keys-dialog.slint:103 ui/views/files-view.slint:581
 #: ui/views/tasks-view.slint:4017
 msgid "Delete"
 msgstr "Eliminar"
@@ -6232,11 +6233,11 @@ msgstr "Crear etiqueta"
 msgid "Create folder"
 msgstr "Crear carpeta"
 
-#: ui/dialogs/gpg-keys-dialog.slint:25 ui/dialogs/gpg-keys-dialog.slint:48
+#: ui/dialogs/gpg-keys-dialog.slint:30 ui/dialogs/gpg-keys-dialog.slint:53
 msgid "OpenPGP keys"
 msgstr "Claves OpenPGP"
 
-#: ui/dialogs/gpg-keys-dialog.slint:54
+#: ui/dialogs/gpg-keys-dialog.slint:59
 msgid ""
 "Split GPG: this qube holds public keys only. Signing and decrypting are done "
 "by the backend qube, which asks you to approve each use. Create, extend and "
@@ -6246,7 +6247,7 @@ msgstr ""
 "el qube de respaldo (backend), que pide su aprobación en cada uso. Cree, "
 "amplíe y elimine las claves en el qube backend."
 
-#: ui/dialogs/gpg-keys-dialog.slint:58
+#: ui/dialogs/gpg-keys-dialog.slint:63
 msgid ""
 "Split GPG backend: the secret keys stay here. Share only the public keys and "
 "the trust file with client qubes; never copy private keys."
@@ -6255,79 +6256,79 @@ msgstr ""
 "claves públicas y el archivo de confianza con los qubes cliente; nunca copie "
 "claves privadas."
 
-#: ui/dialogs/gpg-keys-dialog.slint:68
+#: ui/dialogs/gpg-keys-dialog.slint:73
 msgid "Loading keys…"
 msgstr "Cargando claves…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:68
+#: ui/dialogs/gpg-keys-dialog.slint:73
 msgid "No keys yet."
 msgstr "Aún no hay claves."
 
-#: ui/dialogs/gpg-keys-dialog.slint:77
+#: ui/dialogs/gpg-keys-dialog.slint:82
 msgid "post-quantum encryption"
 msgstr "cifrado poscuántico"
 
-#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
+#: ui/dialogs/gpg-keys-dialog.slint:96 ui/dialogs/gpg-keys-dialog.slint:210
 msgid "No expiry"
 msgstr "Sin caducidad"
 
-#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
+#: ui/dialogs/gpg-keys-dialog.slint:96 ui/dialogs/gpg-keys-dialog.slint:210
 msgid "1 year"
 msgstr "1 año"
 
-#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
+#: ui/dialogs/gpg-keys-dialog.slint:96 ui/dialogs/gpg-keys-dialog.slint:210
 msgid "2 years"
 msgstr "2 años"
 
-#: ui/dialogs/gpg-keys-dialog.slint:91 ui/dialogs/gpg-keys-dialog.slint:164
+#: ui/dialogs/gpg-keys-dialog.slint:96 ui/dialogs/gpg-keys-dialog.slint:210
 msgid "5 years"
 msgstr "5 años"
 
-#: ui/dialogs/gpg-keys-dialog.slint:92
+#: ui/dialogs/gpg-keys-dialog.slint:97
 msgid "Set expiry"
 msgstr "Fijar caducidad"
 
-#: ui/dialogs/gpg-keys-dialog.slint:93 ui/views/files-view.slint:561
+#: ui/dialogs/gpg-keys-dialog.slint:98 ui/views/files-view.slint:561
 msgid "Delete…"
 msgstr "Eliminar…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:97
+#: ui/dialogs/gpg-keys-dialog.slint:102
 msgid "Delete this key and its private key for good?"
 msgstr "¿Eliminar para siempre esta clave y su clave privada?"
 
-#: ui/dialogs/gpg-keys-dialog.slint:97
+#: ui/dialogs/gpg-keys-dialog.slint:102
 msgid "Delete this public key?"
 msgstr "¿Eliminar esta clave pública?"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Trust: unknown"
 msgstr "Confianza: desconocida"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Trust: never"
 msgstr "Confianza: ninguna"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Trust: marginal"
 msgstr "Confianza: marginal"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Trust: full"
 msgstr "Confianza: total"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Trust: ultimate"
 msgstr "Confianza: absoluta"
 
-#: ui/dialogs/gpg-keys-dialog.slint:107
+#: ui/dialogs/gpg-keys-dialog.slint:112
 msgid "Set trust"
 msgstr "Fijar confianza"
 
-#: ui/dialogs/gpg-keys-dialog.slint:108
+#: ui/dialogs/gpg-keys-dialog.slint:113
 msgid "Publish…"
 msgstr "Publicar…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:112
+#: ui/dialogs/gpg-keys-dialog.slint:117
 msgid ""
 "Send this public key to the key server? Anyone can then read it, and it may "
 "not be possible to remove it later."
@@ -6335,97 +6336,144 @@ msgstr ""
 "¿Enviar esta clave pública al servidor de claves? Cualquiera podrá leerla y "
 "puede que no sea posible retirarla después."
 
-#: ui/dialogs/gpg-keys-dialog.slint:121
+#: ui/dialogs/gpg-keys-dialog.slint:126
 msgid "Email address or fingerprint"
 msgstr "Correo electrónico o huella digital"
 
-#: ui/dialogs/gpg-keys-dialog.slint:122
+#: ui/dialogs/gpg-keys-dialog.slint:127
 msgid "Key server"
 msgstr "Servidor de claves"
 
-#: ui/dialogs/gpg-keys-dialog.slint:122
+#: ui/dialogs/gpg-keys-dialog.slint:127
 msgid "Key server (hkps://)"
 msgstr "Servidor de claves (hkps://)"
 
-#: ui/dialogs/gpg-keys-dialog.slint:123
+#: ui/dialogs/gpg-keys-dialog.slint:128
 msgid "Find online"
 msgstr "Buscar en línea"
 
-#: ui/dialogs/gpg-keys-dialog.slint:125
+#: ui/dialogs/gpg-keys-dialog.slint:132
+msgid "Fewer actions"
+msgstr "Menos acciones"
+
+#: ui/dialogs/gpg-keys-dialog.slint:132
+msgid "More key actions…"
+msgstr "Más acciones de claves…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:141
+msgid "Refresh from key server"
+msgstr "Actualizar desde el servidor de claves"
+
+#: ui/dialogs/gpg-keys-dialog.slint:142
+msgid "Mark as verified…"
+msgstr "Marcar como verificada…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:143
+msgid "Revocation certificate…"
+msgstr "Certificado de revocación…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:147
 msgid ""
-"Finding or publishing a key contacts the key server (and, for an address, "
-"the address's own domain) and tells them what you look for. Everything else "
-"here stays on this computer."
+"Mark this key as verified only after you compared its fingerprint with the "
+"owner by another way, such as in person or by phone. This adds a signature "
+"that stays on this computer."
 msgstr ""
-"Al buscar o publicar una clave se contacta con el servidor de claves (y, con "
-"una dirección, con el dominio de esa dirección) y se les dice lo que busca. "
-"Todo lo demás aquí se queda en este equipo."
+"Marque esta clave como verificada solo después de comparar su huella digital "
+"con su propietario por otro medio, como en persona o por teléfono. Esto "
+"añade una firma que se queda en este equipo."
 
-#: ui/dialogs/gpg-keys-dialog.slint:128 ui/dialogs/settings-dialog.slint:242
-msgid "Refresh"
-msgstr "Actualizar"
+#: ui/dialogs/gpg-keys-dialog.slint:148
+msgid "Mark verified"
+msgstr "Marcar como verificada"
 
-#: ui/dialogs/gpg-keys-dialog.slint:129
-msgid "Import key file…"
-msgstr "Importar archivo de claves…"
+#: ui/dialogs/gpg-keys-dialog.slint:156
+msgid "User IDs of the selected key"
+msgstr "ID de usuario de la clave seleccionada"
 
-#: ui/dialogs/gpg-keys-dialog.slint:130
-msgid "Create key…"
-msgstr "Crear clave…"
+#: ui/dialogs/gpg-keys-dialog.slint:160
+msgid "Revoke user ID"
+msgstr "Revocar ID de usuario"
 
-#: ui/dialogs/gpg-keys-dialog.slint:134
-msgid "Import keys sent by the backend qube"
-msgstr "Importar las claves enviadas por el qube backend"
-
-#: ui/dialogs/gpg-keys-dialog.slint:138
-msgid "Save public keys for client qubes…"
-msgstr "Guardar claves públicas para qubes cliente…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:139
-msgid "Send to a qube…"
-msgstr "Enviar a un qube…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:146
-msgid "New key pair"
-msgstr "Nuevo par de claves"
-
-#: ui/dialogs/gpg-keys-dialog.slint:147 ui/views/files-view.slint:543
+#: ui/dialogs/gpg-keys-dialog.slint:164 ui/dialogs/gpg-keys-dialog.slint:193
+#: ui/views/files-view.slint:564
 msgid "Name"
 msgstr "Nombre"
 
-#: ui/dialogs/gpg-keys-dialog.slint:147
+#: ui/dialogs/gpg-keys-dialog.slint:164 ui/dialogs/gpg-keys-dialog.slint:193
 msgid "Name (optional)"
 msgstr "Nombre (opcional)"
 
-#: ui/dialogs/gpg-keys-dialog.slint:154
+#: ui/dialogs/gpg-keys-dialog.slint:166
+msgid "Add user ID"
+msgstr "Añadir ID de usuario"
+
+#: ui/dialogs/gpg-keys-dialog.slint:171
+msgid ""
+"Finding, refreshing or publishing a key contacts the key server (and, for an "
+"address, the address's own domain) and tells them what you look for. "
+"Everything else here stays on this computer."
+msgstr ""
+"Al buscar, actualizar o publicar una clave se contacta con el servidor de "
+"claves (y, con una dirección, con el dominio de esa dirección) y se les dice "
+"lo que busca. Todo lo demás aquí se queda en este equipo."
+
+#: ui/dialogs/gpg-keys-dialog.slint:174 ui/dialogs/settings-dialog.slint:242
+msgid "Refresh"
+msgstr "Actualizar"
+
+#: ui/dialogs/gpg-keys-dialog.slint:175
+msgid "Import key file…"
+msgstr "Importar archivo de claves…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:176
+msgid "Create key…"
+msgstr "Crear clave…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:180
+msgid "Import keys sent by the backend qube"
+msgstr "Importar las claves enviadas por el qube backend"
+
+#: ui/dialogs/gpg-keys-dialog.slint:184
+msgid "Save public keys for client qubes…"
+msgstr "Guardar claves públicas para qubes cliente…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:185
+msgid "Send to a qube…"
+msgstr "Enviar a un qube…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:192
+msgid "New key pair"
+msgstr "Nuevo par de claves"
+
+#: ui/dialogs/gpg-keys-dialog.slint:200
 msgid "GnuPG default"
 msgstr "Predeterminado de GnuPG"
 
-#: ui/dialogs/gpg-keys-dialog.slint:155
+#: ui/dialogs/gpg-keys-dialog.slint:201
 msgid "Curve25519 (Ed25519 + X25519)"
 msgstr "Curve25519 (Ed25519 + X25519)"
 
-#: ui/dialogs/gpg-keys-dialog.slint:156
+#: ui/dialogs/gpg-keys-dialog.slint:202
 msgid "Curve448 (Ed448 + X448)"
 msgstr "Curve448 (Ed448 + X448)"
 
-#: ui/dialogs/gpg-keys-dialog.slint:157
+#: ui/dialogs/gpg-keys-dialog.slint:203
 msgid "RSA 3072"
 msgstr "RSA 3072"
 
-#: ui/dialogs/gpg-keys-dialog.slint:158
+#: ui/dialogs/gpg-keys-dialog.slint:204
 msgid "RSA 4096"
 msgstr "RSA 4096"
 
-#: ui/dialogs/gpg-keys-dialog.slint:159
+#: ui/dialogs/gpg-keys-dialog.slint:205
 msgid "Post-quantum hybrid: Ed25519 + ML-KEM-768/X25519"
 msgstr "Híbrido poscuántico: Ed25519 + ML-KEM-768/X25519"
 
-#: ui/dialogs/gpg-keys-dialog.slint:160
+#: ui/dialogs/gpg-keys-dialog.slint:206
 msgid "Post-quantum hybrid: Ed448 + ML-KEM-1024/X448"
 msgstr "Híbrido poscuántico: Ed448 + ML-KEM-1024/X448"
 
-#: ui/dialogs/gpg-keys-dialog.slint:169
+#: ui/dialogs/gpg-keys-dialog.slint:215
 msgid ""
 "Post-quantum applies to encryption only: GnuPG has no post-quantum "
 "signatures yet, so signatures stay Ed25519/Ed448. Mail encrypted to this key "
@@ -6435,7 +6483,7 @@ msgstr ""
 "poscuánticas, así que las firmas siguen siendo Ed25519/Ed448. El correo "
 "cifrado con esta clave solo puede leerlo un programa que admita estas claves."
 
-#: ui/dialogs/gpg-keys-dialog.slint:170
+#: ui/dialogs/gpg-keys-dialog.slint:216
 msgid ""
 "The installed GnuPG cannot make post-quantum keys. GnuPG 2.5 or newer is "
 "needed."
@@ -6443,7 +6491,7 @@ msgstr ""
 "El GnuPG instalado no puede crear claves poscuánticas. Hace falta GnuPG 2.5 "
 "o posterior."
 
-#: ui/dialogs/gpg-keys-dialog.slint:173
+#: ui/dialogs/gpg-keys-dialog.slint:219
 msgid ""
 "GnuPG asks for the passphrase in its own window. It also saves a revocation "
 "certificate in the openpgp-revocs.d folder of its home folder; keep a copy."

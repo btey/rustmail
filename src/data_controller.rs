@@ -577,6 +577,15 @@ fn import_account_backup_document(
             {
                 settings.attachment_open_qube = qube.to_owned();
             }
+            if let Some(server) = preferences
+                .get("gpgKeyserver")
+                .and_then(|value| value.as_str())
+                .filter(|value| {
+                    value.is_empty() || rustmail_core::mail_security::keyserver(value).is_ok()
+                })
+            {
+                settings.gpg_keyserver = server.to_owned();
+            }
             if let Some(style) = preferences
                 .get("cornerStyle")
                 .and_then(|value| value.as_u64())
@@ -1009,6 +1018,7 @@ pub(super) fn register_data_management_callbacks(
                     "mailSidebarWidth": settings.mail_sidebar_width,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
+                    "gpgKeyserver": settings.gpg_keyserver,
                 });
                 let rest = serde_json::json!({
                     "theme": settings.theme,

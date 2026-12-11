@@ -245,6 +245,17 @@ pub fn merge_listings(public: Vec<KeyRow>, secret: Vec<KeyRow>) -> Vec<KeyRow> {
     merged
 }
 
+fn checked_user_id(user_id: &str) -> Result<String> {
+    if user_id.is_empty()
+        || user_id.len() > 400
+        || user_id.starts_with('-')
+        || user_id.chars().any(char::is_control)
+    {
+        return Err(error("Enter a valid user ID"));
+    }
+    Ok(user_id.to_owned())
+}
+
 /// How far the user trusts the owner of a key to certify other keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnerTrust {
@@ -537,6 +548,109 @@ impl Gpg {
                 server,
                 "--send-keys".into(),
                 "--".into(),
+                key,
+            ],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// A revocation certificate for a key, armored. Anyone who holds it can
+    /// revoke the key, so it must be kept private until it is needed.
+    pub async fn revocation_certificate(&self, key: &str) -> Result<Vec<u8>> {
+        let key = fingerprint(key, false)?;
+        // The answers GnuPG asks for: really create it, no reason, no
+        // description, and yes that is right.
+        let (data, _) = self
+            .run(
+                &[
+                    "--pinentry-mode".into(),
+                    "ask".into(),
+                    // `--gen-revoke` refuses batch mode; the answers come
+                    // from `--command-fd`, so no terminal is needed.
+                    "--no-batch".into(),
+                    "--no-tty".into(),
+                    "--command-fd".into(),
+                    "0".into(),
+                    "--armor".into(),
+                    "--gen-revoke".into(),
+                    key,
+                ],
+                Some(b"y\n0\n\ny\n"),
+            )
+            .await?;
+        if !String::from_utf8_lossy(&data).contains("BEGIN PGP PUBLIC KEY BLOCK") {
+            return Err(error("GnuPG did not make a revocation certificate"));
+        }
+        Ok(data)
+    }
+
+    /// Adds another name and address to a key you own.
+    pub async fn add_user_id(&self, key: &str, user_id: &str) -> Result<()> {
+        let key = fingerprint(key, false)?;
+        let user_id = checked_user_id(user_id)?;
+        self.run(
+            &[
+                "--pinentry-mode".into(),
+                "ask".into(),
+                "--quick-add-uid".into(),
+                key,
+                user_id,
+            ],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Revokes one user ID of a key you own (the text as the key lists it).
+    pub async fn revoke_user_id(&self, key: &str, user_id: &str) -> Result<()> {
+        let key = fingerprint(key, false)?;
+        let user_id = checked_user_id(user_id)?;
+        self.run(
+            &[
+                "--pinentry-mode".into(),
+                "ask".into(),
+                "--quick-revoke-uid".into(),
+                key,
+                user_id,
+            ],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Asks the key server for a newer copy of one key (new expiry, new
+    /// subkeys, a revocation). The server learns that you have this key.
+    pub async fn refresh_key(&self, key: &str, server: &str) -> Result<()> {
+        let key = fingerprint(key, false)?;
+        let server = keyserver(server)?;
+        self.run(
+            &[
+                "--keyserver".into(),
+                server,
+                "--refresh-keys".into(),
+                "--".into(),
+                key,
+            ],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Signs a key with a local signature (never exported or uploaded) to
+    /// record that the user compared its fingerprint, so GnuPG treats it as
+    /// valid. Needs a secret key of your own to sign with.
+    pub async fn mark_verified(&self, key: &str) -> Result<()> {
+        let key = fingerprint(key, false)?;
+        self.run(
+            &[
+                "--pinentry-mode".into(),
+                "ask".into(),
+                "--quick-lsign-key".into(),
                 key,
             ],
             None,
@@ -849,6 +963,17 @@ uid:u::::1700000000::H::Only Secret <s@example.org>:::::::::0:
         assert!(rows[0].expires.is_some());
         assert!(!gpg.export_all_public().await.unwrap().is_empty());
         let fpr = rows[0].fingerprint.clone();
+        let revoke = gpg.revocation_certificate(&fpr).await.unwrap();
+        assert!(String::from_utf8_lossy(&revoke).contains("BEGIN PGP PUBLIC KEY BLOCK"));
+        assert!(gpg.add_user_id(&fpr, "-bad").await.is_err());
+        gpg.add_user_id(&fpr, "Second <second@example.org>")
+            .await
+            .unwrap();
+        let rows = gpg.key_rows().await.unwrap();
+        assert_eq!(rows[0].user_ids.len(), 2);
+        gpg.revoke_user_id(&fpr, "Second <second@example.org>")
+            .await
+            .unwrap();
         gpg.set_owner_trust(&fpr, OwnerTrust::Full).await.unwrap();
         let rows = gpg.key_rows().await.unwrap();
         assert_eq!(
