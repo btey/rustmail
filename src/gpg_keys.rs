@@ -129,9 +129,33 @@ fn rows(keys: &[KeyRow]) -> Vec<GpgKeyRow> {
         .collect()
 }
 
+/// GnuPG as this machine uses it: in a Split GPG backend qube whose
+/// configuration keeps the keys in another folder, that folder.
+fn engine() -> Gpg {
+    if split_gpg::role() == Role::Backend
+        && let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from)
+        && let Some(folder) = split_gpg::load_backend_config(&home).gnupghome
+        && std::fs::metadata(&folder).is_ok_and(|meta| meta.is_dir())
+    {
+        return Gpg::with_home(folder);
+    }
+    Gpg::default()
+}
+
+/// What the backend configuration means, one sentence per line.
+fn backend_notes() -> String {
+    if split_gpg::role() != Role::Backend {
+        return String::new();
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .map(|home| split_gpg::describe_config(&split_gpg::load_backend_config(&home)).join("\n"))
+        .unwrap_or_default()
+}
+
 /// Loads GnuPG's version and keys and shows them.
 async fn refresh(weak: &slint::Weak<AppWindow>) -> Result<(), String> {
-    let gpg = Gpg::default();
+    let gpg = engine();
     let info = gpg.info().await.map_err(|e| e.to_string())?;
     let keys = gpg.key_rows().await.map_err(|e| e.to_string())?;
     let engine = format!(
@@ -183,7 +207,7 @@ async fn write_exports(gpg: &Gpg, folder: &std::path::Path) -> Result<(), String
 }
 
 async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
-    let gpg = Gpg::default();
+    let gpg = engine();
     match action {
         "refresh" => Ok("Keys loaded. Verify fingerprints before trusting a key.".into()),
         "import-file" => {
@@ -377,6 +401,7 @@ pub(super) fn register(
                     Role::Backend => 2,
                 });
                 ui.set_qubes_copy_available(split_gpg::qvm_copy_available());
+                ui.set_backend_notes(backend_notes().into());
                 if ui.get_keyserver().is_empty() {
                     ui.set_keyserver(DEFAULT_KEYSERVER.into());
                 }
@@ -459,7 +484,7 @@ pub(super) fn register(
         let weak = weak.clone();
         let life = lifetime(lifetime_index);
         rt.spawn(async move {
-            let result = Gpg::default()
+            let result = engine()
                 .create_key(&id, kind, life)
                 .await
                 .map(|(fingerprint, subkey)| {

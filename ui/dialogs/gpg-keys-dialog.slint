@@ -63,6 +63,10 @@ export component GpgKeysDialog inherits Rectangle {
                     text: @tr("Split GPG backend: the secret keys stay here. Share only the public keys and the trust file with client qubes; never copy private keys.");
                     color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap;
                 }
+                if GpgKeysUi.role == 2 && GpgKeysUi.backend-notes != "" : Text {
+                    text: GpgKeysUi.backend-notes;
+                    color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap;
+                }
                 ScrollView {
                     vertical-stretch: 1;
                     min-height: 120px;

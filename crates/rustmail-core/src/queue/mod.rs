@@ -879,8 +879,15 @@ async fn send_action(
         });
     }
 
-    // News accounts post to newsgroups instead of mailing recipients.
-    let news = config.mail_protocol == crate::models::MailProtocol::News;
+    // News accounts post to newsgroups instead of mailing recipients, except
+    // for a private reply: the article it answers says `Followup-To: poster`, and
+    // the message is addressed only to real addresses, with an outgoing mail
+    // server set. A reply to any other article is still posted.
+    let news = config.mail_protocol == crate::models::MailProtocol::News
+        && !(is_private_news_reply(
+            &config.smtp_host,
+            detail.to.iter().chain(detail.cc.iter()).chain(bcc.iter()),
+        ) && crate::nntp::replies_go_to_the_poster(ctx, draft_id).await);
     let news_groups = if news {
         let addressed: Vec<Address> = detail.to.iter().chain(detail.cc.iter()).cloned().collect();
         let groups = crate::nntp::resolve_groups(ctx, draft_id, &addressed).await?;
@@ -1209,8 +1216,55 @@ fn html_to_send(news: bool, html: Option<&str>) -> Option<&str> {
     if news { None } else { html }
 }
 
+/// A message from a news account that is addressed only to real mail
+/// addresses (none of them `group@news`), with an outgoing mail server set.
+/// Together with a parent article that says `Followup-To: poster` it is sent
+/// as mail (the private reply). Anything addressed to a group, or with no
+/// server, is posted as before.
+pub(crate) fn is_private_news_reply<'a>(
+    smtp_host: &str,
+    recipients: impl Iterator<Item = &'a Address>,
+) -> bool {
+    if smtp_host.trim().is_empty() {
+        return false;
+    }
+    let mut any = false;
+    for recipient in recipients {
+        let is_group = recipient
+            .email
+            .rsplit_once('@')
+            .is_some_and(|(_, domain)| domain.eq_ignore_ascii_case("news"));
+        if is_group {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_news_message_to_real_addresses_with_a_mail_server_is_a_private_reply() {
+        use crate::models::Address;
+        let person = Address {
+            name: None,
+            email: "poster@example.org".into(),
+        };
+        let group = Address {
+            name: None,
+            email: "comp.lang.rust@news".into(),
+        };
+        let private =
+            |host: &str, to: &[&Address]| super::is_private_news_reply(host, to.iter().copied());
+        assert!(private("smtp.example.org", &[&person]));
+        assert!(!private("", &[&person]));
+        assert!(!private("  ", &[&person]));
+        assert!(!private("smtp.example.org", &[&group]));
+        assert!(!private("smtp.example.org", &[&person, &group]));
+        assert!(!private("smtp.example.org", &[]));
+    }
+
     #[test]
     fn a_message_with_no_html_goes_out_as_one_flowed_part_and_news_never_has_html() {
         assert_eq!(html_to_send(false, Some("<b>x</b>")), Some("<b>x</b>"));

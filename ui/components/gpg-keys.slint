@@ -21,6 +21,8 @@ export global GpgKeysUi {
     in-out property <int> role: 0;
     in-out property <bool> post-quantum-available: false;
     in-out property <bool> qubes-copy-available: false;
+    // Backend qube only: what its Split GPG 2 configuration allows, one line each.
+    in-out property <string> backend-notes;
     in-out property <[GpgKeyRow]> rows;
     in-out property <int> selected: -1;
     in-out property <bool> create-open: false;

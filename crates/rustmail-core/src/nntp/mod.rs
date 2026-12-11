@@ -862,6 +862,22 @@ pub(crate) async fn resolve_groups(
     if !groups.is_empty() {
         return Ok(groups);
     }
+    match parent_followup(ctx, draft_id).await {
+        Some(Followup::Groups(found)) => groups = found,
+        Some(Followup::Poster) => {
+            return Err(permanent(
+                "the author asked for replies by e-mail (Followup-To: poster), so this reply was not posted to the group; \
+                 address it to the author's mail address instead (the account needs an outgoing mail server in its settings), or to group.name@news to post anyway",
+            ));
+        }
+        None => {}
+    }
+    Ok(groups)
+}
+
+/// What the article this draft answers says about replies, if it is a reply
+/// to a stored article.
+async fn parent_followup(ctx: &SyncCtx, draft_id: i64) -> Option<Followup> {
     let parent_raw = ctx
         .db
         .read(move |conn| {
@@ -877,24 +893,17 @@ pub(crate) async fn resolve_groups(
                 None => None,
             })
         })
-        .await?;
-    let Some(path) = parent_raw else {
-        return Ok(groups);
-    };
-    let Ok(bytes) = tokio::fs::read(&path).await else {
-        return Ok(groups);
-    };
+        .await
+        .ok()??;
+    let bytes = tokio::fs::read(&parent_raw).await.ok()?;
     let head = &bytes[..bytes.len().min(256 * 1024)];
-    match followup_target(head) {
-        Followup::Groups(found) => groups = found,
-        Followup::Poster => {
-            return Err(permanent(
-                "the author asked for replies by e-mail (Followup-To: poster), so this reply was not posted to the group; \
-                 write to the author's address instead, or address it to group.name@news to post anyway",
-            ));
-        }
-    }
-    Ok(groups)
+    Some(followup_target(head))
+}
+
+/// True when the article this draft answers asks for private replies
+/// (`Followup-To: poster`).
+pub(crate) async fn replies_go_to_the_poster(ctx: &SyncCtx, draft_id: i64) -> bool {
+    matches!(parent_followup(ctx, draft_id).await, Some(Followup::Poster))
 }
 
 /// Where a reply to an article should go, read from its headers.

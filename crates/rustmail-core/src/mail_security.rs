@@ -143,6 +143,15 @@ pub struct Gpg {
     no_prompt: bool,
 }
 impl Gpg {
+    /// GnuPG with its keys in `home` instead of the default folder (a Split
+    /// GPG backend may keep them elsewhere).
+    pub fn with_home(home: PathBuf) -> Self {
+        Self {
+            home: Some(home),
+            ..Self::default()
+        }
+    }
+
     /// The same engine, but a passphrase prompt is an error, not a dialog.
     pub fn without_prompts(&self) -> Gpg {
         Gpg {
