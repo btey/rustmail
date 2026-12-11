@@ -261,6 +261,11 @@ pub(crate) fn register(
                 let file = tokio::fs::File::open(path)
                     .await
                     .map_err(|error| error.to_string())?;
+                // Thumbnails decode images here; with previews in a disposable
+                // on, no image is decoded in this qube.
+                if crate::qubes_preview::wanted(&core).await {
+                    return Err("thumbnails are off".to_owned());
+                }
                 let bytes = read_preview_bytes(file, 4 * 1024 * 1024 + 1).await?;
                 image_thumbnail(bytes).await
             }
@@ -530,15 +535,17 @@ pub(crate) fn register(
                                 .into(),
                         );
                     }
-                    preview(
-                        bytes,
-                        selected
-                            .mime_type
-                            .as_deref()
-                            .unwrap_or("application/octet-stream"),
-                    )
-                    .await
-                    .map(Some)
+                    let mime = selected
+                        .mime_type
+                        .clone()
+                        .unwrap_or_else(|| "application/octet-stream".to_owned());
+                    // Qubes option: only what a disposable converted is shown.
+                    let (bytes, mime) = if crate::qubes_preview::wanted(&core).await {
+                        crate::qubes_preview::trusted(bytes, &mime).await?
+                    } else {
+                        (bytes, mime)
+                    };
+                    preview(bytes, &mime).await.map(Some)
                 }
                 .await;
                 if sender.send((revision, message, core, result)).await.is_ok() {

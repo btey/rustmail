@@ -31,7 +31,12 @@ impl ExternalUrlOpener {
     pub(super) fn open_external(&self, url: &str) -> Result<(), String> {
         match &self.handler {
             Some(opener) => opener(url),
-            None => webbrowser::open(url).map_err(|error| error.to_string()),
+            None => match rustmail_core::qubes::open_link(url) {
+                // Links go to another qube when the person chose that; a
+                // failure is shown, never answered by opening it here.
+                Some(result) => result,
+                None => webbrowser::open(url).map_err(|error| error.to_string()),
+            },
         }
     }
 

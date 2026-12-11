@@ -1,0 +1,28 @@
+import { ComboBox } from "std-widgets.slint";
+
+// Qubes OS features (Settings > Preferences). The card is shown only when the
+// app runs in Qubes OS (`available`). `enabled` is the master switch: with it
+// off every option below does nothing and the app works as everywhere else.
+export global QubesUi {
+    in-out property <bool> available: false;
+    in-out property <bool> enabled: false;
+    // The SMTP greeting does not name this qube.
+    in-out property <bool> neutral-hello: false;
+    // 0 this qube's browser, 1 another qube (empty name: a new disposable).
+    in-out property <int> link-mode: 0;
+    in-out property <string> link-qube;
+    // Attachments are previewed only after a disposable converted them.
+    in-out property <bool> preview-disposable: false;
+    // Rust reads the properties above and saves them.
+    callback save();
+}
+
+// Where a web link of a message opens.
+export component QubesLinkChoice inherits ComboBox {
+    model: [@tr("This qube's browser"), @tr("Another qube")];
+    current-index: QubesUi.link-mode;
+    selected(value) => {
+        QubesUi.link-mode = self.current-index;
+        QubesUi.save();
+    }
+}

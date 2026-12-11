@@ -1420,6 +1420,26 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_qubes_features(
+        &self,
+        enabled: bool,
+        neutral_hello: bool,
+        link_mode: u8,
+        link_qube: String,
+        preview_disposable: bool,
+    ) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.qubes_features = enabled;
+        settings.qubes_neutral_hello = neutral_hello;
+        settings.qubes_link_mode = link_mode.min(1);
+        settings.qubes_link_qube = link_qube.trim().chars().take(64).collect();
+        settings.qubes_preview_disposable = preview_disposable;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_mail_oldest_first(&self, oldest_first: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.mail_oldest_first = oldest_first;

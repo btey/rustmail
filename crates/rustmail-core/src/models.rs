@@ -2286,6 +2286,21 @@ pub struct Settings {
     /// compact line (Settings > Preferences).
     #[serde(default)]
     pub mail_list_comfortable: bool,
+    /// Master switch for the Qubes OS features below; off changes nothing.
+    #[serde(default)]
+    pub qubes_features: bool,
+    /// Outgoing mail sessions do not name this computer (the qube).
+    #[serde(default)]
+    pub qubes_neutral_hello: bool,
+    /// Web links of a message: 0 this qube's browser, 1 another qube.
+    #[serde(default)]
+    pub qubes_link_mode: u8,
+    /// The qube for links; empty means a new disposable.
+    #[serde(default)]
+    pub qubes_link_qube: String,
+    /// Preview attachments only after converting them in a disposable.
+    #[serde(default)]
+    pub qubes_preview_disposable: bool,
     /// Mail lists show the oldest mail first instead of the newest.
     #[serde(default)]
     pub mail_oldest_first: bool,
@@ -2749,6 +2764,11 @@ impl Default for Settings {
             mail_list_comfortable: false,
             mail_sidebar_width: 0,
             mail_oldest_first: false,
+            qubes_features: false,
+            qubes_neutral_hello: false,
+            qubes_link_mode: 0,
+            qubes_link_qube: String::new(),
+            qubes_preview_disposable: false,
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),
             gpg_keyserver: String::new(),

@@ -47,6 +47,7 @@ pub mod nntp;
 pub mod oauth;
 pub mod pop3;
 mod proxy_url;
+pub mod qubes;
 pub mod queue;
 pub mod read_receipt;
 pub mod route;
@@ -11181,6 +11182,7 @@ fn invite_body_text(args: &CreateEventArgs) -> String {
 
 /// Push user-entered OAuth app registrations into the resolver.
 fn apply_oauth_settings(settings: &Settings) {
+    qubes::apply(settings);
     // The offline switch is read by the Microsoft 365 clients without a
     // database round trip.
     exchange::set_global_work_offline(settings.work_offline);

@@ -4,6 +4,7 @@ import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
 import { ReceiptUi } from "../components/receipt-policy.slint";
 import { TlsUi } from "../components/tls-policy.slint";
+import { QubesUi, QubesLinkChoice } from "../components/qubes-features.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
 import { ProfileImportUi } from "../components/profile-import.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
@@ -1419,6 +1420,60 @@ export component SettingsDialog inherits Rectangle {
                                             TlsUi.post-quantum = checked;
                                             TlsUi.save(checked);
                                         }
+                                    }
+                                    if QubesUi.available : Rectangle { height: 1px; background: root.border-subtle; }
+                                    if QubesUi.available : SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Qubes OS features");
+                                        description: @tr("Extra protections for running in Qubes OS. Everything below is optional; with this off the app works as usual.");
+                                        checked: QubesUi.enabled;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            QubesUi.enabled = checked;
+                                            QubesUi.save();
+                                        }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Hide this qube's name when sending");
+                                        description: @tr("The greeting of an outgoing mail session names the computer, which here is the qube. Send a neutral greeting instead.");
+                                        checked: QubesUi.neutral-hello;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            QubesUi.neutral-hello = checked;
+                                            QubesUi.save();
+                                        }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Preview attachments in a disposable");
+                                        description: @tr("A PDF is converted in a disposable qube first and only the converted pages are shown. Other types are not previewed here.");
+                                        checked: QubesUi.preview-disposable;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            QubesUi.preview-disposable = checked;
+                                            QubesUi.save();
+                                        }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled : HorizontalBox {
+                                        height: 40px;
+                                        spacing: 16px;
+                                        Text { horizontal-stretch: 1; text: @tr("Open web links in"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
+                                        QubesLinkChoice { width: 230px; }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled && QubesUi.link-mode == 1 : HorizontalBox {
+                                        spacing: 8px;
+                                        LineEdit {
+                                            text: QubesUi.link-qube;
+                                            input-label: @tr("Qube for links");
+                                            placeholder-text: @tr("Qube name (empty: a new disposable qube)");
+                                            edited(text) => { QubesUi.link-qube = text; }
+                                            accepted(text) => { QubesUi.link-qube = text; QubesUi.save(); }
+                                        }
+                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {

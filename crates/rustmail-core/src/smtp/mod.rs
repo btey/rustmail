@@ -77,7 +77,8 @@ fn build_transport(
             Tls::Wrapper(params)
         } else {
             Tls::Required(params)
-        });
+        })
+        .hello_name(client_id());
 
     use crate::models::SmtpAuthMethod;
     let builder = match auth {
@@ -324,7 +325,7 @@ async fn imported_certificate_connection(
                 inner: tls,
                 greeting,
             }),
-            &ClientId::default(),
+            &client_id(),
         )
         .await
         .map_err(|error| map_smtp_error(cfg, error))?;
@@ -350,6 +351,16 @@ async fn imported_certificate_connection(
                 cfg.settings.connection.timeout().as_secs()
             ))
         })?
+}
+
+/// The name the SMTP greeting gives: this computer's name, or the address
+/// literal `[127.0.0.1]` when the Qubes option hides it.
+fn client_id() -> ClientId {
+    if crate::qubes::neutral_hello() {
+        ClientId::Ipv4(std::net::Ipv4Addr::LOCALHOST)
+    } else {
+        ClientId::default()
+    }
 }
 
 /// Send a fully built RFC 5322 message.
@@ -423,5 +434,32 @@ pub async fn test_connection(cfg: &AccountConfig, auth: &SmtpAuth) -> Result<()>
         Ok(())
     } else {
         Err(CoreError::Smtp("connection test failed".into()))
+    }
+}
+
+#[cfg(test)]
+mod hello_tests {
+    use super::*;
+
+    #[test]
+    fn the_greeting_is_an_address_literal_only_when_the_qubes_option_is_on() {
+        let _turn = crate::qubes::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let on = crate::models::Settings {
+            qubes_features: true,
+            qubes_neutral_hello: true,
+            ..Default::default()
+        };
+        crate::qubes::apply(&on);
+        assert_eq!(client_id().to_string(), "[127.0.0.1]");
+        // The master switch off turns the option off too.
+        let off = crate::models::Settings {
+            qubes_neutral_hello: true,
+            ..Default::default()
+        };
+        crate::qubes::apply(&off);
+        assert!(!crate::qubes::neutral_hello());
+        crate::qubes::apply(&crate::models::Settings::default());
     }
 }

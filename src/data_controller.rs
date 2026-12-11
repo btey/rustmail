@@ -558,6 +558,37 @@ fn import_account_backup_document(
             {
                 settings.hide_read_receipt_requests = hide;
             }
+            if let Some(on) = preferences
+                .get("qubesFeatures")
+                .and_then(|value| value.as_bool())
+            {
+                settings.qubes_features = on;
+            }
+            if let Some(on) = preferences
+                .get("qubesNeutralHello")
+                .and_then(|value| value.as_bool())
+            {
+                settings.qubes_neutral_hello = on;
+            }
+            if let Some(on) = preferences
+                .get("qubesPreviewDisposable")
+                .and_then(|value| value.as_bool())
+            {
+                settings.qubes_preview_disposable = on;
+            }
+            if let Some(mode) = preferences
+                .get("qubesLinkMode")
+                .and_then(|value| value.as_u64())
+            {
+                settings.qubes_link_mode = u8::try_from(mode).unwrap_or(0).min(1);
+            }
+            if let Some(qube) = preferences
+                .get("qubesLinkQube")
+                .and_then(|value| value.as_str())
+                .filter(|name| name.is_empty() || rustmail_core::qubes::valid_qube(name))
+            {
+                settings.qubes_link_qube = qube.to_owned();
+            }
             if let Some(oldest) = preferences
                 .get("mailOldestFirst")
                 .and_then(|value| value.as_bool())
@@ -779,6 +810,7 @@ fn import_account_backup_document(
                 .set_comfortable(settings.mail_list_comfortable);
             app.global::<crate::ListDensityUi>()
                 .set_oldest_first(settings.mail_oldest_first);
+            crate::qubes_settings::show(&app.global::<crate::QubesUi>(), &settings);
             app.global::<crate::CornerUi>()
                 .set_index(i32::from(settings.corner_style.min(2)));
             app.global::<crate::ReceiptUi>()
@@ -1032,6 +1064,11 @@ pub(super) fn register_data_management_callbacks(
                 let mut preferences = serde_json::json!({
                     "mailSidebarWidth": settings.mail_sidebar_width,
                     "mailOldestFirst": settings.mail_oldest_first,
+                    "qubesFeatures": settings.qubes_features,
+                    "qubesNeutralHello": settings.qubes_neutral_hello,
+                    "qubesLinkMode": settings.qubes_link_mode,
+                    "qubesLinkQube": settings.qubes_link_qube,
+                    "qubesPreviewDisposable": settings.qubes_preview_disposable,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
                     "gpgKeyserver": settings.gpg_keyserver,

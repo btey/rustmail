@@ -32,6 +32,7 @@ import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
 import { ReceiptUi } from "components/receipt-policy.slint";
 import { TlsUi } from "components/tls-policy.slint";
+import { QubesUi } from "components/qubes-features.slint";
 import { ContactDirectoryUi } from "components/contact-directory.slint";
 import { ProfileImportUi } from "components/profile-import.slint";
 import { GpgKeysUi } from "components/gpg-keys.slint";
@@ -70,6 +71,7 @@ export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
 export { ReceiptUi } from "components/receipt-policy.slint";
 export { TlsUi } from "components/tls-policy.slint";
+export { QubesUi } from "components/qubes-features.slint";
 export { ContactDirectoryUi, DirectoryHit } from "components/contact-directory.slint";
 export { ProfileImportUi } from "components/profile-import.slint";
 export { GpgKeysUi } from "components/gpg-keys.slint";
@@ -631,6 +633,7 @@ export global I18n {
         if (key == "Thunderbird import cancelled.") { return @tr("Thunderbird import cancelled."); }
         if (key == "Local data storage is unavailable for the Thunderbird import.") { return @tr("Local data storage is unavailable for the Thunderbird import."); }
         if (key == "No qube with this name: {}") { return @tr("No qube with this name: {}", argument); }
+        if (key == "Could not save the Qubes OS settings: {}") { return @tr("Could not save the Qubes OS settings: {}", argument); }
         if (key == "Could not import the Thunderbird profile: {}") { return @tr("Could not import the Thunderbird profile: {}", argument); }
         if (key == "Importing Thunderbird mail: folder {} of {}: {}") { return @tr("Importing Thunderbird mail: folder {} of {}: {}", argument, second-argument, third-argument); }
         if (key == "Thunderbird profile imported: {} messages, {} already there, {} problems. Open the Thunderbird import account to read them.") { return @tr("Thunderbird profile imported: {} messages, {} already there, {} problems. Open the Thunderbird import account to read them.", argument, second-argument, third-argument); }
