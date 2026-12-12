@@ -13,6 +13,10 @@ export global QubesUi {
     in-out property <string> link-qube;
     // Attachments are previewed only after a disposable converted them.
     in-out property <bool> preview-disposable: false;
+    // Hidden details (EXIF and the like) are removed from pictures that are sent.
+    in-out property <bool> strip-metadata: false;
+    // `bank.example=banking; news.example=here`: a choice per site for links.
+    in-out property <string> link-rules;
     // Rust reads the properties above and saves them.
     callback save();
     // A sentence when this is a template or a disposable qube.

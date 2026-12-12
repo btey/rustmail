@@ -11,6 +11,8 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     ui.set_link_mode(i32::from(settings.qubes_link_mode.min(1)));
     ui.set_link_qube(settings.qubes_link_qube.clone().into());
     ui.set_preview_disposable(settings.qubes_preview_disposable);
+    ui.set_strip_metadata(settings.qubes_strip_metadata);
+    ui.set_link_rules(settings.qubes_link_rules.clone().into());
     ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
     ui.set_notice(
         rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
@@ -21,7 +23,13 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
 
 /// The qubes the features send things to, for the setup check: the link
 /// qube, the attachment qube and the qubes of the per-type rules.
-pub(super) fn targets(link_mode: i32, link_qube: &str, attach: &str, rules: &str) -> Vec<String> {
+pub(super) fn targets(
+    link_mode: i32,
+    link_qube: &str,
+    attach: &str,
+    rules: &str,
+    site_rules: &str,
+) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut add = |name: &str| {
         let name = name.trim();
@@ -38,6 +46,11 @@ pub(super) fn targets(link_mode: i32, link_qube: &str, attach: &str, rules: &str
     }
     for (_, target) in crate::attachment_open::parse_rules(rules) {
         if let crate::attachment_open::Target::Qube(name) = target {
+            add(&name);
+        }
+    }
+    for (_, target) in rustmail_core::qubes::parse_link_rules(site_rules) {
+        if let rustmail_core::qubes::LinkTarget::Qube(name) = target {
             add(&name);
         }
     }
@@ -78,6 +91,7 @@ pub(super) fn register(
             ui.get_link_qube().as_str(),
             &attach,
             open.get_rules().as_str(),
+            ui.get_link_rules().as_str(),
         );
         use rustmail_core::mail_security::split_gpg::{self, Role};
         let report = rustmail_core::qubes::setup_report(&rustmail_core::qubes::SetupFacts {
@@ -115,15 +129,17 @@ pub(super) fn register(
                 return;
             }
         };
-        let (enabled, hello, mode, preview) = (
-            ui.get_enabled(),
-            ui.get_neutral_hello(),
-            u8::try_from(ui.get_link_mode()).unwrap_or(0).min(1),
-            ui.get_preview_disposable(),
-        );
+        let choices = crate::mail::QubesChoices {
+            enabled: ui.get_enabled(),
+            neutral_hello: ui.get_neutral_hello(),
+            link_mode: u8::try_from(ui.get_link_mode()).unwrap_or(0).min(1),
+            link_qube: qube,
+            preview_disposable: ui.get_preview_disposable(),
+            strip_metadata: ui.get_strip_metadata(),
+            link_rules: ui.get_link_rules().to_string(),
+        };
         // Saved before the next link or preview, so the choice applies at once.
-        if let Err(error) =
-            runtime.block_on(core.set_qubes_features(enabled, hello, mode, qube, preview))
+        if let Err(error) = runtime.block_on(core.set_qubes_features(choices))
         {
             app.set_sync_status(UiMessage::detail(
                 "Could not save the Qubes OS settings: {}",
@@ -141,12 +157,14 @@ mod tests {
     fn the_setup_check_covers_each_qube_once_and_skips_bad_names() {
         use super::targets;
         assert_eq!(
-            targets(1, "viewer", "", "pdf=viewer; doc=office; png=system; x=-bad"),
+            targets(1, "viewer", "", "pdf=viewer; doc=office; png=system; x=-bad", ""),
             ["viewer", "office"]
         );
-        assert_eq!(targets(0, "viewer", "", ""), Vec::<String>::new());
-        assert_eq!(targets(1, "", "work", ""), ["@dispvm", "work"]);
-        assert!(targets(1, "a b", "", "").is_empty());
+        assert_eq!(targets(0, "viewer", "", "", ""), Vec::<String>::new());
+        assert_eq!(targets(1, "", "work", "", "bank.example=banking; a.example=here"),
+            ["@dispvm", "work", "banking"]
+        );
+        assert!(targets(1, "a b", "", "", "").is_empty());
     }
 
     #[test]

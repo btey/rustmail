@@ -37,6 +37,7 @@ mod local_transfer;
 pub mod mail_import;
 pub mod mail_security;
 pub mod mcp;
+pub mod metadata_strip;
 pub mod mime;
 pub mod models;
 pub mod network_proxy;

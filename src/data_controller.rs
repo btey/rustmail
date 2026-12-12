@@ -571,6 +571,19 @@ fn import_account_backup_document(
                 settings.qubes_neutral_hello = on;
             }
             if let Some(on) = preferences
+                .get("qubesStripMetadata")
+                .and_then(|value| value.as_bool())
+            {
+                settings.qubes_strip_metadata = on;
+            }
+            if let Some(rules) = preferences
+                .get("qubesLinkRules")
+                .and_then(|value| value.as_str())
+                .filter(|value| value.chars().count() <= 2000)
+            {
+                settings.qubes_link_rules = rules.to_owned();
+            }
+            if let Some(on) = preferences
                 .get("qubesPreviewDisposable")
                 .and_then(|value| value.as_bool())
             {
@@ -1069,6 +1082,8 @@ pub(super) fn register_data_management_callbacks(
                     "qubesLinkMode": settings.qubes_link_mode,
                     "qubesLinkQube": settings.qubes_link_qube,
                     "qubesPreviewDisposable": settings.qubes_preview_disposable,
+                    "qubesStripMetadata": settings.qubes_strip_metadata,
+                    "qubesLinkRules": settings.qubes_link_rules,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
                     "gpgKeyserver": settings.gpg_keyserver,

@@ -1420,20 +1420,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
-    pub async fn set_qubes_features(
-        &self,
-        enabled: bool,
-        neutral_hello: bool,
-        link_mode: u8,
-        link_qube: String,
-        preview_disposable: bool,
-    ) -> Result<(), String> {
+    pub async fn set_qubes_features(&self, choices: QubesChoices) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
-        settings.qubes_features = enabled;
-        settings.qubes_neutral_hello = neutral_hello;
-        settings.qubes_link_mode = link_mode.min(1);
-        settings.qubes_link_qube = link_qube.trim().chars().take(64).collect();
-        settings.qubes_preview_disposable = preview_disposable;
+        settings.qubes_features = choices.enabled;
+        settings.qubes_neutral_hello = choices.neutral_hello;
+        settings.qubes_link_mode = choices.link_mode.min(1);
+        settings.qubes_link_qube = choices.link_qube.trim().chars().take(64).collect();
+        settings.qubes_preview_disposable = choices.preview_disposable;
+        settings.qubes_strip_metadata = choices.strip_metadata;
+        settings.qubes_link_rules = choices.link_rules.trim().chars().take(2000).collect();
         self.core
             .set_settings(settings)
             .await
@@ -5030,4 +5025,15 @@ mod account_removal_snapshot_tests {
         ));
         assert!(after.accounts.is_empty());
     }
+}
+
+/// What the Qubes OS card saves (Settings > Preferences).
+pub(crate) struct QubesChoices {
+    pub enabled: bool,
+    pub neutral_hello: bool,
+    pub link_mode: u8,
+    pub link_qube: String,
+    pub preview_disposable: bool,
+    pub strip_metadata: bool,
+    pub link_rules: String,
 }

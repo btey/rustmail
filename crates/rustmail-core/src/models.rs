@@ -2298,6 +2298,12 @@ pub struct Settings {
     /// The qube for links; empty means a new disposable.
     #[serde(default)]
     pub qubes_link_qube: String,
+    /// Leave out EXIF and other hidden details of pictures that are sent.
+    #[serde(default)]
+    pub qubes_strip_metadata: bool,
+    /// Per-site choices for web links: `bank.example=banking; news.example=here`.
+    #[serde(default)]
+    pub qubes_link_rules: String,
     /// Preview attachments only after converting them in a disposable.
     #[serde(default)]
     pub qubes_preview_disposable: bool,
@@ -2769,6 +2775,8 @@ impl Default for Settings {
             qubes_link_mode: 0,
             qubes_link_qube: String::new(),
             qubes_preview_disposable: false,
+            qubes_strip_metadata: false,
+            qubes_link_rules: String::new(),
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),
             gpg_keyserver: String::new(),

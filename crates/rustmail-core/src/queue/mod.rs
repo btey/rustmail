@@ -872,6 +872,12 @@ async fn send_action(
         let bytes = crate::file_io::read(&canon, remaining, "draft attachment").await?;
         attachment_bytes += bytes.len();
         let mime_type = mime_guess_from_name(&filename);
+        // Qubes option: pictures leave without EXIF and other hidden details.
+        let bytes = if crate::qubes::strip_metadata() {
+            crate::metadata_strip::strip(&bytes).unwrap_or(bytes)
+        } else {
+            bytes
+        };
         attachments.push(crate::mime::OutgoingAttachment {
             filename,
             mime_type,

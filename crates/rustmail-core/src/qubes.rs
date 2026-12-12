@@ -28,6 +28,63 @@ pub const DEFAULT_QUBE: &str = "@dispvm";
 
 static NEUTRAL_HELLO: AtomicBool = AtomicBool::new(false);
 static LINK_QUBE: Mutex<Option<String>> = Mutex::new(None);
+static STRIP_METADATA: AtomicBool = AtomicBool::new(false);
+static LINK_RULES: Mutex<Vec<(String, LinkTarget)>> = Mutex::new(Vec::new());
+
+/// Where one site's links go, when a rule names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// This qube's own browser.
+    Here,
+    Qube(String),
+}
+
+/// Rules like `bank.example=banking; news.example=here`, separated by `;`,
+/// `,` or new lines. A site matches itself and its subdomains; the longest
+/// match wins. A target is `here` or a valid qube name (`@dispvm` for a new
+/// disposable). Lines that are not understood are left out; 64 are kept.
+pub fn parse_link_rules(text: &str) -> Vec<(String, LinkTarget)> {
+    text.split([';', ',', '\n'])
+        .filter_map(|part| {
+            let (site, target) = part.split_once('=')?;
+            let site = site
+                .trim()
+                .trim_start_matches("*.")
+                .trim_start_matches('.')
+                .to_ascii_lowercase();
+            let target = target.trim();
+            let site_ok = !site.is_empty()
+                && site.len() <= 253
+                && site.contains('.')
+                && !site.starts_with(['-', '.'])
+                && !site.contains("..")
+                && site
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'));
+            if !site_ok {
+                return None;
+            }
+            if target.eq_ignore_ascii_case("here") {
+                Some((site, LinkTarget::Here))
+            } else if valid_qube(target) {
+                Some((site, LinkTarget::Qube(target.to_owned())))
+            } else {
+                None
+            }
+        })
+        .take(64)
+        .collect()
+}
+
+/// The rule for a host: the longest site that is the host or a parent of it.
+pub fn rule_for_host(rules: &[(String, LinkTarget)], host: &str) -> Option<LinkTarget> {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    rules
+        .iter()
+        .filter(|(site, _)| host == *site || host.ends_with(&format!(".{site}")))
+        .max_by_key(|(site, _)| site.len())
+        .map(|(_, target)| target.clone())
+}
 
 /// Tests change the process-wide switches, so they take turns.
 #[cfg(test)]
@@ -79,6 +136,17 @@ pub fn apply(settings: &Settings) {
         }
     });
     *LINK_QUBE.lock().unwrap_or_else(|e| e.into_inner()) = link;
+    STRIP_METADATA.store(on && settings.qubes_strip_metadata, Ordering::Relaxed);
+    *LINK_RULES.lock().unwrap_or_else(|e| e.into_inner()) = if on {
+        parse_link_rules(&settings.qubes_link_rules)
+    } else {
+        Vec::new()
+    };
+}
+
+/// True when pictures that are sent lose their hidden details.
+pub fn strip_metadata() -> bool {
+    STRIP_METADATA.load(Ordering::Relaxed)
 }
 
 /// True when outgoing mail sessions must not name this computer.
@@ -111,14 +179,21 @@ pub fn link_command(qube: &str, url: &str) -> Result<(String, Vec<String>), Stri
 /// qube (the caller then opens it as before). When they are, a failure is an
 /// error: the link is never opened in this qube instead.
 pub fn open_link(url: &str) -> Option<Result<(), String>> {
-    let qube = link_target()?;
     // Other schemes (mailto, tel) are handled here as before.
-    let wanted = url::Url::parse(url.trim())
-        .map(|u| matches!(u.scheme(), "http" | "https"))
-        .unwrap_or(false);
-    if !wanted {
+    let parsed = url::Url::parse(url.trim()).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
         return None;
     }
+    let rule = parsed.host_str().and_then(|host| {
+        let rules = LINK_RULES.lock().unwrap_or_else(|e| e.into_inner());
+        rule_for_host(&rules, host)
+    });
+    let qube = match rule {
+        // A rule for this site wins over the general choice.
+        Some(LinkTarget::Here) => return None,
+        Some(LinkTarget::Qube(qube)) => qube,
+        None => link_target()?,
+    };
     Some(link_command(&qube, url).and_then(|(program, args)| {
         std::process::Command::new(&program)
             .args(&args)
@@ -361,6 +436,55 @@ mod tests {
         });
         assert!(template.contains("template qube"));
         assert!(!template.contains("qubes.OpenInVM"));
+    }
+
+    #[test]
+    fn site_rules_pick_a_qube_by_the_longest_matching_site() {
+        let rules = parse_link_rules(
+            "bank.example=banking; .Shop.example = @dispvm, deep.bank.example=here;bad=work;x.example=-no;=work",
+        );
+        assert_eq!(rules.len(), 3);
+        assert_eq!(
+            rule_for_host(&rules, "www.bank.example"),
+            Some(LinkTarget::Qube("banking".into()))
+        );
+        assert_eq!(
+            rule_for_host(&rules, "login.deep.bank.example"),
+            Some(LinkTarget::Here)
+        );
+        assert_eq!(
+            rule_for_host(&rules, "SHOP.example."),
+            Some(LinkTarget::Qube("@dispvm".into()))
+        );
+        // A look-alike is not a subdomain.
+        assert_eq!(rule_for_host(&rules, "notbank.example"), None);
+        assert_eq!(rule_for_host(&rules, "example"), None);
+        assert!(parse_link_rules(&"a.b=c;".repeat(200)).len() <= 64);
+    }
+
+    #[test]
+    fn a_site_rule_applies_only_with_the_master_switch_on() {
+        let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = Settings {
+            qubes_link_rules: "news.example=here; bank.example=banking".into(),
+            qubes_strip_metadata: true,
+            ..Settings::default()
+        };
+        apply(&settings);
+        // Master switch off: nothing is routed and nothing is stripped.
+        assert!(open_link("https://bank.example/a").is_none());
+        assert!(!strip_metadata());
+        settings.qubes_features = true;
+        settings.qubes_link_mode = 1;
+        apply(&settings);
+        assert!(strip_metadata());
+        // A rule keeps this site here although links otherwise go away.
+        assert!(open_link("https://news.example/a").is_none());
+        assert!(link_target().is_some());
+        settings.qubes_features = false;
+        apply(&settings);
+        assert!(!strip_metadata());
+        assert!(open_link("https://bank.example/a").is_none());
     }
 
     #[test]

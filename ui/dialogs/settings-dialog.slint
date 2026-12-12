@@ -1464,6 +1464,29 @@ export component SettingsDialog inherits Rectangle {
                                         Text { horizontal-stretch: 1; text: @tr("Open web links in"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
                                         QubesLinkChoice { width: 230px; }
                                     }
+                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Remove hidden details from pictures I send");
+                                        description: @tr("JPEG and PNG pictures lose their EXIF data (camera, time, place), comments and similar details before they are sent. The picture itself is not changed.");
+                                        checked: QubesUi.strip-metadata;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            QubesUi.strip-metadata = checked;
+                                            QubesUi.save();
+                                        }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled : HorizontalBox {
+                                        spacing: 8px;
+                                        LineEdit {
+                                            text: QubesUi.link-rules;
+                                            input-label: @tr("Choice per site");
+                                            placeholder-text: @tr("Per site, e.g. bank.example=banking; news.example=here");
+                                            edited(text) => { QubesUi.link-rules = text; }
+                                            accepted(text) => { QubesUi.link-rules = text; QubesUi.save(); }
+                                        }
+                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
+                                    }
                                     if QubesUi.available && QubesUi.enabled && QubesUi.link-mode == 1 : HorizontalBox {
                                         spacing: 8px;
                                         LineEdit {
