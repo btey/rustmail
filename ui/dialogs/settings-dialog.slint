@@ -1476,6 +1476,18 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
+                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Clear what I copy from the app");
+                                        description: @tr("A sign-in link that the app copies is removed from the clipboard after 30 seconds, but only if the clipboard still holds it.");
+                                        checked: QubesUi.clear-clipboard;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            QubesUi.clear-clipboard = checked;
+                                            QubesUi.save();
+                                        }
+                                    }
                                     if QubesUi.available && QubesUi.enabled : HorizontalBox {
                                         spacing: 8px;
                                         LineEdit {

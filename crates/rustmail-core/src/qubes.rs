@@ -29,6 +29,7 @@ pub const DEFAULT_QUBE: &str = "@dispvm";
 static NEUTRAL_HELLO: AtomicBool = AtomicBool::new(false);
 static LINK_QUBE: Mutex<Option<String>> = Mutex::new(None);
 static STRIP_METADATA: AtomicBool = AtomicBool::new(false);
+static CLEAR_CLIPBOARD: AtomicBool = AtomicBool::new(false);
 static LINK_RULES: Mutex<Vec<(String, LinkTarget)>> = Mutex::new(Vec::new());
 
 /// Where one site's links go, when a rule names it.
@@ -137,6 +138,7 @@ pub fn apply(settings: &Settings) {
     });
     *LINK_QUBE.lock().unwrap_or_else(|e| e.into_inner()) = link;
     STRIP_METADATA.store(on && settings.qubes_strip_metadata, Ordering::Relaxed);
+    CLEAR_CLIPBOARD.store(on && settings.qubes_clear_clipboard, Ordering::Relaxed);
     *LINK_RULES.lock().unwrap_or_else(|e| e.into_inner()) = if on {
         parse_link_rules(&settings.qubes_link_rules)
     } else {
@@ -147,6 +149,21 @@ pub fn apply(settings: &Settings) {
 /// True when pictures that are sent lose their hidden details.
 pub fn strip_metadata() -> bool {
     STRIP_METADATA.load(Ordering::Relaxed)
+}
+
+/// Seconds after which something the app put on the clipboard is removed.
+pub const CLIPBOARD_SECONDS: u64 = 30;
+
+/// True when what the app copies for the user (a sign-in link) is removed
+/// from the clipboard again after `CLIPBOARD_SECONDS`.
+pub fn clear_clipboard() -> bool {
+    CLEAR_CLIPBOARD.load(Ordering::Relaxed)
+}
+
+/// The clipboard is cleared only while it still holds what the app put there;
+/// anything the user copied since stays untouched.
+pub fn clipboard_still_ours(current: Option<&str>, put: &str) -> bool {
+    !put.is_empty() && current == Some(put)
 }
 
 /// True when outgoing mail sessions must not name this computer.
@@ -460,6 +477,27 @@ mod tests {
         assert_eq!(rule_for_host(&rules, "notbank.example"), None);
         assert_eq!(rule_for_host(&rules, "example"), None);
         assert!(parse_link_rules(&"a.b=c;".repeat(200)).len() <= 64);
+    }
+
+    #[test]
+    fn the_clipboard_is_cleared_only_when_it_still_holds_what_we_put_there() {
+        let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(clipboard_still_ours(Some("a"), "a"));
+        assert!(!clipboard_still_ours(Some("b"), "a"));
+        assert!(!clipboard_still_ours(None, "a"));
+        assert!(!clipboard_still_ours(Some(""), ""));
+        let mut settings = Settings {
+            qubes_clear_clipboard: true,
+            ..Settings::default()
+        };
+        apply(&settings);
+        assert!(!clear_clipboard());
+        settings.qubes_features = true;
+        apply(&settings);
+        assert!(clear_clipboard());
+        settings.qubes_features = false;
+        apply(&settings);
+        assert!(!clear_clipboard());
     }
 
     #[test]

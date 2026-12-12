@@ -51,6 +51,7 @@ pub(super) fn register(
         };
         if app.get_oauth_in_progress() && !app.get_oauth_authorization_url().is_empty() {
             app.invoke_copy_oauth_authorization_url();
+            crate::clipboard_clear::after_copy(app.get_oauth_authorization_url().as_str());
         }
     });
     let weak = app.as_weak();

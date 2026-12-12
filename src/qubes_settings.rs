@@ -12,6 +12,7 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     ui.set_link_qube(settings.qubes_link_qube.clone().into());
     ui.set_preview_disposable(settings.qubes_preview_disposable);
     ui.set_strip_metadata(settings.qubes_strip_metadata);
+    ui.set_clear_clipboard(settings.qubes_clear_clipboard);
     ui.set_link_rules(settings.qubes_link_rules.clone().into());
     ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
     ui.set_notice(
@@ -136,6 +137,7 @@ pub(super) fn register(
             link_qube: qube,
             preview_disposable: ui.get_preview_disposable(),
             strip_metadata: ui.get_strip_metadata(),
+            clear_clipboard: ui.get_clear_clipboard(),
             link_rules: ui.get_link_rules().to_string(),
         };
         // Saved before the next link or preview, so the choice applies at once.

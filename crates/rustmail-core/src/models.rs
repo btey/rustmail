@@ -2301,6 +2301,9 @@ pub struct Settings {
     /// Leave out EXIF and other hidden details of pictures that are sent.
     #[serde(default)]
     pub qubes_strip_metadata: bool,
+    /// Remove a copied sign-in link from the clipboard after 30 seconds.
+    #[serde(default)]
+    pub qubes_clear_clipboard: bool,
     /// Per-site choices for web links: `bank.example=banking; news.example=here`.
     #[serde(default)]
     pub qubes_link_rules: String,
@@ -2776,6 +2779,7 @@ impl Default for Settings {
             qubes_link_qube: String::new(),
             qubes_preview_disposable: false,
             qubes_strip_metadata: false,
+            qubes_clear_clipboard: false,
             qubes_link_rules: String::new(),
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),

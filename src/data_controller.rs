@@ -571,6 +571,12 @@ fn import_account_backup_document(
                 settings.qubes_neutral_hello = on;
             }
             if let Some(on) = preferences
+                .get("qubesClearClipboard")
+                .and_then(|value| value.as_bool())
+            {
+                settings.qubes_clear_clipboard = on;
+            }
+            if let Some(on) = preferences
                 .get("qubesStripMetadata")
                 .and_then(|value| value.as_bool())
             {
@@ -1083,6 +1089,7 @@ pub(super) fn register_data_management_callbacks(
                     "qubesLinkQube": settings.qubes_link_qube,
                     "qubesPreviewDisposable": settings.qubes_preview_disposable,
                     "qubesStripMetadata": settings.qubes_strip_metadata,
+                    "qubesClearClipboard": settings.qubes_clear_clipboard,
                     "qubesLinkRules": settings.qubes_link_rules,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,

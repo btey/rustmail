@@ -1428,6 +1428,7 @@ impl CoreMailSource {
         settings.qubes_link_qube = choices.link_qube.trim().chars().take(64).collect();
         settings.qubes_preview_disposable = choices.preview_disposable;
         settings.qubes_strip_metadata = choices.strip_metadata;
+        settings.qubes_clear_clipboard = choices.clear_clipboard;
         settings.qubes_link_rules = choices.link_rules.trim().chars().take(2000).collect();
         self.core
             .set_settings(settings)
@@ -5035,5 +5036,6 @@ pub(crate) struct QubesChoices {
     pub link_qube: String,
     pub preview_disposable: bool,
     pub strip_metadata: bool,
+    pub clear_clipboard: bool,
     pub link_rules: String,
 }

@@ -80,6 +80,7 @@ mod contact_directory;
 mod gpg_keys;
 mod thunderbird_import;
 mod attachment_open;
+mod clipboard_clear;
 mod qubes_preview;
 mod qubes_settings;
 mod list_density;
