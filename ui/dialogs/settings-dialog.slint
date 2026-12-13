@@ -2979,7 +2979,7 @@ export component SettingsDialog inherits Rectangle {
                                     y: about-tagline.y + about-tagline.height + (root.compact ? 10px : 16px);
                                     width: parent.width - 40px;
                                     height: max(16px, self.preferred-height);
-                                    text: @tr("Version {}", root.app-version);
+                                    text: @tr("Version {}", root.app-version) + (QubesUi.available && QubesUi.qube-name != "" ? "  ·  " + QubesUi.qube-name : "");
                                     color: root.faint-text;
                                     font-size: TypeScale.caption;
                                     horizontal-alignment: center;
