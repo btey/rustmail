@@ -2304,6 +2304,9 @@ pub struct Settings {
     /// Remove a copied sign-in link from the clipboard after 30 seconds.
     #[serde(default)]
     pub qubes_clear_clipboard: bool,
+    /// Seconds before that happens (15, 30, 60 or 120; anything else means 30).
+    #[serde(default)]
+    pub qubes_clipboard_seconds: u32,
     /// Per-site choices for web links: `bank.example=banking; news.example=here`.
     #[serde(default)]
     pub qubes_link_rules: String,
@@ -2780,6 +2783,7 @@ impl Default for Settings {
             qubes_preview_disposable: false,
             qubes_strip_metadata: false,
             qubes_clear_clipboard: false,
+            qubes_clipboard_seconds: 30,
             qubes_link_rules: String::new(),
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),

@@ -4,7 +4,7 @@ import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
 import { ReceiptUi } from "../components/receipt-policy.slint";
 import { TlsUi } from "../components/tls-policy.slint";
-import { QubesUi, QubesLinkChoice, QubesReport } from "../components/qubes-features.slint";
+import { QubesUi, QubesLinkChoice, QubesClipboardChoice, QubesReport } from "../components/qubes-features.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
 import { ProfileImportUi } from "../components/profile-import.slint";
 import { AiSettingsFields } from "../components/ai-ui.slint";
@@ -1479,7 +1479,7 @@ export component SettingsDialog inherits Rectangle {
                                     if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Clear what I copy from the app");
-                                        description: @tr("A sign-in link that the app copies is removed from the clipboard after 30 seconds, but only if the clipboard still holds it.");
+                                        description: @tr("A sign-in link that the app copies is removed from the clipboard after the time below, but only if the clipboard still holds it.");
                                         checked: QubesUi.clear-clipboard;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
@@ -1487,6 +1487,11 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.clear-clipboard = checked;
                                             QubesUi.save();
                                         }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled && QubesUi.clear-clipboard : HorizontalBox {
+                                        spacing: 8px;
+                                        Text { text: @tr("Clear after"); color: root.body-text; vertical-alignment: center; }
+                                        QubesClipboardChoice { }
                                     }
                                     if QubesUi.available && QubesUi.enabled : HorizontalBox {
                                         spacing: 8px;

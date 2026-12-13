@@ -12,7 +12,7 @@ pub fn after_copy(text: &str) {
         let text = text.to_owned();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(
-                rustmail_core::qubes::CLIPBOARD_SECONDS,
+                rustmail_core::qubes::clipboard_seconds(),
             ));
             let Ok(mut clipboard) = arboard::Clipboard::new() else {
                 return;

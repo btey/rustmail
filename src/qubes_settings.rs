@@ -18,6 +18,12 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     ui.set_preview_disposable(settings.qubes_preview_disposable);
     ui.set_strip_metadata(settings.qubes_strip_metadata);
     ui.set_clear_clipboard(settings.qubes_clear_clipboard);
+    ui.set_clipboard_choice(
+        rustmail_core::qubes::CLIPBOARD_CHOICES
+            .iter()
+            .position(|&s| u64::from(s) == rustmail_core::qubes::allowed_clipboard_seconds(settings.qubes_clipboard_seconds))
+            .unwrap_or(1) as i32,
+    );
     ui.set_link_rules(settings.qubes_link_rules.clone().into());
     ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
     let mut notice = rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
@@ -209,6 +215,10 @@ pub(super) fn register(
             preview_disposable: ui.get_preview_disposable(),
             strip_metadata: ui.get_strip_metadata(),
             clear_clipboard: ui.get_clear_clipboard(),
+            clipboard_seconds: usize::try_from(ui.get_clipboard_choice())
+                .ok()
+                .and_then(|i| rustmail_core::qubes::CLIPBOARD_CHOICES.get(i).copied())
+                .unwrap_or(30),
             link_rules: ui.get_link_rules().to_string(),
         };
         // Saved before the next link or preview, so the choice applies at once.

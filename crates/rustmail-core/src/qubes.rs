@@ -17,7 +17,7 @@ use crate::models::Settings;
 use std::path::Path;
 use std::sync::{
     Mutex,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 /// Present in every Qubes qube.
@@ -30,6 +30,8 @@ static NEUTRAL_HELLO: AtomicBool = AtomicBool::new(false);
 static LINK_QUBE: Mutex<Option<String>> = Mutex::new(None);
 static STRIP_METADATA: AtomicBool = AtomicBool::new(false);
 static CLEAR_CLIPBOARD: AtomicBool = AtomicBool::new(false);
+static CLIPBOARD_SECS: AtomicU64 = AtomicU64::new(CLIPBOARD_SECONDS);
+static FEATURES_ON: AtomicBool = AtomicBool::new(false);
 static LINK_RULES: Mutex<Vec<(String, LinkTarget)>> = Mutex::new(Vec::new());
 
 /// Where one site's links go, when a rule names it.
@@ -139,6 +141,11 @@ pub fn apply(settings: &Settings) {
     *LINK_QUBE.lock().unwrap_or_else(|e| e.into_inner()) = link;
     STRIP_METADATA.store(on && settings.qubes_strip_metadata, Ordering::Relaxed);
     CLEAR_CLIPBOARD.store(on && settings.qubes_clear_clipboard, Ordering::Relaxed);
+    CLIPBOARD_SECS.store(
+        allowed_clipboard_seconds(settings.qubes_clipboard_seconds),
+        Ordering::Relaxed,
+    );
+    FEATURES_ON.store(on, Ordering::Relaxed);
     *LINK_RULES.lock().unwrap_or_else(|e| e.into_inner()) = if on {
         parse_link_rules(&settings.qubes_link_rules)
     } else {
@@ -151,11 +158,38 @@ pub fn strip_metadata() -> bool {
     STRIP_METADATA.load(Ordering::Relaxed)
 }
 
-/// Seconds after which something the app put on the clipboard is removed.
+/// The usual time after which something the app put on the clipboard is removed.
 pub const CLIPBOARD_SECONDS: u64 = 30;
 
+/// The times the setting offers.
+pub const CLIPBOARD_CHOICES: [u32; 4] = [15, 30, 60, 120];
+
+/// A saved time as it is used: one of the offered times, else 30.
+pub fn allowed_clipboard_seconds(saved: u32) -> u64 {
+    if CLIPBOARD_CHOICES.contains(&saved) {
+        u64::from(saved)
+    } else {
+        CLIPBOARD_SECONDS
+    }
+}
+
+/// The time in force now.
+pub fn clipboard_seconds() -> u64 {
+    CLIPBOARD_SECS.load(Ordering::Relaxed)
+}
+
+/// `~/QubesIncoming`, when the Qubes features are on and the folder exists:
+/// where file pickers for imports start.
+pub fn incoming_dir() -> Option<std::path::PathBuf> {
+    if !FEATURES_ON.load(Ordering::Relaxed) || !is_qubes() {
+        return None;
+    }
+    let dir = std::path::Path::new(&std::env::var_os("HOME")?).join("QubesIncoming");
+    dir.is_dir().then_some(dir)
+}
+
 /// True when what the app copies for the user (a sign-in link) is removed
-/// from the clipboard again after `CLIPBOARD_SECONDS`.
+/// from the clipboard again after `clipboard_seconds()`.
 pub fn clear_clipboard() -> bool {
     CLEAR_CLIPBOARD.load(Ordering::Relaxed)
 }
@@ -597,6 +631,12 @@ mod tests {
         settings.qubes_features = false;
         apply(&settings);
         assert!(!clear_clipboard());
+        assert_eq!(allowed_clipboard_seconds(60), 60);
+        assert_eq!(allowed_clipboard_seconds(0), 30);
+        assert_eq!(allowed_clipboard_seconds(7), 30);
+        settings.qubes_clipboard_seconds = 120;
+        apply(&settings);
+        assert_eq!(clipboard_seconds(), 120);
     }
 
     #[test]

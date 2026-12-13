@@ -2683,10 +2683,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             return;
         };
         let title = ui_message::translated(&app, &UiMessage::plain("Import contacts"));
-        let Some(path) = rfd::FileDialog::new()
+        let mut dialog = rfd::FileDialog::new()
             .set_title(title.to_string())
-            .add_filter("Contacts", &["vcf", "vcard", "csv"])
-            .pick_file()
+            .add_filter("Contacts", &["vcf", "vcard", "csv"]);
+        if let Some(dir) = rustmail_core::qubes::incoming_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(path) = dialog.pick_file()
         else {
             return;
         };
@@ -6490,10 +6493,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         };
         let Some(core) = core else { return; };
         let title = ui_message::translated(&app, &UiMessage::plain("Import mail files"));
-        let Some(paths) = rfd::FileDialog::new()
+        let mut dialog = rfd::FileDialog::new()
             .set_title(title.to_string())
-            .add_filter("Mail files", &["eml", "mbox", "mbx"])
-            .pick_files()
+            .add_filter("Mail files", &["eml", "mbox", "mbx"]);
+        if let Some(dir) = rustmail_core::qubes::incoming_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(paths) = dialog.pick_files()
         else {
             return;
         };

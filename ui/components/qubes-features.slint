@@ -17,6 +17,8 @@ export global QubesUi {
     in-out property <bool> strip-metadata: false;
     // What the app copies for the user is removed from the clipboard again.
     in-out property <bool> clear-clipboard: false;
+    // 0 to 3: 15, 30, 60 or 120 seconds.
+    in-out property <int> clipboard-choice: 1;
     // `bank.example=banking; news.example=here`: a choice per site for links.
     in-out property <string> link-rules;
     // Rust reads the properties above and saves them.
@@ -40,6 +42,16 @@ export component QubesLinkChoice inherits ComboBox {
     current-index: QubesUi.link-mode;
     selected(value) => {
         QubesUi.link-mode = self.current-index;
+        QubesUi.save();
+    }
+}
+
+// How long a copied sign-in link stays on the clipboard.
+export component QubesClipboardChoice inherits ComboBox {
+    model: [@tr("15 seconds"), @tr("30 seconds"), @tr("1 minute"), @tr("2 minutes")];
+    current-index: QubesUi.clipboard-choice;
+    selected(value) => {
+        QubesUi.clipboard-choice = self.current-index;
         QubesUi.save();
     }
 }

@@ -570,6 +570,15 @@ fn import_account_backup_document(
             {
                 settings.qubes_neutral_hello = on;
             }
+            if let Some(seconds) = preferences
+                .get("qubesClipboardSeconds")
+                .and_then(|value| value.as_u64())
+            {
+                settings.qubes_clipboard_seconds =
+                    rustmail_core::qubes::allowed_clipboard_seconds(
+                        u32::try_from(seconds).unwrap_or(0),
+                    ) as u32;
+            }
             if let Some(on) = preferences
                 .get("qubesClearClipboard")
                 .and_then(|value| value.as_bool())
@@ -1090,6 +1099,7 @@ pub(super) fn register_data_management_callbacks(
                     "qubesPreviewDisposable": settings.qubes_preview_disposable,
                     "qubesStripMetadata": settings.qubes_strip_metadata,
                     "qubesClearClipboard": settings.qubes_clear_clipboard,
+                    "qubesClipboardSeconds": settings.qubes_clipboard_seconds,
                     "qubesLinkRules": settings.qubes_link_rules,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
