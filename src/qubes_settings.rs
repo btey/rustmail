@@ -6,6 +6,11 @@ use super::*;
 /// Shows the saved Qubes settings in the UI.
 pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings) {
     ui.set_available(rustmail_core::qubes::is_qubes());
+    ui.set_qube_name(if rustmail_core::qubes::is_qubes() {
+        rustmail_core::qubes::this_qube().into()
+    } else {
+        Default::default()
+    });
     ui.set_enabled(settings.qubes_features);
     ui.set_neutral_hello(settings.qubes_neutral_hello);
     ui.set_link_mode(i32::from(settings.qubes_link_mode.min(1)));

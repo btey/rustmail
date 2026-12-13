@@ -23,6 +23,8 @@ export global QubesUi {
     callback save();
     // A sentence when this is a template or a disposable qube.
     in-out property <string> notice;
+    // The name of this qube.
+    in-out property <string> qube-name;
     // `qvm-copy` is here, so "Send to qube…" can be offered.
     in-out property <bool> copy-found: false;
     // The text of the setup check, empty until it is run.
