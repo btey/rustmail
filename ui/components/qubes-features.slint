@@ -28,6 +28,8 @@ export global QubesUi {
     // The text of the setup check, empty until it is run.
     in-out property <string> report;
     callback check();
+    // Add the contacts (.vcf) other qubes copied to ~/QubesIncoming.
+    callback import-incoming();
 }
 
 // Where a web link of a message opens.

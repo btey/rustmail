@@ -68,6 +68,39 @@ pub(super) fn checked_qube(text: &str) -> Result<String, String> {
     }
 }
 
+/// Imports the `.vcf` files in `~/QubesIncoming/<qube>/`; `None` when there
+/// are none. The files stay where they are.
+fn import_incoming_contacts(
+    core: &crate::mail::CoreMailSource,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<Option<rustmail_core::contacts_io::ImportSummary>, String> {
+    use rustmail_core::contacts_io::{ContactFormat, ImportSummary, MAX_IMPORT_BYTES};
+    let home = std::env::var_os("HOME").ok_or_else(|| "there is no home folder".to_owned())?;
+    let root = std::path::Path::new(&home).join("QubesIncoming");
+    let files =
+        rustmail_core::qubes::incoming_files(&root, &["vcf", "vcard"], MAX_IMPORT_BYTES as u64);
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let mut total = ImportSummary::default();
+    for file in files {
+        let Ok(bytes) = std::fs::read(&file.path) else {
+            total.invalid += 1;
+            continue;
+        };
+        let Ok(text) = String::from_utf8(bytes) else {
+            total.invalid += 1;
+            continue;
+        };
+        let summary = runtime.block_on(core.import_contacts(text, ContactFormat::VCard))?;
+        total.added += summary.added;
+        total.skipped += summary.skipped;
+        total.invalid += summary.invalid;
+        total.over_limit += summary.over_limit;
+    }
+    Ok(Some(total))
+}
+
 pub(super) fn register(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
@@ -110,6 +143,29 @@ pub(super) fn register(
             targets: &targets,
         });
         ui.set_report(report.into());
+    });
+    let (weak, state_in, runtime_in) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    ui.on_import_incoming(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_in.borrow().core.clone() else {
+            return;
+        };
+        if !rustmail_core::qubes::is_qubes() {
+            return;
+        }
+        let result = import_incoming_contacts(&core, &runtime_in);
+        app.set_sync_status(match result {
+            Ok(None) => UiMessage::plain("No contact files (.vcf) were found in QubesIncoming."),
+            Ok(Some(summary)) => UiMessage::three_arguments(
+                "Imported {} contacts; {} were already saved and {} could not be used.",
+                summary.added,
+                summary.skipped,
+                summary.invalid + summary.over_limit,
+            ),
+            Err(error) => UiMessage::detail("Could not import contacts: {}", error),
+        });
     });
     let (weak, state, runtime) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
     ui.on_save(move || {

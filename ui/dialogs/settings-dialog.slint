@@ -1515,6 +1515,7 @@ export component SettingsDialog inherits Rectangle {
                                         spacing: 8px;
                                         alignment: start;
                                         Button { text: @tr("Check Qubes setup"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.check(); } }
+                                        if QubesUi.enabled : Button { text: @tr("Import contacts from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming(); } }
                                     }
                                     if QubesUi.available && QubesUi.report != "" : QubesReport { height: 260px; }
                                     Rectangle { height: 1px; background: root.border-subtle; }

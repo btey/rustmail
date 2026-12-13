@@ -166,6 +166,61 @@ pub fn clipboard_still_ours(current: Option<&str>, put: &str) -> bool {
     !put.is_empty() && current == Some(put)
 }
 
+/// A file another qube copied here (`~/QubesIncoming/<qube>/<file>`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Incoming {
+    pub qube: String,
+    pub path: std::path::PathBuf,
+}
+
+/// The files of `root/<qube>/` with one of `extensions`, for the import of
+/// what other qubes sent. Only regular files directly inside a qube's folder
+/// are listed (no links, no sub-folders), at most `MAX_INCOMING` of them and
+/// none larger than `max_bytes`; the qube name must be a valid name.
+pub fn incoming_files(root: &Path, extensions: &[&str], max_bytes: u64) -> Vec<Incoming> {
+    let mut found = Vec::new();
+    let Ok(qubes) = std::fs::read_dir(root) else {
+        return found;
+    };
+    let mut qubes: Vec<_> = qubes.flatten().collect();
+    qubes.sort_by_key(|entry| entry.file_name());
+    for qube in qubes {
+        let name = qube.file_name().to_string_lossy().into_owned();
+        let is_dir = qube.file_type().is_ok_and(|kind| kind.is_dir());
+        if !is_dir || !valid_qube(&name) {
+            continue;
+        }
+        let Ok(files) = std::fs::read_dir(qube.path()) else {
+            continue;
+        };
+        let mut files: Vec<_> = files.flatten().collect();
+        files.sort_by_key(|entry| entry.file_name());
+        for file in files {
+            let path = file.path();
+            let wanted = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| extensions.iter().any(|want| ext.eq_ignore_ascii_case(want)));
+            // `symlink_metadata` does not follow a link.
+            let regular = std::fs::symlink_metadata(&path)
+                .is_ok_and(|meta| meta.is_file() && meta.len() <= max_bytes);
+            if wanted && regular {
+                if found.len() >= MAX_INCOMING {
+                    return found;
+                }
+                found.push(Incoming {
+                    qube: name.clone(),
+                    path,
+                });
+            }
+        }
+    }
+    found
+}
+
+/// The most files taken from `~/QubesIncoming` in one import.
+pub const MAX_INCOMING: usize = 200;
+
 /// True when outgoing mail sessions must not name this computer.
 pub fn neutral_hello() -> bool {
     NEUTRAL_HELLO.load(Ordering::Relaxed)
@@ -498,6 +553,36 @@ mod tests {
         settings.qubes_features = false;
         apply(&settings);
         assert!(!clear_clipboard());
+    }
+
+    #[test]
+    fn incoming_files_skip_links_folders_big_files_and_other_types() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let work = root.join("work");
+        std::fs::create_dir_all(work.join("sub")).unwrap();
+        std::fs::create_dir_all(root.join("-bad")).unwrap();
+        std::fs::write(work.join("a.vcf"), "x").unwrap();
+        std::fs::write(work.join("B.VCF"), "x").unwrap();
+        std::fs::write(work.join("c.txt"), "x").unwrap();
+        std::fs::write(work.join("big.vcf"), vec![b'x'; 50]).unwrap();
+        std::fs::write(work.join("sub").join("d.vcf"), "x").unwrap();
+        std::fs::write(root.join("-bad").join("e.vcf"), "x").unwrap();
+        std::fs::write(root.join("loose.vcf"), "x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(work.join("a.vcf"), work.join("link.vcf")).unwrap();
+        let found = incoming_files(root, &["vcf"], 10);
+        let names: Vec<_> = found
+            .iter()
+            .map(|f| {
+                (
+                    f.qube.as_str(),
+                    f.path.file_name().unwrap().to_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(names, [("work", "B.VCF"), ("work", "a.vcf")]);
+        assert!(incoming_files(&root.join("missing"), &["vcf"], 10).is_empty());
     }
 
     #[test]
