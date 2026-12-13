@@ -333,6 +333,36 @@ pub fn kind_notice(kind: Kind) -> Option<&'static str> {
     }
 }
 
+/// True when the routing table text (`/proc/net/route`) has a default route:
+/// a line whose destination and mask are both zero and whose flags say "up".
+pub fn parse_has_default_route(table: &str) -> bool {
+    table.lines().skip(1).any(|line| {
+        let mut columns = line.split_whitespace();
+        let (_, dest, _, flags, mask) = (
+            columns.next(),
+            columns.next(),
+            columns.next(),
+            columns.next(),
+            columns.nth(3),
+        );
+        let up = flags
+            .and_then(|flags| u32::from_str_radix(flags, 16).ok())
+            .is_some_and(|flags| flags & 1 != 0);
+        dest == Some("00000000") && mask == Some("00000000") && up
+    })
+}
+
+/// True when this computer has a way out to the network (a default route).
+/// An unreadable table counts as "yes", so nothing is claimed without a reason.
+pub fn has_network() -> bool {
+    std::fs::read_to_string("/proc/net/route")
+        .map(|table| parse_has_default_route(&table))
+        .unwrap_or(true)
+}
+
+/// Said when a qube has no network qube attached.
+pub const NO_NETWORK_NOTICE: &str = "No network is attached to this qube (no default route), so mail cannot be fetched or sent. Choose a network qube in this qube's settings, or work offline.";
+
 /// The name of this qube: the host name Qubes gives it.
 pub fn this_qube() -> String {
     std::fs::read_to_string("/etc/hostname")
@@ -472,6 +502,20 @@ mod tests {
         assert!(kind_notice(Kind::Disposable).is_some());
         assert!(kind_notice(Kind::App).is_none());
         assert!(kind_notice(Kind::Unknown).is_none());
+    }
+
+    #[test]
+    fn a_default_route_is_found_only_when_it_is_up() {
+        let head =
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n";
+        let up = format!("{head}eth0\t00000000\t0100000A\t0003\t0\t0\t0\t00000000\t0\t0\t0\n");
+        assert!(parse_has_default_route(&up));
+        let down = format!("{head}eth0\t00000000\t0100000A\t0002\t0\t0\t0\t00000000\t0\t0\t0\n");
+        assert!(!parse_has_default_route(&down));
+        let local = format!("{head}eth0\t0000000A\t00000000\t0001\t0\t0\t0\t000000FF\t0\t0\t0\n");
+        assert!(!parse_has_default_route(&local));
+        assert!(!parse_has_default_route(head));
+        assert!(!parse_has_default_route(""));
     }
 
     #[test]

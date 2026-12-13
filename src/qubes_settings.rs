@@ -20,11 +20,16 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     ui.set_clear_clipboard(settings.qubes_clear_clipboard);
     ui.set_link_rules(settings.qubes_link_rules.clone().into());
     ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
-    ui.set_notice(
-        rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
-            .unwrap_or_default()
-            .into(),
-    );
+    let mut notice = rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
+        .unwrap_or_default()
+        .to_owned();
+    if rustmail_core::qubes::is_qubes() && !rustmail_core::qubes::has_network() {
+        if !notice.is_empty() {
+            notice.push(' ');
+        }
+        notice.push_str(rustmail_core::qubes::NO_NETWORK_NOTICE);
+    }
+    ui.set_notice(notice.into());
 }
 
 /// The qubes the features send things to, for the setup check: the link
@@ -147,6 +152,11 @@ pub(super) fn register(
             },
             targets: &targets,
         });
+        let report = if rustmail_core::qubes::has_network() {
+            report
+        } else {
+            format!("{}\n\n{report}", rustmail_core::qubes::NO_NETWORK_NOTICE)
+        };
         ui.set_report(report.into());
     });
     let (weak, state_in, runtime_in) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
