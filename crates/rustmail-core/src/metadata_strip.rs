@@ -22,6 +22,10 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_webp(bytes)?
     } else if bytes.starts_with(b"%PDF-") {
         strip_pdf(bytes)?
+    } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+        strip_tiff(bytes)?
+    } else if bytes.get(4..8) == Some(b"ftyp") {
+        strip_mp4(bytes)?
     } else if looks_like_svg(bytes) {
         strip_svg(bytes)?
     } else if bytes.starts_with(b"PK\x03\x04") {
@@ -439,6 +443,138 @@ fn strip_svg(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
+/// TIFF tags that say who made the file, with what, when and about what.
+const TIFF_TAGS: [u16; 11] = [270, 271, 272, 305, 306, 315, 316, 700, 33432, 33723, 34377];
+/// Tags that point to another directory: Exif, GPS and interoperability.
+const TIFF_POINTERS: [u16; 3] = [34665, 34853, 40965];
+
+/// TIFF: the values of `TIFF_TAGS`, and every value in the Exif and GPS
+/// directories, are overwritten with zeros in place, so no offset moves and
+/// the pixels are untouched. Raw camera files with a TIFF header get the same.
+fn strip_tiff(bytes: &[u8]) -> Option<Vec<u8>> {
+    let big = bytes.starts_with(b"MM");
+    let u16_at = |at: usize| -> Option<usize> {
+        let b: [u8; 2] = bytes.get(at..at + 2)?.try_into().ok()?;
+        Some(usize::from(if big {
+            u16::from_be_bytes(b)
+        } else {
+            u16::from_le_bytes(b)
+        }))
+    };
+    let u32_at = |at: usize| -> Option<usize> {
+        let b: [u8; 4] = bytes.get(at..at + 4)?.try_into().ok()?;
+        Some(
+            (if big {
+                u32::from_be_bytes(b)
+            } else {
+                u32::from_le_bytes(b)
+            }) as usize,
+        )
+    };
+    let mut out = bytes.to_vec();
+    let mut todo = vec![(u32_at(4)?, false)];
+    let mut seen = Vec::new();
+    while let Some((ifd, blank_all)) = todo.pop() {
+        if ifd == 0 || seen.len() >= 16 || seen.contains(&ifd) {
+            continue;
+        }
+        seen.push(ifd);
+        let entries = u16_at(ifd)?;
+        if entries > 1024 {
+            return None;
+        }
+        for i in 0..entries {
+            let at = ifd + 2 + 12 * i;
+            let tag = u16::try_from(u16_at(at)?).ok()?;
+            let kind = u16_at(at + 2)?;
+            let count = u32_at(at + 4)?;
+            let unit: usize = match kind {
+                1 | 2 | 6 | 7 => 1,
+                3 | 8 => 2,
+                4 | 9 | 11 | 13 => 4,
+                5 | 10 | 12 => 8,
+                _ => return None,
+            };
+            let size = unit.checked_mul(count)?;
+            if TIFF_POINTERS.contains(&tag) && kind == 4 && count == 1 {
+                todo.push((u32_at(at + 8)?, true));
+            }
+            if blank_all || TIFF_TAGS.contains(&tag) {
+                let start = if size <= 4 { at + 8 } else { u32_at(at + 8)? };
+                let end = start.checked_add(size)?;
+                if end > bytes.len() {
+                    return None;
+                }
+                out[start..end].fill(0);
+            }
+        }
+        if !blank_all {
+            todo.push((u32_at(ifd + 2 + 12 * entries)?, false));
+        }
+    }
+    (out != bytes).then_some(out)
+}
+
+/// The box types of an MP4 or QuickTime file that hold the maker's notes,
+/// location and XMP: user data, a metadata box and a `uuid` box.
+fn mp4_metadata(kind: &[u8]) -> bool {
+    matches!(kind, b"udta" | b"meta" | b"uuid")
+}
+
+/// Walks the boxes in `bytes[from..to]` and renames the ones that hold
+/// metadata to `free`, which every player skips; no size changes.
+fn mp4_walk(out: &mut [u8], from: usize, to: usize, depth: u8) -> Option<()> {
+    let mut at = from;
+    while at + 8 <= to {
+        let size = u32::from_be_bytes(out.get(at..at + 4)?.try_into().ok()?) as usize;
+        let kind: [u8; 4] = out.get(at + 4..at + 8)?.try_into().ok()?;
+        let end = match size {
+            0 => to,
+            1 => usize::try_from(u64::from_be_bytes(
+                out.get(at + 8..at + 16)?.try_into().ok()?,
+            ))
+            .ok()?,
+            n if n >= 8 => at.checked_add(n)?,
+            _ => return None,
+        };
+        if end > to || end <= at {
+            return None;
+        }
+        if mp4_metadata(&kind) && !(depth == 0 && &kind == b"meta") {
+            out[at + 4..at + 8].copy_from_slice(b"free");
+        } else if matches!(&kind, b"moov" | b"trak") && depth < 4 {
+            mp4_walk(out, at + 8, end, depth + 1)?;
+        }
+        at = end;
+    }
+    Some(())
+}
+
+/// MP4, MOV and M4A: user data (location, maker, titles), metadata and `uuid`
+/// boxes (XMP) become `free` boxes of the same size. HEIC and AVIF pictures,
+/// which keep the picture itself in a `meta` box, are not touched.
+fn strip_mp4(bytes: &[u8]) -> Option<Vec<u8>> {
+    let brand = bytes.get(8..12)?;
+    if matches!(
+        brand,
+        b"heic"
+            | b"heix"
+            | b"heim"
+            | b"heis"
+            | b"hevc"
+            | b"hevx"
+            | b"mif1"
+            | b"msf1"
+            | b"avif"
+            | b"avis"
+    ) {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    mp4_walk(&mut out, 0, bytes.len(), 0)?;
+    (out != bytes).then_some(out)
+}
+
 /// WebP: the EXIF and XMP chunks go, and the two flags of the VP8X header
 /// that announce them are cleared. The RIFF size is written again.
 fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -783,5 +919,71 @@ mod tests {
         assert!(text.contains("<rect width=\"4\" height=\"4\"/>") && text.ends_with("</svg>"));
         assert!(strip(&after).is_none());
         assert!(strip(b"<html><body>no picture</body></html>").is_none());
+    }
+
+    #[test]
+    fn a_tiff_loses_make_dates_and_the_exif_and_gps_values_but_keeps_its_size() {
+        fn entry(tag: u16, kind: u16, count: u32, value: u32) -> Vec<u8> {
+            let mut e = tag.to_le_bytes().to_vec();
+            e.extend(kind.to_le_bytes());
+            e.extend(count.to_le_bytes());
+            e.extend(value.to_le_bytes());
+            e
+        }
+        // Header (8) | IFD0 at 8: 3 entries (2+36+4=42) | make at 50 | exif IFD at 56
+        let mut tiff = b"II*\0".to_vec();
+        tiff.extend(8u32.to_le_bytes());
+        tiff.extend(3u16.to_le_bytes());
+        tiff.extend(entry(256, 3, 1, 640));
+        tiff.extend(entry(271, 2, 6, 50));
+        tiff.extend(entry(34665, 4, 1, 56));
+        tiff.extend(0u32.to_le_bytes());
+        tiff.extend(b"Canon\0");
+        assert_eq!(tiff.len(), 56);
+        tiff.extend(1u16.to_le_bytes());
+        tiff.extend(entry(36867, 2, 8, 74));
+        tiff.extend(0u32.to_le_bytes());
+        tiff.extend(b"2024:01\0");
+        let after = strip(&tiff).unwrap();
+        assert_eq!(after.len(), tiff.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Canon") && !text.contains("2024"));
+        assert_eq!(&after[..8], &tiff[..8]);
+        assert_eq!(
+            &after[10..22],
+            &tiff[10..22],
+            "the width entry is untouched"
+        );
+        assert!(strip(&after).is_none());
+        assert!(strip(&tiff[..30]).is_none(), "a cut file is left alone");
+    }
+
+    #[test]
+    fn an_mp4_keeps_its_size_and_loses_user_data_and_xmp() {
+        fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+            let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(body);
+            out
+        }
+        let mut moov = boxed(b"mvhd", &[0; 20]);
+        moov.extend(boxed(b"udta", b"\xA9xyz+51.5-000.1/"));
+        moov.extend(boxed(b"trak", &boxed(b"udta", b"camera")));
+        let mut file = boxed(b"ftyp", b"isom\0\0\0\0isom");
+        file.extend(boxed(b"moov", &moov));
+        file.extend(boxed(b"uuid", b"XMP packet"));
+        file.extend(boxed(b"mdat", b"video data"));
+        let after = strip(&file).unwrap();
+        assert_eq!(after.len(), file.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("udta") && !text.contains("uuid"));
+        assert!(text.contains("mvhd") && text.contains("mdat") && text.contains("video data"));
+        assert!(strip(&after).is_none());
+        // A HEIC picture keeps its meta box.
+        let mut heic = boxed(b"ftyp", b"heic\0\0\0\0mif1");
+        heic.extend(boxed(b"meta", b"picture items"));
+        assert!(strip(&heic).is_none());
+        // A cut file is left alone.
+        assert!(strip(&file[..file.len() - 3]).is_none());
     }
 }

@@ -905,7 +905,7 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
         .set_reverse_scroll(settings.reverse_scroll);
     crate::window_chrome::set_reverse_scroll(settings.reverse_scroll);
     app.global::<crate::MotionSettings>()
-        .set_enabled(!settings.reduce_motion);
+        .set_enabled(!(settings.reduce_motion || crate::system_motion::reduces_motion()));
     app.global::<crate::WindowChrome>()
         .set_reduce_motion(settings.reduce_motion);
     app.global::<crate::WindowChrome>()

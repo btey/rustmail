@@ -869,7 +869,8 @@ pub(super) fn register_settings_preference_callbacks(
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        app.global::<crate::MotionSettings>().set_enabled(!enabled);
+        app.global::<crate::MotionSettings>()
+            .set_enabled(!(enabled || crate::system_motion::reduces_motion()));
         let Some(core) = state_for_motion.borrow().core.clone() else {
             app.set_sync_status(UiMessage::plain("Motion setting changed for this session."));
             return;

@@ -71,6 +71,8 @@ test mail account. Do not use real mail.
 4. A `.docx`, `.xlsx` and `.odt` made by Word or LibreOffice: after sending, the
    file still opens and its text is the same, but File > Properties shows no
    author, company or dates. An SVG saved from Inkscape has no `<metadata>`.
+   Also a TIFF and an MP4 or MOV with GPS: `exiftool` shows no GPS or make, and
+   the video still plays.
 5. A Google account's picture and the sender icons do not load until
    "Load remote images" is on.
 
