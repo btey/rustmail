@@ -228,6 +228,72 @@ pub(crate) fn private_copy(source: &Path, name: &str, root: &Path) -> Result<Pat
     Ok(target)
 }
 
+/// Writes `bytes` to a new private folder as `name` (`0600`, never
+/// executable), for handing a whole message to another qube.
+pub(crate) fn private_write(bytes: &[u8], name: &str, root: &Path) -> Result<PathBuf, String> {
+    purge_old(root, std::time::SystemTime::now());
+    let folder = tempfile::Builder::new()
+        .prefix(FOLDER_PREFIX)
+        .tempdir_in(root)
+        .map_err(|error| error.to_string())?
+        .keep();
+    let target = folder.join(crate::documents::safe_name(name));
+    std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(target)
+}
+
+/// Hands `copy` to `qvm-copy` on its own thread (Qubes asks which qube and
+/// whether to allow it); `report` hears about a failure.
+pub(crate) fn run_qvm_copy(copy: PathBuf, report: impl Fn(String) + Send + 'static) {
+    std::thread::spawn(move || {
+        match std::process::Command::new("qvm-copy")
+            .arg(&copy)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+        {
+            Ok(status) if status.success() => {}
+            Ok(status) => report(format!("qvm-copy ended with {status}")),
+            Err(error) => report(error.to_string()),
+        }
+    });
+}
+
+/// Sends the whole message `message_id` (its original `.eml`) to another qube
+/// with `qvm-copy`. Runs on the Tokio runtime.
+pub(crate) async fn send_message_to_qube(
+    core: Arc<rustmail_core::Core>,
+    message_id: i64,
+    report: impl Fn(String) + Send + 'static,
+) {
+    let result: Result<PathBuf, String> = async {
+        if !rustmail_core::qubes::tool_found("qvm-copy") {
+            return Err("qvm-copy was not found; this works only inside a Qubes OS qube.".into());
+        }
+        let raw = core
+            .original_message(message_id)
+            .await
+            .map_err(|error| error.to_string())?;
+        tokio::task::spawn_blocking(move || {
+            private_write(&raw, &format!("message-{message_id}.eml"), &std::env::temp_dir())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+    .await;
+    match result {
+        Err(error) => report(error),
+        Ok(copy) => run_qvm_copy(copy, report),
+    }
+}
+
 /// The program and arguments for one launch. Without a shell.
 pub(crate) fn command_line(target: &Target, file: &Path) -> (String, Vec<std::ffi::OsString>) {
     match target {
@@ -354,23 +420,8 @@ pub(crate) async fn send_to_qube(
     .await;
     match result {
         Err(error) => report(error),
-        Ok(copy) => {
-            let on_failure = report;
-            std::thread::spawn(move || {
-                // qvm-copy shows its own dialog and waits for the answer.
-                match std::process::Command::new("qvm-copy")
-                    .arg(&copy)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-                {
-                    Ok(status) if status.success() => {}
-                    Ok(status) => on_failure(format!("qvm-copy ended with {status}")),
-                    Err(error) => on_failure(error.to_string()),
-                }
-            });
-        }
+        // qvm-copy shows its own dialog and waits for the answer.
+        Ok(copy) => run_qvm_copy(copy, report),
     }
 }
 
@@ -545,6 +596,21 @@ mod tests {
         let (program, args) = command_line(&Target::Qube("work".into()), Path::new("/t/a b.pdf"));
         assert_eq!(program, "qvm-open-in-vm");
         assert_eq!(args, ["work", "/t/a b.pdf"]);
+    }
+
+    #[test]
+    fn a_message_is_written_to_a_private_folder_under_a_safe_name() {
+        let root = tempfile::tempdir().unwrap();
+        let file = private_write(b"From: a@b\r\n\r\nhi", "../message-7.eml", root.path()).unwrap();
+        assert!(file.starts_with(root.path()));
+        assert_eq!(std::fs::read(&file).unwrap(), b"From: a@b\r\n\r\nhi");
+        assert!(!file.to_string_lossy().contains(".."));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
     }
 
     #[test]

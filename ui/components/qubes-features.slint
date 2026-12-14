@@ -27,6 +27,8 @@ export global QubesUi {
     in-out property <string> notice;
     // The name of this qube.
     in-out property <string> qube-name;
+    // 0 unknown, 1 app qube, 2 template, 3 standalone, 4 disposable.
+    in-out property <int> qube-kind: 0;
     // `qvm-copy` is here, so "Send to qube…" can be offered.
     in-out property <bool> copy-found: false;
     // The text of the setup check, empty until it is run.
@@ -34,6 +36,8 @@ export global QubesUi {
     callback check();
     // Add the contacts (.vcf) other qubes copied to ~/QubesIncoming.
     callback import-incoming();
+    // Send the whole message (its original .eml) to another qube with qvm-copy.
+    callback send-message(int);
 }
 
 // Where a web link of a message opens.

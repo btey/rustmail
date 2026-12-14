@@ -11,6 +11,11 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     } else {
         Default::default()
     });
+    ui.set_qube_kind(if rustmail_core::qubes::is_qubes() {
+        rustmail_core::qubes::kind().code()
+    } else {
+        0
+    });
     ui.set_enabled(settings.qubes_features);
     ui.set_neutral_hello(settings.qubes_neutral_hello);
     ui.set_link_mode(i32::from(settings.qubes_link_mode.min(1)));
@@ -197,6 +202,28 @@ pub(super) fn register(
             ),
             Err(error) => UiMessage::detail("Could not import contacts: {}", error),
         });
+    });
+    let (weak, state_msg, runtime_msg) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    ui.on_send_message(move |message_id| {
+        if message_id <= 0 || !rustmail_core::qubes::features_on() {
+            return;
+        }
+        let Some(core) = state_msg.borrow().core.clone() else {
+            return;
+        };
+        let weak = weak.clone();
+        runtime_msg.spawn(crate::attachment_open::send_message_to_qube(
+            core.file_core(),
+            i64::from(message_id),
+            move |error| {
+                let _ = weak.upgrade_in_event_loop(move |app| {
+                    app.set_sync_status(UiMessage::detail(
+                        "Could not send the message to a qube: {}",
+                        error,
+                    ));
+                });
+            },
+        ));
     });
     let (weak, state, runtime) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
     ui.on_save(move || {

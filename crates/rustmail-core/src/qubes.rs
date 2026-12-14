@@ -332,6 +332,20 @@ pub enum Kind {
     Disposable,
 }
 
+impl Kind {
+    /// A small number for the UI: 0 unknown, 1 app, 2 template, 3 standalone,
+    /// 4 disposable.
+    pub fn code(self) -> i32 {
+        match self {
+            Kind::Unknown => 0,
+            Kind::App => 1,
+            Kind::Template => 2,
+            Kind::Standalone => 3,
+            Kind::Disposable => 4,
+        }
+    }
+}
+
 /// Reads the text `qubesdb-read /qubes-vm-type` prints (`AppVM`, `TemplateVM`,
 /// `StandaloneVM`, `DispVM`).
 pub fn parse_kind(text: &str) -> Kind {
@@ -583,6 +597,17 @@ mod tests {
         assert!(kind_notice(Kind::Disposable).is_some());
         assert!(kind_notice(Kind::App).is_none());
         assert!(kind_notice(Kind::Unknown).is_none());
+        assert_eq!(
+            [
+                Kind::Unknown,
+                Kind::App,
+                Kind::Template,
+                Kind::Standalone,
+                Kind::Disposable
+            ]
+            .map(Kind::code),
+            [0, 1, 2, 3, 4]
+        );
     }
 
     #[test]
