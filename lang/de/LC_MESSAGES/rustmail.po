@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 13:38+0000\n"
+"POT-Creation-Date: 2026-12-14 16:25+0000\n"
 "PO-Revision-Date: 2026-09-24 11:59+0000\n"
 "Last-Translator: Christoph Seibel <christoph_seibel@t-online.de>\n"
 "Language-Team: German <https://translate.rustmail.org/projects/rustmail/mail/"
@@ -5432,27 +5432,71 @@ msgstr "Letzte Browseradresse"
 msgid "Final localhost address"
 msgstr "Letzte localhost-Adresse"
 
-#: ui/components/qubes-features.slint:45
+#: ui/components/qubes-features.slint:34
+msgid ""
+"This is a template qube: whatever is saved here is shared with every qube "
+"based on it. Run the mail app in an app qube instead."
+msgstr ""
+"Dies ist ein Vorlagen-Qube: Alles, was hier gespeichert wird, gilt für jedes "
+"darauf basierende Qube. Führe die Mail-App stattdessen in einem App-Qube aus."
+
+#: ui/components/qubes-features.slint:35
+msgid ""
+"This is a disposable qube: the mailbox, settings and keys are lost when it "
+"closes. Use it for reading one message, not as your mail qube."
+msgstr ""
+"Dies ist ein Wegwerf-Qube: Postfach, Einstellungen und Schlüssel gehen beim "
+"Schließen verloren. Nutze es zum Lesen einer einzelnen Nachricht, nicht als "
+"Mail-Qube."
+
+#: ui/components/qubes-features.slint:36
+msgid ""
+"This is a Whonix workstation: mail goes through Tor, so connections are slow "
+"and some servers refuse them. Keep \"Load remote images\" off."
+msgstr ""
+"Dies ist eine Whonix-Workstation: Mail läuft über Tor, daher sind "
+"Verbindungen langsam und manche Server lehnen sie ab. Lass „Externe Bilder "
+"laden“ ausgeschaltet."
+
+#: ui/components/qubes-features.slint:37
+msgid ""
+"This is a Whonix gateway: it should not run a mail app. Use a Whonix "
+"workstation."
+msgstr ""
+"Dies ist ein Whonix-Gateway: Hier sollte keine Mail-App laufen. Nutze eine "
+"Whonix-Workstation."
+
+#: ui/components/qubes-features.slint:38
+msgid ""
+"No network is attached to this qube (no default route), so mail cannot be "
+"fetched or sent. Choose a network qube in this qube's settings, or work "
+"offline."
+msgstr ""
+"An dieses Qube ist kein Netzwerk angeschlossen (keine Standardroute), daher "
+"kann keine Post abgerufen oder gesendet werden. Wähle in den Einstellungen "
+"dieses Qubes ein Netzwerk-Qube oder arbeite offline."
+
+#: ui/components/qubes-features.slint:56
 msgid "This qube's browser"
 msgstr "Browser dieses Qubes"
 
-#: ui/components/qubes-features.slint:45
+#: ui/components/qubes-features.slint:56
 msgid "Another qube"
 msgstr "Anderes Qube"
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "15 seconds"
 msgstr "15 Sekunden"
 
-#: ui/components/qubes-features.slint:55 ui/dialogs/settings-dialog.slint:562
+#: ui/components/qubes-features.slint:66 ui/dialogs/settings-dialog.slint:562
 msgid "30 seconds"
 msgstr "30 Sekunden"
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "1 minute"
 msgstr "1 Minute"
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "2 minutes"
 msgstr "2 Minuten"
 

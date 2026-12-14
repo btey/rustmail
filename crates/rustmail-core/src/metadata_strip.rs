@@ -28,6 +28,12 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_mp4(bytes)?
     } else if looks_like_svg(bytes) {
         strip_svg(bytes)?
+    } else if bytes.starts_with(b"ID3")
+        || bytes.len() > 128
+            && bytes[bytes.len() - 128..].starts_with(b"TAG")
+            && looks_like_mp3(bytes)
+    {
+        strip_mp3(bytes)?
     } else if bytes.starts_with(b"PK\x03\x04") {
         strip_office(bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
@@ -575,6 +581,39 @@ fn strip_mp4(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
+/// True when the file starts like MPEG audio (a frame sync or an ID3 tag).
+fn looks_like_mp3(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"ID3")
+        || bytes.starts_with(&[0xFF]) && bytes.get(1).is_some_and(|b| b & 0xE0 == 0xE0)
+}
+
+/// MP3: the ID3v2 tag at the start (title, artist, comments, pictures) and the
+/// 128-byte ID3v1 tag at the end are overwritten with zeros; players read the
+/// zeros of an ID3v2 tag as padding, so the audio is found at the same place.
+fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    if bytes.starts_with(b"ID3") {
+        let size = bytes.get(6..10)?;
+        if size.iter().any(|b| b & 0x80 != 0) {
+            return None;
+        }
+        let body = size
+            .iter()
+            .fold(0usize, |sum, &b| (sum << 7) | usize::from(b));
+        let footer = if bytes.get(5)? & 0x10 != 0 { 10 } else { 0 };
+        let end = 10usize.checked_add(body)?.checked_add(footer)?;
+        if end > bytes.len() {
+            return None;
+        }
+        out[10..end].fill(0);
+    }
+    if out.len() >= 128 && out[out.len() - 128..].starts_with(b"TAG") {
+        let at = out.len() - 128;
+        out[at..].fill(0);
+    }
+    (out != bytes).then_some(out)
+}
+
 /// WebP: the EXIF and XMP chunks go, and the two flags of the VP8X header
 /// that announce them are cleared. The RIFF size is written again.
 fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -985,5 +1024,89 @@ mod tests {
         assert!(strip(&heic).is_none());
         // A cut file is left alone.
         assert!(strip(&file[..file.len() - 3]).is_none());
+    }
+
+    #[test]
+    fn an_mp3_loses_its_id3_tags_and_keeps_the_audio_where_it_was() {
+        let mut mp3 =
+            b"ID3\x03\x00\x00\x00\x00\x00\x14TIT2\x00\x00\x00\x0A\x00\x00\x00Secret".to_vec();
+        mp3.resize(30, 0);
+        mp3.extend_from_slice(&[0xFF, 0xFB, 0x90, 0x00, 1, 2, 3, 4, 5]);
+        mp3.resize(mp3.len() + 100, 7);
+        let mut v1 = b"TAG".to_vec();
+        v1.extend_from_slice(b"Name of the artist");
+        v1.resize(128, 0);
+        mp3.extend(v1);
+        let after = strip(&mp3).unwrap();
+        assert_eq!(after.len(), mp3.len());
+        assert!(!String::from_utf8_lossy(&after).contains("Secret"));
+        assert!(!String::from_utf8_lossy(&after).contains("artist"));
+        assert_eq!(
+            &after[..10],
+            &mp3[..10],
+            "the ID3 header stays, its body is padding"
+        );
+        assert_eq!(&after[30..39], &mp3[30..39], "the audio is where it was");
+        assert!(strip(&after).is_none());
+        assert!(
+            strip(b"ID3\\x03\\x00\\x00\\x7F\\x7F\\x7F\\x7F").is_none(),
+            "a tag longer than the file"
+        );
+    }
+
+    /// No input, cut short or damaged, may make a parser panic or index out of
+    /// range: a bad file is sent as it was.
+    #[test]
+    fn damaged_files_of_every_kind_never_panic() {
+        use std::io::Write;
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, data) in [
+            ("[Content_Types].xml", &b"<T/>"[..]),
+            ("docProps/core.xml", b"<a>who</a>"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let office = zip.finish().unwrap().into_inner();
+        let boxes = |kind: &[u8; 4], body: &[u8]| {
+            let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(body);
+            out
+        };
+        let mut mp4 = boxes(b"ftyp", b"isom\0\0\0\0isom");
+        let inner = boxes(b"udta", b"abc");
+        mp4.extend(boxes(b"moov", &inner));
+        let mut tiff = b"II*\0\x08\0\0\0\x01\0".to_vec();
+        tiff.extend_from_slice(&[15, 1, 2, 0, 6, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0]);
+        tiff.extend_from_slice(b"Canon\0");
+        let samples: Vec<Vec<u8>> = vec![
+            jpeg(true),
+            png(true),
+            webp(true),
+            gif(true),
+            office,
+            mp4,
+            tiff,
+            b"%PDF-1.4\n/Author (a (b) c) /Producer <41> /Creator (x\n<x:xmpmeta></x:xmpmeta>"
+                .to_vec(),
+            b"<svg><metadata>x</metadata></svg>".to_vec(),
+            b"ID3\x03\0\0\0\0\0\x05abcde\xFF\xFB\x90\0".to_vec(),
+        ];
+        for sample in &samples {
+            let _ = strip(sample);
+            for cut in 0..sample.len() {
+                let _ = strip(&sample[..cut]);
+            }
+            for at in 0..sample.len() {
+                for value in [0u8, 0xFF, 0x7F, 0x80] {
+                    let mut damaged = sample.clone();
+                    damaged[at] = value;
+                    let _ = strip(&damaged);
+                }
+            }
+        }
     }
 }

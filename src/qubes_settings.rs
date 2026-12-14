@@ -31,22 +31,13 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     );
     ui.set_link_rules(settings.qubes_link_rules.clone().into());
     ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
-    let mut notice = rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
-        .unwrap_or_default()
-        .to_owned();
-    if let Some(text) = rustmail_core::qubes::whonix_notice(rustmail_core::qubes::whonix()) {
-        if !notice.is_empty() {
-            notice.push(' ');
-        }
-        notice.push_str(text);
-    }
-    if rustmail_core::qubes::is_qubes() && !rustmail_core::qubes::has_network() {
-        if !notice.is_empty() {
-            notice.push(' ');
-        }
-        notice.push_str(rustmail_core::qubes::NO_NETWORK_NOTICE);
-    }
-    ui.set_notice(notice.into());
+    ui.set_whonix(match rustmail_core::qubes::whonix() {
+        rustmail_core::qubes::Whonix::No => 0,
+        rustmail_core::qubes::Whonix::Workstation => 1,
+        rustmail_core::qubes::Whonix::Gateway => 2,
+    });
+    ui.set_no_network(rustmail_core::qubes::is_qubes() && !rustmail_core::qubes::has_network());
+    ui.set_notice(Default::default());
 }
 
 /// The qubes the features send things to, for the setup check: the link

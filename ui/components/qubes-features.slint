@@ -25,6 +25,17 @@ export global QubesUi {
     callback save();
     // A sentence when this is a template or a disposable qube.
     in-out property <string> notice;
+    // 0 not Whonix, 1 Whonix workstation, 2 Whonix gateway.
+    in-out property <int> whonix: 0;
+    // No network qube is attached (no default route).
+    in-out property <bool> no-network: false;
+    // The sentences about this qube, in the interface language.
+    out property <string> notice-text:
+        (qube-kind == 2 ? @tr("This is a template qube: whatever is saved here is shared with every qube based on it. Run the mail app in an app qube instead.") + " " : "")
+        + (qube-kind == 4 ? @tr("This is a disposable qube: the mailbox, settings and keys are lost when it closes. Use it for reading one message, not as your mail qube.") + " " : "")
+        + (whonix == 1 ? @tr("This is a Whonix workstation: mail goes through Tor, so connections are slow and some servers refuse them. Keep \"Load remote images\" off.") + " " : "")
+        + (whonix == 2 ? @tr("This is a Whonix gateway: it should not run a mail app. Use a Whonix workstation.") + " " : "")
+        + (no-network ? @tr("No network is attached to this qube (no default route), so mail cannot be fetched or sent. Choose a network qube in this qube's settings, or work offline.") : "");
     // The name of this qube.
     in-out property <string> qube-name;
     // 0 unknown, 1 app qube, 2 template, 3 standalone, 4 disposable.

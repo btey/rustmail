@@ -1516,7 +1516,7 @@ export component SettingsDialog inherits Rectangle {
                                         Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
                                     if QubesUi.available && QubesUi.qube-name != "" : Text { text: @tr("This qube: {}", QubesUi.qube-name) + (QubesUi.qube-kind == 1 ? "  ·  " + @tr("App qube") : QubesUi.qube-kind == 2 ? "  ·  " + @tr("Template qube") : QubesUi.qube-kind == 3 ? "  ·  " + @tr("Standalone qube") : QubesUi.qube-kind == 4 ? "  ·  " + @tr("Disposable qube") : ""); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
-                                    if QubesUi.available && QubesUi.notice != "" : Text { text: QubesUi.notice; color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    if QubesUi.available && QubesUi.notice-text != "" : Text { text: QubesUi.notice-text; color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
                                     if QubesUi.available : HorizontalBox {
                                         spacing: 8px;
                                         alignment: start;

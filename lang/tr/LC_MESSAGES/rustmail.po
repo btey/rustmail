@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 13:38+0000\n"
+"POT-Creation-Date: 2026-12-14 16:25+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -5367,27 +5367,72 @@ msgstr "Son tarayıcı adresi"
 msgid "Final localhost address"
 msgstr "Son localhost adresi"
 
-#: ui/components/qubes-features.slint:45
+#: ui/components/qubes-features.slint:34
+msgid ""
+"This is a template qube: whatever is saved here is shared with every qube "
+"based on it. Run the mail app in an app qube instead."
+msgstr ""
+"Bu bir şablon qube’dur: burada kaydedilen her şey ona dayanan tüm qube’larla "
+"paylaşılır. Posta uygulamasını bunun yerine bir uygulama qube’unda "
+"çalıştırın."
+
+#: ui/components/qubes-features.slint:35
+msgid ""
+"This is a disposable qube: the mailbox, settings and keys are lost when it "
+"closes. Use it for reading one message, not as your mail qube."
+msgstr ""
+"Bu bir tek kullanımlık qube’dur: posta kutusu, ayarlar ve anahtarlar "
+"kapanınca kaybolur. Posta qube’u olarak değil, tek bir iletiyi okumak için "
+"kullanın."
+
+#: ui/components/qubes-features.slint:36
+msgid ""
+"This is a Whonix workstation: mail goes through Tor, so connections are slow "
+"and some servers refuse them. Keep \"Load remote images\" off."
+msgstr ""
+"Bu bir Whonix iş istasyonudur: posta Tor üzerinden geçer, bu yüzden "
+"bağlantılar yavaştır ve bazı sunucular bunları reddeder. “Uzak görselleri "
+"yükle” seçeneğini kapalı tutun."
+
+#: ui/components/qubes-features.slint:37
+msgid ""
+"This is a Whonix gateway: it should not run a mail app. Use a Whonix "
+"workstation."
+msgstr ""
+"Bu bir Whonix ağ geçididir: üzerinde posta uygulaması çalıştırılmamalıdır. "
+"Bir Whonix iş istasyonu kullanın."
+
+#: ui/components/qubes-features.slint:38
+msgid ""
+"No network is attached to this qube (no default route), so mail cannot be "
+"fetched or sent. Choose a network qube in this qube's settings, or work "
+"offline."
+msgstr ""
+"Bu qube’a ağ bağlı değil (varsayılan rota yok), bu yüzden posta alınamaz "
+"veya gönderilemez. Bu qube’un ayarlarından bir ağ qube’u seçin ya da "
+"çevrimdışı çalışın."
+
+#: ui/components/qubes-features.slint:56
 msgid "This qube's browser"
 msgstr "Bu qube’un tarayıcısı"
 
-#: ui/components/qubes-features.slint:45
+#: ui/components/qubes-features.slint:56
 msgid "Another qube"
 msgstr "Başka bir qube"
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "15 seconds"
 msgstr "15 saniye"
 
-#: ui/components/qubes-features.slint:55 ui/dialogs/settings-dialog.slint:562
+#: ui/components/qubes-features.slint:66 ui/dialogs/settings-dialog.slint:562
 msgid "30 seconds"
 msgstr "30 saniye"
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "1 minute"
 msgstr "1 dakika"
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "2 minutes"
 msgstr "2 dakika"
 

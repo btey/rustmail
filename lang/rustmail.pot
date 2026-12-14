@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 13:38+0000\n"
+"POT-Creation-Date: 2026-12-14 16:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -5340,27 +5340,58 @@ msgstr ""
 msgid "Final localhost address"
 msgstr ""
 
-#: ui/components/qubes-features.slint:45
+#: ui/components/qubes-features.slint:34
+msgid ""
+"This is a template qube: whatever is saved here is shared with every qube "
+"based on it. Run the mail app in an app qube instead."
+msgstr ""
+
+#: ui/components/qubes-features.slint:35
+msgid ""
+"This is a disposable qube: the mailbox, settings and keys are lost when it "
+"closes. Use it for reading one message, not as your mail qube."
+msgstr ""
+
+#: ui/components/qubes-features.slint:36
+msgid ""
+"This is a Whonix workstation: mail goes through Tor, so connections are slow "
+"and some servers refuse them. Keep \"Load remote images\" off."
+msgstr ""
+
+#: ui/components/qubes-features.slint:37
+msgid ""
+"This is a Whonix gateway: it should not run a mail app. Use a Whonix "
+"workstation."
+msgstr ""
+
+#: ui/components/qubes-features.slint:38
+msgid ""
+"No network is attached to this qube (no default route), so mail cannot be "
+"fetched or sent. Choose a network qube in this qube's settings, or work "
+"offline."
+msgstr ""
+
+#: ui/components/qubes-features.slint:56
 msgid "This qube's browser"
 msgstr ""
 
-#: ui/components/qubes-features.slint:45
+#: ui/components/qubes-features.slint:56
 msgid "Another qube"
 msgstr ""
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "15 seconds"
 msgstr ""
 
-#: ui/components/qubes-features.slint:55 ui/dialogs/settings-dialog.slint:562
+#: ui/components/qubes-features.slint:66 ui/dialogs/settings-dialog.slint:562
 msgid "30 seconds"
 msgstr ""
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "1 minute"
 msgstr ""
 
-#: ui/components/qubes-features.slint:55
+#: ui/components/qubes-features.slint:66
 msgid "2 minutes"
 msgstr ""
 
