@@ -7,7 +7,7 @@
 //! decoding or re-encoding the picture: only whole metadata segments or chunks
 //! are left out, so the pixels are byte for byte what they were. Anything that
 //! does not parse cleanly is returned unchanged by the caller, never half done.
-//! Office documents (zip files) are not handled.
+//! An Office document (OOXML or OpenDocument zip) gets empty property files.
 
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -22,6 +22,10 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_webp(bytes)?
     } else if bytes.starts_with(b"%PDF-") {
         strip_pdf(bytes)?
+    } else if looks_like_svg(bytes) {
+        strip_svg(bytes)?
+    } else if bytes.starts_with(b"PK\x03\x04") {
+        strip_office(bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         strip_gif(bytes)?
     } else {
@@ -78,7 +82,13 @@ fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
                 if length < 2 || at + 2 + length > bytes.len() {
                     return None;
                 }
-                if !jpeg_metadata(marker) {
+                // APP2 also holds the colour profile (kept) and, in a photo from
+                // a phone, the "multi-picture" index of further pictures.
+                let extra = marker == 0xE2
+                    && bytes
+                        .get(at + 4..at + 8)
+                        .is_some_and(|id| id == b"MPF\0" || id == b"FPXR");
+                if !jpeg_metadata(marker) && !extra {
                     out.extend_from_slice(&bytes[at..at + 2 + length]);
                 }
                 at += 2 + length;
@@ -235,6 +245,200 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
         .map(|at| at + from)
 }
 
+/// What replaces the property files of an Office document: valid, empty.
+fn office_replacement(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        "docProps/core.xml" => br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"/>"#,
+        "docProps/app.xml" => br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"/>"#,
+        "docProps/custom.xml" => br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"/>"#,
+        "meta.xml" => br#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2"><office:meta/></office:document-meta>"#,
+        _ => return None,
+    })
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in data {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn le16(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize)
+}
+
+fn le32(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
+}
+
+/// An Office document is a zip file; its author, program and dates are in a few
+/// small property files (`docProps/core.xml`, `docProps/app.xml`,
+/// `docProps/custom.xml`, or `meta.xml` in OpenDocument). Those entries are
+/// replaced by empty ones and everything else is copied as it is, compressed
+/// bytes included. A zip that is not an Office document, is encrypted, uses
+/// zip64 or does not parse cleanly is left alone.
+fn strip_office(bytes: &[u8]) -> Option<Vec<u8>> {
+    // The end-of-central-directory record.
+    let search_from = bytes.len().saturating_sub(22 + 65535);
+    let eocd = (search_from..=bytes.len().checked_sub(22)?)
+        .rev()
+        .find(|&at| bytes[at..].starts_with(b"PK\x05\x06"))?;
+    let count = le16(bytes, eocd + 10)?;
+    let dir_size = le32(bytes, eocd + 12)?;
+    let dir_at = le32(bytes, eocd + 16)?;
+    if count == 0xFFFF || dir_size == 0xFFFF_FFFF || dir_at == 0xFFFF_FFFF {
+        return None;
+    }
+    let mut at = dir_at;
+    let mut entries = Vec::new();
+    for _ in 0..count {
+        if bytes.get(at..at + 4)? != b"PK\x01\x02" {
+            return None;
+        }
+        let flags = le16(bytes, at + 8)?;
+        let (csize, usize_, lho) = (
+            le32(bytes, at + 20)?,
+            le32(bytes, at + 24)?,
+            le32(bytes, at + 42)?,
+        );
+        let (n, e, c) = (
+            le16(bytes, at + 28)?,
+            le16(bytes, at + 30)?,
+            le16(bytes, at + 32)?,
+        );
+        if flags & 1 != 0 || csize == 0xFFFF_FFFF || usize_ == 0xFFFF_FFFF || lho == 0xFFFF_FFFF {
+            return None;
+        }
+        let name = std::str::from_utf8(bytes.get(at + 46..at + 46 + n)?)
+            .ok()?
+            .to_owned();
+        entries.push((at, 46 + n + e + c, name, flags, csize, lho));
+        at += 46 + n + e + c;
+    }
+    let is_office = entries
+        .iter()
+        .any(|entry| entry.2 == "[Content_Types].xml" || entry.2 == "mimetype");
+    if !is_office
+        || !entries
+            .iter()
+            .any(|entry| office_replacement(&entry.2).is_some())
+    {
+        return None;
+    }
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut directory: Vec<u8> = Vec::new();
+    for (cd_at, cd_len, name, flags, csize, lho) in entries {
+        let offset = u32::try_from(out.len()).ok()?;
+        if bytes.get(lho..lho + 4)? != b"PK\x03\x04" {
+            return None;
+        }
+        let record = bytes.get(cd_at..cd_at + cd_len)?;
+        let mut record = record.to_vec();
+        if let Some(new) = office_replacement(&name) {
+            let n = name.len();
+            let (time, date) = (
+                bytes.get(lho + 10..lho + 12)?,
+                bytes.get(lho + 12..lho + 14)?,
+            );
+            let crc = crc32(new);
+            let len = new.len() as u32;
+            let utf8 = (flags & 0x0800) as u16;
+            out.extend_from_slice(b"PK\x03\x04");
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&utf8.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(time);
+            out.extend_from_slice(date);
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(&(n as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(new);
+            record.truncate(46 + n);
+            record[6..8].copy_from_slice(&20u16.to_le_bytes());
+            record[8..10].copy_from_slice(&utf8.to_le_bytes());
+            record[10..12].copy_from_slice(&0u16.to_le_bytes());
+            record[16..20].copy_from_slice(&crc.to_le_bytes());
+            record[20..24].copy_from_slice(&len.to_le_bytes());
+            record[24..28].copy_from_slice(&len.to_le_bytes());
+            record[30..32].copy_from_slice(&0u16.to_le_bytes());
+            record[32..34].copy_from_slice(&0u16.to_le_bytes());
+        } else {
+            let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
+            let mut end = lho.checked_add(30 + n + e)?.checked_add(csize)?;
+            if flags & 8 != 0 {
+                end += if bytes.get(end..end + 4)? == b"PK\x07\x08" {
+                    16
+                } else {
+                    12
+                };
+            }
+            out.extend_from_slice(bytes.get(lho..end)?);
+        }
+        record[42..46].copy_from_slice(&offset.to_le_bytes());
+        directory.extend_from_slice(&record);
+    }
+    let dir_offset = u32::try_from(out.len()).ok()?;
+    let total = u16::try_from(count).ok()?;
+    out.extend_from_slice(&directory);
+    out.extend_from_slice(b"PK\x05\x06\0\0\0\0");
+    out.extend_from_slice(&total.to_le_bytes());
+    out.extend_from_slice(&total.to_le_bytes());
+    out.extend_from_slice(&u32::try_from(directory.len()).ok()?.to_le_bytes());
+    out.extend_from_slice(&dir_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    Some(out)
+}
+
+/// True for text that starts like an XML file and has an `<svg` element near
+/// its start.
+fn looks_like_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(2048)];
+    let start = head.iter().position(|b| !b.is_ascii_whitespace());
+    start.is_some_and(|at| head[at] == b'<') && find(head, b"<svg", 0).is_some()
+}
+
+/// SVG: the `<metadata>` element and the editor's file names (`docname`,
+/// `export-filename`) are overwritten with blanks of the same length.
+fn strip_svg(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    let mut from = 0;
+    while let Some(start) = find(&out, b"<metadata", from) {
+        let Some(end) = find(&out, b"</metadata>", start) else {
+            break;
+        };
+        let end = end + b"</metadata>".len();
+        out[start..end].fill(b' ');
+        from = end;
+    }
+    for key in [
+        &b"sodipodi:docname=\""[..],
+        b"inkscape:export-filename=\"",
+        b"sodipodi:docbase=\"",
+    ] {
+        let mut from = 0;
+        while let Some(at) = find(&out, key, from) {
+            let value = at + key.len();
+            let Some(len) = out[value..].iter().take(4096).position(|&b| b == b'"') else {
+                break;
+            };
+            out[value..value + len].fill(b' ');
+            from = value + len;
+        }
+    }
+    (out != bytes).then_some(out)
+}
+
 /// WebP: the EXIF and XMP chunks go, and the two flags of the VP8X header
 /// that announce them are cleared. The RIFF size is written again.
 fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -352,6 +556,7 @@ mod tests {
             out.extend(segment(0xFE, b"made by someone"));
             out.extend(segment(0xEB, b"JUMBF c2pa credentials"));
             out.extend(segment(0xEC, b"Ducky camera"));
+            out.extend(segment(0xE2, b"MPF\0other pictures"));
         }
         out.extend(segment(0xE2, b"ICC_PROFILE\0\x01\x01profile"));
         out.extend(segment(0xDB, &[0; 65]));
@@ -511,5 +716,72 @@ mod tests {
         assert!(text.contains("</x:xmpmeta>"));
         assert!(strip(&after).is_none(), "a second run finds nothing more");
         assert!(strip(b"%PDF-1.4\n1 0 obj\n<< >>\nendobj\n").is_none());
+    }
+
+    #[test]
+    fn an_office_document_keeps_its_content_and_loses_its_properties() {
+        use std::io::{Read, Write};
+        use zip::write::SimpleFileOptions;
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, data) in [
+            ("[Content_Types].xml", &b"<Types/>"[..]),
+            (
+                "docProps/core.xml",
+                b"<cp:coreProperties><dc:creator>Jane Doe</dc:creator></cp:coreProperties>",
+            ),
+            (
+                "docProps/app.xml",
+                b"<Properties><Company>Acme</Company></Properties>",
+            ),
+            ("word/document.xml", b"<w:document>Hello</w:document>"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let original = zip.finish().unwrap().into_inner();
+        let after = strip(&original).unwrap();
+        assert!(!String::from_utf8_lossy(&after).contains("Jane Doe"));
+        assert!(!String::from_utf8_lossy(&after).contains("Acme"));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(after.clone())).unwrap();
+        assert_eq!(archive.len(), 4);
+        let mut text = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert_eq!(text, "<w:document>Hello</w:document>");
+        text.clear();
+        archive
+            .by_name("docProps/core.xml")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(text.contains("coreProperties") && !text.contains("creator"));
+        assert!(
+            strip(&after).is_none(),
+            "a second run finds nothing more to change"
+        );
+        // A zip that is not an Office document is left alone.
+        let mut plain = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        plain.start_file("docProps/core.xml", options).unwrap();
+        plain.write_all(b"<x>secret</x>").unwrap();
+        assert!(strip(&plain.finish().unwrap().into_inner()).is_none());
+        // A cut file is left alone.
+        assert!(strip(&original[..original.len() - 10]).is_none());
+    }
+
+    #[test]
+    fn an_svg_loses_its_metadata_element_and_editor_file_names() {
+        let svg = b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" sodipodi:docname=\"/home/jane/secret-plan.svg\"><metadata><rdf:RDF><dc:creator>Jane</dc:creator></rdf:RDF></metadata><rect width=\"4\" height=\"4\"/></svg>".to_vec();
+        let after = strip(&svg).unwrap();
+        assert_eq!(after.len(), svg.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Jane") && !text.contains("secret-plan"));
+        assert!(text.contains("<rect width=\"4\" height=\"4\"/>") && text.ends_with("</svg>"));
+        assert!(strip(&after).is_none());
+        assert!(strip(b"<html><body>no picture</body></html>").is_none());
     }
 }

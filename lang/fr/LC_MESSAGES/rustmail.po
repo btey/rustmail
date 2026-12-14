@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 12:16+0000\n"
+"POT-Creation-Date: 2026-12-14 13:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -7426,17 +7426,18 @@ msgid "Open web links in"
 msgstr "Ouvrir les liens web dans"
 
 #: ui/dialogs/settings-dialog.slint:1469
-msgid "Remove hidden details from pictures I send"
-msgstr "Supprimer les détails cachés des images que j’envoie"
+msgid "Remove hidden details from files I send"
+msgstr "Retirer les informations cachées des fichiers que j’envoie"
 
 #: ui/dialogs/settings-dialog.slint:1470
 msgid ""
-"JPEG and PNG pictures lose their EXIF data (camera, time, place), comments "
-"and similar details before they are sent. The picture itself is not changed."
+"Pictures, PDF files and Office documents lose hidden details such as author, "
+"program, time and place before they are sent. What you see in them is not "
+"changed."
 msgstr ""
-"Les images JPEG et PNG perdent leurs données EXIF (appareil, heure, lieu), "
-"commentaires et détails similaires avant l’envoi. L’image elle-même n’est "
-"pas modifiée."
+"Les images, les fichiers PDF et les documents Office perdent avant l’envoi "
+"des informations cachées comme l’auteur, le programme, l’heure et le lieu. "
+"Ce qu’on y voit ne change pas."
 
 #: ui/dialogs/settings-dialog.slint:1481
 msgid "Clear what I copy from the app"

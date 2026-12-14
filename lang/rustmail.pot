@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 12:16+0000\n"
+"POT-Creation-Date: 2026-12-14 13:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7266,13 +7266,14 @@ msgid "Open web links in"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:1469
-msgid "Remove hidden details from pictures I send"
+msgid "Remove hidden details from files I send"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:1470
 msgid ""
-"JPEG and PNG pictures lose their EXIF data (camera, time, place), comments "
-"and similar details before they are sent. The picture itself is not changed."
+"Pictures, PDF files and Office documents lose hidden details such as author, "
+"program, time and place before they are sent. What you see in them is not "
+"changed."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:1481

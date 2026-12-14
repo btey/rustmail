@@ -18,7 +18,7 @@ test mail account. Do not use real mail.
 ## 1. The card and the switch
 1. Settings > Preferences shows the "Qubes OS features" card only in a qube.
    Outside Qubes (or with `RUSTMAIL_QUBES=off`) it is not there.
-2. "This qube: <name>" matches `hostname`; Settings > About shows the same name
+2. "This qube: <name> · App qube" matches `hostname` and the qube's type; Settings > About shows the same name
    after the version.
 3. With the master switch off, nothing below does anything.
 4. Detach the network qube (qube settings, Networking: none), restart the app:
@@ -51,6 +51,9 @@ test mail account. Do not use real mail.
 3. Rules per type (`pdf=viewer; png=system`) open in the named qube.
 
 ## 5. Files from other qubes
+0. The message menu's "Send to qube…" hands the whole message (`message-<id>.eml`)
+   to `qvm-copy`; dom0 asks; the file arrives in the other qube's
+   `~/QubesIncoming/mail-test/` and opens in a mail program.
 1. In `viewer`, `qvm-copy` a `.vcf` file to `mail-test`. "Import contacts from
    other qubes" adds the contacts and says how many; a second click adds none.
 2. "Import mail files" and "Import contacts" open their picker in `~/QubesIncoming`.
@@ -65,7 +68,10 @@ test mail account. Do not use real mail.
 2. A PDF made by Word or LibreOffice: `exiftool` shows no Author, Creator,
    Producer or dates after sending; the file still opens and has the same pages.
 3. A JPEG with data appended after its end: the appended data is gone.
-4. A Google account's picture and the sender icons do not load until
+4. A `.docx`, `.xlsx` and `.odt` made by Word or LibreOffice: after sending, the
+   file still opens and its text is the same, but File > Properties shows no
+   author, company or dates. An SVG saved from Inkscape has no `<metadata>`.
+5. A Google account's picture and the sender icons do not load until
    "Load remote images" is on.
 
 ## 7. Clipboard
