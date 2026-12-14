@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 16:25+0000\n"
+"POT-Creation-Date: 2026-12-14 23:10+0000\n"
 "PO-Revision-Date: 2026-09-20 23:21+0000\n"
 "Last-Translator: Admin <admin@rustmail.org>\n"
 "Language-Team: Spanish <https://translate.rustmail.org/projects/rustmail/"
@@ -7461,13 +7461,13 @@ msgstr "Quitar los datos ocultos de los archivos que envío"
 
 #: ui/dialogs/settings-dialog.slint:1470
 msgid ""
-"Pictures, PDF files and Office documents lose hidden details such as author, "
-"program, time and place before they are sent. What you see in them is not "
-"changed."
+"Pictures, sound files, PDF files and Office documents lose hidden details "
+"such as author, program, time and place before they are sent. What you see "
+"in them is not changed."
 msgstr ""
-"Las imágenes, los archivos PDF y los documentos de Office pierden antes de "
-"enviarse datos ocultos como autor, programa, hora y lugar. Lo que se ve en "
-"ellos no cambia."
+"Las imágenes, los archivos de sonido, los archivos PDF y los documentos de "
+"Office pierden antes de enviarse datos ocultos como autor, programa, hora y "
+"lugar. Lo que se ve en ellos no cambia."
 
 #: ui/dialogs/settings-dialog.slint:1481
 msgid "Clear what I copy from the app"

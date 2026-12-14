@@ -20,6 +20,14 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_png(bytes)?
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         strip_webp(bytes)?
+    } else if bytes.starts_with(b"RIFF") && matches!(bytes.get(8..12), Some(b"WAVE" | b"AVI ")) {
+        strip_riff(bytes)?
+    } else if bytes.starts_with(b"OggS") {
+        strip_ogg(bytes)?
+    } else if bytes.starts_with(b"fLaC") {
+        strip_flac(bytes)?
+    } else if bytes.starts_with(b"{\\rtf") {
+        strip_rtf(bytes)?
     } else if bytes.starts_with(b"%PDF-") {
         strip_pdf(bytes)?
     } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
@@ -614,6 +622,174 @@ fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
+/// WAV and AVI: the `LIST`/`INFO` chunk (title, artist, software, dates) and
+/// the broadcast, XML, XMP and ID3 chunks become `JUNK` chunks of the same
+/// size, which every player skips.
+fn strip_riff(bytes: &[u8]) -> Option<Vec<u8>> {
+    let declared = le32(bytes, 4)?;
+    let end = declared.checked_add(8)?.min(bytes.len());
+    let mut out = bytes.to_vec();
+    let mut at = 12;
+    while at + 8 <= end {
+        let kind: [u8; 4] = bytes.get(at..at + 4)?.try_into().ok()?;
+        let size = le32(bytes, at + 4)?;
+        let body = at + 8;
+        let next = body.checked_add(size)?.checked_add(size & 1)?;
+        if body.checked_add(size)? > end {
+            return None;
+        }
+        let list_info = &kind == b"LIST" && bytes.get(body..body + 4) == Some(b"INFO");
+        if list_info
+            || matches!(
+                &kind,
+                b"bext" | b"iXML" | b"XMP " | b"_PMX" | b"id3 " | b"ID3 "
+            )
+        {
+            out[at..at + 4].copy_from_slice(b"JUNK");
+            out[body..body + size].fill(0);
+        }
+        at = next;
+    }
+    (out != bytes).then_some(out)
+}
+
+/// FLAC: the comment (title, artist), picture, application, cue sheet and
+/// seek-less extra blocks become padding blocks of the same size.
+fn strip_flac(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    let mut at = 4;
+    loop {
+        let head = *bytes.get(at)?;
+        let size = (usize::from(*bytes.get(at + 1)?) << 16)
+            | (usize::from(*bytes.get(at + 2)?) << 8)
+            | usize::from(*bytes.get(at + 3)?);
+        let body = at + 4;
+        let end = body.checked_add(size)?;
+        if end > bytes.len() {
+            return None;
+        }
+        if matches!(head & 0x7F, 2 | 4 | 5 | 6) {
+            out[at] = (head & 0x80) | 1;
+            out[body..end].fill(0);
+        }
+        if head & 0x80 != 0 {
+            break;
+        }
+        at = end;
+    }
+    (out != bytes).then_some(out)
+}
+
+/// RTF: the text of the `{\info ...}` group (title, author, dates) and of the
+/// `{\*\userprops ...}` group is replaced by spaces.
+fn strip_rtf(bytes: &[u8]) -> Option<Vec<u8>> {
+    if find(bytes, b"\\bin", 0).is_some() {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    for tag in [&b"{\\info"[..], b"{\\*\\userprops"] {
+        let mut from = 0;
+        while let Some(start) = find(bytes, tag, from) {
+            let mut depth = 1usize;
+            let mut at = start + tag.len();
+            let first = at;
+            while depth > 0 {
+                match *bytes.get(at)? {
+                    b'\\' => at += 1,
+                    b'{' => depth += 1,
+                    b'}' => depth -= 1,
+                    _ => {}
+                }
+                at += 1;
+            }
+            let close = at - 1;
+            for byte in &mut out[first..close] {
+                if !matches!(*byte, b'\r' | b'\n') {
+                    *byte = b' ';
+                }
+            }
+            from = at;
+        }
+    }
+    (out != bytes).then_some(out)
+}
+
+/// The checksum an Ogg page carries (CRC-32, polynomial 0x04C11DB7, no
+/// reflection, starting at zero), computed with the checksum field as zeros.
+fn ogg_crc(page: &[u8]) -> u32 {
+    let mut crc = 0u32;
+    for (i, &byte) in page.iter().enumerate() {
+        let byte = if (22..26).contains(&i) { 0 } else { byte };
+        crc ^= u32::from(byte) << 24;
+        for _ in 0..8 {
+            crc = if crc & 0x8000_0000 != 0 {
+                (crc << 1) ^ 0x04C1_1DB7
+            } else {
+                crc << 1
+            };
+        }
+    }
+    crc
+}
+
+/// Ogg Vorbis and Opus: the comment packet (title, artist, comments, pictures)
+/// is emptied when it ends on the page it starts on, and the page checksum is
+/// written again. The vendor string goes too. A comment packet that runs over
+/// several pages (a big picture) is left alone.
+fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    let mut at = 0;
+    while at + 27 <= bytes.len() {
+        if bytes.get(at..at + 4)? != b"OggS" {
+            return None;
+        }
+        let segments = usize::from(*bytes.get(at + 26)?);
+        let table = bytes.get(at + 27..at + 27 + segments)?;
+        let body = at + 27 + segments;
+        let size: usize = table.iter().map(|&n| usize::from(n)).sum();
+        let end = body.checked_add(size)?;
+        if end > bytes.len() {
+            return None;
+        }
+        let mut first = 0usize;
+        let mut done = false;
+        for &n in table {
+            first += usize::from(n);
+            if n < 255 {
+                done = true;
+                break;
+            }
+        }
+        let starts_here = bytes[at + 5] & 1 == 0;
+        let packet = &bytes[body..body + first];
+        if starts_here && done {
+            let (head, vorbis) = if packet.starts_with(b"\x03vorbis") {
+                (7, true)
+            } else if packet.starts_with(b"OpusTags") {
+                (8, false)
+            } else {
+                (0, false)
+            };
+            if head > 0 {
+                let vendor = le32(packet, head)?;
+                let count_at = head.checked_add(4)?.checked_add(vendor)?;
+                let tail = if vorbis { 1 } else { 0 };
+                if count_at.checked_add(4)?.checked_add(tail)? > packet.len() {
+                    return None;
+                }
+                out[body + head..body + first].fill(0);
+                if vorbis {
+                    out[body + first - 1] = 1;
+                }
+                let crc = ogg_crc(&out[at..end]).to_le_bytes();
+                out[at + 22..at + 26].copy_from_slice(&crc);
+            }
+        }
+        at = end;
+    }
+    (out != bytes).then_some(out)
+}
+
 /// WebP: the EXIF and XMP chunks go, and the two flags of the VP8X header
 /// that announce them are cleared. The RIFF size is written again.
 fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -1054,6 +1230,137 @@ mod tests {
         );
     }
 
+    fn wav() -> Vec<u8> {
+        let mut info = b"INFO".to_vec();
+        info.extend_from_slice(b"IART\x06\0\0\0Sender");
+        let mut body = b"WAVE".to_vec();
+        body.extend_from_slice(b"fmt \x04\0\0\0abcd");
+        body.extend_from_slice(b"LIST");
+        body.extend_from_slice(&(info.len() as u32).to_le_bytes());
+        body.extend(info);
+        body.extend_from_slice(b"data\x04\0\0\0wxyz");
+        let mut out = b"RIFF".to_vec();
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend(body);
+        out
+    }
+
+    fn flac() -> Vec<u8> {
+        let mut out = b"fLaC".to_vec();
+        out.extend_from_slice(&[0, 0, 0, 4, 1, 2, 3, 4]);
+        out.extend_from_slice(&[4, 0, 0, 6]);
+        out.extend_from_slice(b"Sender");
+        out.extend_from_slice(&[0x81, 0, 0, 2, 0, 0]);
+        out.extend_from_slice(b"audio frames");
+        out
+    }
+
+    fn rtf() -> Vec<u8> {
+        b"{\\rtf1\\ansi{\\info{\\author Sender}{\\title \\{x\\}}}Hello {\\b world}}".to_vec()
+    }
+
+    #[test]
+    fn wav_flac_and_rtf_lose_their_tags_and_keep_the_content() {
+        let wav = wav();
+        let after = strip(&wav).unwrap();
+        assert_eq!(after.len(), wav.len());
+        assert!(!String::from_utf8_lossy(&after).contains("Sender"));
+        assert!(after.ends_with(b"wxyz"));
+        assert!(strip(&after).is_none());
+        let flac = flac();
+        let after = strip(&flac).unwrap();
+        assert_eq!(after.len(), flac.len());
+        assert!(!String::from_utf8_lossy(&after).contains("Sender"));
+        assert_eq!(after[12], 1, "the comment block is now padding");
+        assert!(after.ends_with(b"audio frames"));
+        assert!(strip(&after).is_none());
+        let rtf = rtf();
+        let after = strip(&rtf).unwrap();
+        assert_eq!(after.len(), rtf.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Sender") && !text.contains("title"));
+        assert!(text.contains("Hello {\\b world}"));
+        assert!(strip(&after).is_none());
+        let mut with_bin = rtf.clone();
+        with_bin.extend_from_slice(b"\\bin3 {}}");
+        assert!(strip(&with_bin).is_none());
+    }
+
+    fn ogg() -> Vec<u8> {
+        let mut comment = b"OpusTags".to_vec();
+        comment.extend_from_slice(&1u32.to_le_bytes());
+        comment.push(b'v');
+        comment.extend_from_slice(&0u32.to_le_bytes());
+        let mut file = ogg_page(0, &[b"OpusHead1234"]);
+        file.extend(ogg_page(1, &[&comment]));
+        file
+    }
+
+    fn ogg_page(sequence: u32, packets: &[&[u8]]) -> Vec<u8> {
+        let mut table = Vec::new();
+        for packet in packets {
+            let mut left = packet.len();
+            while left >= 255 {
+                table.push(255);
+                left -= 255;
+            }
+            table.push(left as u8);
+        }
+        let mut page = b"OggS\0".to_vec();
+        page.push(if sequence == 0 { 2 } else { 0 });
+        page.extend_from_slice(&[0; 8]);
+        page.extend_from_slice(&7u32.to_le_bytes());
+        page.extend_from_slice(&sequence.to_le_bytes());
+        page.extend_from_slice(&[0; 4]);
+        page.push(table.len() as u8);
+        page.extend(table);
+        for packet in packets {
+            page.extend_from_slice(packet);
+        }
+        let crc = ogg_crc(&page).to_le_bytes();
+        page[22..26].copy_from_slice(&crc);
+        page
+    }
+
+    #[test]
+    fn an_ogg_comment_packet_is_emptied_and_the_page_checksum_is_right() {
+        let mut comment = b"\x03vorbis".to_vec();
+        comment.extend_from_slice(&6u32.to_le_bytes());
+        comment.extend_from_slice(b"Vendor");
+        comment.extend_from_slice(&1u32.to_le_bytes());
+        comment.extend_from_slice(&13u32.to_le_bytes());
+        comment.extend_from_slice(b"ARTIST=Sender");
+        comment.push(1);
+        let mut file = ogg_page(0, &[b"\x01vorbis-id"]);
+        file.extend(ogg_page(1, &[&comment, b"\x05vorbis-setup"]));
+        file.extend(ogg_page(2, &[b"audio"]));
+        let after = strip(&file).unwrap();
+        assert_eq!(after.len(), file.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Sender") && !text.contains("Vendor"));
+        assert!(text.contains("vorbis-setup") && text.contains("audio"));
+        let second = 27 + 1 + 10;
+        let page = &after[second..];
+        let stored = u32::from_le_bytes(page[22..26].try_into().unwrap());
+        let size = 27
+            + usize::from(page[26])
+            + page[27..27 + usize::from(page[26])]
+                .iter()
+                .map(|&n| usize::from(n))
+                .sum::<usize>();
+        assert_eq!(
+            stored,
+            ogg_crc(&page[..size]),
+            "the checksum was written again"
+        );
+        assert_eq!(
+            page[27 + usize::from(page[26]) + comment.len() - 1],
+            1,
+            "framing bit"
+        );
+        assert!(strip(&after).is_none());
+    }
+
     /// No input, cut short or damaged, may make a parser panic or index out of
     /// range: a bad file is sent as it was.
     #[test]
@@ -1094,6 +1401,10 @@ mod tests {
                 .to_vec(),
             b"<svg><metadata>x</metadata></svg>".to_vec(),
             b"ID3\x03\0\0\0\0\0\x05abcde\xFF\xFB\x90\0".to_vec(),
+            wav(),
+            flac(),
+            rtf(),
+            ogg(),
         ];
         for sample in &samples {
             let _ = strip(sample);

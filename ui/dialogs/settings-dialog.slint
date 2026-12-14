@@ -1467,7 +1467,7 @@ export component SettingsDialog inherits Rectangle {
                                     if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Remove hidden details from files I send");
-                                        description: @tr("Pictures, PDF files and Office documents lose hidden details such as author, program, time and place before they are sent. What you see in them is not changed.");
+                                        description: @tr("Pictures, sound files, PDF files and Office documents lose hidden details such as author, program, time and place before they are sent. What you see in them is not changed.");
                                         checked: QubesUi.strip-metadata;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;

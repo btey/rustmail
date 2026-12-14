@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 16:25+0000\n"
+"POT-Creation-Date: 2026-12-14 23:10+0000\n"
 "PO-Revision-Date: 2026-09-24 11:59+0000\n"
 "Last-Translator: Christoph Seibel <christoph_seibel@t-online.de>\n"
 "Language-Team: German <https://translate.rustmail.org/projects/rustmail/mail/"
@@ -7457,13 +7457,13 @@ msgstr "Versteckte Angaben aus Dateien entfernen, die ich sende"
 
 #: ui/dialogs/settings-dialog.slint:1470
 msgid ""
-"Pictures, PDF files and Office documents lose hidden details such as author, "
-"program, time and place before they are sent. What you see in them is not "
-"changed."
+"Pictures, sound files, PDF files and Office documents lose hidden details "
+"such as author, program, time and place before they are sent. What you see "
+"in them is not changed."
 msgstr ""
-"Bilder, PDF-Dateien und Office-Dokumente verlieren vor dem Senden versteckte "
-"Angaben wie Autor, Programm, Zeit und Ort. Was man darin sieht, bleibt "
-"unverändert."
+"Bilder, Tondateien, PDF-Dateien und Office-Dokumente verlieren vor dem "
+"Senden versteckte Angaben wie Autor, Programm, Zeit und Ort. Was man darin "
+"sieht, bleibt unverändert."
 
 #: ui/dialogs/settings-dialog.slint:1481
 msgid "Clear what I copy from the app"

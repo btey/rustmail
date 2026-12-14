@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 16:25+0000\n"
+"POT-Creation-Date: 2026-12-14 23:10+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7302,9 +7302,9 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:1470
 msgid ""
-"Pictures, PDF files and Office documents lose hidden details such as author, "
-"program, time and place before they are sent. What you see in them is not "
-"changed."
+"Pictures, sound files, PDF files and Office documents lose hidden details "
+"such as author, program, time and place before they are sent. What you see "
+"in them is not changed."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint:1481
