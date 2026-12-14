@@ -358,6 +358,10 @@ export component AccountSetupForm inherits Rectangle {
                                         group-box.cursor = min(group-box.cursor + 1, group-box.last);
                                     } else if event.text == Key.UpArrow {
                                         group-box.cursor = max(min(group-box.cursor, group-box.last) - 1, 0);
+                                    } else if event.text == Key.PageDown {
+                                        group-box.cursor = min(group-box.cursor + 8, group-box.last);
+                                    } else if event.text == Key.PageUp {
+                                        group-box.cursor = max(min(group-box.cursor, group-box.last) - 8, 0);
                                     } else if event.text == Key.Home {
                                         group-box.cursor = 0;
                                     } else if event.text == Key.End {

@@ -164,6 +164,10 @@ pub(super) fn register(
             },
             targets: &targets,
         });
+        let report = match rustmail_core::qubes::whonix_notice(rustmail_core::qubes::whonix()) {
+            Some(text) => format!("{text}\n\n{report}"),
+            None => report,
+        };
         let report = if rustmail_core::qubes::has_network() {
             report
         } else {
