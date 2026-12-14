@@ -34,7 +34,9 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
 /// comments. The colour profile (APP2) and the Adobe colour marker (APP14)
 /// are kept, since they change how the picture looks.
 fn jpeg_metadata(marker: u8) -> bool {
-    matches!(marker, 0xE1 | 0xED | 0xFE)
+    // APP1 (EXIF, XMP), APP3 to APP12 (maker notes, picture info), APP13
+    // (IPTC), APP15 and comments. APP11 also carries C2PA credentials.
+    matches!(marker, 0xE1 | 0xE3..=0xED | 0xEF | 0xFE)
 }
 
 fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -114,7 +116,10 @@ fn jpeg_end(bytes: &[u8], mut at: usize) -> Option<usize> {
 
 /// Chunks that hold text, time or EXIF.
 fn png_metadata(kind: &[u8]) -> bool {
-    matches!(kind, b"tEXt" | b"zTXt" | b"iTXt" | b"eXIf" | b"tIME")
+    matches!(
+        kind,
+        b"tEXt" | b"zTXt" | b"iTXt" | b"eXIf" | b"tIME" | b"caBX"
+    )
 }
 
 fn strip_png(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -249,7 +254,7 @@ fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
         match kind {
-            b"EXIF" | b"XMP " => {}
+            b"EXIF" | b"XMP " | b"C2PA" => {}
             b"VP8X" if length >= 10 => {
                 let mut chunk = bytes[at..padded].to_vec();
                 chunk[8] &= !0x0C;
@@ -345,6 +350,8 @@ mod tests {
             out.extend(segment(0xE1, b"Exif\0\0GPS 51.5N 0.1W Canon"));
             out.extend(segment(0xED, b"Photoshop 3.0 IPTC name"));
             out.extend(segment(0xFE, b"made by someone"));
+            out.extend(segment(0xEB, b"JUMBF c2pa credentials"));
+            out.extend(segment(0xEC, b"Ducky camera"));
         }
         out.extend(segment(0xE2, b"ICC_PROFILE\0\x01\x01profile"));
         out.extend(segment(0xDB, &[0; 65]));

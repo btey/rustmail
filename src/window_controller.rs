@@ -165,6 +165,7 @@ pub(super) fn create_and_register_window_lifecycle(
             prepare_for_tray(&app);
             slint::CloseRequestResponse::HideWindow
         } else {
+            crate::clipboard_clear::on_exit();
             let _ = slint::quit_event_loop();
             slint::CloseRequestResponse::HideWindow
         }

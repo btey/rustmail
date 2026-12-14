@@ -29,6 +29,12 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     let mut notice = rustmail_core::qubes::kind_notice(rustmail_core::qubes::kind())
         .unwrap_or_default()
         .to_owned();
+    if let Some(text) = rustmail_core::qubes::whonix_notice(rustmail_core::qubes::whonix()) {
+        if !notice.is_empty() {
+            notice.push(' ');
+        }
+        notice.push_str(text);
+    }
     if rustmail_core::qubes::is_qubes() && !rustmail_core::qubes::has_network() {
         if !notice.is_empty() {
             notice.push(' ');

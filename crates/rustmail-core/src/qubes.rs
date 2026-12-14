@@ -360,6 +360,47 @@ pub fn kind() -> Kind {
         .unwrap_or(Kind::Unknown)
 }
 
+/// Whether this qube is part of Whonix (traffic goes through Tor).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whonix {
+    No,
+    Workstation,
+    Gateway,
+}
+
+/// The Whonix role from the marker files its base packages install
+/// (`exists` answers for a path; injected so it can be tested).
+pub fn whonix_from(exists: impl Fn(&str) -> bool) -> Whonix {
+    if exists("/usr/share/anon-ws-base-files/workstation") {
+        Whonix::Workstation
+    } else if exists("/usr/share/anon-gw-base-files/gateway") {
+        Whonix::Gateway
+    } else {
+        Whonix::No
+    }
+}
+
+/// The Whonix role of this computer; `No` outside Qubes OS.
+pub fn whonix() -> Whonix {
+    if !is_qubes() {
+        return Whonix::No;
+    }
+    whonix_from(|path| Path::new(path).exists())
+}
+
+/// A sentence for a Whonix qube, else nothing.
+pub fn whonix_notice(role: Whonix) -> Option<&'static str> {
+    match role {
+        Whonix::Workstation => Some(
+            "This is a Whonix workstation: mail goes through Tor, so connections are slow and some servers refuse them. Keep \"Load remote images\" off.",
+        ),
+        Whonix::Gateway => Some(
+            "This is a Whonix gateway: it should not run a mail app. Use a Whonix workstation.",
+        ),
+        Whonix::No => None,
+    }
+}
+
 /// A sentence about this qube when it matters, else nothing.
 pub fn kind_notice(kind: Kind) -> Option<&'static str> {
     match kind {
@@ -542,6 +583,25 @@ mod tests {
         assert!(kind_notice(Kind::Disposable).is_some());
         assert!(kind_notice(Kind::App).is_none());
         assert!(kind_notice(Kind::Unknown).is_none());
+    }
+
+    #[test]
+    fn whonix_is_told_from_its_marker_files() {
+        let ws = |p: &str| p == "/usr/share/anon-ws-base-files/workstation";
+        let gw = |p: &str| p == "/usr/share/anon-gw-base-files/gateway";
+        assert_eq!(whonix_from(ws), Whonix::Workstation);
+        assert_eq!(whonix_from(gw), Whonix::Gateway);
+        assert_eq!(whonix_from(|_| false), Whonix::No);
+        assert!(whonix_notice(Whonix::Workstation).unwrap().contains("Tor"));
+        assert!(whonix_notice(Whonix::Gateway).is_some());
+        assert!(whonix_notice(Whonix::No).is_none());
+    }
+
+    #[test]
+    fn the_incoming_folder_is_offered_only_with_the_switch_on() {
+        let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        apply(&Settings::default());
+        assert!(incoming_dir().is_none());
     }
 
     #[test]
