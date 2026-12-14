@@ -1340,6 +1340,11 @@ pub(super) fn schedule_profile_avatar_fetches(
         let Some(loader) = state.profile_avatar_loader.clone() else {
             return;
         };
+        // Qubes OS features: nothing is fetched from the internet by itself;
+        // the account picture needs the same consent as the sender icons.
+        if rustmail_core::qubes::features_on() && !state.remote_images_enabled {
+            return;
+        }
         let slots = FAVICON_CONCURRENCY.saturating_sub(state.profile_avatar_pending.len());
         let candidates = state
             .connected_accounts

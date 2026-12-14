@@ -2,11 +2,12 @@
 //! Qubes OS features > "Remove hidden details from pictures I send").
 //!
 //! A photo carries who took it, with what, when and often where (EXIF, XMP,
-//! IPTC, comments). This removes those blocks from JPEG, PNG, WebP and GIF files without
+//! IPTC, comments). This removes those blocks from JPEG, PNG, WebP and GIF files, and
+//! blanks the author, program and date strings of a PDF in place, without
 //! decoding or re-encoding the picture: only whole metadata segments or chunks
 //! are left out, so the pixels are byte for byte what they were. Anything that
 //! does not parse cleanly is returned unchanged by the caller, never half done.
-//! Other file types (PDF, Office) are not handled.
+//! Office documents (zip files) are not handled.
 
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -19,12 +20,14 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_png(bytes)?
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         strip_webp(bytes)?
+    } else if bytes.starts_with(b"%PDF-") {
+        strip_pdf(bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         strip_gif(bytes)?
     } else {
         return None;
     };
-    (stripped.len() < bytes.len()).then_some(stripped)
+    (stripped != bytes).then_some(stripped)
 }
 
 /// Segments that hold metadata: EXIF and XMP (APP1), IPTC (APP13) and
@@ -50,7 +53,10 @@ fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
         match marker {
             // The scan: everything from here on is picture data.
             0xDA => {
-                out.extend_from_slice(&bytes[at..]);
+                // Whatever follows the end of the picture (a second picture,
+                // a motion clip, notes) is not part of it and is left out.
+                let end = jpeg_end(bytes, at).unwrap_or(bytes.len());
+                out.extend_from_slice(&bytes[at..end]);
                 return Some(out);
             }
             // The end without a scan, and markers that stand alone.
@@ -74,6 +80,33 @@ fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
                     out.extend_from_slice(&bytes[at..at + 2 + length]);
                 }
                 at += 2 + length;
+            }
+        }
+    }
+}
+
+/// Where the picture ends (after its end marker), starting at the first scan
+/// header at `at`; `None` when the marker is not found.
+fn jpeg_end(bytes: &[u8], mut at: usize) -> Option<usize> {
+    loop {
+        // A marker segment with a length: the scan header, or a table
+        // between the scans of a progressive picture.
+        let length = usize::from(u16::from_be_bytes([
+            *bytes.get(at + 2)?,
+            *bytes.get(at + 3)?,
+        ]));
+        at += 2 + length;
+        // The coded data up to the next marker.
+        loop {
+            if *bytes.get(at)? != 0xFF {
+                at += 1;
+                continue;
+            }
+            match *bytes.get(at + 1)? {
+                0x00 | 0xD0..=0xD7 => at += 2,
+                0xFF => at += 1,
+                0xD9 => return Some(at + 2),
+                _ => break,
             }
         }
     }
@@ -105,6 +138,96 @@ fn strip_png(bytes: &[u8]) -> Option<Vec<u8>> {
             return Some(out);
         }
     }
+}
+
+/// The keys of a PDF's information dictionary that say who made the file, with
+/// what and when. `/Title` is not here: it also names bookmarks.
+const PDF_KEYS: [&[u8]; 7] = [
+    b"/Author",
+    b"/Creator",
+    b"/Producer",
+    b"/Subject",
+    b"/Keywords",
+    b"/CreationDate",
+    b"/ModDate",
+];
+
+/// PDF: the strings of `PDF_KEYS` and the XMP packet are overwritten with
+/// blanks of the same length, so every offset in the file stays right. Only
+/// what is written in plain text is found: a PDF that keeps its information in
+/// a compressed object stream, or an encrypted one, is left as it was.
+fn strip_pdf(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    for key in PDF_KEYS {
+        let mut from = 0;
+        while let Some(found) = find(&out, key, from) {
+            from = found + key.len();
+            let mut at = from;
+            if !matches!(
+                out.get(at),
+                Some(b' ' | b'\t' | b'\r' | b'\n' | b'(' | b'<')
+            ) {
+                continue;
+            }
+            while matches!(out.get(at), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+                at += 1;
+            }
+            match out.get(at) {
+                Some(b'(') => {
+                    let mut depth = 0usize;
+                    let mut i = at;
+                    let mut end = None;
+                    while i < out.len() && i < at + 4096 {
+                        match out[i] {
+                            b'\\' => i += 1,
+                            b'(' => depth += 1,
+                            b')' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    end = Some(i);
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        i += 1;
+                    }
+                    if let Some(end) = end {
+                        out[at + 1..end].fill(b' ');
+                        from = end;
+                    }
+                }
+                Some(b'<') if out.get(at + 1) != Some(&b'<') => {
+                    if let Some(len) = out[at..].iter().take(4096).position(|&b| b == b'>') {
+                        out[at + 1..at + len].fill(b'0');
+                        from = at + len;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // The XMP packet: the text between the opening and closing tag.
+    let mut from = 0;
+    while let Some(start) = find(&out, b"<x:xmpmeta", from) {
+        let Some(close) = find(&out, b"</x:xmpmeta>", start) else {
+            break;
+        };
+        let Some(open_end) = out[start..close].iter().position(|&b| b == b'>') else {
+            break;
+        };
+        out[start + open_end + 1..close].fill(b' ');
+        from = close + 1;
+    }
+    (out != bytes).then_some(out)
+}
+
+fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    haystack
+        .get(from..)?
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|at| at + from)
 }
 
 /// WebP: the EXIF and XMP chunks go, and the two flags of the VP8X header
@@ -346,5 +469,40 @@ mod tests {
         let mut cut = gif(true);
         cut.truncate(cut.len() - 4);
         assert!(strip(&cut).is_none());
+    }
+
+    #[test]
+    fn a_jpeg_loses_what_follows_its_end_marker() {
+        let mut with_extra = jpeg(true);
+        with_extra.extend_from_slice(b"MOTION CLIP and notes");
+        assert_eq!(strip(&with_extra).unwrap(), jpeg(false));
+        // Two scans (a progressive picture) are both kept.
+        let mut two = jpeg(false);
+        two.truncate(two.len() - 2);
+        two.extend(segment(0xC4, &[0, 1, 2]));
+        two.extend(segment(0xDA, &[0, 1]));
+        two.extend_from_slice(&[0x55, 0xFF, 0xD0, 0x66, 0xFF, 0xD9, b'x']);
+        let after = strip(&two).unwrap();
+        assert_eq!(after.len(), two.len() - 1);
+        assert!(after.ends_with(&[0x66, 0xFF, 0xD9]));
+    }
+
+    #[test]
+    fn a_pdf_keeps_its_size_and_loses_author_program_dates_and_xmp() {
+        let pdf = b"%PDF-1.4\n1 0 obj\n<< /Author (Jane \\(Doe\\) Smith) /Producer(Word 16) /Title (Chapter) /CreationDate (D:20240101120000Z) /Keywords <4142> >>\nendobj\n2 0 obj\n<</Type/Metadata>>\nstream\n<?xpacket begin?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><dc:creator>Jane</dc:creator></x:xmpmeta><?xpacket end?>\nendstream\nendobj\ntrailer << /Authority (kept) >>\n%%EOF\n".to_vec();
+        let after = strip(&pdf).unwrap();
+        assert_eq!(after.len(), pdf.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Jane") && !text.contains("Word") && !text.contains("2024"));
+        assert!(!text.contains("AB") && text.contains("<4142>".replace("4142", "0000").as_str()));
+        assert!(
+            text.contains("/Title (Chapter)"),
+            "titles stay: they name bookmarks"
+        );
+        assert!(text.contains("/Authority (kept)"));
+        assert!(text.contains("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"));
+        assert!(text.contains("</x:xmpmeta>"));
+        assert!(strip(&after).is_none(), "a second run finds nothing more");
+        assert!(strip(b"%PDF-1.4\n1 0 obj\n<< >>\nendobj\n").is_none());
     }
 }

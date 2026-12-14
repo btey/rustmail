@@ -188,6 +188,12 @@ pub fn incoming_dir() -> Option<std::path::PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
+/// True when the master switch is on (and, as everywhere, only then are the
+/// options in force).
+pub fn features_on() -> bool {
+    FEATURES_ON.load(Ordering::Relaxed)
+}
+
 /// True when what the app copies for the user (a sign-in link) is removed
 /// from the clipboard again after `clipboard_seconds()`.
 pub fn clear_clipboard() -> bool {
@@ -635,8 +641,13 @@ mod tests {
         assert_eq!(allowed_clipboard_seconds(0), 30);
         assert_eq!(allowed_clipboard_seconds(7), 30);
         settings.qubes_clipboard_seconds = 120;
+        settings.qubes_features = true;
         apply(&settings);
         assert_eq!(clipboard_seconds(), 120);
+        assert!(features_on());
+        settings.qubes_features = false;
+        apply(&settings);
+        assert!(!features_on());
     }
 
     #[test]
