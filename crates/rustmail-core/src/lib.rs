@@ -98,6 +98,9 @@ const SEND_START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6
 const SEND_STATUS_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
 
 #[cfg(test)]
+mod robustness_tests;
+
+#[cfg(test)]
 mod inline_cid_rewrite_tests {
     use crate::mime::rewrite_cid_src_with_images;
     use base64::Engine;

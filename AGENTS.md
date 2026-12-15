@@ -26,7 +26,7 @@ whenever you finish or add an item, and state limits honestly.
 2. `cargo clippy --workspace --all-targets -- -D warnings`
 3. `bash scripts/check-ui-message-catalog.sh`
 4. `bash scripts/check-translations.sh`
-5. `cargo test --workspace` (about 1060 tests, 0 failures expected)
+5. `cargo test --workspace` (about 2100 tests, 0 failures expected)
 See the `verify` skill. Report failures with output; never claim untested things work.
 
 ## Conventions and gotchas

@@ -292,6 +292,9 @@ fn office_replacement(name: &str) -> Option<&'static [u8]> {
         "docProps/app.xml" => br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"/>"#,
         "docProps/custom.xml" => br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"/>"#,
         "meta.xml" => br#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2"><office:meta/></office:document-meta>"#,
+        // OpenDocument view settings: they name the printer (often on the
+        // office network) and the last place the cursor was.
+        "settings.xml" => br#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2"/>"#,
         _ => return None,
     })
 }
@@ -2399,6 +2402,38 @@ mod tests {
         assert_eq!(text.len(), opf.len());
         assert!(text.contains("Book") && !text.contains("Jane") && !text.contains("2020"));
         assert!(text.contains("</dc:creator>"));
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn an_opendocument_file_loses_its_printer_and_view_settings() {
+        use std::io::{Read, Write};
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, data) in [
+            ("mimetype", &b"application/vnd.oasis.opendocument.text"[..]),
+            ("content.xml", b"<text>hello</text>"),
+            (
+                "settings.xml",
+                b"<config PrinterName=\"HR-Floor2-Laserjet\"/>",
+            ),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let doc = zip.finish().unwrap().into_inner();
+        let after = strip(&doc).unwrap();
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Laserjet") && text.contains("<text>hello</text>"));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(after.clone())).unwrap();
+        let mut settings = String::new();
+        archive
+            .by_name("settings.xml")
+            .unwrap()
+            .read_to_string(&mut settings)
+            .unwrap();
+        assert!(settings.contains("document-settings"));
         assert!(strip(&after).is_none());
     }
 

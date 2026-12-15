@@ -86,6 +86,27 @@ fn model(rows: Vec<(String, String, bool)>) -> ModelRc<NewsGroupChoice> {
     ))
 }
 
+/// One letter, digit, dot, dash, plus or underscore: what a group name is
+/// made of, so what type-ahead takes.
+fn is_name_char(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!((chars.next(), chars.next()), (Some(c), None) if c.is_alphanumeric() || matches!(c, '.' | '-' | '+' | '_'))
+}
+
+/// The index of the first name that starts with `prefix` (compared without
+/// regard to case), or -1.
+fn first_with_prefix(names: impl Iterator<Item = String>, prefix: &str) -> i32 {
+    let prefix = prefix.to_lowercase();
+    if prefix.is_empty() {
+        return -1;
+    }
+    names
+        .map(|name| name.to_lowercase())
+        .position(|name| name.starts_with(&prefix))
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
+}
+
 pub(super) fn register(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
@@ -98,6 +119,10 @@ pub(super) fn register(
     // it are shown; "Show more groups" raises the count.
     let listed: Listed =
         std::sync::Arc::new(std::sync::Mutex::new((Vec::new(), MAX_SHOWN)));
+    app.global::<GroupFindUi>().on_is_name_char(|text| is_name_char(text.as_str()));
+    app.global::<GroupFindUi>().on_find(|rows, prefix| {
+        first_with_prefix(rows.iter().map(|row| row.name.to_string()), prefix.as_str())
+    });
     app.on_news_group_action(move |action, value| {
         let Some(app) = weak.upgrade() else {
             return;
@@ -245,6 +270,19 @@ pub(super) fn register(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn type_ahead_finds_the_first_group_with_the_typed_start() {
+        use super::{first_with_prefix, is_name_char};
+        let names = || ["alt.test", "comp.lang.c", "Comp.Lang.Rust", "rec.food"].map(String::from).into_iter();
+        assert_eq!(first_with_prefix(names(), "comp"), 1);
+        assert_eq!(first_with_prefix(names(), "COMP.LANG.R"), 2);
+        assert_eq!(first_with_prefix(names(), "rec.f"), 3);
+        assert_eq!(first_with_prefix(names(), "zzz"), -1);
+        assert_eq!(first_with_prefix(names(), ""), -1);
+        assert!(is_name_char("a") && is_name_char("7") && is_name_char(".") && is_name_char("-"));
+        assert!(!is_name_char(" ") && !is_name_char("ab") && !is_name_char("") && !is_name_char("\t"));
+    }
+
     use super::*;
 
     #[test]

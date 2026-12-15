@@ -3,7 +3,7 @@ import { Button } from "button.slint";
 import { FormField, SettingsNavItem } from "settings-components.slint";
 import { MailSecurityFields } from "mail-security-fields.slint";
 import { ExchangeSetupFields } from "exchange-setup.slint";
-import { AdvancedOptions } from "../models.slint";
+import { AdvancedOptions, NewsGroupChoice } from "../models.slint";
 import { AppTheme } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
 
@@ -50,6 +50,14 @@ export global ThunderbirdImportUi {
 // sidebar (a dropdown in compact windows) groups the options so nothing needs
 // long scrolling; `limited` offers only the groups that can decide whether a
 // first account connects at all, leaving the rest for Settings afterwards.
+// The first row whose name starts with the typed letters (-1: none); the
+// program side compares the names, since Slint has no loops.
+export global GroupFindUi {
+    pure callback find([NewsGroupChoice], string) -> int;
+    // True for one letter, digit, dot, dash, plus or underscore.
+    pure callback is-name-char(string) -> bool;
+}
+
 export component AccountSetupForm inherits Rectangle {
     in-out property <string> account-email;
     in-out property <string> account-username;
@@ -342,6 +350,12 @@ export component AccountSetupForm inherits Rectangle {
                             // picks or drops the group. The row height is fixed so the cursor can be
                             // kept in view without measuring.
                             property <int> cursor: 0;
+                            property <string> typed: "";
+                            type-timer := Timer {
+                                interval: 1s;
+                                running: false;
+                                triggered => { group-box.typed = ""; self.running = false; }
+                            }
                             private property <int> last: max(0, root.advanced.news-group-choices.length - 1);
                             function reveal() {
                                 let top = min(self.cursor, self.last) * 32px;
@@ -369,6 +383,14 @@ export component AccountSetupForm inherits Rectangle {
                                     } else if event.text == " " || event.text == Key.Return {
                                         root.news-group-action("toggle", root.advanced.news-group-choices[min(group-box.cursor, group-box.last)].name);
                                         return accept;
+                                    } else if GroupFindUi.is-name-char(event.text) {
+                                        // Type-ahead: letters typed within a second of each other are
+                                        // one prefix; the cursor moves to the first group that has it.
+                                        group-box.typed = group-box.typed + event.text.to-lowercase();
+                                        type-timer.running = false;
+                                        type-timer.running = true;
+                                        let found = GroupFindUi.find(root.advanced.news-group-choices, group-box.typed);
+                                        if found >= 0 { group-box.cursor = found; }
                                     } else {
                                         return reject;
                                     }

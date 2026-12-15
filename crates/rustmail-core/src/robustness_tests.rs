@@ -1,0 +1,194 @@
+//! Parsers that read text from the network, from files the user imports or
+//! from other people's mail must not panic on cut-off or damaged input: each
+//! sample below is cut at every point and has single bytes replaced, and the
+//! parser is called on every variant. A panic here is a crash in the app.
+
+/// The sample, every prefix of it, and copies with one byte replaced.
+fn variants(sample: &[u8]) -> Vec<Vec<u8>> {
+    let mut out = vec![sample.to_vec()];
+    for cut in 0..sample.len() {
+        out.push(sample[..cut].to_vec());
+    }
+    for at in 0..sample.len() {
+        for value in [
+            0u8, 0xFF, b'\r', b'\n', b'"', b'\\', b'=', b'<', b';', b':', b'\t',
+        ] {
+            let mut damaged = sample.to_vec();
+            damaged[at] = value;
+            out.push(damaged);
+        }
+    }
+    out
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+const ICS: &str = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:abc@example\r\nSUMMARY:Lunch\r\n with fold\r\nDTSTART;TZID=Europe/Paris:20261201T120000\r\nDTEND:20261201T130000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5\r\nORGANIZER;CN=\"A B\":mailto:a@example.org\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:b@example.org\r\nBEGIN:VALARM\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+const VCARD: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ann Example\r\nN:Example;Ann;;;\r\nEMAIL;TYPE=work:ann@example.org\r\nTEL:+1 555 0100\r\nORG:Example\\, Inc.\r\nNOTE:line one\\nline two\r\nEND:VCARD\r\n";
+
+const CSV: &str = "Name,Email,Phone\r\n\"Example, Ann\",ann@example.org,555\r\n\"Quote \"\"x\"\"\",b@example.org,\r\n";
+
+const MBOX: &[u8] = b"From a@example.org Mon Dec  7 10:00:00 2026\nFrom: a@example.org\nSubject: One\nStatus: RO\n\nBody\n>From quoted\n\nFrom b@example.org Mon Dec  7 11:00:00 2026\nFrom: b@example.org\nSubject: Two\n\nBody 2\n";
+
+const MAIL: &[u8] = b"From: =?UTF-8?Q?J=C3=BCrgen?= <j@example.org>\r\nTo: a@example.org, \"B, C\" <b@example.org>\r\nSubject: =?utf-8?B?SGk=?=\r\nDate: Mon, 7 Dec 2026 10:00:00 +0100\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u?x=1>, <mailto:u@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p style=3D\"x\">Hello=20<a href=3D\"javascript:1\">x</a><img src=3D\"cid:i1\"></p>\r\n--b1\r\nContent-Type: application/octet-stream; name=\"a.bin\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"a.bin\"\r\n\r\nAAEC\r\n--b1--\r\n";
+
+#[test]
+fn calendar_and_contact_parsers_survive_damaged_input() {
+    for v in variants(ICS.as_bytes()) {
+        let _ = crate::calendar::parse_ics(&text(&v));
+    }
+    for v in variants(VCARD.as_bytes()) {
+        let _ = crate::contacts_io::from_vcards(&text(&v));
+    }
+    for v in variants(CSV.as_bytes()) {
+        let _ = crate::contacts_io::from_csv(&text(&v));
+    }
+}
+
+#[test]
+fn news_parsers_survive_damaged_input() {
+    use crate::nntp::client::*;
+    let overview = "12\tSubject here\tAuthor <a@example.org>\tMon, 7 Dec 2026 10:00:00 +0000\t<1@x>\t<0@x> <9@x>\t1234\t20";
+    for v in variants(overview.as_bytes()) {
+        let _ = parse_overview_line(&text(&v));
+    }
+    for v in variants(b"comp.lang.rust 0000012345 0000000001 y") {
+        let _ = parse_active_line(&text(&v));
+    }
+    for v in variants(b"211 1234 1 1234 comp.lang.rust") {
+        let _ = parse_group_reply(&text(&v));
+    }
+    for v in variants(b"rust, comp.lang.*; alt.test\ncomp.lang.rust: 1-5,7,9-12\nalt.test! 3") {
+        let _ = parse_group_list(&text(&v));
+        let _ = parse_newsrc_marks(&text(&v));
+    }
+    for v in variants(b"Subject: x\r\n\r\n.dot line\r\n..two\r\nlast") {
+        let _ = prepare_post_body(&v);
+    }
+}
+
+#[test]
+fn mailbox_and_message_parsers_survive_damaged_input() {
+    for v in variants(MBOX) {
+        let _ = crate::local::mbox::parse(&v);
+    }
+    for v in variants(MAIL) {
+        let _ = crate::mime::parse_message(&v);
+        let _ = crate::mime::parse_header_block(&v);
+        let _ = crate::mime::extract_attachment(&v, "2");
+        let _ = crate::mime::parse_unsubscribe_uris(&text(&v));
+        let _ = crate::mime::first_email(&text(&v));
+        let _ = crate::mime::normalize_subject(&text(&v));
+        let _ = crate::mime::make_html_snippet(&text(&v));
+        let _ = crate::mime::sanitize_html(&text(&v));
+        let _ = crate::mime::quotable_html(&text(&v));
+        let _ = crate::mime::referenced_cids(&text(&v));
+        let _ = crate::mime::decode_attachment_section(&v, b"AAEC");
+    }
+}
+
+const MULTISTATUS: &str = r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/cal/a.ics</d:href><d:propstat><d:prop><d:getetag>"e1"</d:getetag><c:calendar-data>BEGIN:VCALENDAR&#13;
+END:VCALENDAR</c:calendar-data><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:current-user-principal><d:href>/p/</d:href></d:current-user-principal></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:sync-token>t1</d:sync-token></d:multistatus>"#;
+
+#[test]
+fn server_xml_and_scripts_survive_damaged_input() {
+    for v in variants(MULTISTATUS.as_bytes()) {
+        let _ = crate::caldav::xml::parse_multistatus(&text(&v));
+    }
+    let script = "# rustmail auto reply\r\nrequire [\"vacation\",\"include\"];\r\ninclude :personal \"other\";\r\nvacation :days 1 :subject \"Away\" \"Back soon\";\r\n";
+    for v in variants(script.as_bytes()) {
+        let _ = crate::sieve::script::read(&text(&v));
+        let _ = crate::sieve::script::rules_of(&text(&v));
+        let _ = crate::sieve::script::includes(&text(&v));
+    }
+}
+
+/// A repeat rule from a server may be hostile or nonsense: expanding it must
+/// end quickly and never panic, whatever the numbers say.
+#[test]
+fn repeat_rules_end_quickly_and_never_panic() {
+    let started = std::time::Instant::now();
+    let day = 86_400_000i64;
+    let rules = [
+        "FREQ=SECONDLY",
+        "FREQ=SECONDLY;INTERVAL=1;COUNT=99999999999",
+        "FREQ=DAILY;INTERVAL=0",
+        "FREQ=DAILY;INTERVAL=-3",
+        "FREQ=DAILY;INTERVAL=99999999999999999999",
+        "FREQ=WEEKLY;BYDAY=,,,;COUNT=0",
+        "FREQ=MONTHLY;BYMONTHDAY=31,30,29,-1,0,99",
+        "FREQ=MONTHLY;BYDAY=5MO,-5FR,0TU,99SU",
+        "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;UNTIL=99991231T235959Z",
+        "FREQ=YEARLY;BYYEARDAY=366,-366,0,400",
+        "FREQ=YEARLY;BYWEEKNO=53,-53,0;BYSETPOS=1,-1,0",
+        "FREQ=DAILY;UNTIL=garbage",
+        "FREQ=;;=;=;",
+        "",
+        "COUNT=3",
+    ];
+    for rule in rules {
+        for (start, length, all_day) in [
+            (0i64, 0i64, false),
+            (1_800_000_000_000, day, true),
+            (i64::MAX / 4, i64::MAX / 4, false),
+            (i64::MIN / 4, 1, false),
+            (-day, -1, true),
+        ] {
+            for window in [
+                (0i64, 10 * 365 * day),
+                (i64::MIN / 8, i64::MAX / 8),
+                (5, 5),
+                (10, 0),
+            ] {
+                let _ = crate::caldav::rrule::expand(
+                    rule, start, length, all_day, None, window.0, window.1,
+                );
+                let _ = crate::caldav::rrule::expand_in_zone(
+                    rule,
+                    start,
+                    length,
+                    all_day,
+                    Some("EXDATE:20260101T000000Z\r\nRECURRENCE-ID:20260102T000000Z"),
+                    window.0,
+                    window.1,
+                    Some("Europe/Paris"),
+                );
+            }
+        }
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(60),
+        "expanding hostile rules took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn importers_survive_damaged_input() {
+    let mozilla: &[u8] = b"X-Mozilla-Status: 0001\nX-Mozilla-Status2: 00000000\nX-Mozilla-Keys: $label1 foo\nFrom: a@example.org\nSubject: x\n\nbody\n";
+    for v in variants(mozilla) {
+        let _ = crate::mail_import::mozilla_marks(&v);
+        let _ = crate::mail_import::mozilla_keys(&v);
+        let _ = crate::mail_import::without_mozilla_headers(&v);
+    }
+    for v in variants("INBOX.Sent.Fr&AOk-d&APw-s".as_bytes()) {
+        let _ = crate::thunderbird_profile::decode_folder_name(&text(&v));
+    }
+    let prefs = "user_pref(\"mail.account.account1.server\", \"server1\");\nuser_pref(\"mail.server.server1.hostname\", \"imap.example.org\");\nuser_pref(\"mail.server.server1.port\", 993);\nuser_pref(\"mail.identity.id1.useremail\", \"a@example.org\");\nuser_pref(\"mailnews.tags.$label1.tag\", \"Important\");\nuser_pref(\"mailnews.tags.$label1.color\", \"#FF0000\");\n";
+    for v in variants(prefs.as_bytes()) {
+        let _ = crate::thunderbird::parse_prefs(&text(&v));
+        let _ = crate::thunderbird::tag_definitions(&text(&v));
+        let _ = crate::thunderbird::parse_k9_settings(&text(&v));
+    }
+    let k9 = "accountUuids=abc\nabc.storeUri=imap\\://a%40example.org@imap.example.org\nabc.email=a@example.org\nabc.port=993\n";
+    for v in variants(k9.as_bytes()) {
+        let _ = crate::thunderbird::parse_k9_settings(&text(&v));
+    }
+    let autoconfig = "<clientConfig><emailProvider id=\"example.org\"><incomingServer type=\"imap\"><hostname>imap.%EMAILDOMAIN%</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username><authentication>password-cleartext</authentication></incomingServer><outgoingServer type=\"smtp\"><hostname>smtp.example.org</hostname><port>587</port><socketType>STARTTLS</socketType></outgoingServer></emailProvider></clientConfig>";
+    for v in variants(autoconfig.as_bytes()) {
+        let _ = crate::autoconfig::parse(&text(&v), "ann@example.org");
+    }
+}
