@@ -1186,6 +1186,8 @@ fn normalized_language_preference(language: &str) -> &'static str {
         "en" => "en",
         "es" => "es",
         "tr" => "tr",
+        "de" => "de",
+        "fr" => "fr",
         _ => "system",
     }
 }
@@ -1194,13 +1196,9 @@ fn bundled_language_for_locale(locale: &str) -> Option<&'static str> {
     let language = locale
         .split(['-', '_', '.', '@'])
         .find(|part| !part.is_empty())?;
-    if language.eq_ignore_ascii_case("es") {
-        return Some("es");
-    }
-    if language.eq_ignore_ascii_case("tr") {
-        return Some("tr");
-    }
-    None
+    ["es", "tr", "de", "fr"]
+        .into_iter()
+        .find(|code| language.eq_ignore_ascii_case(code))
 }
 
 fn apply_language(app: &AppWindow, preference: &str) {
@@ -10517,6 +10515,8 @@ mod tests {
     #[test]
     fn language_preferences_use_the_bundled_catalog_name() {
         // Removed catalogs fall back to the system language.
+        assert_eq!(normalized_language_preference("de"), "de");
+        assert_eq!(normalized_language_preference("fr"), "fr");
         assert_eq!(normalized_language_preference("ru"), "system");
         assert_eq!(normalized_language_preference("zh_Hans"), "system");
         assert_eq!(normalized_language_preference("unknown"), "system");
@@ -10527,6 +10527,8 @@ mod tests {
         for (locale, expected) in [
             ("es_MX.UTF-8", Some("es")),
             ("tr-TR", Some("tr")),
+            ("de_AT.UTF-8", Some("de")),
+            ("fr-CA", Some("fr")),
             ("ru_RU.UTF-8", None),
             ("zh_CN.UTF-8", None),
             ("zh_TW", None),

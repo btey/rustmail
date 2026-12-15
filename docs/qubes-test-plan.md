@@ -73,6 +73,11 @@ test mail account. Do not use real mail.
    author, company or dates. An SVG saved from Inkscape has no `<metadata>`.
    Also a TIFF and an MP4 or MOV with GPS: `exiftool` shows no GPS or make, and
    the video still plays.
+   Also an MP3, WAV, FLAC, Ogg Vorbis and Opus file with title and artist, a
+   WebM or MKV file with tags, and an RTF file with author and title: after
+   sending, `exiftool` (or `mediainfo`) shows no title, artist or author, and
+   each file still plays or opens in a real player. Opus and WebM are the ones
+   most likely to be refused by a strict player; report any that is.
 5. A Google account's picture and the sender icons do not load until
    "Load remote images" is on.
 

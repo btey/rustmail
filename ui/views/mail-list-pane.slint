@@ -890,6 +890,21 @@ export component MailListPane inherits Rectangle {
                                     if target.id >= 0 { root.set_email_checked(target.id, !target.checked); }
                                     return accept;
                                 }
+                                // One-key actions on the row with the cursor: Delete moves it to the
+                                // trash (never deletes for good), s stars, u marks read or unread,
+                                // e archives.
+                                if event.text == Key.Delete || event.text == "s" || event.text == "u" || event.text == "e" {
+                                    root.move-cursor("current", 1, false);
+                                    let target = MailListNavigation.target(root.list_entries, root.keyboard-email-id, "current", 1);
+                                    if target.id >= 0 && target.entry_index >= 0 && target.entry_index < root.list_entries.length {
+                                        let row = root.list_entries[target.entry_index].email;
+                                        if event.text == Key.Delete { if !root.trash_view { root.message_action_for_email(target.id, "trash"); } }
+                                        else if event.text == "s" { root.message_action_for_email(target.id, row.starred ? "unstar" : "star"); }
+                                        else if event.text == "u" { root.message_action_for_email(target.id, row.unread ? "mark_read" : "mark_unread"); }
+                                        else { root.message_action_for_email(target.id, "archive"); }
+                                    }
+                                    return accept;
+                                }
                                 reject
                             }
 

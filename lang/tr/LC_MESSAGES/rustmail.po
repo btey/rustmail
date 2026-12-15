@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-14 23:10+0000\n"
+"POT-Creation-Date: 2026-12-14 23:38+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -804,11 +804,11 @@ msgstr "Rustmail hesap yedeğini içe aktar"
 msgid "Rustmail backup"
 msgstr "Rustmail yedeği"
 
-#: ui/app.slint:376 ui/dialogs/settings-dialog.slint:2684
+#: ui/app.slint:376 ui/dialogs/settings-dialog.slint:2690
 msgid "Export tasks"
 msgstr "Görevleri dışa aktar"
 
-#: ui/app.slint:377 ui/dialogs/settings-dialog.slint:2685
+#: ui/app.slint:377 ui/dialogs/settings-dialog.slint:2691
 msgid "Import tasks"
 msgstr "Görevleri içe aktar"
 
@@ -1199,7 +1199,7 @@ msgstr "Yerel takvim"
 
 #: ui/app.slint:484 ui/components/calendar.slint:272
 #: ui/components/calendar.slint:320 ui/components/calendar.slint:452
-#: ui/dialogs/settings-dialog.slint:2526
+#: ui/dialogs/settings-dialog.slint:2532
 msgid "Calendar"
 msgstr "Takvim"
 
@@ -2130,8 +2130,8 @@ msgstr ""
 "Başka bir tarayıcı yetkilendirmesi zaten sürüyor; onu bitirin veya İptal'i "
 "seçin."
 
-#: ui/app.slint:735 ui/dialogs/settings-dialog.slint:2228
-#: ui/dialogs/settings-dialog.slint:2271 ui/views/onboarding-view.slint:166
+#: ui/app.slint:735 ui/dialogs/settings-dialog.slint:2234
+#: ui/dialogs/settings-dialog.slint:2277 ui/views/onboarding-view.slint:166
 msgid "Add app keys in Sign-in settings to enable this provider."
 msgstr ""
 "Bu sağlayıcıyı etkinleştirmek için Oturum açma ayarlarında uygulama "
@@ -2252,7 +2252,7 @@ msgid "Loading message…"
 msgstr "İleti yükleniyor…"
 
 #: ui/app.slint:771 ui/components/workspace-navigation.slint:581
-#: ui/dialogs/settings-dialog.slint:3003 ui/tray.slint:19
+#: ui/dialogs/settings-dialog.slint:3009 ui/tray.slint:19
 #: ui/views/onboarding-view.slint:132
 msgid "Rustmail"
 msgstr "Rustmail"
@@ -2374,7 +2374,7 @@ msgid "Open task"
 msgstr "Görevi aç"
 
 #: ui/app.slint:2948 ui/components/workspace-navigation.slint:126
-#: ui/dialogs/settings-dialog.slint:2679
+#: ui/dialogs/settings-dialog.slint:2685
 msgid "Tasks"
 msgstr "Görevler"
 
@@ -2636,8 +2636,8 @@ msgstr "Gönderen adresi ekle"
 #: ui/components/account-mail-preferences.slint:234
 #: ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132
 #: ui/dialogs/gpg-keys-dialog.slint:126 ui/dialogs/gpg-keys-dialog.slint:227
-#: ui/dialogs/settings-dialog.slint:2575 ui/dialogs/settings-dialog.slint:3395
-#: ui/dialogs/settings-dialog.slint:3630 ui/views/contacts-view.slint:680
+#: ui/dialogs/settings-dialog.slint:2581 ui/dialogs/settings-dialog.slint:3401
+#: ui/dialogs/settings-dialog.slint:3636 ui/views/contacts-view.slint:680
 #: ui/views/files-view.slint:620 ui/views/tasks-view.slint:3092
 msgid "Cancel"
 msgstr "İptal"
@@ -2959,7 +2959,7 @@ msgstr "Şifresi çözülmüş iletiyi dışa aktar"
 
 #: ui/components/account-mail-preferences.slint:357
 #: ui/components/composer-actions.slint:597
-#: ui/dialogs/settings-dialog.slint:3208 ui/dialogs/settings-dialog.slint:3476
+#: ui/dialogs/settings-dialog.slint:3214 ui/dialogs/settings-dialog.slint:3482
 #: ui/views/files-view.slint:519 ui/views/files-view.slint:685
 #: ui/views/tasks-view.slint:2850 ui/window-chrome.slint:240
 msgid "Close"
@@ -3040,7 +3040,7 @@ msgid "name@example.com"
 msgstr "ad@ornek.com"
 
 #: ui/components/account-setup-form.slint:190
-#: ui/dialogs/settings-dialog.slint:3239
+#: ui/dialogs/settings-dialog.slint:3245
 msgid "Username"
 msgstr "Kullanıcı adı"
 
@@ -3320,7 +3320,7 @@ msgid "Leave blank to discover /.well-known/jmap from your email domain."
 msgstr "E-posta etki alanınızdan /.well-known/jmap keşfi için boş bırakın."
 
 #: ui/components/account-setup-form.slint:471
-#: ui/dialogs/settings-dialog.slint:3256
+#: ui/dialogs/settings-dialog.slint:3262
 msgid "Detecting…"
 msgstr "Algılanıyor…"
 
@@ -4136,7 +4136,7 @@ msgid "On"
 msgstr "Açık"
 
 #: ui/components/controls.slint:198 ui/dialogs/settings-dialog.slint:546
-#: ui/dialogs/settings-dialog.slint:2913
+#: ui/dialogs/settings-dialog.slint:2919
 msgid "Off"
 msgstr "Kapalı"
 
@@ -4504,7 +4504,7 @@ msgstr "shared@example.com"
 msgid "Proxy"
 msgstr "Vekil sunucu"
 
-#: ui/components/exchange-setup.slint:241 ui/dialogs/settings-dialog.slint:1014
+#: ui/components/exchange-setup.slint:241 ui/dialogs/settings-dialog.slint:1020
 msgid "System"
 msgstr "Sistem"
 
@@ -4656,7 +4656,7 @@ msgid "Unstar"
 msgstr "Yıldızı kaldır"
 
 #: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164
-#: ui/views/mail-list-pane.slint:1379 ui/views/mail-reading-pane.slint:594
+#: ui/views/mail-list-pane.slint:1394 ui/views/mail-reading-pane.slint:594
 msgid "Archive"
 msgstr "Arşivle"
 
@@ -4811,7 +4811,7 @@ msgid "Text to look for"
 msgstr "Aranacak metin"
 
 #: ui/components/filter-rules.slint:164 ui/components/new-mail.slint:6
-#: ui/views/mail-list-pane.slint:1377 ui/views/mail-reading-pane.slint:592
+#: ui/views/mail-list-pane.slint:1392 ui/views/mail-reading-pane.slint:592
 msgid "Mark as read"
 msgstr "Okundu olarak işaretle"
 
@@ -5512,7 +5512,7 @@ msgstr "Genel etiketi sil"
 msgid "Delete label from {}"
 msgstr "{} içindeki etiketi sil"
 
-#: ui/components/sidebar.slint:69 ui/views/mail-list-pane.slint:1463
+#: ui/components/sidebar.slint:69 ui/views/mail-list-pane.slint:1478
 msgid "New email"
 msgstr "Yeni e-posta"
 
@@ -5755,8 +5755,8 @@ msgstr "Bu paleti sıfırla"
 msgid "Revert"
 msgstr "Eski haline dön"
 
-#: ui/components/theme-editor.slint:773 ui/dialogs/settings-dialog.slint:1362
-#: ui/dialogs/settings-dialog.slint:1505 ui/views/files-view.slint:621
+#: ui/components/theme-editor.slint:773 ui/dialogs/settings-dialog.slint:1368
+#: ui/dialogs/settings-dialog.slint:1511 ui/views/files-view.slint:621
 #: ui/views/tasks-view.slint:3080
 msgid "Save"
 msgstr "Kaydet"
@@ -5839,7 +5839,7 @@ msgid "Remove “{}”"
 msgstr "“{}” öğesini kaldır"
 
 #: ui/components/workspace-navigation.slint:104
-#: ui/dialogs/settings-dialog.slint:2908 ui/views/tasks-view.slint:3559
+#: ui/dialogs/settings-dialog.slint:2914 ui/views/tasks-view.slint:3559
 msgid "Mail"
 msgstr "E-posta"
 
@@ -5848,8 +5848,8 @@ msgid "Files"
 msgstr "Dosyalar"
 
 #: ui/components/workspace-navigation.slint:148
-#: ui/dialogs/settings-dialog.slint:1923 ui/dialogs/settings-dialog.slint:2407
-#: ui/dialogs/settings-dialog.slint:3136
+#: ui/dialogs/settings-dialog.slint:1929 ui/dialogs/settings-dialog.slint:2413
+#: ui/dialogs/settings-dialog.slint:3142
 msgid "Contacts"
 msgstr "Kişiler"
 
@@ -6710,7 +6710,7 @@ msgid ""
 msgstr ""
 "İptal edilen ileti taslak olarak kalır. Uygulama o saatte açık olmalıdır."
 
-#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:945
+#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:960
 #: ui/views/mail-reading-pane.slint:828
 msgid "(No subject)"
 msgstr "(Konu yok)"
@@ -6847,11 +6847,11 @@ msgstr "10 saniye"
 msgid "20 seconds"
 msgstr "20 saniye"
 
-#: ui/dialogs/settings-dialog.slint:581 ui/dialogs/settings-dialog.slint:2913
+#: ui/dialogs/settings-dialog.slint:581 ui/dialogs/settings-dialog.slint:2919
 msgid "Ctrl+Shift+K"
 msgstr "Ctrl+Shift+K"
 
-#: ui/dialogs/settings-dialog.slint:582 ui/dialogs/settings-dialog.slint:2913
+#: ui/dialogs/settings-dialog.slint:582 ui/dialogs/settings-dialog.slint:2919
 msgid "Ctrl+Shift+T"
 msgstr "Ctrl+Shift+T"
 
@@ -6891,7 +6891,15 @@ msgstr "İspanyolca"
 msgid "Turkish"
 msgstr "Türkçe"
 
-#: ui/dialogs/settings-dialog.slint:631
+#: ui/dialogs/settings-dialog.slint:600
+msgid "German"
+msgstr "Almanca"
+
+#: ui/dialogs/settings-dialog.slint:601
+msgid "French"
+msgstr "Fransızca"
+
+#: ui/dialogs/settings-dialog.slint:635
 msgid ""
 "general theme appearance palette language workspace layout window frameless "
 "title bar renderer privacy remote images sync group messages date inbox tray "
@@ -6901,7 +6909,7 @@ msgstr ""
 "çubuğu oluşturucu gizlilik uzak görseller eşitleme grup iletiler tarih gelen "
 "kutusu tepsi arka plan başlangıç oturum aç giriş"
 
-#: ui/dialogs/settings-dialog.slint:633
+#: ui/dialogs/settings-dialog.slint:637
 msgid ""
 "accounts profiles personal work colors providers gmail outlook imap jmap "
 "caldav carddav mail history oauth security signatures"
@@ -6909,7 +6917,7 @@ msgstr ""
 "hesaplar profiller kişisel iş renkler sağlayıcılar gmail outlook imap jmap "
 "caldav carddav posta geçmişi oauth güvenlik imzalar"
 
-#: ui/dialogs/settings-dialog.slint:635
+#: ui/dialogs/settings-dialog.slint:639
 msgid ""
 "contacts people suggestions autocomplete recipients senders address book "
 "privacy clear"
@@ -6917,15 +6925,15 @@ msgstr ""
 "kişiler insanlar öneriler otomatik tamamlama alıcılar gönderenler adres "
 "defteri gizlilik temizle"
 
-#: ui/dialogs/settings-dialog.slint:637
+#: ui/dialogs/settings-dialog.slint:641
 msgid "notifications alerts sounds desktop new mail"
 msgstr "bildirimler uyarılar sesler masaüstü yeni posta"
 
-#: ui/dialogs/settings-dialog.slint:639
+#: ui/dialogs/settings-dialog.slint:643
 msgid "shortcuts keyboard compose search archive spam trash"
 msgstr "kısayollar klavye oluştur ara arşiv istenmeyen çöp"
 
-#: ui/dialogs/settings-dialog.slint:641
+#: ui/dialogs/settings-dialog.slint:645
 msgid ""
 "filters rules mail incoming move label star archive trash spam sender "
 "subject automatic"
@@ -6933,14 +6941,14 @@ msgstr ""
 "süzgeçler kurallar posta gelen taşı etiket yıldız arşiv çöp istenmeyen "
 "gönderen konu otomatik"
 
-#: ui/dialogs/settings-dialog.slint:643
+#: ui/dialogs/settings-dialog.slint:647
 msgid ""
 "actions external editor commands scripts run message open editor compose"
 msgstr ""
 "eylemler harici düzenleyici komutlar betikler çalıştır ileti aç düzenleyici "
 "oluştur"
 
-#: ui/dialogs/settings-dialog.slint:645
+#: ui/dialogs/settings-dialog.slint:649
 msgid ""
 "storage data usage mail attachments files databases backup snapshot import "
 "export delete"
@@ -6948,170 +6956,170 @@ msgstr ""
 "depolama veri kullanımı posta ekler dosyalar veritabanları yedek anlık "
 "görüntü içe aktar dışa aktar sil"
 
-#: ui/dialogs/settings-dialog.slint:646
+#: ui/dialogs/settings-dialog.slint:650
 msgid "about version credits contributors license rustmail"
 msgstr "hakkında sürüm emeği geçenler lisans rustmail"
 
-#: ui/dialogs/settings-dialog.slint:901 ui/dialogs/settings-dialog.slint:3131
+#: ui/dialogs/settings-dialog.slint:907 ui/dialogs/settings-dialog.slint:3137
 msgid "SETTINGS"
 msgstr "AYARLAR"
 
-#: ui/dialogs/settings-dialog.slint:904 ui/dialogs/settings-dialog.slint:3133
+#: ui/dialogs/settings-dialog.slint:910 ui/dialogs/settings-dialog.slint:3139
 msgid "No settings found"
 msgstr "Ayar bulunamadı"
 
-#: ui/dialogs/settings-dialog.slint:905 ui/dialogs/settings-dialog.slint:936
-#: ui/dialogs/settings-dialog.slint:3134
+#: ui/dialogs/settings-dialog.slint:911 ui/dialogs/settings-dialog.slint:942
+#: ui/dialogs/settings-dialog.slint:3140
 msgid "General"
 msgstr "Genel"
 
-#: ui/dialogs/settings-dialog.slint:906 ui/dialogs/settings-dialog.slint:2073
-#: ui/dialogs/settings-dialog.slint:3135
+#: ui/dialogs/settings-dialog.slint:912 ui/dialogs/settings-dialog.slint:2079
+#: ui/dialogs/settings-dialog.slint:3141
 msgid "Accounts"
 msgstr "Hesaplar"
 
-#: ui/dialogs/settings-dialog.slint:908 ui/dialogs/settings-dialog.slint:2856
-#: ui/dialogs/settings-dialog.slint:3137
+#: ui/dialogs/settings-dialog.slint:914 ui/dialogs/settings-dialog.slint:2862
+#: ui/dialogs/settings-dialog.slint:3143
 msgid "Notifications"
 msgstr "Bildirimler"
 
-#: ui/dialogs/settings-dialog.slint:909 ui/dialogs/settings-dialog.slint:3066
+#: ui/dialogs/settings-dialog.slint:915 ui/dialogs/settings-dialog.slint:3072
 msgid "Shortcuts"
 msgstr "Kısayollar"
 
-#: ui/dialogs/settings-dialog.slint:910 ui/dialogs/settings-dialog.slint:2594
-#: ui/dialogs/settings-dialog.slint:3139
+#: ui/dialogs/settings-dialog.slint:916 ui/dialogs/settings-dialog.slint:2600
+#: ui/dialogs/settings-dialog.slint:3145
 msgid "Filters"
 msgstr "Süzgeçler"
 
-#: ui/dialogs/settings-dialog.slint:911 ui/dialogs/settings-dialog.slint:2625
-#: ui/dialogs/settings-dialog.slint:3140
+#: ui/dialogs/settings-dialog.slint:917 ui/dialogs/settings-dialog.slint:2631
+#: ui/dialogs/settings-dialog.slint:3146
 msgid "Actions"
 msgstr "Eylemler"
 
-#: ui/dialogs/settings-dialog.slint:912 ui/dialogs/settings-dialog.slint:2657
-#: ui/dialogs/settings-dialog.slint:3141
+#: ui/dialogs/settings-dialog.slint:918 ui/dialogs/settings-dialog.slint:2663
+#: ui/dialogs/settings-dialog.slint:3147
 msgid "Storage"
 msgstr "Depolama"
 
-#: ui/dialogs/settings-dialog.slint:913 ui/dialogs/settings-dialog.slint:2933
-#: ui/dialogs/settings-dialog.slint:3142
+#: ui/dialogs/settings-dialog.slint:919 ui/dialogs/settings-dialog.slint:2939
+#: ui/dialogs/settings-dialog.slint:3148
 msgid "About"
 msgstr "Hakkında"
 
-#: ui/dialogs/settings-dialog.slint:937
+#: ui/dialogs/settings-dialog.slint:943
 msgid "Manage appearance, privacy, and synchronization."
 msgstr "Görünüm, gizlilik ve eşitlemeyi yönetin."
 
-#: ui/dialogs/settings-dialog.slint:949
+#: ui/dialogs/settings-dialog.slint:955
 msgid "Corner style"
 msgstr "Köşe biçimi"
 
-#: ui/dialogs/settings-dialog.slint:950
+#: ui/dialogs/settings-dialog.slint:956
 msgid "How round buttons and fields are drawn."
 msgstr "Düğmelerin ve alanların ne kadar yuvarlak çizileceği."
 
-#: ui/dialogs/settings-dialog.slint:951
+#: ui/dialogs/settings-dialog.slint:957
 msgid "Standard"
 msgstr "Standart"
 
-#: ui/dialogs/settings-dialog.slint:951
+#: ui/dialogs/settings-dialog.slint:957
 msgid "Square"
 msgstr "Köşeli"
 
-#: ui/dialogs/settings-dialog.slint:951
+#: ui/dialogs/settings-dialog.slint:957
 msgid "Round"
 msgstr "Yuvarlak"
 
-#: ui/dialogs/settings-dialog.slint:963
+#: ui/dialogs/settings-dialog.slint:969
 msgid "Message appearance"
 msgstr "İleti görünümü"
 
-#: ui/dialogs/settings-dialog.slint:964
+#: ui/dialogs/settings-dialog.slint:970
 msgid "Choose the background and text colors used to read messages."
 msgstr "İletileri okurken kullanılan arka plan ve metin renklerini seçin."
 
-#: ui/dialogs/settings-dialog.slint:965
+#: ui/dialogs/settings-dialog.slint:971
 msgid "Follow app theme"
 msgstr "Uygulama temasını izle"
 
-#: ui/dialogs/settings-dialog.slint:987
+#: ui/dialogs/settings-dialog.slint:993
 msgid "Text size"
 msgstr "Metin boyutu"
 
-#: ui/dialogs/settings-dialog.slint:988
+#: ui/dialogs/settings-dialog.slint:994
 msgid "Size of the text in the whole window."
 msgstr "Pencerenin tamamındaki metnin boyutu."
 
-#: ui/dialogs/settings-dialog.slint:989
+#: ui/dialogs/settings-dialog.slint:995
 msgid "Desktop default"
 msgstr "Masaüstü varsayılanı"
 
-#: ui/dialogs/settings-dialog.slint:989
+#: ui/dialogs/settings-dialog.slint:995
 msgid "Larger (11 pt)"
 msgstr "Daha büyük (11 pt)"
 
-#: ui/dialogs/settings-dialog.slint:989
+#: ui/dialogs/settings-dialog.slint:995
 msgid "Largest (12 pt)"
 msgstr "En büyük (12 pt)"
 
-#: ui/dialogs/settings-dialog.slint:1012
+#: ui/dialogs/settings-dialog.slint:1018
 msgid "Date format"
 msgstr "Tarih biçimi"
 
-#: ui/dialogs/settings-dialog.slint:1013
+#: ui/dialogs/settings-dialog.slint:1019
 msgid "How dates are written in the mail list and reader."
 msgstr "Tarihlerin ileti listesinde ve okuyucuda nasıl yazılacağı."
 
-#: ui/dialogs/settings-dialog.slint:1027
+#: ui/dialogs/settings-dialog.slint:1033
 msgid "Clock format"
 msgstr "Saat biçimi"
 
-#: ui/dialogs/settings-dialog.slint:1028
+#: ui/dialogs/settings-dialog.slint:1034
 msgid "How times are written in the mail list and reader."
 msgstr "Saatlerin ileti listesinde ve okuyucuda nasıl yazılacağı."
 
-#: ui/dialogs/settings-dialog.slint:1087
+#: ui/dialogs/settings-dialog.slint:1093
 msgid "Interface"
 msgstr "Arayüz"
 
-#: ui/dialogs/settings-dialog.slint:1090
+#: ui/dialogs/settings-dialog.slint:1096
 msgid "Monochrome sidebar icons"
 msgstr "Tek renkli kenar çubuğu simgeleri"
 
-#: ui/dialogs/settings-dialog.slint:1091
+#: ui/dialogs/settings-dialog.slint:1097
 msgid "Use one neutral color for mailbox and folder icons."
 msgstr "Posta kutusu ve klasör simgeleri için tek bir nötr renk kullanılır."
 
-#: ui/dialogs/settings-dialog.slint:1103
+#: ui/dialogs/settings-dialog.slint:1109
 msgid "No avatars"
 msgstr "Avatar yok"
 
-#: ui/dialogs/settings-dialog.slint:1104
+#: ui/dialogs/settings-dialog.slint:1110
 msgid "Hide sender images in the message list and reader."
 msgstr "Gönderen görsellerini ileti listesinde ve okuyucuda gizler."
 
-#: ui/dialogs/settings-dialog.slint:1116
+#: ui/dialogs/settings-dialog.slint:1122
 msgid "Reverse scroll direction"
 msgstr "Kaydırma yönünü ters çevir"
 
-#: ui/dialogs/settings-dialog.slint:1117
+#: ui/dialogs/settings-dialog.slint:1123
 msgid "Flip the mouse wheel and touchpad direction in this window."
 msgstr "Bu pencerede fare tekerleği ve dokunmatik yüzey yönünü ters çevirir."
 
-#: ui/dialogs/settings-dialog.slint:1129
+#: ui/dialogs/settings-dialog.slint:1135
 msgid "Reduce motion"
 msgstr "Hareketi azalt"
 
-#: ui/dialogs/settings-dialog.slint:1130
+#: ui/dialogs/settings-dialog.slint:1136
 msgid "Turn off animations and transitions."
 msgstr "Animasyonları ve geçişleri kapatır."
 
-#: ui/dialogs/settings-dialog.slint:1142
+#: ui/dialogs/settings-dialog.slint:1148
 msgid "Move mail dropped on a local folder"
 msgstr "Yerel klasöre bırakılan e-postayı taşı"
 
-#: ui/dialogs/settings-dialog.slint:1143
+#: ui/dialogs/settings-dialog.slint:1149
 msgid ""
 "Mail dropped on a folder of a local account is moved there; the original "
 "goes to Trash. Off keeps the original."
@@ -7119,68 +7127,68 @@ msgstr ""
 "Yerel bir hesabın klasörüne bırakılan e-posta oraya taşınır; özgün e-posta "
 "çöp kutusuna gider. Kapalıyken özgün e-posta korunur."
 
-#: ui/dialogs/settings-dialog.slint:1155
+#: ui/dialogs/settings-dialog.slint:1161
 msgid "Frameless window"
 msgstr "Çerçevesiz pencere"
 
-#: ui/dialogs/settings-dialog.slint:1156
+#: ui/dialogs/settings-dialog.slint:1162
 msgid "Replace the system title bar with window controls in the toolbar."
 msgstr ""
 "Sistem başlık çubuğunu araç çubuğundaki pencere denetimleriyle değiştirin."
 
-#: ui/dialogs/settings-dialog.slint:1163
+#: ui/dialogs/settings-dialog.slint:1169
 msgid "Workspace layout"
 msgstr "Çalışma alanı düzeni"
 
-#: ui/dialogs/settings-dialog.slint:1175
+#: ui/dialogs/settings-dialog.slint:1181
 msgid "Minimal"
 msgstr "En az"
 
-#: ui/dialogs/settings-dialog.slint:1195
+#: ui/dialogs/settings-dialog.slint:1201
 msgid "Language"
 msgstr "Dil"
 
-#: ui/dialogs/settings-dialog.slint:1198
+#: ui/dialogs/settings-dialog.slint:1204
 msgid "Display language"
 msgstr "Görüntüleme dili"
 
-#: ui/dialogs/settings-dialog.slint:1199
+#: ui/dialogs/settings-dialog.slint:1205
 msgid "Follow your device language when a translation is available."
 msgstr "Bir çeviri mevcut olduğunda cihazınızın dilini kullanın."
 
-#: ui/dialogs/settings-dialog.slint:1199
+#: ui/dialogs/settings-dialog.slint:1205
 msgid "Choose the language used throughout Rustmail."
 msgstr "Rustmail genelinde kullanılacak dili seçin."
 
-#: ui/dialogs/settings-dialog.slint:1221
+#: ui/dialogs/settings-dialog.slint:1227
 msgid "Inbox behavior"
 msgstr "Gelen kutusu davranışı"
 
-#: ui/dialogs/settings-dialog.slint:1224
+#: ui/dialogs/settings-dialog.slint:1230
 msgid "Unified Inbox"
 msgstr "Birleşik Gelen Kutusu"
 
-#: ui/dialogs/settings-dialog.slint:1225
+#: ui/dialogs/settings-dialog.slint:1231
 msgid "DEFAULT"
 msgstr "VARSAYILAN"
 
-#: ui/dialogs/settings-dialog.slint:1227
+#: ui/dialogs/settings-dialog.slint:1233
 msgid "Combines incoming messages from every connected account."
 msgstr "Bağlı tüm hesaplardan gelen iletileri birleştirir."
 
-#: ui/dialogs/settings-dialog.slint:1231
+#: ui/dialogs/settings-dialog.slint:1237
 msgid "Group messages by date"
 msgstr "İletileri tarihe göre grupla"
 
-#: ui/dialogs/settings-dialog.slint:1232
+#: ui/dialogs/settings-dialog.slint:1238
 msgid "Show collapsible date sections in the mail list."
 msgstr "Posta listesinde daraltılabilir tarih bölümlerini göster."
 
-#: ui/dialogs/settings-dialog.slint:1244
+#: ui/dialogs/settings-dialog.slint:1250
 msgid "Conversation view"
 msgstr "Konuşma görünümü"
 
-#: ui/dialogs/settings-dialog.slint:1245
+#: ui/dialogs/settings-dialog.slint:1251
 msgid ""
 "Group replies with the messages they answer. Turn this off to list, open and "
 "act on each message on its own."
@@ -7188,11 +7196,11 @@ msgstr ""
 "Yanıtları yanıtladıkları iletilerle gruplar. Her iletiyi ayrı ayrı "
 "listelemek, açmak ve işlemek için kapatın."
 
-#: ui/dialogs/settings-dialog.slint:1257
+#: ui/dialogs/settings-dialog.slint:1263
 msgid "Check spelling"
 msgstr "Yazımı denetle"
 
-#: ui/dialogs/settings-dialog.slint:1258
+#: ui/dialogs/settings-dialog.slint:1264
 msgid ""
 "Underline misspelled words while you write. Uses the Hunspell dictionaries "
 "installed on this computer; right-click a word for corrections."
@@ -7200,23 +7208,23 @@ msgstr ""
 "Yazarken yanlış yazılmış sözcüklerin altını çizer. Bu bilgisayarda kurulu "
 "Hunspell sözlüklerini kullanır; düzeltmeler için bir sözcüğe sağ tıklayın."
 
-#: ui/dialogs/settings-dialog.slint:1270
+#: ui/dialogs/settings-dialog.slint:1276
 msgid "Spelling languages, e.g. en_US, de_DE (empty = the system's)"
 msgstr "Yazım dilleri, örn. en_US, de_DE (boş = sistemin dilleri)"
 
-#: ui/dialogs/settings-dialog.slint:1275
+#: ui/dialogs/settings-dialog.slint:1281
 msgid "Dictionaries found: {}"
 msgstr "Bulunan sözlükler: {}"
 
-#: ui/dialogs/settings-dialog.slint:1275
+#: ui/dialogs/settings-dialog.slint:1281
 msgid "No Hunspell dictionaries were found on this computer."
 msgstr "Bu bilgisayarda Hunspell sözlüğü bulunamadı."
 
-#: ui/dialogs/settings-dialog.slint:1284
+#: ui/dialogs/settings-dialog.slint:1290
 msgid "Write new messages as plain text"
 msgstr "Yeni iletileri düz metin olarak yaz"
 
-#: ui/dialogs/settings-dialog.slint:1285
+#: ui/dialogs/settings-dialog.slint:1291
 msgid ""
 "New messages are written and sent as plain text, without formatting. The "
 "Plain text button in the composer changes this for one message."
@@ -7224,31 +7232,31 @@ msgstr ""
 "Yeni iletiler biçimlendirme olmadan düz metin olarak yazılır ve gönderilir. "
 "Yazı alanındaki “Düz metin” düğmesi bunu tek bir ileti için değiştirir."
 
-#: ui/dialogs/settings-dialog.slint:1298
+#: ui/dialogs/settings-dialog.slint:1304
 msgid "AI assistant (translation)"
 msgstr "Yapay zekâ yardımcısı (çeviri)"
 
-#: ui/dialogs/settings-dialog.slint:1305
+#: ui/dialogs/settings-dialog.slint:1311
 msgid "Agent access (MCP)"
 msgstr "Aracı erişimi (MCP)"
 
-#: ui/dialogs/settings-dialog.slint:1316
+#: ui/dialogs/settings-dialog.slint:1322
 msgid "Mark messages as read when opened"
 msgstr "İletiler açıldığında okundu olarak işaretle"
 
-#: ui/dialogs/settings-dialog.slint:1317
+#: ui/dialogs/settings-dialog.slint:1323
 msgid "Turn this off to keep unread status until you change it manually."
 msgstr "Okunmadı durumunu elle değiştirene kadar korumak için bunu kapatın."
 
-#: ui/dialogs/settings-dialog.slint:1331
+#: ui/dialogs/settings-dialog.slint:1337
 msgid "Mark a message as read"
 msgstr "Bir iletiyi okundu olarak işaretle"
 
-#: ui/dialogs/settings-dialog.slint:1337
+#: ui/dialogs/settings-dialog.slint:1343
 msgid "Hide read receipt requests"
 msgstr "Okundu bilgisi isteklerini gizle"
 
-#: ui/dialogs/settings-dialog.slint:1338
+#: ui/dialogs/settings-dialog.slint:1344
 msgid ""
 "Do not show \"The sender asked for a read receipt\"; nothing is sent either "
 "way."
@@ -7256,23 +7264,23 @@ msgstr ""
 "“Gönderen okundu bilgisi istedi” iletisini gösterme; her iki durumda da "
 "hiçbir şey gönderilmez."
 
-#: ui/dialogs/settings-dialog.slint:1351
+#: ui/dialogs/settings-dialog.slint:1357
 msgid "Open an attachment with"
 msgstr "Eki şununla aç"
 
-#: ui/dialogs/settings-dialog.slint:1358 ui/dialogs/settings-dialog.slint:1512
+#: ui/dialogs/settings-dialog.slint:1364 ui/dialogs/settings-dialog.slint:1518
 msgid "Qube name (empty: a new disposable qube)"
 msgstr "Qube adı (boş: yeni bir tek kullanımlık qube)"
 
-#: ui/dialogs/settings-dialog.slint:1368
+#: ui/dialogs/settings-dialog.slint:1374
 msgid "Choice per file type"
 msgstr "Dosya türüne göre seçim"
 
-#: ui/dialogs/settings-dialog.slint:1369
+#: ui/dialogs/settings-dialog.slint:1375
 msgid "Per file type, e.g. pdf=@dispvm:viewer; png=system"
 msgstr "Dosya türüne göre, örn. pdf=@dispvm:viewer; png=system"
 
-#: ui/dialogs/settings-dialog.slint:1378
+#: ui/dialogs/settings-dialog.slint:1384
 msgid ""
 "The file is copied to that qube and opened there with its program. Qubes may "
 "ask you to confirm."
@@ -7280,13 +7288,13 @@ msgstr ""
 "Dosya o qube’a kopyalanır ve orada kendi programıyla açılır. Qubes onay "
 "isteyebilir."
 
-#: ui/dialogs/settings-dialog.slint:1379
+#: ui/dialogs/settings-dialog.slint:1385
 msgid ""
 "qvm-open-in-vm was not found, so this works only inside a Qubes OS qube."
 msgstr ""
 "qvm-open-in-vm bulunamadı; bu yalnızca bir Qubes OS qube’u içinde çalışır."
 
-#: ui/dialogs/settings-dialog.slint:1380
+#: ui/dialogs/settings-dialog.slint:1386
 msgid ""
 "Program-like files (such as .exe or .sh) are never opened this way; save "
 "them instead."
@@ -7294,27 +7302,27 @@ msgstr ""
 "Program benzeri dosyalar (.exe veya .sh gibi) bu şekilde asla açılmaz; bunun "
 "yerine kaydedin."
 
-#: ui/dialogs/settings-dialog.slint:1386
+#: ui/dialogs/settings-dialog.slint:1392
 msgid "Roomy mail list"
 msgstr "Ferah ileti listesi"
 
-#: ui/dialogs/settings-dialog.slint:1387
+#: ui/dialogs/settings-dialog.slint:1393
 msgid "Show three lines and a larger avatar for each message."
 msgstr "Her ileti için üç satır ve daha büyük bir avatar göster."
 
-#: ui/dialogs/settings-dialog.slint:1399
+#: ui/dialogs/settings-dialog.slint:1405
 msgid "Oldest mail first"
 msgstr "Önce en eski ileti"
 
-#: ui/dialogs/settings-dialog.slint:1400
+#: ui/dialogs/settings-dialog.slint:1406
 msgid "List the oldest messages at the top instead of the newest."
 msgstr "En yeni iletiler yerine en eski iletileri üstte göster."
 
-#: ui/dialogs/settings-dialog.slint:1412
+#: ui/dialogs/settings-dialog.slint:1418
 msgid "Post-quantum key exchange"
 msgstr "Kuantum sonrası anahtar değişimi"
 
-#: ui/dialogs/settings-dialog.slint:1414
+#: ui/dialogs/settings-dialog.slint:1420
 msgid ""
 "Connections offer a key exchange that quantum computers cannot break first. "
 "Turn it off only if a server or network device fails to connect."
@@ -7322,15 +7330,15 @@ msgstr ""
 "Bağlantılar önce kuantum bilgisayarların kıramayacağı bir anahtar değişimi "
 "sunar. Yalnızca bir sunucu veya ağ cihazı bağlanamıyorsa kapatın."
 
-#: ui/dialogs/settings-dialog.slint:1415
+#: ui/dialogs/settings-dialog.slint:1421
 msgid "Restart the app to apply this change."
 msgstr "Bu değişikliği uygulamak için uygulamayı yeniden başlatın."
 
-#: ui/dialogs/settings-dialog.slint:1427
+#: ui/dialogs/settings-dialog.slint:1433
 msgid "Qubes OS features"
 msgstr "Qubes OS özellikleri"
 
-#: ui/dialogs/settings-dialog.slint:1428
+#: ui/dialogs/settings-dialog.slint:1434
 msgid ""
 "Extra protections for running in Qubes OS. Everything below is optional; "
 "with this off the app works as usual."
@@ -7338,11 +7346,11 @@ msgstr ""
 "Qubes OS’te çalışırken ek korumalar. Aşağıdakilerin hepsi isteğe bağlıdır; "
 "bu kapalıyken uygulama her zamanki gibi çalışır."
 
-#: ui/dialogs/settings-dialog.slint:1439
+#: ui/dialogs/settings-dialog.slint:1445
 msgid "Hide this qube's name when sending"
 msgstr "Gönderirken bu qube’un adını gizle"
 
-#: ui/dialogs/settings-dialog.slint:1440
+#: ui/dialogs/settings-dialog.slint:1446
 msgid ""
 "The greeting of an outgoing mail session names the computer, which here is "
 "the qube. Send a neutral greeting instead."
@@ -7350,11 +7358,11 @@ msgstr ""
 "Giden bir posta oturumunun selamlaması bilgisayarın adını, burada qube’un "
 "adını bildirir. Bunun yerine tarafsız bir selamlama gönder."
 
-#: ui/dialogs/settings-dialog.slint:1451
+#: ui/dialogs/settings-dialog.slint:1457
 msgid "Preview attachments in a disposable"
 msgstr "Ekleri tek kullanımlık bir qube’da önizle"
 
-#: ui/dialogs/settings-dialog.slint:1452
+#: ui/dialogs/settings-dialog.slint:1458
 msgid ""
 "A PDF is converted in a disposable qube first and only the converted pages "
 "are shown. Other types are not previewed here."
@@ -7362,15 +7370,15 @@ msgstr ""
 "PDF önce tek kullanımlık bir qube’da dönüştürülür ve yalnızca dönüştürülen "
 "sayfalar gösterilir. Diğer türler burada önizlenmez."
 
-#: ui/dialogs/settings-dialog.slint:1464
+#: ui/dialogs/settings-dialog.slint:1470
 msgid "Open web links in"
 msgstr "Web bağlantılarını şurada aç"
 
-#: ui/dialogs/settings-dialog.slint:1469
+#: ui/dialogs/settings-dialog.slint:1475
 msgid "Remove hidden details from files I send"
 msgstr "Gönderdiğim dosyalardaki gizli bilgileri kaldır"
 
-#: ui/dialogs/settings-dialog.slint:1470
+#: ui/dialogs/settings-dialog.slint:1476
 msgid ""
 "Pictures, sound files, PDF files and Office documents lose hidden details "
 "such as author, program, time and place before they are sent. What you see "
@@ -7380,11 +7388,11 @@ msgstr ""
 "önce yazar, program, zaman ve yer gibi gizli bilgilerini kaybeder. İçlerinde "
 "görünen değişmez."
 
-#: ui/dialogs/settings-dialog.slint:1481
+#: ui/dialogs/settings-dialog.slint:1487
 msgid "Clear what I copy from the app"
 msgstr "Uygulamadan kopyaladığım şeyi temizle"
 
-#: ui/dialogs/settings-dialog.slint:1482
+#: ui/dialogs/settings-dialog.slint:1488
 msgid ""
 "A sign-in link that the app copies is removed from the clipboard after the "
 "time below, but only if the clipboard still holds it."
@@ -7392,55 +7400,55 @@ msgstr ""
 "Uygulamanın kopyaladığı bir oturum açma bağlantısı, panoda hâlâ duruyorsa "
 "aşağıdaki süreden sonra panodan kaldırılır."
 
-#: ui/dialogs/settings-dialog.slint:1493
+#: ui/dialogs/settings-dialog.slint:1499
 msgid "Clear after"
 msgstr "Şu süreden sonra temizle"
 
-#: ui/dialogs/settings-dialog.slint:1500
+#: ui/dialogs/settings-dialog.slint:1506
 msgid "Choice per site"
 msgstr "Siteye göre seçim"
 
-#: ui/dialogs/settings-dialog.slint:1501
+#: ui/dialogs/settings-dialog.slint:1507
 msgid "Per site, e.g. bank.example=banking; news.example=here"
 msgstr "Siteye göre, örn. bank.example=banking; news.example=here"
 
-#: ui/dialogs/settings-dialog.slint:1511
+#: ui/dialogs/settings-dialog.slint:1517
 msgid "Qube for links"
 msgstr "Bağlantılar için qube"
 
-#: ui/dialogs/settings-dialog.slint:1518
+#: ui/dialogs/settings-dialog.slint:1524
 msgid "This qube: {}"
 msgstr "Bu qube: {}"
 
-#: ui/dialogs/settings-dialog.slint:1518
+#: ui/dialogs/settings-dialog.slint:1524
 msgid "App qube"
 msgstr "Uygulama qube’u"
 
-#: ui/dialogs/settings-dialog.slint:1518
+#: ui/dialogs/settings-dialog.slint:1524
 msgid "Template qube"
 msgstr "Şablon qube"
 
-#: ui/dialogs/settings-dialog.slint:1518
+#: ui/dialogs/settings-dialog.slint:1524
 msgid "Standalone qube"
 msgstr "Bağımsız qube"
 
-#: ui/dialogs/settings-dialog.slint:1518
+#: ui/dialogs/settings-dialog.slint:1524
 msgid "Disposable qube"
 msgstr "Tek kullanımlık qube"
 
-#: ui/dialogs/settings-dialog.slint:1523
+#: ui/dialogs/settings-dialog.slint:1529
 msgid "Check Qubes setup"
 msgstr "Qubes kurulumunu denetle"
 
-#: ui/dialogs/settings-dialog.slint:1524
+#: ui/dialogs/settings-dialog.slint:1530
 msgid "Import contacts from other qubes"
 msgstr "Diğer qube'lardan kişileri içe aktar"
 
-#: ui/dialogs/settings-dialog.slint:1530
+#: ui/dialogs/settings-dialog.slint:1536
 msgid "Work offline"
 msgstr "Çevrimdışı çalış"
 
-#: ui/dialogs/settings-dialog.slint:1531
+#: ui/dialogs/settings-dialog.slint:1537
 msgid ""
 "Microsoft 365 accounts make no network request; changes wait and are sent "
 "when you turn this off."
@@ -7448,79 +7456,79 @@ msgstr ""
 "Microsoft 365 hesapları ağ isteği yapmaz; değişiklikler bekler ve bunu "
 "kapattığınızda gönderilir."
 
-#: ui/dialogs/settings-dialog.slint:1543
+#: ui/dialogs/settings-dialog.slint:1549
 msgid "Undo send window"
 msgstr "Gönderimi geri alma süresi"
 
-#: ui/dialogs/settings-dialog.slint:1544
+#: ui/dialogs/settings-dialog.slint:1550
 msgid "How long a sent message can be taken back before it leaves."
 msgstr ""
 "Gönderilen bir iletinin gitmeden önce ne kadar süre geri alınabileceği."
 
-#: ui/dialogs/settings-dialog.slint:1571
+#: ui/dialogs/settings-dialog.slint:1577
 msgid "Follow-up for task email"
 msgstr "Görev e-postası için takip"
 
-#: ui/dialogs/settings-dialog.slint:1572
+#: ui/dialogs/settings-dialog.slint:1578
 msgid "How long to wait for a reply before a task is flagged."
 msgstr "Görev işaretlenmeden önce yanıt için beklenecek süre."
 
-#: ui/dialogs/settings-dialog.slint:1582
+#: ui/dialogs/settings-dialog.slint:1588
 msgid "Archive the email when making a task"
 msgstr "Görev oluştururken e-postayı arşivle"
 
-#: ui/dialogs/settings-dialog.slint:1583
+#: ui/dialogs/settings-dialog.slint:1589
 msgid "Tick “Archive email once the task exists” by default."
 msgstr ""
 "“Görev oluşturulunca e-postayı arşivle” seçeneğini varsayılan olarak "
 "işaretle."
 
-#: ui/dialogs/settings-dialog.slint:1592
+#: ui/dialogs/settings-dialog.slint:1598
 msgid "Default list for a new task"
 msgstr "Yeni görev için varsayılan liste"
 
-#: ui/dialogs/settings-dialog.slint:1593
+#: ui/dialogs/settings-dialog.slint:1599
 msgid "Where “New task from email” puts the task."
 msgstr "“E-postadan yeni görev” görevi nereye koyar."
 
-#: ui/dialogs/settings-dialog.slint:1603
+#: ui/dialogs/settings-dialog.slint:1609
 msgid "Default project"
 msgstr "Varsayılan proje"
 
-#: ui/dialogs/settings-dialog.slint:1604
+#: ui/dialogs/settings-dialog.slint:1610
 msgid "The project a task made from email starts in."
 msgstr "E-postadan oluşturulan görevin başlayacağı proje."
 
-#: ui/dialogs/settings-dialog.slint:1614
+#: ui/dialogs/settings-dialog.slint:1620
 msgid "Default context"
 msgstr "Varsayılan bağlam"
 
-#: ui/dialogs/settings-dialog.slint:1615
+#: ui/dialogs/settings-dialog.slint:1621
 msgid "The context a task made from email starts with."
 msgstr "E-postadan oluşturulan görevin başlayacağı bağlam."
 
-#: ui/dialogs/settings-dialog.slint:1625
+#: ui/dialogs/settings-dialog.slint:1631
 msgid "Shortcut for a new task from email"
 msgstr "E-postadan yeni görev kısayolu"
 
-#: ui/dialogs/settings-dialog.slint:1626
+#: ui/dialogs/settings-dialog.slint:1632
 msgid "Opens “New task from email” for the open conversation in Mail."
 msgstr ""
 "Mail'de açık olan konuşma için “E-postadan yeni görev” penceresini açar."
 
-#: ui/dialogs/settings-dialog.slint:1636
+#: ui/dialogs/settings-dialog.slint:1642
 msgid "Columns of a new project"
 msgstr "Yeni projenin sütunları"
 
-#: ui/dialogs/settings-dialog.slint:1637
+#: ui/dialogs/settings-dialog.slint:1643
 msgid "Which columns a project starts with when you create it."
 msgstr "Bir proje oluştururken hangi sütunlarla başlayacağı."
 
-#: ui/dialogs/settings-dialog.slint:1647
+#: ui/dialogs/settings-dialog.slint:1653
 msgid "Task limit for Next actions"
 msgstr "Sonraki eylemler için görev sınırı"
 
-#: ui/dialogs/settings-dialog.slint:1648
+#: ui/dialogs/settings-dialog.slint:1654
 msgid ""
 "A new project warns when Next actions holds more open tasks than this. "
 "Existing projects keep their limits."
@@ -7528,11 +7536,11 @@ msgstr ""
 "Yeni bir proje, Sonraki eylemler bu sayıdan fazla açık görev içerdiğinde "
 "uyarır. Mevcut projeler kendi sınırlarını korur."
 
-#: ui/dialogs/settings-dialog.slint:1658
+#: ui/dialogs/settings-dialog.slint:1664
 msgid "Calendar for blocked time"
 msgstr "Ayrılan zaman takvimi"
 
-#: ui/dialogs/settings-dialog.slint:1659
+#: ui/dialogs/settings-dialog.slint:1665
 msgid ""
 "The calendar “Block time in Calendar” starts with when you make a task from "
 "email."
@@ -7540,23 +7548,23 @@ msgstr ""
 "E-postadan görev oluştururken “Takvimde zaman ayır” seçeneğinin başladığı "
 "takvim."
 
-#: ui/dialogs/settings-dialog.slint:1669
+#: ui/dialogs/settings-dialog.slint:1675
 msgid "Task list on a CalDAV server"
 msgstr "CalDAV sunucusundaki görev listesi"
 
-#: ui/dialogs/settings-dialog.slint:1670
+#: ui/dialogs/settings-dialog.slint:1676
 msgid "Keeps a project in step with a task list on your server."
 msgstr "Bir projeyi sunucunuzdaki görev listesiyle eşit tutar."
 
-#: ui/dialogs/settings-dialog.slint:1683 ui/dialogs/settings-dialog.slint:1714
+#: ui/dialogs/settings-dialog.slint:1689 ui/dialogs/settings-dialog.slint:1720
 msgid "Find task lists"
 msgstr "Listeleri bul"
 
-#: ui/dialogs/settings-dialog.slint:1700
+#: ui/dialogs/settings-dialog.slint:1706
 msgid "Task list in Microsoft 365 or Google"
 msgstr "Microsoft 365 veya Google'daki görev listesi"
 
-#: ui/dialogs/settings-dialog.slint:1701
+#: ui/dialogs/settings-dialog.slint:1707
 msgid ""
 "Keeps a project in step with Microsoft To Do or Google Tasks. Reminders are "
 "not synced."
@@ -7564,133 +7572,133 @@ msgstr ""
 "Bir projeyi Microsoft To Do veya Google Tasks ile eşitler. Hatırlatıcılar "
 "eşitlenmez."
 
-#: ui/dialogs/settings-dialog.slint:1745
+#: ui/dialogs/settings-dialog.slint:1751
 msgid "Remote images"
 msgstr "Uzak görseller"
 
-#: ui/dialogs/settings-dialog.slint:1746
+#: ui/dialogs/settings-dialog.slint:1752
 msgid "Load sender favicons and images embedded in message bodies."
 msgstr "Gönderen favikonlarını ve ileti gövdelerine gömülü görselleri yükler."
 
-#: ui/dialogs/settings-dialog.slint:1746
+#: ui/dialogs/settings-dialog.slint:1752
 msgid "Unavailable in this minimal build."
 msgstr "Bu minimal derlemede kullanılamaz."
 
-#: ui/dialogs/settings-dialog.slint:1747
+#: ui/dialogs/settings-dialog.slint:1753
 msgid "Off by default to block tracking pixels and minimize memory use."
 msgstr ""
 "İzleme piksellerini engellemek ve bellek kullanımını azaltmak için "
 "varsayılan olarak kapalıdır."
 
-#: ui/dialogs/settings-dialog.slint:1773
+#: ui/dialogs/settings-dialog.slint:1779
 msgid "Keep running in system tray"
 msgstr "Sistem tepsisinde çalışmayı sürdür"
 
-#: ui/dialogs/settings-dialog.slint:1774
+#: ui/dialogs/settings-dialog.slint:1780
 msgid "Closing the window hides Rustmail while mail continues syncing."
 msgstr ""
 "Pencere kapatıldığında Rustmail gizlenir; e-postalar eşitlenmeye devam eder."
 
-#: ui/dialogs/settings-dialog.slint:1775
+#: ui/dialogs/settings-dialog.slint:1781
 msgid "Disabled by default; Quit from the tray menu stops the app."
 msgstr ""
 "Varsayılan olarak kapalıdır; uygulamayı durdurmak için tepsi menüsünden "
 "Çıkış'ı seçin."
 
-#: ui/dialogs/settings-dialog.slint:1801
+#: ui/dialogs/settings-dialog.slint:1807
 msgid "Start automatically"
 msgstr "Otomatik başlat"
 
-#: ui/dialogs/settings-dialog.slint:1802
+#: ui/dialogs/settings-dialog.slint:1808
 msgid "Starts Rustmail in the system tray when you sign in."
 msgstr "Oturum açtığınızda Rustmail'i sistem tepsisinde başlatır."
 
-#: ui/dialogs/settings-dialog.slint:1802
+#: ui/dialogs/settings-dialog.slint:1808
 msgid "Opens Rustmail when you sign in."
 msgstr "Oturum açtığınızda Rustmail'i açar."
 
-#: ui/dialogs/settings-dialog.slint:1803
+#: ui/dialogs/settings-dialog.slint:1809
 msgid "Disabled by default; also listed in your system's startup apps."
 msgstr ""
 "Varsayılan olarak kapalı; sisteminizin başlangıç uygulamalarında da "
 "listelenir."
 
-#: ui/dialogs/settings-dialog.slint:1827
+#: ui/dialogs/settings-dialog.slint:1833
 msgid "Sync and notifications"
 msgstr "Eşitleme ve bildirimler"
 
-#: ui/dialogs/settings-dialog.slint:1830
+#: ui/dialogs/settings-dialog.slint:1836
 msgid "Check for new mail"
 msgstr "Yeni e-postaları denetle"
 
-#: ui/dialogs/settings-dialog.slint:1831
+#: ui/dialogs/settings-dialog.slint:1837
 msgid "How often to refresh when an instant provider update is unavailable."
 msgstr "Anlık sağlayıcı güncellemesi olmadığında yenileme sıklığı."
 
-#: ui/dialogs/settings-dialog.slint:1841 ui/dialogs/settings-dialog.slint:2873
+#: ui/dialogs/settings-dialog.slint:1847 ui/dialogs/settings-dialog.slint:2879
 msgid "Desktop notifications"
 msgstr "Masaüstü bildirimleri"
 
-#: ui/dialogs/settings-dialog.slint:1842 ui/dialogs/settings-dialog.slint:2874
+#: ui/dialogs/settings-dialog.slint:1848 ui/dialogs/settings-dialog.slint:2880
 msgid "Choose which incoming messages can alert you."
 msgstr "Hangi gelen iletilerin sizi uyarabileceğini seçin."
 
-#: ui/dialogs/settings-dialog.slint:1855
+#: ui/dialogs/settings-dialog.slint:1861
 msgid "Provider synchronization is ready."
 msgstr "Sağlayıcı eşitlemesi hazır."
 
-#: ui/dialogs/settings-dialog.slint:1863 ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:1869 ui/dialogs/settings-dialog.slint:2358
 msgid "Syncing…"
 msgstr "Eşitleniyor…"
 
-#: ui/dialogs/settings-dialog.slint:1863
+#: ui/dialogs/settings-dialog.slint:1869
 msgid "Sync now"
 msgstr "Şimdi eşitle"
 
-#: ui/dialogs/settings-dialog.slint:1882
+#: ui/dialogs/settings-dialog.slint:1888
 msgid "Renderer"
 msgstr "Görüntüleyici"
 
-#: ui/dialogs/settings-dialog.slint:1883
+#: ui/dialogs/settings-dialog.slint:1889
 msgid "Changes take effect after restarting Rustmail."
 msgstr "Değişiklikler Rustmail yeniden başlatıldığında etkili olur."
 
-#: ui/dialogs/settings-dialog.slint:1883
+#: ui/dialogs/settings-dialog.slint:1889
 msgid "GPU mode is unavailable in this build."
 msgstr "GPU modu bu derlemede kullanılamıyor."
 
-#: ui/dialogs/settings-dialog.slint:1884
+#: ui/dialogs/settings-dialog.slint:1890
 msgid "CPU — Low Memory"
 msgstr "CPU — Düşük Bellek"
 
-#: ui/dialogs/settings-dialog.slint:1884
+#: ui/dialogs/settings-dialog.slint:1890
 msgid "GPU — WGPU"
 msgstr "GPU — WGPU"
 
-#: ui/dialogs/settings-dialog.slint:1898
+#: ui/dialogs/settings-dialog.slint:1904
 msgid "Restart required. Your current renderer is still active."
 msgstr "Yeniden başlatma gerekiyor. Geçerli görüntüleyiciniz hâlâ etkin."
 
-#: ui/dialogs/settings-dialog.slint:1898
+#: ui/dialogs/settings-dialog.slint:1904
 msgid "Active: GPU — WGPU"
 msgstr "Etkin: GPU — WGPU"
 
-#: ui/dialogs/settings-dialog.slint:1898
+#: ui/dialogs/settings-dialog.slint:1904
 msgid "Active: CPU — Low Memory"
 msgstr "Etkin: CPU — Düşük Bellek"
 
-#: ui/dialogs/settings-dialog.slint:1926
+#: ui/dialogs/settings-dialog.slint:1932
 msgid ""
 "Keep your address book clean while still making frequent recipients easy to "
 "find."
 msgstr ""
 "Sık kullanılan alıcıları kolayca bulurken adres defterinizi düzenli tutun."
 
-#: ui/dialogs/settings-dialog.slint:1948
+#: ui/dialogs/settings-dialog.slint:1954
 msgid "Remember people I email"
 msgstr "E-posta gönderdiğim kişileri hatırla"
 
-#: ui/dialogs/settings-dialog.slint:1949
+#: ui/dialogs/settings-dialog.slint:1955
 msgid ""
 "While enabled, remember To, Cc, and Bcc recipients from new sends and synced "
 "Sent mail."
@@ -7698,11 +7706,11 @@ msgstr ""
 "Etkin olduğunda, yeni gönderilerdeki ve eşitlenen Gönderilmiş postalarındaki "
 "Kime, Bilgi ve Gizli alıcılarını hatırlar."
 
-#: ui/dialogs/settings-dialog.slint:1964
+#: ui/dialogs/settings-dialog.slint:1970
 msgid "Remember incoming senders"
 msgstr "Gelen göndericileri hatırla"
 
-#: ui/dialogs/settings-dialog.slint:1965
+#: ui/dialogs/settings-dialog.slint:1971
 msgid ""
 "Remember human senders from new mail. Automated, spam, trash, and existing "
 "mail are excluded."
@@ -7710,11 +7718,11 @@ msgstr ""
 "Yeni e-postalardaki gerçek göndericileri hatırlayın. Otomatik, spam, çöp "
 "kutusu ve mevcut iletiler hariç tutulur."
 
-#: ui/dialogs/settings-dialog.slint:1980
+#: ui/dialogs/settings-dialog.slint:1986
 msgid "Use suggestions from all accounts"
 msgstr "Tüm hesaplardaki önerileri kullan"
 
-#: ui/dialogs/settings-dialog.slint:1981
+#: ui/dialogs/settings-dialog.slint:1987
 msgid ""
 "Include people emailed from any connected account. Turn off to keep learned "
 "recipients account-specific."
@@ -7722,11 +7730,11 @@ msgstr ""
 "Bağlı herhangi bir hesaptan e-posta gönderilen kişileri dahil edin. "
 "Öğrenilen alıcıları hesaba özel tutmak için kapatın."
 
-#: ui/dialogs/settings-dialog.slint:1996
+#: ui/dialogs/settings-dialog.slint:2002
 msgid "Use suggestions when composing"
 msgstr "Yazarken önerileri kullan"
 
-#: ui/dialogs/settings-dialog.slint:1997
+#: ui/dialogs/settings-dialog.slint:2003
 msgid ""
 "Include learned people in recipient autocomplete. Saved and CardDAV contacts "
 "are always available."
@@ -7734,11 +7742,11 @@ msgstr ""
 "Öğrenilen kişileri alıcı otomatik tamamlamasına dahil edin. Kaydedilmiş ve "
 "CardDAV kişileri her zaman kullanılabilir."
 
-#: ui/dialogs/settings-dialog.slint:2018
+#: ui/dialogs/settings-dialog.slint:2024
 msgid "Suggested people"
 msgstr "Önerilen kişiler"
 
-#: ui/dialogs/settings-dialog.slint:2021
+#: ui/dialogs/settings-dialog.slint:2027
 msgid ""
 "People you email remain available as local suggestions and never sync to "
 "CardDAV. Clear them any time to restart learning."
@@ -7747,15 +7755,15 @@ msgstr ""
 "CardDAV ile hiçbir zaman eşitlenmez. Öğrenmeyi yeniden başlatmak için "
 "istediğiniz zaman temizleyin."
 
-#: ui/dialogs/settings-dialog.slint:2039
+#: ui/dialogs/settings-dialog.slint:2045
 msgid "Clear now"
 msgstr "Şimdi temizle"
 
-#: ui/dialogs/settings-dialog.slint:2039
+#: ui/dialogs/settings-dialog.slint:2045
 msgid "Clear suggested people"
 msgstr "Önerilen kişileri temizle"
 
-#: ui/dialogs/settings-dialog.slint:2074
+#: ui/dialogs/settings-dialog.slint:2080
 msgid ""
 "Manage connected mailboxes and add providers. Drag an account to change its "
 "order everywhere."
@@ -7763,11 +7771,11 @@ msgstr ""
 "Bağlı posta kutularını yönetin ve sağlayıcı ekleyin. Bir hesabın sırasını "
 "her yerde değiştirmek için sürükleyin."
 
-#: ui/dialogs/settings-dialog.slint:2091 ui/dialogs/settings-dialog.slint:3579
+#: ui/dialogs/settings-dialog.slint:2097 ui/dialogs/settings-dialog.slint:3585
 msgid "Profiles"
 msgstr "Profiller"
 
-#: ui/dialogs/settings-dialog.slint:2101
+#: ui/dialogs/settings-dialog.slint:2107
 msgid ""
 "Group accounts as Personal or Work and identify them by color in the mail "
 "list."
@@ -7775,15 +7783,15 @@ msgstr ""
 "Hesapları Kişisel veya İş olarak gruplandırın ve posta listesinde "
 "renkleriyle ayırt edin."
 
-#: ui/dialogs/settings-dialog.slint:2110 ui/dialogs/settings-dialog.slint:2140
+#: ui/dialogs/settings-dialog.slint:2116 ui/dialogs/settings-dialog.slint:2146
 msgid "Add profile"
 msgstr "Profil ekle"
 
-#: ui/dialogs/settings-dialog.slint:2124 ui/dialogs/settings-dialog.slint:2132
+#: ui/dialogs/settings-dialog.slint:2130 ui/dialogs/settings-dialog.slint:2138
 msgid "Show account color at the left edge of each message"
 msgstr "Her iletinin sol kenarında hesap rengini göster"
 
-#: ui/dialogs/settings-dialog.slint:2154
+#: ui/dialogs/settings-dialog.slint:2160
 msgid ""
 "No profiles yet. Accounts keep their individual or generated colors until "
 "you create one."
@@ -7791,158 +7799,158 @@ msgstr ""
 "Henüz profil yok. Bir profil oluşturana kadar hesaplar kendi renklerini veya "
 "oluşturulan renkleri kullanır."
 
-#: ui/dialogs/settings-dialog.slint:2185
+#: ui/dialogs/settings-dialog.slint:2191
 msgid "No accounts"
 msgstr "Hesap yok"
 
-#: ui/dialogs/settings-dialog.slint:2186
+#: ui/dialogs/settings-dialog.slint:2192
 msgid "1 account"
 msgstr "1 hesap"
 
-#: ui/dialogs/settings-dialog.slint:2187
+#: ui/dialogs/settings-dialog.slint:2193
 msgid "{} accounts"
 msgstr "{} hesap"
 
-#: ui/dialogs/settings-dialog.slint:2199 ui/dialogs/settings-dialog.slint:3419
+#: ui/dialogs/settings-dialog.slint:2205 ui/dialogs/settings-dialog.slint:3425
 msgid "Edit profile"
 msgstr "Profili düzenle"
 
-#: ui/dialogs/settings-dialog.slint:2209 ui/dialogs/settings-dialog.slint:3698
+#: ui/dialogs/settings-dialog.slint:2215 ui/dialogs/settings-dialog.slint:3704
 msgid "Delete profile"
 msgstr "Profili sil"
 
-#: ui/dialogs/settings-dialog.slint:2225 ui/dialogs/settings-dialog.slint:2271
+#: ui/dialogs/settings-dialog.slint:2231 ui/dialogs/settings-dialog.slint:2277
 msgid "Add Gmail"
 msgstr "Gmail ekle"
 
-#: ui/dialogs/settings-dialog.slint:2238 ui/dialogs/settings-dialog.slint:2272
+#: ui/dialogs/settings-dialog.slint:2244 ui/dialogs/settings-dialog.slint:2278
 msgid "Add Outlook"
 msgstr "Outlook ekle"
 
-#: ui/dialogs/settings-dialog.slint:2251 ui/dialogs/settings-dialog.slint:2273
+#: ui/dialogs/settings-dialog.slint:2257 ui/dialogs/settings-dialog.slint:2279
 msgid "Add mail account"
 msgstr "E-posta hesabı ekle"
 
-#: ui/dialogs/settings-dialog.slint:2264 ui/dialogs/settings-dialog.slint:2274
+#: ui/dialogs/settings-dialog.slint:2270 ui/dialogs/settings-dialog.slint:2280
 msgid "Cancel sign-in"
 msgstr "Oturum açmayı iptal et"
 
-#: ui/dialogs/settings-dialog.slint:2285
+#: ui/dialogs/settings-dialog.slint:2291
 msgid "Mail synchronization error: {}"
 msgstr "E-posta eşitleme hatası: {}"
 
-#: ui/dialogs/settings-dialog.slint:2286
+#: ui/dialogs/settings-dialog.slint:2292
 msgid "Calendar synchronization error: {}"
 msgstr "Takvim eşitleme hatası: {}"
 
-#: ui/dialogs/settings-dialog.slint:2286 ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2292 ui/dialogs/settings-dialog.slint:2358
 msgid "Sign-in required"
 msgstr "Oturum açma gerekli"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Offline · retrying automatically"
 msgstr "Çevrimdışı · otomatik yeniden deneniyor"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · JMAP"
 msgstr "Bağlı · JMAP"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · Microsoft 365"
 msgstr "Bağlı · Microsoft 365"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · Microsoft 365 · synced {}"
 msgstr "Bağlı · Microsoft 365 · eşitlendi {}"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · ActiveSync"
 msgstr "Bağlı · ActiveSync"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · POP3"
 msgstr "Bağlı · POP3"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · Local folder"
 msgstr "Bağlı · Yerel klasör"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · News"
 msgstr "Bağlı · Haber grupları"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Connected · IMAP + SMTP"
 msgstr "Bağlı · IMAP + SMTP"
 
-#: ui/dialogs/settings-dialog.slint:2352
+#: ui/dialogs/settings-dialog.slint:2358
 msgid "Account status: {}"
 msgstr "Hesap durumu: {}"
 
-#: ui/dialogs/settings-dialog.slint:2353
+#: ui/dialogs/settings-dialog.slint:2359
 msgid "Checks every {} min"
 msgstr "Her {} dk. yoklar"
 
-#: ui/dialogs/settings-dialog.slint:2353
+#: ui/dialogs/settings-dialog.slint:2359
 msgid "Checks at the interval set in Settings"
 msgstr "Ayarlar’daki aralıkta yoklar"
 
-#: ui/dialogs/settings-dialog.slint:2353
+#: ui/dialogs/settings-dialog.slint:2359
 msgid "{} folders synced"
 msgstr "{} klasör eşitleniyor"
 
-#: ui/dialogs/settings-dialog.slint:2353
+#: ui/dialogs/settings-dialog.slint:2359
 msgid "{n} message stored"
 msgid_plural "{n} messages stored"
 msgstr[0] "{n} ileti kayıtlı"
 msgstr[1] "{n} ileti kayıtlı"
 
-#: ui/dialogs/settings-dialog.slint:2353
+#: ui/dialogs/settings-dialog.slint:2359
 msgid "subscribed folders only"
 msgstr "yalnızca abone olunan klasörler"
 
-#: ui/dialogs/settings-dialog.slint:2353
+#: ui/dialogs/settings-dialog.slint:2359
 msgid "some folders left out"
 msgstr "bazı klasörler dışarıda"
 
-#: ui/dialogs/settings-dialog.slint:2356 ui/dialogs/settings-dialog.slint:2575
+#: ui/dialogs/settings-dialog.slint:2362 ui/dialogs/settings-dialog.slint:2581
 msgid "Reconnect"
 msgstr "Yeniden bağlan"
 
-#: ui/dialogs/settings-dialog.slint:2376 ui/dialogs/settings-dialog.slint:2528
+#: ui/dialogs/settings-dialog.slint:2382 ui/dialogs/settings-dialog.slint:2534
 msgid "Sync calendar"
 msgstr "Takvimi eşitle"
 
-#: ui/dialogs/settings-dialog.slint:2387 ui/dialogs/settings-dialog.slint:2522
+#: ui/dialogs/settings-dialog.slint:2393 ui/dialogs/settings-dialog.slint:2528
 msgid "Add calendar"
 msgstr "Takvim ekle"
 
-#: ui/dialogs/settings-dialog.slint:2387 ui/dialogs/settings-dialog.slint:2522
+#: ui/dialogs/settings-dialog.slint:2393 ui/dialogs/settings-dialog.slint:2528
 msgid "Retry calendar"
 msgstr "Takvimi yeniden dene"
 
-#: ui/dialogs/settings-dialog.slint:2394 ui/dialogs/settings-dialog.slint:2542
-#: ui/dialogs/settings-dialog.slint:3204
+#: ui/dialogs/settings-dialog.slint:2400 ui/dialogs/settings-dialog.slint:2548
+#: ui/dialogs/settings-dialog.slint:3210
 msgid "Set up CalDAV"
 msgstr "CalDAV kur"
 
-#: ui/dialogs/settings-dialog.slint:2407 ui/views/files-view.slint:463
+#: ui/dialogs/settings-dialog.slint:2413 ui/views/files-view.slint:463
 msgid "Manage"
 msgstr "Yönet"
 
-#: ui/dialogs/settings-dialog.slint:2407
+#: ui/dialogs/settings-dialog.slint:2413
 msgid "Fix CardDAV"
 msgstr "CardDAV'ı onar"
 
-#: ui/dialogs/settings-dialog.slint:2407
+#: ui/dialogs/settings-dialog.slint:2413
 msgid "CardDAV"
 msgstr "CardDAV"
 
-#: ui/dialogs/settings-dialog.slint:2443
+#: ui/dialogs/settings-dialog.slint:2449
 msgid "Mail history"
 msgstr "E-posta geçmişi"
 
-#: ui/dialogs/settings-dialog.slint:2446
+#: ui/dialogs/settings-dialog.slint:2452
 msgid ""
 "Download the full mailbox. Large accounts can take considerable time and "
 "storage."
@@ -7950,115 +7958,115 @@ msgstr ""
 "Posta kutusunun tamamını indirir. Büyük hesaplar önemli ölçüde zaman ve "
 "depolama gerektirebilir."
 
-#: ui/dialogs/settings-dialog.slint:2447
+#: ui/dialogs/settings-dialog.slint:2453
 msgid "How far back to download. Mail already stored on this device is kept."
 msgstr ""
 "Ne kadar geriye indirileceği. Bu cihazda zaten depolanan e-postalar korunur."
 
-#: ui/dialogs/settings-dialog.slint:2460
+#: ui/dialogs/settings-dialog.slint:2466
 msgid "Sent copies"
 msgstr "Gönderilen kopyalar"
 
-#: ui/dialogs/settings-dialog.slint:2462
+#: ui/dialogs/settings-dialog.slint:2468
 msgid ""
 "Choose who saves sent mail. Use Rustmail if your server does not save a copy."
 msgstr ""
 "Gönderilen postaları kimin kaydedeceğini seçin. Sunucunuz bir kopya "
 "kaydetmiyorsa Rustmail kullanın."
 
-#: ui/dialogs/settings-dialog.slint:2463
+#: ui/dialogs/settings-dialog.slint:2469
 msgid "Provider default"
 msgstr "Sağlayıcı varsayılanı"
 
-#: ui/dialogs/settings-dialog.slint:2463
+#: ui/dialogs/settings-dialog.slint:2469
 msgid "Server saves a copy"
 msgstr "Sunucu bir kopya kaydeder"
 
-#: ui/dialogs/settings-dialog.slint:2463
+#: ui/dialogs/settings-dialog.slint:2469
 msgid "Rustmail saves a copy"
 msgstr "Rustmail bir kopya kaydeder"
 
-#: ui/dialogs/settings-dialog.slint:2480
+#: ui/dialogs/settings-dialog.slint:2486
 msgid "Profile"
 msgstr "Profil"
 
-#: ui/dialogs/settings-dialog.slint:2490
+#: ui/dialogs/settings-dialog.slint:2496
 msgid "Uses the {} color in the mail list"
 msgstr "Posta listesinde {} rengini kullanır"
 
-#: ui/dialogs/settings-dialog.slint:2492
+#: ui/dialogs/settings-dialog.slint:2498
 msgid "Uses a custom account color"
 msgstr "Özel hesap rengi kullanır"
 
-#: ui/dialogs/settings-dialog.slint:2493
+#: ui/dialogs/settings-dialog.slint:2499
 msgid "Uses a generated account color"
 msgstr "Oluşturulan hesap rengini kullanır"
 
-#: ui/dialogs/settings-dialog.slint:2504
+#: ui/dialogs/settings-dialog.slint:2510
 msgid "No profile"
 msgstr "Profil yok"
 
-#: ui/dialogs/settings-dialog.slint:2542 ui/dialogs/settings-dialog.slint:3155
+#: ui/dialogs/settings-dialog.slint:2548 ui/dialogs/settings-dialog.slint:3161
 msgid "CalDAV settings"
 msgstr "CalDAV ayarları"
 
-#: ui/dialogs/settings-dialog.slint:2553
+#: ui/dialogs/settings-dialog.slint:2559
 msgid "OAuth app credentials"
 msgstr "OAuth uygulama kimlik bilgileri"
 
-#: ui/dialogs/settings-dialog.slint:2553
+#: ui/dialogs/settings-dialog.slint:2559
 msgid "Custom desktop app credentials are configured."
 msgstr "Özel masaüstü uygulaması kimlik bilgileri yapılandırıldı."
 
-#: ui/dialogs/settings-dialog.slint:2553
+#: ui/dialogs/settings-dialog.slint:2559
 msgid "Advanced: use your own Gmail or Microsoft desktop app registration."
 msgstr ""
 "Gelişmiş: kendi Gmail veya Microsoft masaüstü uygulaması kaydınızı kullanın."
 
-#: ui/dialogs/settings-dialog.slint:2554
+#: ui/dialogs/settings-dialog.slint:2560
 msgid "Hide"
 msgstr "Gizle"
 
-#: ui/dialogs/settings-dialog.slint:2554
+#: ui/dialogs/settings-dialog.slint:2560
 msgid "Configure"
 msgstr "Yapılandır"
 
-#: ui/dialogs/settings-dialog.slint:2557 ui/dialogs/settings-dialog.slint:2558
+#: ui/dialogs/settings-dialog.slint:2563 ui/dialogs/settings-dialog.slint:2564
 msgid "Gmail desktop client ID"
 msgstr "Gmail masaüstü istemci kimliği"
 
-#: ui/dialogs/settings-dialog.slint:2557 ui/dialogs/settings-dialog.slint:2558
+#: ui/dialogs/settings-dialog.slint:2563 ui/dialogs/settings-dialog.slint:2564
 msgid "Gmail client secret (optional)"
 msgstr "Gmail istemci gizli anahtarı (isteğe bağlı)"
 
-#: ui/dialogs/settings-dialog.slint:2557
+#: ui/dialogs/settings-dialog.slint:2563
 msgid "Save Gmail"
 msgstr "Gmail'i kaydet"
 
-#: ui/dialogs/settings-dialog.slint:2558
+#: ui/dialogs/settings-dialog.slint:2564
 msgid "Save Gmail settings"
 msgstr "Gmail ayarlarını kaydet"
 
-#: ui/dialogs/settings-dialog.slint:2559
+#: ui/dialogs/settings-dialog.slint:2565
 msgid "Save Outlook"
 msgstr "Outlook'u kaydet"
 
-#: ui/dialogs/settings-dialog.slint:2560
+#: ui/dialogs/settings-dialog.slint:2566
 msgid ""
 "Outlook public desktop clients use PKCE and do not need a client secret."
 msgstr ""
 "Outlook genel masaüstü istemcileri PKCE kullanır ve istemci gizli anahtarı "
 "gerektirmez."
 
-#: ui/dialogs/settings-dialog.slint:2561
+#: ui/dialogs/settings-dialog.slint:2567
 msgid "Sign-in proxy, e.g. http://host:3128"
 msgstr "Oturum açma proxy’si, ör. http://sunucu:3128"
 
-#: ui/dialogs/settings-dialog.slint:2561 ui/dialogs/settings-dialog.slint:2563
+#: ui/dialogs/settings-dialog.slint:2567 ui/dialogs/settings-dialog.slint:2569
 msgid "Save proxy"
 msgstr "Proxy’yi kaydet"
 
-#: ui/dialogs/settings-dialog.slint:2562
+#: ui/dialogs/settings-dialog.slint:2568
 msgid ""
 "Used when adding a Gmail or Outlook account, before it has proxy settings of "
 "its own."
@@ -8066,7 +8074,7 @@ msgstr ""
 "Bir Gmail veya Outlook hesabı eklenirken, hesabın kendi proxy ayarları "
 "olmadan önce kullanılır."
 
-#: ui/dialogs/settings-dialog.slint:2563
+#: ui/dialogs/settings-dialog.slint:2569
 msgid ""
 "Proxy for AI, files and link previews, e.g. http://host:3128, or system to "
 "use HTTPS_PROXY / ALL_PROXY"
@@ -8074,7 +8082,7 @@ msgstr ""
 "Yapay zekâ, dosyalar ve bağlantı önizlemeleri için proxy, örn. http://"
 "host:3128, ya da HTTPS_PROXY / ALL_PROXY için system"
 
-#: ui/dialogs/settings-dialog.slint:2564
+#: ui/dialogs/settings-dialog.slint:2570
 msgid ""
 "Used for AI requests, file storage, sender icons, remote images, link "
 "previews and unsubscribe. Local addresses stay direct."
@@ -8083,35 +8091,35 @@ msgstr ""
 "bağlantı önizlemeleri ve abonelikten çıkma için kullanılır. Yerel adresler "
 "doğrudan kalır."
 
-#: ui/dialogs/settings-dialog.slint:2570
+#: ui/dialogs/settings-dialog.slint:2576
 msgid "Connect CardDAV"
 msgstr "CardDAV bağla"
 
-#: ui/dialogs/settings-dialog.slint:2570
+#: ui/dialogs/settings-dialog.slint:2576
 msgid "Sync contacts with a standards-compliant CardDAV server."
 msgstr "Kişileri standartlara uygun bir CardDAV sunucusuyla eşitleyin."
 
-#: ui/dialogs/settings-dialog.slint:2573
+#: ui/dialogs/settings-dialog.slint:2579
 msgid "https://contacts.example.com/"
 msgstr "https://kisiler.ornek.com/"
 
-#: ui/dialogs/settings-dialog.slint:2573 ui/dialogs/settings-dialog.slint:3256
+#: ui/dialogs/settings-dialog.slint:2579 ui/dialogs/settings-dialog.slint:3262
 msgid "Find server"
 msgstr "Sunucuyu bul"
 
-#: ui/dialogs/settings-dialog.slint:2574 ui/dialogs/settings-dialog.slint:3248
+#: ui/dialogs/settings-dialog.slint:2580 ui/dialogs/settings-dialog.slint:3254
 msgid "App password"
 msgstr "Uygulama parolası"
 
-#: ui/dialogs/settings-dialog.slint:2575
+#: ui/dialogs/settings-dialog.slint:2581
 msgid "Disconnect"
 msgstr "Bağlantıyı kes"
 
-#: ui/dialogs/settings-dialog.slint:2575 ui/dialogs/settings-dialog.slint:3270
+#: ui/dialogs/settings-dialog.slint:2581 ui/dialogs/settings-dialog.slint:3276
 msgid "Connect"
 msgstr "Bağlan"
 
-#: ui/dialogs/settings-dialog.slint:2597
+#: ui/dialogs/settings-dialog.slint:2603
 msgid ""
 "Sort incoming mail automatically: mark, star, archive or move it by sender, "
 "recipient, subject or size."
@@ -8119,19 +8127,19 @@ msgstr ""
 "Gelen iletileri otomatik sıralayın: gönderen, alıcı, konu veya boyuta göre "
 "işaretleyin, yıldızlayın, arşivleyin veya taşıyın."
 
-#: ui/dialogs/settings-dialog.slint:2628
+#: ui/dialogs/settings-dialog.slint:2634
 msgid "Run your own commands on messages and write in the editor you prefer."
 msgstr ""
 "İletilerde kendi komutlarınızı çalıştırın ve tercih ettiğiniz düzenleyicide "
 "yazın."
 
-#: ui/dialogs/settings-dialog.slint:2660
+#: ui/dialogs/settings-dialog.slint:2666
 msgid "See what Rustmail stores locally and manage the data on this device."
 msgstr ""
 "Rustmail'in yerel olarak neleri depoladığını görün ve bu cihazdaki verileri "
 "yönetin."
 
-#: ui/dialogs/settings-dialog.slint:2680
+#: ui/dialogs/settings-dialog.slint:2686
 msgid ""
 "Export tasks to a JSON file, or add the tasks of such a file. Tasks that "
 "already exist are skipped. Links to mail are not included."
@@ -8140,11 +8148,11 @@ msgstr ""
 "ekler. Zaten var olan görevler atlanır. E-postalara bağlantılar dahil "
 "edilmez."
 
-#: ui/dialogs/settings-dialog.slint:2702
+#: ui/dialogs/settings-dialog.slint:2708
 msgid "Local mail"
 msgstr "Yerel e-posta"
 
-#: ui/dialogs/settings-dialog.slint:2703
+#: ui/dialogs/settings-dialog.slint:2709
 msgid ""
 "Back up the mail of your Local folders accounts to a folder you can copy to "
 "another computer, or restore such a backup into a new empty folder. Labels "
@@ -8155,15 +8163,15 @@ msgstr ""
 "bir klasöre geri yükleyin. Etiketler ve ertelemeler yedeğe dahildir; "
 "parolalar, görevler ve e-postalara bağlantılar değildir."
 
-#: ui/dialogs/settings-dialog.slint:2707
+#: ui/dialogs/settings-dialog.slint:2713
 msgid "Back up local mail"
 msgstr "Yerel e-postayı yedekle"
 
-#: ui/dialogs/settings-dialog.slint:2708
+#: ui/dialogs/settings-dialog.slint:2714
 msgid "Restore local mail"
 msgstr "Yerel e-postayı geri yükle"
 
-#: ui/dialogs/settings-dialog.slint:2726
+#: ui/dialogs/settings-dialog.slint:2732
 msgid ""
 "See, create, import and export the keys of the GnuPG installed on this "
 "computer, including post-quantum hybrid encryption keys when GnuPG supports "
@@ -8175,15 +8183,15 @@ msgstr ""
 "dahil. Qubes OS’te Split GPG ile çalışır: gizli anahtarlar başka bir qube’da "
 "kalabilir."
 
-#: ui/dialogs/settings-dialog.slint:2730
+#: ui/dialogs/settings-dialog.slint:2736
 msgid "Manage OpenPGP keys…"
 msgstr "OpenPGP anahtarlarını yönet…"
 
-#: ui/dialogs/settings-dialog.slint:2747
+#: ui/dialogs/settings-dialog.slint:2753
 msgid "Thunderbird"
 msgstr "Thunderbird"
 
-#: ui/dialogs/settings-dialog.slint:2748
+#: ui/dialogs/settings-dialog.slint:2754
 msgid ""
 "Bring in the mail of a Thunderbird profile, with its folders, into a Local "
 "folders account. Read and starred marks are kept and deleted messages are "
@@ -8195,23 +8203,23 @@ msgstr ""
 "dışarıda bırakılır. Hesaplar ve parolalar burada okunmaz: hesap eklerken "
 "“Thunderbird'den içe aktar” seçeneğini kullanın."
 
-#: ui/dialogs/settings-dialog.slint:2753
+#: ui/dialogs/settings-dialog.slint:2759
 msgid "Also save the attachments as files"
 msgstr "Ekleri dosya olarak da kaydet"
 
-#: ui/dialogs/settings-dialog.slint:2758
+#: ui/dialogs/settings-dialog.slint:2764
 msgid "Importing…"
 msgstr "İçe aktarılıyor…"
 
-#: ui/dialogs/settings-dialog.slint:2758
+#: ui/dialogs/settings-dialog.slint:2764
 msgid "Import Thunderbird profile"
 msgstr "Thunderbird profilini içe aktar"
 
-#: ui/dialogs/settings-dialog.slint:2759
+#: ui/dialogs/settings-dialog.slint:2765
 msgid "Stop"
 msgstr "Durdur"
 
-#: ui/dialogs/settings-dialog.slint:2777
+#: ui/dialogs/settings-dialog.slint:2783
 msgid ""
 "Save the groups of your news accounts as a .newsrc file for tin, slrn or "
 "Claws Mail. Read marks are not included."
@@ -8219,15 +8227,15 @@ msgstr ""
 "Haber hesaplarınızın gruplarını tin, slrn veya Claws Mail için .newsrc "
 "dosyası olarak kaydeder. Okundu işaretleri dahil değildir."
 
-#: ui/dialogs/settings-dialog.slint:2781
+#: ui/dialogs/settings-dialog.slint:2787
 msgid "Export .newsrc"
 msgstr ".newsrc dışa aktar"
 
-#: ui/dialogs/settings-dialog.slint:2805
+#: ui/dialogs/settings-dialog.slint:2811
 msgid "Database snapshot"
 msgstr "Veritabanı anlık görüntüsü"
 
-#: ui/dialogs/settings-dialog.slint:2805
+#: ui/dialogs/settings-dialog.slint:2811
 msgid ""
 "Export verified copies of the mail and calendar databases with their schema "
 "versions."
@@ -8235,7 +8243,7 @@ msgstr ""
 "E-posta ve takvim veritabanlarının doğrulanmış kopyalarını şema sürümleriyle "
 "birlikte dışa aktarın."
 
-#: ui/dialogs/settings-dialog.slint:2807
+#: ui/dialogs/settings-dialog.slint:2813
 msgid ""
 "The snapshot contains private local mail and settings, but not passwords or "
 "OAuth tokens. Store it securely."
@@ -8243,19 +8251,19 @@ msgstr ""
 "Anlık görüntü özel yerel e-postaları ve ayarları içerir; parolaları veya "
 "OAuth belirteçlerini içermez. Güvenli biçimde saklayın."
 
-#: ui/dialogs/settings-dialog.slint:2814
+#: ui/dialogs/settings-dialog.slint:2820
 msgid "Restore snapshot"
 msgstr "Geri yükle"
 
-#: ui/dialogs/settings-dialog.slint:2815
+#: ui/dialogs/settings-dialog.slint:2821
 msgid "Export snapshot"
 msgstr "Dışa aktar"
 
-#: ui/dialogs/settings-dialog.slint:2823
+#: ui/dialogs/settings-dialog.slint:2829
 msgid "Transfer account setup"
 msgstr "Hesap kurulumunu aktar"
 
-#: ui/dialogs/settings-dialog.slint:2823
+#: ui/dialogs/settings-dialog.slint:2829
 msgid "Import a backup or export one connected account and your preferences."
 msgid_plural ""
 "Import a backup or export {n} connected accounts and your preferences."
@@ -8265,7 +8273,7 @@ msgstr[0] ""
 msgstr[1] ""
 "Bir yedeği içe aktarın veya {n} bağlı hesabı ve tercihlerinizi dışa aktarın."
 
-#: ui/dialogs/settings-dialog.slint:2825
+#: ui/dialogs/settings-dialog.slint:2831
 msgid ""
 "Passwords and OAuth tokens stay in the system keyring. A restored device "
 "asks you to sign in securely."
@@ -8273,19 +8281,19 @@ msgstr ""
 "Parolalar ve OAuth belirteçleri sistem anahtarlığında kalır. Geri yüklenen "
 "bir cihaz sizden güvenli oturum açmanızı ister."
 
-#: ui/dialogs/settings-dialog.slint:2832 ui/views/contacts-view.slint:195
+#: ui/dialogs/settings-dialog.slint:2838 ui/views/contacts-view.slint:195
 msgid "Import"
 msgstr "İçe aktar"
 
-#: ui/dialogs/settings-dialog.slint:2833 ui/views/contacts-view.slint:202
+#: ui/dialogs/settings-dialog.slint:2839 ui/views/contacts-view.slint:202
 msgid "Export"
 msgstr "Dışa aktar"
 
-#: ui/dialogs/settings-dialog.slint:2840
+#: ui/dialogs/settings-dialog.slint:2846
 msgid "Delete all local data"
 msgstr "Tüm yerel verileri sil"
 
-#: ui/dialogs/settings-dialog.slint:2840
+#: ui/dialogs/settings-dialog.slint:2846
 msgid ""
 "Remove accounts, downloaded mail, calendars, contacts, preferences, and "
 "credentials from this device."
@@ -8293,91 +8301,91 @@ msgstr ""
 "Hesapları, indirilen e-postaları, takvimleri, kişileri, tercihleri ve kimlik "
 "bilgilerini bu cihazdan kaldırır."
 
-#: ui/dialogs/settings-dialog.slint:2842
+#: ui/dialogs/settings-dialog.slint:2848
 msgid "This does not delete anything from Gmail, Outlook, or your IMAP server."
 msgstr "Bu işlem Gmail, Outlook veya IMAP sunucunuzdaki hiçbir şeyi silmez."
 
-#: ui/dialogs/settings-dialog.slint:2843 ui/dialogs/settings-dialog.slint:3660
+#: ui/dialogs/settings-dialog.slint:2849 ui/dialogs/settings-dialog.slint:3666
 msgid "Delete everything"
 msgstr "Tümünü sil"
 
-#: ui/dialogs/settings-dialog.slint:2857
+#: ui/dialogs/settings-dialog.slint:2863
 msgid "Choose how Rustmail gets your attention."
 msgstr "Rustmail'in sizi nasıl uyaracağını seçin."
 
-#: ui/dialogs/settings-dialog.slint:2884
+#: ui/dialogs/settings-dialog.slint:2890
 msgid "Notification sounds"
 msgstr "Bildirim sesleri"
 
-#: ui/dialogs/settings-dialog.slint:2885
+#: ui/dialogs/settings-dialog.slint:2891
 msgid "Play a sound for new mail and sent messages."
 msgstr "Yeni e-postalar ve gönderilen iletiler için ses çalar."
 
-#: ui/dialogs/settings-dialog.slint:2905
+#: ui/dialogs/settings-dialog.slint:2911
 msgid "Keyboard shortcuts"
 msgstr "Klavye kısayolları"
 
-#: ui/dialogs/settings-dialog.slint:2906
+#: ui/dialogs/settings-dialog.slint:2912
 msgid "Move through mail without leaving the keyboard."
 msgstr "E-postalara klavyeden ayrılmadan göz atın."
 
-#: ui/dialogs/settings-dialog.slint:2909
+#: ui/dialogs/settings-dialog.slint:2915
 msgid "Compose a new message"
 msgstr "Yeni ileti yaz"
 
-#: ui/dialogs/settings-dialog.slint:2909
+#: ui/dialogs/settings-dialog.slint:2915
 msgid "C"
 msgstr "C"
 
-#: ui/dialogs/settings-dialog.slint:2910 ui/views/mail-list-pane.slint:518
+#: ui/dialogs/settings-dialog.slint:2916 ui/views/mail-list-pane.slint:518
 msgid "Search mail"
 msgstr "E-posta ara"
 
-#: ui/dialogs/settings-dialog.slint:2910
+#: ui/dialogs/settings-dialog.slint:2916
 msgid "/"
 msgstr "/"
 
-#: ui/dialogs/settings-dialog.slint:2911 ui/views/mail-list-pane.slint:810
+#: ui/dialogs/settings-dialog.slint:2917 ui/views/mail-list-pane.slint:810
 msgid "Archive selected message"
 msgstr "Seçili iletiyi arşivle"
 
-#: ui/dialogs/settings-dialog.slint:2911
+#: ui/dialogs/settings-dialog.slint:2917
 msgid "E"
 msgstr "E"
 
-#: ui/dialogs/settings-dialog.slint:2912
+#: ui/dialogs/settings-dialog.slint:2918
 msgid "!"
 msgstr "!"
 
-#: ui/dialogs/settings-dialog.slint:2913
+#: ui/dialogs/settings-dialog.slint:2919
 msgid "New task from email"
 msgstr "E-postadan yeni görev"
 
-#: ui/dialogs/settings-dialog.slint:2914
+#: ui/dialogs/settings-dialog.slint:2920
 msgid "#"
 msgstr "#"
 
-#: ui/dialogs/settings-dialog.slint:2934
+#: ui/dialogs/settings-dialog.slint:2940
 msgid "Rustmail, its makers, and its community."
 msgstr "Rustmail, onu geliştirenler ve topluluğu."
 
-#: ui/dialogs/settings-dialog.slint:2950 ui/views/onboarding-view.slint:126
+#: ui/dialogs/settings-dialog.slint:2956 ui/views/onboarding-view.slint:126
 msgid "Rustmail logo"
 msgstr "Rustmail logosu"
 
-#: ui/dialogs/settings-dialog.slint:2970
+#: ui/dialogs/settings-dialog.slint:2976
 msgid "A native mail client for a calm, private inbox."
 msgstr "Sakin ve özel bir gelen kutusu için yerel bir e-posta istemcisi."
 
-#: ui/dialogs/settings-dialog.slint:2982
+#: ui/dialogs/settings-dialog.slint:2988
 msgid "Version {}"
 msgstr "Sürüm {}"
 
-#: ui/dialogs/settings-dialog.slint:2993
+#: ui/dialogs/settings-dialog.slint:2999
 msgid "Credits"
 msgstr "Emeği geçenler"
 
-#: ui/dialogs/settings-dialog.slint:2993
+#: ui/dialogs/settings-dialog.slint:2999
 msgid ""
 "A modified version of Flectar Mail, copyright © Flectar and contributors. "
 "Changes by Rustmail contributors."
@@ -8385,41 +8393,41 @@ msgstr ""
 "Flectar Mail'in değiştirilmiş sürümü, telif hakkı © Flectar ve katkıda "
 "bulunanlar. Değişiklikler Rustmail katkıda bulunanlarına aittir."
 
-#: ui/dialogs/settings-dialog.slint:3004
+#: ui/dialogs/settings-dialog.slint:3010
 msgid "Source code of this version"
 msgstr "Bu sürümün kaynak kodu"
 
-#: ui/dialogs/settings-dialog.slint:3014
+#: ui/dialogs/settings-dialog.slint:3020
 msgid "Flectar Mail"
 msgstr "Flectar Mail"
 
-#: ui/dialogs/settings-dialog.slint:3015
+#: ui/dialogs/settings-dialog.slint:3021
 msgid "Original project, © Flectar and contributors"
 msgstr "Özgün proje, © Flectar ve katkıda bulunanlar"
 
-#: ui/dialogs/settings-dialog.slint:3024
+#: ui/dialogs/settings-dialog.slint:3030
 msgid "Open-source contributors"
 msgstr "Açık kaynak katkıcıları"
 
-#: ui/dialogs/settings-dialog.slint:3025
+#: ui/dialogs/settings-dialog.slint:3031
 msgid "Meet the people who have contributed on GitHub"
 msgstr "GitHub'da katkıda bulunan kişilerle tanışın"
 
-#: ui/dialogs/settings-dialog.slint:3038
+#: ui/dialogs/settings-dialog.slint:3044
 msgid "License"
 msgstr "Lisans"
 
-#: ui/dialogs/settings-dialog.slint:3038
+#: ui/dialogs/settings-dialog.slint:3044
 msgid "AGPL-3.0-only."
 msgstr "Yalnızca AGPL-3.0."
 
-#: ui/dialogs/settings-dialog.slint:3038
+#: ui/dialogs/settings-dialog.slint:3044
 msgid ""
 "Rustmail is released under the GNU Affero General Public License v3.0 only."
 msgstr ""
 "Rustmail yalnızca GNU Affero Genel Kamu Lisansı v3.0 kapsamında yayımlanır."
 
-#: ui/dialogs/settings-dialog.slint:3044
+#: ui/dialogs/settings-dialog.slint:3050
 msgid ""
 "This program comes with ABSOLUTELY NO WARRANTY. Third-party components "
 "retain their own licenses and notices."
@@ -8427,23 +8435,23 @@ msgstr ""
 "Bu programın KESİNLİKLE HİÇBİR GARANTİSİ yoktur. Üçüncü taraf bileşenler "
 "kendi lisans ve bildirimlerini korur."
 
-#: ui/dialogs/settings-dialog.slint:3073
+#: ui/dialogs/settings-dialog.slint:3079
 msgid "Settings sections"
 msgstr "Ayarlar bölümleri"
 
-#: ui/dialogs/settings-dialog.slint:3084
+#: ui/dialogs/settings-dialog.slint:3090
 msgid "Close settings"
 msgstr "Ayarları kapat"
 
-#: ui/dialogs/settings-dialog.slint:3106
+#: ui/dialogs/settings-dialog.slint:3112
 msgid "Close settings sections"
 msgstr "Ayarlar bölümlerini kapat"
 
-#: ui/dialogs/settings-dialog.slint:3205
+#: ui/dialogs/settings-dialog.slint:3211
 msgid "Discover new calendars."
 msgstr "Yeni takvimler keşfedin."
 
-#: ui/dialogs/settings-dialog.slint:3205
+#: ui/dialogs/settings-dialog.slint:3211
 msgid ""
 "Works with iCloud, Fastmail, Nextcloud, and standards-compliant CalDAV "
 "servers."
@@ -8451,135 +8459,135 @@ msgstr ""
 "iCloud, Fastmail, Nextcloud ve standartlara uygun CalDAV sunucularıyla "
 "çalışır."
 
-#: ui/dialogs/settings-dialog.slint:3230
+#: ui/dialogs/settings-dialog.slint:3236
 msgid "Server address"
 msgstr "Sunucu adresi"
 
-#: ui/dialogs/settings-dialog.slint:3232
+#: ui/dialogs/settings-dialog.slint:3238
 msgid "https://calendar.example.com/"
 msgstr "https://takvim.ornek.com/"
 
-#: ui/dialogs/settings-dialog.slint:3248
+#: ui/dialogs/settings-dialog.slint:3254
 msgid "New app password · Optional"
 msgstr "Yeni uygulama parolası · İsteğe bağlı"
 
-#: ui/dialogs/settings-dialog.slint:3250
+#: ui/dialogs/settings-dialog.slint:3256
 msgid "Leave blank to keep the current password"
 msgstr "Geçerli parolayı korumak için boş bırakın"
 
-#: ui/dialogs/settings-dialog.slint:3250
+#: ui/dialogs/settings-dialog.slint:3256
 msgid "Stored securely in your system keyring"
 msgstr "Sistem anahtarlığınızda güvenle saklanır"
 
-#: ui/dialogs/settings-dialog.slint:3270 ui/dialogs/settings-dialog.slint:3398
+#: ui/dialogs/settings-dialog.slint:3276 ui/dialogs/settings-dialog.slint:3404
 msgid "Connecting…"
 msgstr "Bağlanıyor…"
 
-#: ui/dialogs/settings-dialog.slint:3288
+#: ui/dialogs/settings-dialog.slint:3294
 msgid "Edit mail account"
 msgstr "E-posta hesabını düzenle"
 
-#: ui/dialogs/settings-dialog.slint:3288 ui/dialogs/settings-dialog.slint:3336
+#: ui/dialogs/settings-dialog.slint:3294 ui/dialogs/settings-dialog.slint:3342
 msgid "Connect a mail account"
 msgstr "E-posta hesabı bağla"
 
-#: ui/dialogs/settings-dialog.slint:3336
+#: ui/dialogs/settings-dialog.slint:3342
 msgid "Edit {}"
 msgstr "Düzenle: {}"
 
-#: ui/dialogs/settings-dialog.slint:3337
+#: ui/dialogs/settings-dialog.slint:3343
 msgid "Uses JMAP for mail sync and sending, with automatic discovery."
 msgstr "Otomatik keşifle eşitleme ve gönderme için JMAP kullanır."
 
-#: ui/dialogs/settings-dialog.slint:3337
+#: ui/dialogs/settings-dialog.slint:3343
 msgid ""
 "Reads mail stored on this computer. An SMTP server is only needed to send."
 msgstr ""
 "Bu bilgisayarda saklanan postayı okur. SMTP sunucusu yalnızca göndermek için "
 "gerekir."
 
-#: ui/dialogs/settings-dialog.slint:3337
+#: ui/dialogs/settings-dialog.slint:3343
 msgid "Uses Exchange ActiveSync for mail, with no IMAP or SMTP servers."
 msgstr ""
 "E-posta için IMAP veya SMTP sunucusu olmadan Exchange ActiveSync kullanır."
 
-#: ui/dialogs/settings-dialog.slint:3337
+#: ui/dialogs/settings-dialog.slint:3343
 msgid "Uses separate IMAP and SMTP servers for mail sync and sending."
 msgstr "Eşitleme ve gönderme için ayrı IMAP ve SMTP sunucuları kullanır."
 
-#: ui/dialogs/settings-dialog.slint:3398
+#: ui/dialogs/settings-dialog.slint:3404
 msgid "Save account"
 msgstr "Hesabı kaydet"
 
-#: ui/dialogs/settings-dialog.slint:3398 ui/views/onboarding-view.slint:317
+#: ui/dialogs/settings-dialog.slint:3404 ui/views/onboarding-view.slint:317
 msgid "Connect account"
 msgstr "Hesabı bağla"
 
-#: ui/dialogs/settings-dialog.slint:3419 ui/dialogs/settings-dialog.slint:3472
+#: ui/dialogs/settings-dialog.slint:3425 ui/dialogs/settings-dialog.slint:3478
 msgid "Create profile"
 msgstr "Profil oluştur"
 
-#: ui/dialogs/settings-dialog.slint:3473
+#: ui/dialogs/settings-dialog.slint:3479
 msgid "A local group for account colors and mail-list identification."
 msgstr "Hesap renkleri ve posta listesinde tanımlama için yerel bir grup."
 
-#: ui/dialogs/settings-dialog.slint:3479
+#: ui/dialogs/settings-dialog.slint:3485
 msgid "Profile name"
 msgstr "Profil adı"
 
-#: ui/dialogs/settings-dialog.slint:3481
+#: ui/dialogs/settings-dialog.slint:3487
 msgid "Personal or Work"
 msgstr "Kişisel veya İş"
 
-#: ui/dialogs/settings-dialog.slint:3485 ui/views/mail-reading-pane.slint:2310
+#: ui/dialogs/settings-dialog.slint:3491 ui/views/mail-reading-pane.slint:2310
 msgid "Color"
 msgstr "Renk"
 
-#: ui/dialogs/settings-dialog.slint:3494
+#: ui/dialogs/settings-dialog.slint:3500
 msgid "Profile color {}"
 msgstr "Profil rengi {}"
 
-#: ui/dialogs/settings-dialog.slint:3503 ui/dialogs/settings-dialog.slint:3610
+#: ui/dialogs/settings-dialog.slint:3509 ui/dialogs/settings-dialog.slint:3616
 msgid "Custom color…"
 msgstr "Özel renk…"
 
-#: ui/dialogs/settings-dialog.slint:3523
+#: ui/dialogs/settings-dialog.slint:3529
 msgid "Save profile"
 msgstr "Profili kaydet"
 
-#: ui/dialogs/settings-dialog.slint:3531
+#: ui/dialogs/settings-dialog.slint:3537
 msgid "Could not save this profile. Check the name and try again."
 msgstr "Bu profil kaydedilemedi. Adı kontrol edip tekrar deneyin."
 
-#: ui/dialogs/settings-dialog.slint:3549
+#: ui/dialogs/settings-dialog.slint:3555
 msgid "Choose a profile for {}"
 msgstr "{} için bir profil seçin"
 
-#: ui/dialogs/settings-dialog.slint:3569
+#: ui/dialogs/settings-dialog.slint:3575
 msgid "Choose profile"
 msgstr "Profil seç"
 
-#: ui/dialogs/settings-dialog.slint:3586
+#: ui/dialogs/settings-dialog.slint:3592
 msgid "No profile · Account color"
 msgstr "Profil yok · Hesap rengi"
 
-#: ui/dialogs/settings-dialog.slint:3589
+#: ui/dialogs/settings-dialog.slint:3595
 msgid "Generated color"
 msgstr "Oluşturulan renk"
 
-#: ui/dialogs/settings-dialog.slint:3604
+#: ui/dialogs/settings-dialog.slint:3610
 msgid "Account color {}"
 msgstr "Hesap rengi {}"
 
-#: ui/dialogs/settings-dialog.slint:3624
+#: ui/dialogs/settings-dialog.slint:3630
 msgid "Use custom color"
 msgstr "Özel renk kullan"
 
-#: ui/dialogs/settings-dialog.slint:3638
+#: ui/dialogs/settings-dialog.slint:3644
 msgid "Restore this database snapshot?"
 msgstr "Bu veritabanı anlık görüntüsü geri yüklensin mi?"
 
-#: ui/dialogs/settings-dialog.slint:3640
+#: ui/dialogs/settings-dialog.slint:3646
 msgid ""
 "The next start of Rustmail replaces its mail, calendar and files databases "
 "with this snapshot. Your current data is moved to a before-restore folder, "
@@ -8589,7 +8597,7 @@ msgstr ""
 "anlık görüntüyle değiştirir. Mevcut verileriniz silinmez, bir «before-"
 "restore» klasörüne taşınır."
 
-#: ui/dialogs/settings-dialog.slint:3641
+#: ui/dialogs/settings-dialog.slint:3647
 msgid ""
 "Message files, passwords and sign-ins are not part of a snapshot. Quit and "
 "start Rustmail again to finish."
@@ -8597,19 +8605,19 @@ msgstr ""
 "İleti dosyaları, parolalar ve oturumlar anlık görüntünün parçası değildir. "
 "Bitirmek için Rustmail'den çıkıp yeniden başlatın."
 
-#: ui/dialogs/settings-dialog.slint:3642
+#: ui/dialogs/settings-dialog.slint:3648
 msgid "Restore at next start"
 msgstr "Geri yükle"
 
-#: ui/dialogs/settings-dialog.slint:3643
+#: ui/dialogs/settings-dialog.slint:3649
 msgid "Keep current data"
 msgstr "Mevcut verileri koru"
 
-#: ui/dialogs/settings-dialog.slint:3657
+#: ui/dialogs/settings-dialog.slint:3663
 msgid "Delete all local data?"
 msgstr "Tüm yerel veriler silinsin mi?"
 
-#: ui/dialogs/settings-dialog.slint:3658
+#: ui/dialogs/settings-dialog.slint:3664
 msgid ""
 "This removes every account, downloaded message, calendar, contact, "
 "preference, and credential stored by Rustmail on this device."
@@ -8617,41 +8625,41 @@ msgstr ""
 "Bu işlem Rustmail'in bu cihazda depoladığı tüm hesapları, indirilen "
 "iletileri, takvimleri, kişileri, tercihleri ve kimlik bilgilerini kaldırır."
 
-#: ui/dialogs/settings-dialog.slint:3659
+#: ui/dialogs/settings-dialog.slint:3665
 msgid ""
 "Mail and events on Gmail, Outlook, and IMAP servers will not be deleted."
 msgstr ""
 "Gmail, Outlook ve IMAP sunucularındaki e-postalar ve etkinlikler silinmez."
 
-#: ui/dialogs/settings-dialog.slint:3661
+#: ui/dialogs/settings-dialog.slint:3667
 msgid "Keep my data"
 msgstr "Verilerimi koru"
 
-#: ui/dialogs/settings-dialog.slint:3675
+#: ui/dialogs/settings-dialog.slint:3681
 msgid "Remove account?"
 msgstr "Hesap kaldırılsın mı?"
 
-#: ui/dialogs/settings-dialog.slint:3677
+#: ui/dialogs/settings-dialog.slint:3683
 msgid "Remove this account and its downloaded mail from this device."
 msgstr "Bu hesabı ve indirilmiş e-postalarını bu cihazdan kaldırır."
 
-#: ui/dialogs/settings-dialog.slint:3678
+#: ui/dialogs/settings-dialog.slint:3684
 msgid "Messages on the mail server will not be deleted."
 msgstr "E-posta sunucusundaki iletiler silinmez."
 
-#: ui/dialogs/settings-dialog.slint:3679
+#: ui/dialogs/settings-dialog.slint:3685
 msgid "Remove account"
 msgstr "Hesabı kaldır"
 
-#: ui/dialogs/settings-dialog.slint:3680
+#: ui/dialogs/settings-dialog.slint:3686
 msgid "Keep account"
 msgstr "Hesabı koru"
 
-#: ui/dialogs/settings-dialog.slint:3694
+#: ui/dialogs/settings-dialog.slint:3700
 msgid "Delete profile?"
 msgstr "Profil silinsin mi?"
 
-#: ui/dialogs/settings-dialog.slint:3696
+#: ui/dialogs/settings-dialog.slint:3702
 msgid ""
 "Accounts assigned to this profile will return to their individual or "
 "generated account colors."
@@ -8659,11 +8667,11 @@ msgstr ""
 "Bu profile atanmış hesaplar kendi hesap renklerine veya oluşturulan renklere "
 "dönecek."
 
-#: ui/dialogs/settings-dialog.slint:3697
+#: ui/dialogs/settings-dialog.slint:3703
 msgid "Accounts and provider data are not changed."
 msgstr "Hesaplar ve sağlayıcı verileri değiştirilmez."
 
-#: ui/dialogs/settings-dialog.slint:3699
+#: ui/dialogs/settings-dialog.slint:3705
 msgid "Keep profile"
 msgstr "Profili koru"
 
@@ -9492,7 +9500,7 @@ msgstr "Okunmamış"
 msgid "Starred"
 msgstr "Yıldızlı"
 
-#: ui/views/mail-list-pane.slint:523 ui/views/mail-list-pane.slint:950
+#: ui/views/mail-list-pane.slint:523 ui/views/mail-list-pane.slint:965
 msgid "Has attachments"
 msgstr "Ek içeriyor"
 
@@ -9590,7 +9598,7 @@ msgstr "Gönderilemeyen değişiklikler"
 msgid "Select all messages on this page"
 msgstr "Bu sayfadaki tüm iletileri seç"
 
-#: ui/views/mail-list-pane.slint:819 ui/views/mail-list-pane.slint:1382
+#: ui/views/mail-list-pane.slint:819 ui/views/mail-list-pane.slint:1397
 #: ui/views/mail-reading-pane.slint:597
 msgid "Move to spam"
 msgstr "İstenmeyene taşı"
@@ -9603,12 +9611,12 @@ msgstr "Seçilenleri kalıcı olarak sil"
 msgid "More message actions"
 msgstr "Diğer ileti işlemleri"
 
-#: ui/views/mail-list-pane.slint:849 ui/views/mail-list-pane.slint:1376
+#: ui/views/mail-list-pane.slint:849 ui/views/mail-list-pane.slint:1391
 #: ui/views/mail-reading-pane.slint:579
 msgid "Star message"
 msgstr "İletiye yıldız ekle"
 
-#: ui/views/mail-list-pane.slint:850 ui/views/mail-list-pane.slint:1376
+#: ui/views/mail-list-pane.slint:850 ui/views/mail-list-pane.slint:1391
 #: ui/views/mail-reading-pane.slint:579
 msgid "Remove star"
 msgstr "Yıldızı kaldır"
@@ -9617,66 +9625,66 @@ msgstr "Yıldızı kaldır"
 msgid "Create tasks"
 msgstr "Görev oluştur"
 
-#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1380
+#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1395
 #: ui/views/mail-reading-pane.slint:595
 msgid "Copy to local folder…"
 msgstr "Yerel klasöre kopyala…"
 
-#: ui/views/mail-list-pane.slint:853 ui/views/mail-list-pane.slint:1381
+#: ui/views/mail-list-pane.slint:853 ui/views/mail-list-pane.slint:1396
 #: ui/views/mail-reading-pane.slint:596
 msgid "Move to local folder…"
 msgstr "Yerel klasöre taşı…"
 
-#: ui/views/mail-list-pane.slint:945
+#: ui/views/mail-list-pane.slint:960
 msgid "{}, {}"
 msgstr "{}, {}"
 
-#: ui/views/mail-list-pane.slint:947
+#: ui/views/mail-list-pane.slint:962
 msgid "Profile: {}"
 msgstr "Profil: {}"
 
-#: ui/views/mail-list-pane.slint:948
+#: ui/views/mail-list-pane.slint:963
 msgid "{} messages"
 msgstr "{} ileti"
 
-#: ui/views/mail-list-pane.slint:951
+#: ui/views/mail-list-pane.slint:966
 msgid "Replied"
 msgstr "Yanıtlandı"
 
-#: ui/views/mail-list-pane.slint:952
+#: ui/views/mail-list-pane.slint:967
 msgid "High importance"
 msgstr "Yüksek önem"
 
-#: ui/views/mail-list-pane.slint:1092
+#: ui/views/mail-list-pane.slint:1107
 msgid "{} messages in this conversation"
 msgstr "Bu konuşmada {} ileti"
 
-#: ui/views/mail-list-pane.slint:1177
+#: ui/views/mail-list-pane.slint:1192
 msgid "Account: {}"
 msgstr "Hesap: {}"
 
-#: ui/views/mail-list-pane.slint:1366
+#: ui/views/mail-list-pane.slint:1381
 msgid "Deselect {}"
 msgstr "Seçimini kaldır: {}"
 
-#: ui/views/mail-list-pane.slint:1374
+#: ui/views/mail-list-pane.slint:1389
 msgid "Open in new tab"
 msgstr "Yeni sekmede aç"
 
-#: ui/views/mail-list-pane.slint:1383 ui/views/mail-reading-pane.slint:545
+#: ui/views/mail-list-pane.slint:1398 ui/views/mail-reading-pane.slint:545
 #: ui/views/mail-reading-pane.slint:598
 msgid "Delete permanently…"
 msgstr "Kalıcı olarak sil…"
 
-#: ui/views/mail-list-pane.slint:1440 ui/views/onboarding-view.slint:144
+#: ui/views/mail-list-pane.slint:1455 ui/views/onboarding-view.slint:144
 msgid "Opening your mailbox…"
 msgstr "Posta kutunuz açılıyor…"
 
-#: ui/views/mail-list-pane.slint:1440
+#: ui/views/mail-list-pane.slint:1455
 msgid "Nothing here"
 msgstr "Burada hiçbir şey yok"
 
-#: ui/views/mail-list-pane.slint:1441
+#: ui/views/mail-list-pane.slint:1456
 msgid "Try another folder or search term."
 msgstr "Başka bir klasör veya arama terimi deneyin."
 

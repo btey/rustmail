@@ -22,6 +22,8 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_webp(bytes)?
     } else if bytes.starts_with(b"RIFF") && matches!(bytes.get(8..12), Some(b"WAVE" | b"AVI ")) {
         strip_riff(bytes)?
+    } else if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        strip_matroska(bytes)?
     } else if bytes.starts_with(b"OggS") {
         strip_ogg(bytes)?
     } else if bytes.starts_with(b"fLaC") {
@@ -790,6 +792,119 @@ fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
+/// An EBML element id at `at`: the id (with its length marker) and its length.
+fn ebml_id(bytes: &[u8], at: usize) -> Option<(u32, usize)> {
+    let first = *bytes.get(at)?;
+    let len = first.leading_zeros() as usize + 1;
+    if len > 4 {
+        return None;
+    }
+    let mut id = 0u32;
+    for &b in bytes.get(at..at + len)? {
+        id = (id << 8) | u32::from(b);
+    }
+    Some((id, len))
+}
+
+/// An EBML size at `at`: the value (`None` when unknown) and its length.
+fn ebml_size(bytes: &[u8], at: usize) -> Option<(Option<usize>, usize)> {
+    let first = *bytes.get(at)?;
+    let len = first.leading_zeros() as usize + 1;
+    if len > 8 {
+        return None;
+    }
+    let mut value = u64::from(first) & (0xFF >> len);
+    let mut all_ones = value == (0xFF >> len);
+    for &b in bytes.get(at + 1..at + len)? {
+        value = (value << 8) | u64::from(b);
+        all_ones &= b == 0xFF;
+    }
+    Some((
+        if all_ones {
+            None
+        } else {
+            Some(usize::try_from(value).ok()?)
+        },
+        len,
+    ))
+}
+
+/// Matroska and WebM: the `Tags` element (titles, artists, comments) becomes a
+/// `Void` element of the same total size, and the segment title is zeroed.
+/// The writing program and the dates stay (they describe the file, not the
+/// person), and the seek index may still point at the old place of the tags,
+/// which players read as an empty element.
+fn strip_matroska(bytes: &[u8]) -> Option<Vec<u8>> {
+    const SEGMENT: u32 = 0x1853_8067;
+    const INFO: u32 = 0x1549_A966;
+    const TAGS: u32 = 0x1254_C367;
+    const TITLE: u32 = 0x7BA9;
+    let mut out = bytes.to_vec();
+    let mut at = 0;
+    // Top level: the EBML header, then the segment.
+    while at < bytes.len() {
+        let (id, id_len) = ebml_id(bytes, at)?;
+        let (size, size_len) = ebml_size(bytes, at + id_len)?;
+        let body = at + id_len + size_len;
+        let end = match size {
+            Some(n) => body.checked_add(n)?,
+            None => bytes.len(),
+        };
+        if end > bytes.len() {
+            return None;
+        }
+        if id == SEGMENT {
+            let mut child = body;
+            while child < end {
+                let (id, id_len) = ebml_id(bytes, child)?;
+                let (size, size_len) = ebml_size(bytes, child + id_len)?;
+                let data = child + id_len + size_len;
+                let Some(size) = size else {
+                    break;
+                };
+                let next = data.checked_add(size)?;
+                if next > end {
+                    return None;
+                }
+                if id == TAGS {
+                    let total = next - child;
+                    let width = (size_len + 3).min(8);
+                    let inner = total.checked_sub(1 + width)?;
+                    if inner >= 1 << (7 * width).min(56) {
+                        return None;
+                    }
+                    out[child] = 0xEC;
+                    let marker = 0x80u8 >> (width - 1);
+                    for i in 0..width {
+                        let shift = 8 * (width - 1 - i);
+                        let part = (inner >> shift) as u8;
+                        out[child + 1 + i] = if i == 0 { marker | part } else { part };
+                    }
+                    out[child + 1 + width..next].fill(0);
+                } else if id == INFO {
+                    let mut at = data;
+                    while at < next {
+                        let (id, id_len) = ebml_id(bytes, at)?;
+                        let (size, size_len) = ebml_size(bytes, at + id_len)?;
+                        let start = at + id_len + size_len;
+                        let stop = start.checked_add(size?)?;
+                        if stop > next {
+                            return None;
+                        }
+                        if id == TITLE {
+                            out[start..stop].fill(0);
+                        }
+                        at = stop;
+                    }
+                }
+                child = next;
+            }
+        }
+        at = end;
+    }
+    (out != bytes).then_some(out)
+}
+
 /// WebP: the EXIF and XMP chunks go, and the two flags of the VP8X header
 /// that announce them are cleared. The RIFF size is written again.
 fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -1361,6 +1476,43 @@ mod tests {
         assert!(strip(&after).is_none());
     }
 
+    fn mkv() -> Vec<u8> {
+        fn element(id: &[u8], body: &[u8]) -> Vec<u8> {
+            let mut out = id.to_vec();
+            out.push(0x80 | body.len() as u8);
+            out.extend_from_slice(body);
+            out
+        }
+        let title = element(&[0x7B, 0xA9], b"Secret");
+        let info = element(&[0x15, 0x49, 0xA9, 0x66], &title);
+        let tags = element(&[0x12, 0x54, 0xC3, 0x67], b"Sender wrote this");
+        let cluster = element(&[0x1F, 0x43, 0xB6, 0x75], b"frames");
+        let mut segment = info;
+        segment.extend(tags);
+        segment.extend(cluster);
+        let mut out = element(&[0x1A, 0x45, 0xDF, 0xA3], b"webm");
+        out.extend(element(&[0x18, 0x53, 0x80, 0x67], &segment));
+        out
+    }
+
+    #[test]
+    fn a_matroska_file_loses_its_tags_and_title_and_keeps_its_size_and_frames() {
+        let file = mkv();
+        let after = strip(&file).unwrap();
+        assert_eq!(after.len(), file.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Sender") && !text.contains("Secret"));
+        assert!(text.contains("frames") && text.contains("webm"));
+        let tags_at = file
+            .windows(4)
+            .position(|w| w == [0x12, 0x54, 0xC3, 0x67])
+            .unwrap();
+        assert_eq!(after[tags_at], 0xEC, "a Void element now");
+        // The element after it is still where it was.
+        assert_eq!(&after[after.len() - 11..], &file[file.len() - 11..]);
+        assert!(strip(&after).is_none());
+    }
+
     /// No input, cut short or damaged, may make a parser panic or index out of
     /// range: a bad file is sent as it was.
     #[test]
@@ -1405,6 +1557,7 @@ mod tests {
             flac(),
             rtf(),
             ogg(),
+            mkv(),
         ];
         for sample in &samples {
             let _ = strip(sample);
