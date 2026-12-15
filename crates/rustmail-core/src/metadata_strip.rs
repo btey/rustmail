@@ -391,6 +391,36 @@ fn strip_zip(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
+/// An EPUB package file: the text of the creator, contributor, publisher,
+/// date and rights elements is replaced by spaces (the title stays).
+fn blank_opf(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    for name in ["creator", "contributor", "publisher", "date", "rights"] {
+        let open = format!("<dc:{name}");
+        let close = format!("</dc:{name}>");
+        let mut from = 0;
+        while let Some(start) = find(bytes, open.as_bytes(), from) {
+            let Some(tag_end) = find(bytes, b">", start) else {
+                break;
+            };
+            from = tag_end;
+            if bytes[tag_end - 1] == b'/' {
+                continue;
+            }
+            let Some(stop) = find(bytes, close.as_bytes(), tag_end) else {
+                break;
+            };
+            for byte in &mut out[tag_end + 1..stop] {
+                if !matches!(*byte, b'\n' | b'\r') {
+                    *byte = b' ';
+                }
+            }
+            from = stop;
+        }
+    }
+    (out != bytes).then_some(out)
+}
+
 /// The largest picture inside a document that is looked at (bigger ones are
 /// copied as they are).
 const MAX_PICTURE: u64 = 32 * 1024 * 1024;
@@ -413,7 +443,8 @@ fn picture_entry(
     let method = le16(bytes, lho + 8)?;
     let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
     let name = std::str::from_utf8(bytes.get(lho + 30..lho + 30 + n)?).ok()?;
-    if !(name.contains("media/") || name.starts_with("Pictures/")) {
+    let opf = name.ends_with(".opf");
+    if !(opf || name.contains("media/") || name.starts_with("Pictures/")) {
         return None;
     }
     let data_at = lho + 30 + n + e;
@@ -436,10 +467,14 @@ fn picture_entry(
         }
         _ => return None,
     };
-    if plain.starts_with(b"PK") {
-        return None;
-    }
-    let new = strip(&plain)?;
+    let new = if opf {
+        blank_opf(&plain)?
+    } else {
+        if plain.starts_with(b"PK") {
+            return None;
+        }
+        strip(&plain)?
+    };
     let packed = if method == 8 {
         let mut encoder =
             flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
@@ -506,7 +541,7 @@ fn strip_office(bytes: &[u8]) -> Option<Vec<u8>> {
     if !is_office
         || !entries
             .iter()
-            .any(|entry| office_replacement(&entry.2).is_some())
+            .any(|entry| office_replacement(&entry.2).is_some() || entry.2.ends_with(".opf"))
     {
         return None;
     }
@@ -763,10 +798,148 @@ fn strip_mp4(bytes: &[u8]) -> Option<Vec<u8>> {
             | b"avif"
             | b"avis"
     ) {
-        return None;
+        return strip_heif(bytes);
     }
     let mut out = bytes.to_vec();
     mp4_walk(&mut out, 0, bytes.len(), 0)?;
+    (out != bytes).then_some(out)
+}
+
+fn be16(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize)
+}
+
+fn be32(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
+}
+
+/// A big-endian number of `width` bytes (0 to 8).
+fn be_n(bytes: &[u8], at: usize, width: usize) -> Option<usize> {
+    if width > 8 {
+        return None;
+    }
+    let mut value = 0u64;
+    for &b in bytes.get(at..at.checked_add(width)?)? {
+        value = (value << 8) | u64::from(b);
+    }
+    usize::try_from(value).ok()
+}
+
+/// The child boxes of `bytes[from..to]` as (start, end, kind).
+fn mp4_children(bytes: &[u8], from: usize, to: usize) -> Option<Vec<(usize, usize, [u8; 4])>> {
+    let mut found = Vec::new();
+    let mut at = from;
+    while at + 8 <= to {
+        let size = be32(bytes, at)?;
+        let kind: [u8; 4] = bytes.get(at + 4..at + 8)?.try_into().ok()?;
+        let end = if size == 0 { to } else { at.checked_add(size)? };
+        if size == 1 || size != 0 && size < 8 || end > to {
+            return None;
+        }
+        found.push((at, end, kind));
+        at = end;
+    }
+    Some(found)
+}
+
+/// HEIC and AVIF: the items of type `Exif` and the XMP `mime` items (listed in
+/// the `iinf` box, located by the `iloc` box) have their bytes zeroed, and
+/// their type is renamed so that readers skip them. The picture items are not
+/// touched.
+fn strip_heif(bytes: &[u8]) -> Option<Vec<u8>> {
+    let top = mp4_children(bytes, 0, bytes.len())?;
+    let &(meta_at, meta_end, _) = top.iter().find(|child| &child.2 == b"meta")?;
+    let inside = mp4_children(bytes, meta_at + 12, meta_end)?;
+    let mut out = bytes.to_vec();
+    // Which items hold metadata, and where their type is written.
+    let mut targets: Vec<usize> = Vec::new();
+    if let Some(&(iinf_at, iinf_end, _)) = inside.iter().find(|child| &child.2 == b"iinf") {
+        let version = *bytes.get(iinf_at + 8)?;
+        let first = iinf_at + 12 + if version == 0 { 2 } else { 4 };
+        for (at, end, kind) in mp4_children(bytes, first, iinf_end)? {
+            if &kind != b"infe" || *bytes.get(at + 8)? < 2 {
+                continue;
+            }
+            let v = *bytes.get(at + 8)?;
+            let (id, rest) = if v == 2 {
+                (be16(bytes, at + 12)?, at + 14)
+            } else {
+                (be32(bytes, at + 12)?, at + 16)
+            };
+            let type_at = rest + 2;
+            let item_type = bytes.get(type_at..type_at + 4)?;
+            let xmp = item_type == b"mime" && {
+                let name_at = type_at + 4;
+                let name_len = bytes.get(name_at..end)?.iter().position(|&b| b == 0)?;
+                bytes
+                    .get(name_at + name_len + 1..end)?
+                    .starts_with(b"application/rdf+xml")
+            };
+            if item_type == b"Exif" || xmp {
+                targets.push(id);
+                out[type_at..type_at + 4].copy_from_slice(b"zzzz");
+            }
+        }
+    }
+    if targets.is_empty() {
+        return None;
+    }
+    let &(iloc_at, _, _) = inside.iter().find(|child| &child.2 == b"iloc")?;
+    let version = *bytes.get(iloc_at + 8)?;
+    if version > 2 {
+        return None;
+    }
+    let sizes = *bytes.get(iloc_at + 12)?;
+    let (offset_size, length_size) = (usize::from(sizes >> 4), usize::from(sizes & 15));
+    let sizes = *bytes.get(iloc_at + 13)?;
+    let base_size = usize::from(sizes >> 4);
+    let index_size = if version == 0 {
+        0
+    } else {
+        usize::from(sizes & 15)
+    };
+    let mut at = iloc_at + 14;
+    let count = if version < 2 {
+        let n = be16(bytes, at)?;
+        at += 2;
+        n
+    } else {
+        let n = be32(bytes, at)?;
+        at += 4;
+        n
+    };
+    for _ in 0..count.min(65535) {
+        let id = if version < 2 {
+            let n = be16(bytes, at)?;
+            at += 2;
+            n
+        } else {
+            let n = be32(bytes, at)?;
+            at += 4;
+            n
+        };
+        let mut method = 0;
+        if version >= 1 {
+            method = be16(bytes, at)? & 15;
+            at += 2;
+        }
+        at += 2;
+        let base = be_n(bytes, at, base_size)?;
+        at += base_size;
+        let extents = be16(bytes, at)?;
+        at += 2;
+        for _ in 0..extents {
+            at += index_size;
+            let offset = be_n(bytes, at, offset_size)?;
+            at += offset_size;
+            let length = be_n(bytes, at, length_size)?;
+            at += length_size;
+            if targets.contains(&id) && method == 0 {
+                let start = base.checked_add(offset)?;
+                out.get_mut(start..start.checked_add(length)?)?.fill(0);
+            }
+        }
+    }
     (out != bytes).then_some(out)
 }
 
@@ -1042,12 +1215,12 @@ fn ogg_crc(page: &[u8]) -> u32 {
 }
 
 /// Ogg Vorbis and Opus: the comment packet (title, artist, comments, pictures)
-/// is emptied when it ends on the page it starts on, and the page checksum is
-/// written again. The vendor string goes too. A comment packet that runs over
-/// several pages (a big picture) is left alone.
+/// is emptied (also when it runs over several pages, like a big picture), and
+/// every page checksum is written again. The vendor string goes too.
 fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = bytes.to_vec();
     let mut at = 0;
+    let mut pending: Option<bool> = None;
     while at + 27 <= bytes.len() {
         if bytes.get(at..at + 4)? != b"OggS" {
             return None;
@@ -1071,7 +1244,19 @@ fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
         }
         let starts_here = bytes[at + 5] & 1 == 0;
         let packet = &bytes[body..body + first];
-        if starts_here && done {
+        if let Some(vorbis) = pending {
+            // The rest of a comment packet that began on an earlier page.
+            if starts_here {
+                return None;
+            }
+            out[body..body + first].fill(0);
+            if done {
+                pending = None;
+                let _ = vorbis;
+            }
+            let crc = ogg_crc(&out[at..end]).to_le_bytes();
+            out[at + 22..at + 26].copy_from_slice(&crc);
+        } else if starts_here {
             let (head, vorbis) = if packet.starts_with(b"\x03vorbis") {
                 (7, true)
             } else if packet.starts_with(b"OpusTags") {
@@ -1082,19 +1267,28 @@ fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
             if head > 0 {
                 let vendor = le32(packet, head)?;
                 let count_at = head.checked_add(4)?.checked_add(vendor)?;
-                let tail = if vorbis { 1 } else { 0 };
-                if count_at.checked_add(4)?.checked_add(tail)? > packet.len() {
+                if done && count_at.checked_add(4)?.checked_add(1)? > packet.len() {
+                    return None;
+                }
+                if packet.len() < head + 9 {
                     return None;
                 }
                 out[body + head..body + first].fill(0);
                 if vorbis {
-                    out[body + first - 1] = 1;
+                    // No vendor, no comments, then the framing bit.
+                    out[body + head + 8] = 1;
+                }
+                if !done {
+                    pending = Some(vorbis);
                 }
                 let crc = ogg_crc(&out[at..end]).to_le_bytes();
                 out[at + 22..at + 26].copy_from_slice(&crc);
             }
         }
         at = end;
+    }
+    if pending.is_some() {
+        return None;
     }
     (out != bytes).then_some(out)
 }
@@ -1146,6 +1340,7 @@ fn strip_matroska(bytes: &[u8]) -> Option<Vec<u8>> {
     const INFO: u32 = 0x1549_A966;
     const TAGS: u32 = 0x1254_C367;
     const TITLE: u32 = 0x7BA9;
+    const DATE: u32 = 0x4461;
     let mut out = bytes.to_vec();
     let mut at = 0;
     // Top level: the EBML header, then the segment.
@@ -1198,7 +1393,7 @@ fn strip_matroska(bytes: &[u8]) -> Option<Vec<u8>> {
                         if stop > next {
                             return None;
                         }
-                        if id == TITLE {
+                        if id == TITLE || id == DATE {
                             out[start..stop].fill(0);
                         }
                         at = stop;
@@ -1775,11 +1970,7 @@ mod tests {
             ogg_crc(&page[..size]),
             "the checksum was written again"
         );
-        assert_eq!(
-            page[27 + usize::from(page[26]) + comment.len() - 1],
-            1,
-            "framing bit"
-        );
+        assert_eq!(page[27 + usize::from(page[26]) + 7 + 8], 1, "framing bit");
         assert!(strip(&after).is_none());
     }
 
@@ -1791,7 +1982,9 @@ mod tests {
             out
         }
         let title = element(&[0x7B, 0xA9], b"Secret");
-        let info = element(&[0x15, 0x49, 0xA9, 0x66], &title);
+        let mut inside = title;
+        inside.extend(element(&[0x44, 0x61], &[1, 2, 3, 4, 5, 6, 7, 8]));
+        let info = element(&[0x15, 0x49, 0xA9, 0x66], &inside);
         let tags = element(&[0x12, 0x54, 0xC3, 0x67], b"Sender wrote this");
         let cluster = element(&[0x1F, 0x43, 0xB6, 0x75], b"frames");
         let mut segment = info;
@@ -1809,6 +2002,10 @@ mod tests {
         assert_eq!(after.len(), file.len());
         let text = String::from_utf8_lossy(&after);
         assert!(!text.contains("Sender") && !text.contains("Secret"));
+        assert!(
+            !after.windows(8).any(|w| w == [1, 2, 3, 4, 5, 6, 7, 8]),
+            "the date"
+        );
         assert!(text.contains("frames") && text.contains("webm"));
         let tags_at = file
             .windows(4)
@@ -2064,6 +2261,133 @@ mod tests {
         assert_eq!(got, strip(&picture).unwrap());
     }
 
+    #[test]
+    fn an_ogg_comment_packet_over_two_pages_is_emptied_on_both() {
+        fn page(sequence: u32, kind: u8, table: &[u8], body: &[u8]) -> Vec<u8> {
+            let mut out = b"OggS\0".to_vec();
+            out.push(kind);
+            out.extend_from_slice(&[0; 8]);
+            out.extend_from_slice(&7u32.to_le_bytes());
+            out.extend_from_slice(&sequence.to_le_bytes());
+            out.extend_from_slice(&[0; 4]);
+            out.push(table.len() as u8);
+            out.extend_from_slice(table);
+            out.extend_from_slice(body);
+            let crc = ogg_crc(&out).to_le_bytes();
+            out[22..26].copy_from_slice(&crc);
+            out
+        }
+        let mut packet = b"\x03vorbis".to_vec();
+        packet.extend_from_slice(&6u32.to_le_bytes());
+        packet.extend_from_slice(b"Vendor");
+        packet.extend_from_slice(&1u32.to_le_bytes());
+        packet.extend_from_slice(&280u32.to_le_bytes());
+        packet.extend_from_slice(b"ARTIST=");
+        packet.extend(std::iter::repeat_n(b'x', 273));
+        packet.push(1);
+        assert_eq!(packet.len(), 306);
+        let mut file = page(0, 2, &[10], b"\x01vorbis-id");
+        let first = page(1, 0, &[255], &packet[..255]);
+        let second = page(2, 1, &[51], &packet[255..]);
+        let first_at = file.len();
+        file.extend(first);
+        file.extend(second);
+        let after = strip(&file).unwrap();
+        assert_eq!(after.len(), file.len());
+        assert!(!String::from_utf8_lossy(&after).contains("xxxx"));
+        assert_eq!(after[first_at + 27 + 1 + 15], 1, "framing bit");
+        for (at, len) in [
+            (first_at, 27 + 1 + 255),
+            (first_at + 27 + 1 + 255, 27 + 1 + 51),
+        ] {
+            let stored = u32::from_le_bytes(after[at + 22..at + 26].try_into().unwrap());
+            assert_eq!(stored, ogg_crc(&after[at..at + len]));
+        }
+        assert!(strip(&after).is_none());
+        // A file that ends inside the packet is left alone.
+        assert!(strip(&file[..first_at + 27 + 1 + 255]).is_none());
+    }
+
+    fn heic() -> Vec<u8> {
+        fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+            let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(body);
+            out
+        }
+        fn infe(id: u16, kind: &[u8; 4], extra: &[u8]) -> Vec<u8> {
+            let mut body = vec![2, 0, 0, 0];
+            body.extend_from_slice(&id.to_be_bytes());
+            body.extend_from_slice(&[0, 0]);
+            body.extend_from_slice(kind);
+            body.extend_from_slice(extra);
+            boxed(b"infe", &body)
+        }
+        let build = |base: u32| {
+            let mut iinf = vec![0, 0, 0, 0, 0, 3];
+            iinf.extend(infe(1, b"hvc1", b"\0"));
+            iinf.extend(infe(2, b"Exif", b"\0"));
+            iinf.extend(infe(3, b"mime", b"\0application/rdf+xml\0"));
+            let mut iloc = vec![0, 0, 0, 0, 0x44, 0, 0, 3];
+            for (id, offset, length) in [(1u16, 0u32, 6u32), (2, 6, 10), (3, 16, 9)] {
+                iloc.extend_from_slice(&id.to_be_bytes());
+                iloc.extend_from_slice(&[0, 0, 0, 1]);
+                iloc.extend_from_slice(&(base + offset).to_be_bytes());
+                iloc.extend_from_slice(&length.to_be_bytes());
+            }
+            let mut meta = vec![0, 0, 0, 0];
+            meta.extend(boxed(b"iinf", &iinf));
+            meta.extend(boxed(b"iloc", &iloc));
+            boxed(b"meta", &meta)
+        };
+        let ftyp = boxed(b"ftyp", b"heic\0\0\0\0mif1");
+        let base = (ftyp.len() + build(0).len() + 8) as u32;
+        let mut file = ftyp;
+        file.extend(build(base));
+        file.extend(boxed(b"mdat", b"PIXELSEXIF-SECRETxmp-here"));
+        file
+    }
+
+    #[test]
+    fn a_heic_loses_its_exif_and_xmp_items_and_keeps_the_picture_item() {
+        let file = heic();
+        let after = strip(&file).unwrap();
+        assert_eq!(after.len(), file.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(text.contains("PIXELS") && !text.contains("SECRET") && !text.contains("xmp-here"));
+        assert!(text.contains("hvc1") && !text.contains("Exif"));
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn an_epub_loses_creator_publisher_and_dates_but_keeps_its_title() {
+        use std::io::{Read, Write};
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opf = b"<package><metadata><dc:title>Book</dc:title><dc:creator opf:role=\"aut\">Jane Doe</dc:creator><dc:date>2020-01-01</dc:date><dc:publisher/></metadata></package>";
+        for (name, data) in [
+            ("mimetype", &b"application/epub+zip"[..]),
+            ("OEBPS/content.opf", &opf[..]),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let book = zip.finish().unwrap().into_inner();
+        let after = strip(&book).unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(after.clone())).unwrap();
+        let mut text = String::new();
+        archive
+            .by_name("OEBPS/content.opf")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert_eq!(text.len(), opf.len());
+        assert!(text.contains("Book") && !text.contains("Jane") && !text.contains("2020"));
+        assert!(text.contains("</dc:creator>"));
+        assert!(strip(&after).is_none());
+    }
+
     /// No input, cut short or damaged, may make a parser panic or index out of
     /// range: a bad file is sent as it was.
     #[test]
@@ -2114,6 +2438,7 @@ mod tests {
             tar(),
             gzip(),
             aiff(),
+            heic(),
         ];
         for sample in &samples {
             let _ = strip(sample);
