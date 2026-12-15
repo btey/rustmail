@@ -4,10 +4,10 @@ Only shortcuts found in the code are listed. None was tried on a real keyboard
 for this page; platform keys differ (Command on macOS where it says Ctrl).
 
 ## Mail list (with the list focused)
-- Up, Down, PageUp, PageDown, Home, End: move the cursor (the message shows in
+- Up, Down, PageUp, PageDown, Home, End (and J for next, K for previous): move the cursor (the message shows in
   the reading pane when the layout has one).
 - Return: open the message. Space: tick or untick it.
-- Delete: move to the trash (does nothing in the Trash view).
+- Delete: move to the trash (in the Trash view it asks before deleting for good).
 - S: star or unstar. U: mark read or unread. E: archive.
 
 ## Tabs

@@ -1484,7 +1484,7 @@ export component SettingsDialog inherits Rectangle {
                                     }
                                     if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
-                                        title: @tr("Clear what I copy from the app");
+                                        title: @tr("Clear sign-in links I copy from the app");
                                         description: @tr("A sign-in link that the app copies is removed from the clipboard after the time below, but only if the clipboard still holds it.");
                                         checked: QubesUi.clear-clipboard;
                                         title-color: root.body-text;

@@ -116,7 +116,10 @@ fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
                 let extra = marker == 0xE2
                     && bytes
                         .get(at + 4..at + 8)
-                        .is_some_and(|id| id == b"MPF\0" || id == b"FPXR");
+                        .is_some_and(|id| id == b"MPF\0" || id == b"FPXR")
+                    // The JFIF extension holds a thumbnail of the picture.
+                    || marker == 0xE0
+                        && bytes.get(at + 4..at + 8).is_some_and(|id| id == b"JFXX");
                 if !jpeg_metadata(marker) && !extra {
                     out.extend_from_slice(&bytes[at..at + 2 + length]);
                 }
@@ -155,10 +158,18 @@ fn jpeg_end(bytes: &[u8], mut at: usize) -> Option<usize> {
 
 /// Chunks that hold text, time or EXIF.
 fn png_metadata(kind: &[u8]) -> bool {
+    // Ancillary chunks (a lower-case first letter) that this program does not
+    // know are tool-specific notes and go; those that change how the picture
+    // looks or moves stay.
+    const KEEP: [&[u8; 4]; 19] = [
+        b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"sBIT", b"cICP", b"mDCV", b"cLLI", b"bKGD", b"hIST",
+        b"tRNS", b"pHYs", b"sPLT", b"acTL", b"fcTL", b"fdAT", b"oFFs", b"pCAL", b"sCAL",
+    ];
     matches!(
         kind,
         b"tEXt" | b"zTXt" | b"iTXt" | b"eXIf" | b"tIME" | b"caBX"
-    )
+    ) || kind.first().is_some_and(|b| b & 0x20 != 0)
+        && !KEEP.iter().any(|keep| keep.as_slice() == kind)
 }
 
 fn strip_png(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -1525,6 +1536,7 @@ mod tests {
             out.extend(segment(0xEB, b"JUMBF c2pa credentials"));
             out.extend(segment(0xEC, b"Ducky camera"));
             out.extend(segment(0xE2, b"MPF\0other pictures"));
+            out.extend(segment(0xE0, b"JFXX\0\x10thumbnail picture"));
         }
         out.extend(segment(0xE2, b"ICC_PROFILE\0\x01\x01profile"));
         out.extend(segment(0xDB, &[0; 65]));
@@ -1544,8 +1556,10 @@ mod tests {
     fn png(with_metadata: bool) -> Vec<u8> {
         let mut out = PNG_SIGNATURE.to_vec();
         out.extend(chunk(b"IHDR", &[0; 13]));
+        out.extend(chunk(b"pHYs", &[0; 9]));
         if with_metadata {
             out.extend(chunk(b"tEXt", b"Author\0Someone"));
+            out.extend(chunk(b"prVW", b"tool preview"));
             out.extend(chunk(b"eXIf", b"MM\0*GPS"));
             out.extend(chunk(b"tIME", &[7, 232, 1, 2, 3, 4, 5]));
         }

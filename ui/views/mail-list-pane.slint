@@ -15,6 +15,7 @@ import { TaskBadge, TaskChips } from "../components/linked-task-banner.slint";
 import { FailedChangesUi } from "../components/failed-changes.slint";
 import { SavedSearchesUi } from "../components/saved-searches.slint";
 import { LocalFolderPickerUi } from "../components/local-folder-picker.slint";
+import { QubesUi } from "../components/qubes-features.slint";
 
 component MailListLabelChip inherits Rectangle {
     in property <string> name;
@@ -197,6 +198,7 @@ export component MailListPane inherits Rectangle {
     // the person closed it; a new status shows it again.
     private property <string> status-text: root.server_search_state != 0 ? root.server-search-text
         : root.offline_active ? root.offline-text
+        : QubesUi.available && QubesUi.enabled && QubesUi.no-network ? @tr("No network in this qube")
         : root.mail_fetching ? @tr("Fetching mail…") : "";
     private property <bool> status-dismissed: false;
     changed status-text => { root.status-dismissed = false; }
@@ -875,6 +877,8 @@ export component MailListPane inherits Rectangle {
                                 let page = max(1, floor(mail-list-scroll.visible-height / root.message-row-height));
                                 if event.text == Key.DownArrow { root.move-cursor("next", 1, true); return accept; }
                                 if event.text == Key.UpArrow { root.move-cursor("previous", 1, true); return accept; }
+                                if event.text == "j" { root.move-cursor("next", 1, true); return accept; }
+                                if event.text == "k" { root.move-cursor("previous", 1, true); return accept; }
                                 if event.text == Key.Home { root.move-cursor("first", 1, true); return accept; }
                                 if event.text == Key.End { root.move-cursor("last", 1, true); return accept; }
                                 if event.text == Key.PageDown { root.move-cursor("next", page, true); return accept; }
@@ -891,14 +895,14 @@ export component MailListPane inherits Rectangle {
                                     return accept;
                                 }
                                 // One-key actions on the row with the cursor: Delete moves it to the
-                                // trash (never deletes for good), s stars, u marks read or unread,
+                                // trash (in the Trash view it asks before deleting for good), s stars, u marks read or unread,
                                 // e archives.
                                 if event.text == Key.Delete || event.text == "s" || event.text == "u" || event.text == "e" {
                                     root.move-cursor("current", 1, false);
                                     let target = MailListNavigation.target(root.list_entries, root.keyboard-email-id, "current", 1);
                                     if target.id >= 0 && target.entry_index >= 0 && target.entry_index < root.list_entries.length {
                                         let row = root.list_entries[target.entry_index].email;
-                                        if event.text == Key.Delete { if !root.trash_view { root.message_action_for_email(target.id, "trash"); } }
+                                        if event.text == Key.Delete { root.message_action_for_email(target.id, root.trash_view ? "delete_permanently" : "trash"); }
                                         else if event.text == "s" { root.message_action_for_email(target.id, row.starred ? "unstar" : "star"); }
                                         else if event.text == "u" { root.message_action_for_email(target.id, row.unread ? "mark_read" : "mark_unread"); }
                                         else { root.message_action_for_email(target.id, "archive"); }

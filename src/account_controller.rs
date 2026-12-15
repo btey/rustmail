@@ -439,6 +439,11 @@ pub(super) fn apply_connected_accounts(
     presentation: &AccountPresentationSettings,
 ) {
     app.set_mail_fetching(accounts.iter().any(|account| account.sync_state == "syncing"));
+    if rustmail_core::qubes::is_qubes() {
+        // The line in the mail list says so while no network qube is attached.
+        app.global::<QubesUi>()
+            .set_no_network(!rustmail_core::qubes::has_network());
+    }
     // The time of the last clean sync lives only in the rows (set by
     // `apply_account_states`); keep it when the rows are built again.
     let last_synced: HashMap<i32, slint::SharedString> = connected_account_rows(app)
