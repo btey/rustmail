@@ -30,5 +30,7 @@ is encrypted, or has nothing to remove is sent as it was.
 Not covered: compressed PDF object streams, encrypted files, text inside
 documents, pictures nested inside other archives, legacy `.doc`/`.xls`,
 other video and audio formats, tar extended records. Zeroed GPS values still
-read as 0 in some tools. Nothing here was checked with a real player or
-office program; see `docs/qubes-test-plan.md` section 6.
+read as 0 in some tools. `scripts/check-metadata-strip.sh` checks audio, video, pictures and archives
+with ffmpeg, Pillow, tar, gzip and unzip (round 104). Office programs, readers
+for EPUB and HEIC, and PDF viewers were not used; see
+`docs/qubes-test-plan.md` section 6.

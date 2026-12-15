@@ -964,8 +964,9 @@ fn looks_like_mp3(bytes: &[u8]) -> bool {
 }
 
 /// MP3: the ID3v2 tag at the start (title, artist, comments, pictures) and the
-/// 128-byte ID3v1 tag at the end are overwritten with zeros; players read the
-/// zeros of an ID3v2 tag as padding, so the audio is found at the same place.
+/// 128-byte ID3v1 tag at the end: the first is overwritten with zeros (players
+/// read them as padding, so the audio is found at the same place) and the
+/// tags at the end are cut off.
 fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = bytes.to_vec();
     if bytes.starts_with(b"ID3") {
@@ -983,11 +984,12 @@ fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
         }
         out[10..end].fill(0);
     }
+    // The tags at the end (an APEv2 tag, then an ID3v1 tag after it) are cut
+    // off: they are not audio, and a decoder reads a block of zeros there as
+    // damaged data.
     let mut end = out.len();
-    if out.len() >= 128 && out[out.len() - 128..].starts_with(b"TAG") {
-        let at = out.len() - 128;
-        out[at..].fill(0);
-        end = at;
+    if end >= 128 && out[end - 128..].starts_with(b"TAG") {
+        end -= 128;
     }
     // An APEv2 tag (often used by older players) ends with a 32-byte footer.
     if end >= 32 && out[end - 32..end - 24] == *b"APETAGEX" {
@@ -999,9 +1001,10 @@ fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
         };
         let start = end.checked_sub(size)?.checked_sub(header)?;
         if !bytes.starts_with(b"ID3") || start > 10 {
-            out[start..end].fill(0);
+            end = start;
         }
     }
+    out.truncate(end);
     (out != bytes).then_some(out)
 }
 
@@ -1033,25 +1036,84 @@ fn strip_aiff(bytes: &[u8]) -> Option<Vec<u8>> {
 /// gzip: the modification time and the original file name (and comment) in
 /// the header are zeroed; the compressed data is not touched.
 fn strip_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
+    if let Some(packed) = strip_tar_gz(bytes) {
+        return Some(packed);
+    }
     let flags = *bytes.get(3)?;
     if flags & 2 != 0 {
         // A header checksum would need to be written again.
         return None;
     }
-    let mut out = bytes.to_vec();
-    out.get_mut(4..8)?.fill(0);
+    // The name and the comment end at their first zero byte, so they cannot
+    // be blanked in place: they are left out and their flags cleared.
+    let mut out = bytes.get(..10)?.to_vec();
+    out[3] = flags & !(8 | 16);
+    out[4..8].fill(0);
     let mut at = 10;
     if flags & 4 != 0 {
-        at += 2 + le16(bytes, at)?;
+        let end = at + 2 + le16(bytes, at)?;
+        out.extend_from_slice(bytes.get(at..end)?);
+        at = end;
     }
     for flag in [8, 16] {
         if flags & flag != 0 {
             let len = bytes.get(at..)?.iter().position(|&b| b == 0)?;
-            out[at..at + len].fill(0);
             at += len + 1;
         }
     }
+    out.extend_from_slice(bytes.get(at..)?);
     (out != bytes).then_some(out)
+}
+
+/// A `.tar.gz`: when the stream inflates (up to 64 MB) to a tar archive, the
+/// archive is cleaned like any tar and packed again without a name or time.
+fn strip_tar_gz(bytes: &[u8]) -> Option<Vec<u8>> {
+    use std::io::{Read, Write};
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let mut inner = Vec::new();
+    flate2::read::MultiGzDecoder::new(bytes)
+        .take(LIMIT + 1)
+        .read_to_end(&mut inner)
+        .ok()?;
+    if inner.len() as u64 > LIMIT || !looks_like_tar(&inner) {
+        return None;
+    }
+    let cleaned = strip_tar(&inner)?;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(&cleaned).ok()?;
+    encoder.finish().ok()
+}
+
+/// The values of the extended (pax) records that name an owner or a time are
+/// overwritten with zeros in place; the record lengths stay.
+fn tar_pax_clean(body: &mut [u8]) -> Option<()> {
+    let mut at = 0;
+    while at < body.len() {
+        let space = body.get(at..)?.iter().position(|&b| b == b' ')?;
+        let length: usize = std::str::from_utf8(&body[at..at + space])
+            .ok()?
+            .parse()
+            .ok()?;
+        let end = at.checked_add(length)?;
+        if length <= space + 1 || end > body.len() || body[end - 1] != b'\n' {
+            return None;
+        }
+        let record = &mut body[at + space + 1..end - 1];
+        if let Some(eq) = record.iter().position(|&b| b == b'=') {
+            let numbers = matches!(
+                &record[..eq],
+                b"uid" | b"gid" | b"mtime" | b"atime" | b"ctime"
+            );
+            let names = matches!(&record[..eq], b"uname" | b"gname");
+            for byte in &mut record[eq + 1..] {
+                if names || numbers && byte.is_ascii_digit() {
+                    *byte = b'0';
+                }
+            }
+        }
+        at = end;
+    }
+    Some(())
 }
 
 /// The octal number in a tar header field.
@@ -1086,9 +1148,9 @@ fn looks_like_tar(bytes: &[u8]) -> bool {
         && tar_octal(&bytes[148..156]) == Some(tar_checksum(&bytes[..512]))
 }
 
-/// tar: in every header the owner numbers and names, the modification time
-/// are zeroed and the checksum is written again. Extended (pax) records are
-/// not rewritten.
+/// tar: in every header the owner numbers and names and the modification time
+/// are zeroed and the checksum is written again; so are the owner and time
+/// values in extended (pax) records, which macOS and GNU tar write.
 fn strip_tar(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = bytes.to_vec();
     let mut at = 0;
@@ -1104,6 +1166,10 @@ fn strip_tar(bytes: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
         let size = tar_octal(&header[124..136])?;
+        if matches!(header[156], b'x' | b'g') {
+            let start = at.checked_add(512)?;
+            tar_pax_clean(out.get_mut(start..start.checked_add(size)?)?)?;
+        }
         let block = &mut out[at..at + 512];
         block[108..116].copy_from_slice(b"0000000\x00");
         block[116..124].copy_from_slice(b"0000000\x00");
@@ -1848,7 +1914,7 @@ mod tests {
         v1.resize(128, 0);
         mp3.extend(v1);
         let after = strip(&mp3).unwrap();
-        assert_eq!(after.len(), mp3.len());
+        assert_eq!(after.len(), mp3.len() - 128, "the ID3v1 tag is cut off");
         assert!(!String::from_utf8_lossy(&after).contains("Secret"));
         assert!(!String::from_utf8_lossy(&after).contains("artist"));
         assert_eq!(
@@ -2202,7 +2268,7 @@ mod tests {
         tag.extend(ape);
         mp3.extend(tag);
         let after = strip(&mp3).unwrap();
-        assert_eq!(after.len(), mp3.len());
+        assert_eq!(after.len(), 100, "the APE tag is cut off");
         assert!(!String::from_utf8_lossy(&after).contains("SECRET"));
         assert_eq!(&after[..100], &mp3[..100]);
         assert!(strip(&after).is_none());
@@ -2434,6 +2500,75 @@ mod tests {
             .read_to_string(&mut settings)
             .unwrap();
         assert!(settings.contains("document-settings"));
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn a_tar_with_extended_records_loses_owner_and_time_values_there_too() {
+        let mut records = Vec::new();
+        for record in [
+            "uid=20768062",
+            "mtime=1797300000.123456789",
+            "uname=alice",
+            "path=keep/this",
+        ] {
+            let length = record.len() + 4;
+            let text = format!("{length} {record}\n");
+            assert_eq!(text.len(), length);
+            records.extend_from_slice(text.as_bytes());
+        }
+        let mut header = vec![0u8; 512];
+        header[..11].copy_from_slice(b"PaxHeader/a");
+        header[100..108].copy_from_slice(b"0000644\0");
+        header[124..136].copy_from_slice(format!("{:011o}\0", records.len()).as_bytes());
+        header[156] = b'x';
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        let sum = format!("{:06o}\0 ", tar_checksum(&header));
+        header[148..156].copy_from_slice(sum.as_bytes());
+        let mut file = header;
+        records.resize(512, 0);
+        file.extend(records);
+        file.extend(tar());
+        let after = strip(&file).unwrap();
+        assert_eq!(after.len(), file.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(
+            !text.contains("20768062") && !text.contains("1797300000") && !text.contains("alice")
+        );
+        assert!(text.contains("uid=00000000") && text.contains("mtime=0000000000.000000000"));
+        assert!(text.contains("path=keep/this"), "other records stay");
+        assert!(looks_like_tar(&after));
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn a_gzip_file_without_its_name_is_still_a_valid_stream_start() {
+        let after = strip(&gzip()).unwrap();
+        assert_eq!(after[3] & 8, 0, "the name flag is cleared");
+        assert_eq!(after.len(), gzip().len() - "secret.txt\0".len());
+        assert_eq!(&after[..3], &[0x1F, 0x8B, 8]);
+        assert_eq!(
+            &after[10..],
+            b"compressed-bytes",
+            "the data follows the header at once"
+        );
+    }
+
+    #[test]
+    fn a_tar_gz_is_cleaned_inside_the_compression_too() {
+        use std::io::{Read, Write};
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&tar()).unwrap();
+        let packed = encoder.finish().unwrap();
+        let after = strip(&packed).unwrap();
+        let mut inner = Vec::new();
+        flate2::read::MultiGzDecoder::new(&after[..])
+            .read_to_end(&mut inner)
+            .unwrap();
+        let text = String::from_utf8_lossy(&inner);
+        assert!(!text.contains("alice") && text.contains("hello"));
+        assert!(looks_like_tar(&inner));
         assert!(strip(&after).is_none());
     }
 
