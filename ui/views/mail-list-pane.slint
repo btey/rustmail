@@ -924,6 +924,7 @@ export component MailListPane inherits Rectangle {
                             horizontal-scrollbar-policy: always-off;
                             mouse-drag-pan-enabled: root.compact;
                             accessible-label: root.scope_title;
+                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it.");
                             accessible-item-count: root.emails.length;
                             accessible-delegate-focus: list-keyboard.has-focus ? root.keyboard-entry-index : -1;
                             scrolled => {

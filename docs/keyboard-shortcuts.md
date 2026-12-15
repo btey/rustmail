@@ -1,0 +1,26 @@
+# Keyboard shortcuts
+
+Only shortcuts found in the code are listed. None was tried on a real keyboard
+for this page; platform keys differ (Command on macOS where it says Ctrl).
+
+## Mail list (with the list focused)
+- Up, Down, PageUp, PageDown, Home, End: move the cursor (the message shows in
+  the reading pane when the layout has one).
+- Return: open the message. Space: tick or untick it.
+- Delete: move to the trash (does nothing in the Trash view).
+- S: star or unstar. U: mark read or unread. E: archive.
+
+## Tabs
+- Ctrl+T new tab, Ctrl+W close tab, Ctrl+1 to Ctrl+8 select a tab, Ctrl+9 the
+  last tab, Ctrl+Tab and Ctrl+Shift+Tab (or Ctrl+PageDown and Ctrl+PageUp)
+  next and previous tab.
+
+## Reading a message
+- Ctrl+F find in the message, Ctrl+A select all, Ctrl+C copy.
+
+## News group list (account setup)
+- Up, Down, PageUp, PageDown, Home, End move the cursor; Space or Return picks
+  or drops the group.
+
+## Composer
+- Ctrl+Z undo, Ctrl+Shift+Z redo.

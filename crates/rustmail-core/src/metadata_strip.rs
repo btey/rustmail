@@ -45,7 +45,7 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
     {
         strip_mp3(bytes)?
     } else if bytes.starts_with(b"PK\x03\x04") {
-        strip_office(bytes)?
+        strip_zip(bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         strip_gif(bytes)?
     } else {
@@ -299,6 +299,109 @@ fn le32(bytes: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
 }
 
+/// Extra-field ids that carry file times and the owner's numeric ids: the
+/// extended timestamp, NTFS times and the two Unix owner fields.
+const ZIP_EXTRAS: [u16; 5] = [0x5455, 0x000A, 0x7875, 0x7855, 0x5855];
+
+/// Blanks the unknown-to-readers parts of an extra-field area in place:
+/// timestamp and owner fields get an unused id and a zero body.
+fn zip_clean_extra(out: &mut [u8], from: usize, len: usize) -> Option<()> {
+    let end = from.checked_add(len)?;
+    if end > out.len() {
+        return None;
+    }
+    let mut at = from;
+    while at + 4 <= end {
+        let id = le16(out, at)? as u16;
+        let size = le16(out, at + 2)?;
+        let body = at + 4;
+        if body + size > end {
+            return None;
+        }
+        if ZIP_EXTRAS.contains(&id) {
+            out[at..at + 2].copy_from_slice(&0x7A7Au16.to_le_bytes());
+            out[body..body + size].fill(0);
+        }
+        at = body + size;
+    }
+    Some(())
+}
+
+/// Any zip file: the file times of its entries are set to 1 January 1980, the
+/// timestamp and owner extra fields and the comments are zeroed, in place and
+/// without changing a size or an offset. A zip that does not parse cleanly
+/// keeps whatever was changed before the problem was met only in the copy the
+/// caller discards (`None`).
+fn zip_clean(out: &mut [u8]) -> Option<()> {
+    let search_from = out.len().saturating_sub(22 + 65535);
+    let eocd = (search_from..=out.len().checked_sub(22)?)
+        .rev()
+        .find(|&at| out[at..].starts_with(b"PK\x05\x06"))?;
+    let count = le16(out, eocd + 10)?;
+    let dir_at = le32(out, eocd + 16)?;
+    if count == 0xFFFF || dir_at == 0xFFFF_FFFF {
+        return None;
+    }
+    let comment = le16(out, eocd + 20)?;
+    if eocd + 22 + comment > out.len() {
+        return None;
+    }
+    out[eocd + 22..eocd + 22 + comment].fill(0);
+    let mut at = dir_at;
+    for _ in 0..count {
+        if out.get(at..at + 4)? != b"PK\x01\x02" {
+            return None;
+        }
+        let (name, extra, note) = (
+            le16(out, at + 28)?,
+            le16(out, at + 30)?,
+            le16(out, at + 32)?,
+        );
+        let local = le32(out, at + 42)?;
+        out[at + 12..at + 16].copy_from_slice(&[0, 0, 0x21, 0]);
+        zip_clean_extra(out, at + 46 + name, extra)?;
+        let note_at = at + 46 + name + extra;
+        out.get(note_at..note_at.checked_add(note)?)?;
+        out[note_at..note_at + note].fill(0);
+        if out.get(local..local + 4)? != b"PK\x03\x04" {
+            return None;
+        }
+        let (lname, lextra) = (le16(out, local + 26)?, le16(out, local + 28)?);
+        out[local + 10..local + 14].copy_from_slice(&[0, 0, 0x21, 0]);
+        zip_clean_extra(out, local + 30 + lname, lextra)?;
+        at = note_at + note;
+    }
+    Some(())
+}
+
+/// A zip file: an Office or OpenDocument file also gets empty property files;
+/// every zip gets neutral times, owners and comments (see `zip_clean`).
+fn strip_zip(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = strip_office(bytes).unwrap_or_else(|| bytes.to_vec());
+    zip_clean(&mut out)?;
+    (out != bytes).then_some(out)
+}
+
+/// The entry at local header `lho`, when it is a stored (not compressed)
+/// picture or sound file in a media folder and has hidden details to remove:
+/// the file without them. Compressed entries are copied as they are.
+fn stored_picture(bytes: &[u8], lho: usize, flags: usize, csize: usize) -> Option<Vec<u8>> {
+    if flags & 8 != 0 || le16(bytes, lho + 8)? != 0 || le16(bytes, lho + 6)? & 1 != 0 {
+        return None;
+    }
+    let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
+    let name = std::str::from_utf8(bytes.get(lho + 30..lho + 30 + n)?).ok()?;
+    if !(name.contains("media/") || name.starts_with("Pictures/")) {
+        return None;
+    }
+    let data_at = lho + 30 + n + e;
+    let data = bytes.get(data_at..data_at.checked_add(csize)?)?;
+    if data.starts_with(b"PK") {
+        return None;
+    }
+    strip(data)
+}
+
 /// An Office document is a zip file; its author, program and dates are in a few
 /// small property files (`docProps/core.xml`, `docProps/app.xml`,
 /// `docProps/custom.xml`, or `meta.xml` in OpenDocument). Those entries are
@@ -393,6 +496,21 @@ fn strip_office(bytes: &[u8]) -> Option<Vec<u8>> {
             record[24..28].copy_from_slice(&len.to_le_bytes());
             record[30..32].copy_from_slice(&0u16.to_le_bytes());
             record[32..34].copy_from_slice(&0u16.to_le_bytes());
+        } else if let Some(new) = stored_picture(bytes, lho, flags, csize) {
+            // A stored picture inside the document: its own hidden details go.
+            let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
+            let data_at = lho + 30 + n + e;
+            let crc = crc32(&new);
+            let len = u32::try_from(new.len()).ok()?;
+            let start = out.len();
+            out.extend_from_slice(bytes.get(lho..data_at)?);
+            out[start + 14..start + 18].copy_from_slice(&crc.to_le_bytes());
+            out[start + 18..start + 22].copy_from_slice(&len.to_le_bytes());
+            out[start + 22..start + 26].copy_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(&new);
+            record[16..20].copy_from_slice(&crc.to_le_bytes());
+            record[20..24].copy_from_slice(&len.to_le_bytes());
+            record[24..28].copy_from_slice(&len.to_le_bytes());
         } else {
             let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
             let mut end = lho.checked_add(30 + n + e)?.checked_add(csize)?;
@@ -1513,6 +1631,80 @@ mod tests {
         assert!(strip(&after).is_none());
     }
 
+    fn plain_zip() -> Vec<u8> {
+        let name = b"a.txt";
+        let data = b"hello";
+        let extra: Vec<u8> = [&[0x55u8, 0x54, 5, 0, 1, 9, 9, 9, 9][..]].concat();
+        let mut local = b"PK\x03\x04\x0A\0\0\0\0\0".to_vec();
+        local.extend_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        local.extend_from_slice(&[0; 12]);
+        local.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        local.extend_from_slice(&(extra.len() as u16).to_le_bytes());
+        local.extend_from_slice(name);
+        local.extend_from_slice(&extra);
+        local.extend_from_slice(data);
+        let mut central = b"PK\x01\x02\x14\0\x0A\0\0\0\0\0".to_vec();
+        central.extend_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        central.extend_from_slice(&[0; 12]);
+        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&(extra.len() as u16).to_le_bytes());
+        central.extend_from_slice(&4u16.to_le_bytes());
+        central.extend_from_slice(&[0; 8]);
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(name);
+        central.extend_from_slice(&extra);
+        central.extend_from_slice(b"note");
+        let mut out = local.clone();
+        let dir_at = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&dir_at.to_le_bytes());
+        out.extend_from_slice(&6u16.to_le_bytes());
+        out.extend_from_slice(b"secret");
+        out
+    }
+
+    #[test]
+    fn a_plain_zip_loses_times_owner_fields_and_comments_and_keeps_its_layout() {
+        let zip = plain_zip();
+        let after = strip(&zip).unwrap();
+        assert_eq!(after.len(), zip.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("secret") && !text.contains("note"));
+        assert!(text.contains("a.txt") && text.contains("hello"));
+        assert_eq!(&after[10..14], &[0, 0, 0x21, 0], "1 January 1980");
+        assert!(after[after.len() - 6..].iter().all(|&b| b == 0));
+        assert!(!after.windows(4).any(|w| w == [0x55, 0x54, 5, 0]));
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn a_stored_picture_inside_an_office_document_loses_its_own_hidden_details() {
+        use std::io::Write;
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, data) in [
+            ("[Content_Types].xml", &b"<T/>"[..]),
+            ("docProps/core.xml", b"<a>who</a>"),
+            ("word/media/image1.jpeg", &jpeg(true)),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let doc = zip.finish().unwrap().into_inner();
+        let after = strip(&doc).unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(after)).unwrap();
+        let mut picture = Vec::new();
+        std::io::Read::read_to_end(
+            &mut archive.by_name("word/media/image1.jpeg").unwrap(),
+            &mut picture,
+        )
+        .unwrap();
+        assert_eq!(picture, strip(&jpeg(true)).unwrap());
+    }
+
     /// No input, cut short or damaged, may make a parser panic or index out of
     /// range: a bad file is sent as it was.
     #[test]
@@ -1524,6 +1716,7 @@ mod tests {
         for (name, data) in [
             ("[Content_Types].xml", &b"<T/>"[..]),
             ("docProps/core.xml", b"<a>who</a>"),
+            ("word/media/a.jpeg", &jpeg(true)),
         ] {
             zip.start_file(name, options).unwrap();
             zip.write_all(data).unwrap();
@@ -1558,6 +1751,7 @@ mod tests {
             rtf(),
             ogg(),
             mkv(),
+            plain_zip(),
         ];
         for sample in &samples {
             let _ = strip(sample);
