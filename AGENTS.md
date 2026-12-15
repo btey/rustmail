@@ -29,6 +29,7 @@ whenever you finish or add an item, and state limits honestly.
 4. `bash scripts/check-translations.sh`
 5. `cargo test --workspace` (about 2100 tests, 0 failures expected)
 See the `verify` skill. Report failures with output; never claim untested things work.
+Optional, when you touch file-format code (`metadata_strip.rs`), the local mail backends, message building, the send path or the database schema: `bash scripts/check-with-real-tools.sh` checks them against other programs (ffmpeg, Pillow, tar, Python's `mailbox`, `email` and `smtpd`, the `sqlite3` tool). It needs those tools and is not part of the gate. Unit tests written by the same author passed three file-format bugs that it found.
 
 ## Conventions and gotchas
 - `UiMessage::plain/detail/arguments/three_arguments` keys must be string literals AND exist as `ui-message-*` callbacks in `ui/app.slint`.

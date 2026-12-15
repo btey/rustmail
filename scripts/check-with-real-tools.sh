@@ -7,6 +7,8 @@
 #  - the local mail backends (mbox, Maildir, MH) reading what Python's
 #    `mailbox` module wrote;
 #  - the messages a send builds, parsed by Python's strict `email` policy;
+#  - messages sent through the real send path to Python's own SMTP server
+#    (dot lines, 8-bit text, a 5000-character line, binary bytes arrive intact);
 #  - the databases (all migrations applied), judged by the `sqlite3` tool:
 #    integrity, foreign keys, and an index on every foreign-key column.
 # Anything not installed is skipped or fails visibly. Not part of the normal gate.
@@ -44,7 +46,7 @@ for x in range(64):
     for y in range(48):
         im.putpixel((x, y), ((x * 4) % 256, (y * 5) % 256, (x * y) % 256))
 exif = Image.Exif()
-exif[0x010F] = "SecretMake"; exif[0x013B] = "SecretArtist"
+exif[0x010F] = "SecretMake"; exif[0x013B] = "SecretArtist"; exif[0x0112] = 6
 im.save(d + "/p.jpg", exif=exif, comment=b"SecretComment")
 meta = PngImagePlugin.PngInfo(); meta.add_text("Author", "SecretAuthor")
 im.save(d + "/p.png", pnginfo=meta)
@@ -54,7 +56,7 @@ im.convert("P").save(d + "/p.gif", comment=b"SecretComment")
 PY
 if command -v tar >/dev/null; then
   mkdir "$work/d"; echo hello > "$work/d/a.txt"
-  (cd "$work" && tar cf in/p.tar d && tar czf in/p.tar.gz d && gzip -c d/a.txt > in/p.gz && zip -q in/p.zip d/a.txt) 2>/dev/null
+  (cd "$work" && tar cf in/p.tar d && tar czf in/p.tar.gz d && gzip -c d/a.txt > in/p.gz && zip -q in/p.zip d/a.txt && zip -q -P pw in/e.zip d/a.txt) 2>/dev/null
 fi
 if command -v sips >/dev/null; then sips -s format heic "$work/in/p.jpg" --out "$work/in/p.heic" >/dev/null 2>&1; fi
 if command -v textutil >/dev/null; then
@@ -73,6 +75,10 @@ wb = openpyxl.Workbook(); wb.properties.creator = 'SecretCreator'; wb.active['A1
 cargo run -q -p rustmail-core --example strip_file -- "$work"/in/* "$work/out" | sed "s#$work/##"
 for f in "$work"/in/*; do
   n=$(basename "$f"); o="$work/out/$n"
+  if [ "$n" = e.zip ]; then
+    [ ! -f "$o" ] && unzip -P pw -tq "$f" >/dev/null 2>&1 && say ok "$n encrypted zip left alone" || say FAIL "$n encrypted zip was changed"
+    continue
+  fi
   [ -f "$o" ] || { say FAIL "$n was not changed"; continue; }
   case "$n" in
     *.wav|*.flac|*.mp3|*.ogg|*.opus|*.aiff|*.m4a|*.mp4|*.mov|*.mkv|*.webm)
@@ -85,7 +91,8 @@ for f in "$work"/in/*; do
 import sys
 from PIL import Image
 a, b = Image.open(sys.argv[1]), Image.open(sys.argv[2])
-print("ok" if a.convert("RGB").tobytes() == b.convert("RGB").tobytes() and b"Secret" not in open(sys.argv[2], "rb").read() else "bad")
+turn_ok = sys.argv[1].endswith("p.jpg") is False or b.getexif().get(0x0112) == 6
+print("ok" if a.convert("RGB").tobytes() == b.convert("RGB").tobytes() and b"Secret" not in open(sys.argv[2], "rb").read() and turn_ok else "bad")
 PY
 )
       [ "$r" = ok ] && say ok "$n" || say FAIL "$n pixels or details";;
@@ -171,6 +178,54 @@ print("ok" if not bad else "; ".join(bad))
 PY
 )
 [ "$r" = ok ] && say ok "built messages parse cleanly" || say FAIL "built messages: $r"
+# The send path against Python's SMTP server (python 3.11 or older has `smtpd`).
+if python3 -c "import smtpd" 2>/dev/null; then
+  mkdir -p "$work/smtp/in" "$work/smtp/got"
+  python3 - "$work/smtp/in" <<'PY'
+import os, sys
+d = sys.argv[1]
+hdr = b"From: anne@example.org\r\nTo: zoe@example.org\r\nSubject: %s\r\nMessage-ID: <%s@x>\r\n\r\n"
+cases = {
+ "01": hdr % (b"dots", b"1") + b".leading dot\r\n..two dots\r\n.\r\nafter lone dot\r\n",
+ "02": hdr % (b"8bit", b"2") + "Ünïcödé ✓ 日本語\r\n".encode(),
+ "03": hdr % (b"nofinal", b"3") + b"last line without newline",
+ "04": hdr % (b"empty", b"4"),
+ "05": hdr % (b"long", b"5") + b"x" * 5000 + b"\r\n",
+ "06": hdr % (b"bin", b"6") + bytes(range(1, 256)) + b"\r\n",
+}
+for k, v in cases.items():
+    open(os.path.join(d, k + ".eml"), "wb").write(v)
+PY
+  cat > "$work/smtp/server.py" <<'PY'
+import smtpd, asyncore, sys, os, itertools
+out = sys.argv[2]; counter = itertools.count(1)
+class S(smtpd.SMTPServer):
+    def process_message(self, peer, mailfrom, rcpttos, data, **kw):
+        open(os.path.join(out, "%02d.eml" % next(counter)), "wb").write(data)
+S(("127.0.0.1", int(sys.argv[1])), None, decode_data=False)
+asyncore.loop()
+PY
+  port=$((20000 + RANDOM % 20000))
+  python3 "$work/smtp/server.py" $port "$work/smtp/got" 2>/dev/null &
+  server=$!
+  sleep 1
+  cargo run -q -p rustmail-core --example smtp_probe -- $port "$work"/smtp/in/*.eml >/dev/null 2>&1
+  sleep 1
+  kill $server 2>/dev/null
+  r=$(python3 - "$work/smtp" <<'PY'
+import glob, os, sys
+d = sys.argv[1]; bad = []
+for f in sorted(glob.glob(d + "/in/*.eml")):
+    n = os.path.basename(f)
+    try: got = open(d + "/got/" + n, "rb").read()
+    except OSError: bad.append(n + " not received"); continue
+    norm = lambda b: b.replace(b"\r\n", b"\n").rstrip(b"\n")
+    if norm(open(f, "rb").read()) != norm(got): bad.append(n + " differs")
+print("ok" if not bad else "; ".join(bad))
+PY
+)
+  [ "$r" = ok ] && say ok "SMTP: six awkward messages arrive intact" || say FAIL "SMTP: $r"
+fi
 # The databases, as created by the migrations.
 if command -v sqlite3 >/dev/null; then
   cargo run -q -p rustmail-core --example db_probe -- "$work/db"

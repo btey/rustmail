@@ -72,6 +72,49 @@ fn jpeg_metadata(marker: u8) -> bool {
     matches!(marker, 0xE1 | 0xE3..=0xED | 0xEF | 0xFE)
 }
 
+/// The Orientation value (2 to 8; 1 means upright and needs no record) in
+/// the TIFF structure of an EXIF block.
+fn exif_orientation(tiff: &[u8]) -> Option<u16> {
+    let big = match tiff.get(..2)? {
+        b"MM" => true,
+        b"II" => false,
+        _ => return None,
+    };
+    let u16_at = |at: usize| -> Option<u16> {
+        let b: [u8; 2] = tiff.get(at..at + 2)?.try_into().ok()?;
+        Some(if big {
+            u16::from_be_bytes(b)
+        } else {
+            u16::from_le_bytes(b)
+        })
+    };
+    let ifd = {
+        let b: [u8; 4] = tiff.get(4..8)?.try_into().ok()?;
+        (if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        }) as usize
+    };
+    for i in 0..usize::from(u16_at(ifd)?).min(256) {
+        let at = ifd.checked_add(2 + 12 * i)?;
+        if u16_at(at)? == 0x0112 && u16_at(at + 2)? == 3 {
+            let value = u16_at(at + 8)?;
+            return (2..=8).contains(&value).then_some(value);
+        }
+    }
+    None
+}
+
+/// An APP1 EXIF segment that holds only the Orientation tag.
+fn exif_with_only_orientation(turn: u16) -> Vec<u8> {
+    let mut out = vec![0xFF, 0xE1, 0, 34];
+    out.extend_from_slice(b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01");
+    out.extend_from_slice(&turn.to_be_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+    out
+}
+
 fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&bytes[..2]);
@@ -122,6 +165,13 @@ fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
                         && bytes.get(at + 4..at + 8).is_some_and(|id| id == b"JFXX");
                 if !jpeg_metadata(marker) && !extra {
                     out.extend_from_slice(&bytes[at..at + 2 + length]);
+                } else if marker == 0xE1 {
+                    // The picture's turn (a phone held upright) is not a
+                    // detail: it is kept in an EXIF block that holds nothing else.
+                    let body = bytes.get(at + 4..at + 2 + length).unwrap_or_default();
+                    if let Some(turn) = body.strip_prefix(b"Exif\0\0").and_then(exif_orientation) {
+                        out.extend_from_slice(&exif_with_only_orientation(turn));
+                    }
                 }
                 at += 2 + length;
             }
@@ -212,6 +262,11 @@ const PDF_KEYS: [&[u8]; 7] = [
 /// what is written in plain text is found: a PDF that keeps its information in
 /// a compressed object stream, or an encrypted one, is left as it was.
 fn strip_pdf(bytes: &[u8]) -> Option<Vec<u8>> {
+    // The strings of an encrypted file are ciphertext: blanking them would
+    // damage it.
+    if find(bytes, b"/Encrypt", 0).is_some() {
+        return None;
+    }
     let mut out = bytes.to_vec();
     for key in PDF_KEYS {
         let mut from = 0;
@@ -375,6 +430,10 @@ fn zip_clean(out: &mut [u8]) -> Option<()> {
         if out.get(at..at + 4)? != b"PK\x01\x02" {
             return None;
         }
+        if le16(out, at + 8)? & 1 != 0 {
+            // An encrypted entry's password check uses its time or checksum.
+            return None;
+        }
         let (name, extra, note) = (
             le16(out, at + 28)?,
             le16(out, at + 30)?,
@@ -432,6 +491,44 @@ fn blank_opf(bytes: &[u8]) -> Option<Vec<u8>> {
             from = stop;
         }
     }
+    // Sort names (`opf:file-as="Doe, Jane"`) and the last-modified date.
+    let mut from = 0;
+    while let Some(at) = find(bytes, b"file-as=\"", from) {
+        let value = at + 9;
+        let Some(len) = bytes
+            .get(value..)
+            .and_then(|rest| rest.iter().take(512).position(|&b| b == b'"'))
+        else {
+            break;
+        };
+        out[value..value + len].fill(b' ');
+        from = value + len;
+    }
+    let mut from = 0;
+    while let Some(at) = find(bytes, b"dcterms:modified", from) {
+        from = at + 1;
+        let (Some(gt), Some(stop)) = (find(bytes, b">", at), find(bytes, b"</meta>", at)) else {
+            break;
+        };
+        if gt < stop && bytes[gt - 1] != b'/' {
+            out[gt + 1..stop].fill(b' ');
+        }
+    }
+    // The author in the table of contents (`.ncx`): `<docAuthor><text>…`.
+    let mut from = 0;
+    while let Some(at) = find(bytes, b"<docAuthor", from) {
+        from = at + 1;
+        let (Some(open), Some(stop)) =
+            (find(bytes, b"<text>", at), find(bytes, b"</docAuthor>", at))
+        else {
+            break;
+        };
+        if let Some(close) = find(bytes, b"</text>", open)
+            && close < stop
+        {
+            out[open + 6..close].fill(b' ');
+        }
+    }
     (out != bytes).then_some(out)
 }
 
@@ -457,7 +554,7 @@ fn picture_entry(
     let method = le16(bytes, lho + 8)?;
     let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
     let name = std::str::from_utf8(bytes.get(lho + 30..lho + 30 + n)?).ok()?;
-    let opf = name.ends_with(".opf");
+    let opf = name.ends_with(".opf") || name.ends_with(".ncx");
     if !(opf || name.contains("media/") || name.starts_with("Pictures/")) {
         return None;
     }
@@ -658,6 +755,14 @@ fn strip_svg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = bytes.to_vec();
     let mut from = 0;
     while let Some(start) = find(&out, b"<metadata", from) {
+        // A self-closing `<metadata ... />` has no closing tag of its own.
+        if let Some(gt) = find(&out, b">", start)
+            && out[gt - 1] == b'/'
+        {
+            out[start..=gt].fill(b' ');
+            from = gt + 1;
+            continue;
+        }
         let Some(end) = find(&out, b"</metadata>", start) else {
             break;
         };
@@ -684,7 +789,11 @@ fn strip_svg(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// TIFF tags that say who made the file, with what, when and about what.
-const TIFF_TAGS: [u16; 11] = [270, 271, 272, 305, 306, 315, 316, 700, 33432, 33723, 34377];
+const TIFF_TAGS: &[u16] = &[
+    269, 270, 271, 272, 285, 305, 306, 315, 316, 700, 33432, 33723, 34377,
+    // Windows title, comment, author, keywords and subject.
+    40091, 40092, 40093, 40094, 40095,
+];
 /// Tags that point to another directory: Exif, GPS and interoperability.
 const TIFF_POINTERS: [u16; 3] = [34665, 34853, 40965];
 
@@ -715,7 +824,7 @@ fn strip_tiff(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut todo = vec![(u32_at(4)?, false)];
     let mut seen = Vec::new();
     while let Some((ifd, blank_all)) = todo.pop() {
-        if ifd == 0 || seen.len() >= 16 || seen.contains(&ifd) {
+        if ifd == 0 || seen.len() >= 1024 || seen.contains(&ifd) {
             continue;
         }
         seen.push(ifd);
@@ -736,7 +845,7 @@ fn strip_tiff(bytes: &[u8]) -> Option<Vec<u8>> {
                 _ => return None,
             };
             let size = unit.checked_mul(count)?;
-            if TIFF_POINTERS.contains(&tag) && kind == 4 && count == 1 {
+            if TIFF_POINTERS.contains(&tag) && matches!(kind, 4 | 13) && count == 1 {
                 todo.push((u32_at(at + 8)?, true));
             }
             if blank_all || TIFF_TAGS.contains(&tag) {
@@ -785,6 +894,9 @@ fn mp4_walk(out: &mut [u8], from: usize, to: usize, depth: u8) -> Option<()> {
         } else if matches!(&kind, b"mvhd" | b"tkhd" | b"mdhd") {
             // Creation and modification times (4 bytes each, 8 in version 1).
             let width = if *out.get(at + 8)? == 1 { 16 } else { 8 };
+            if at + 12 + width > end {
+                return None;
+            }
             out.get_mut(at + 12..at + 12 + width)?.fill(0);
         } else if matches!(&kind, b"moov" | b"trak" | b"mdia") && depth < 4 {
             mp4_walk(out, at + 8, end, depth + 1)?;
@@ -1007,7 +1119,7 @@ fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
     // An APEv2 tag (often used by older players) ends with a 32-byte footer.
     if end >= 32 && out[end - 32..end - 24] == *b"APETAGEX" {
         let size = le32(&out, end - 20)?;
-        let header = if le32(&out, end - 8)? & 0x8000_0000 != 0 {
+        let header = if le32(&out, end - 12)? & 0x8000_0000 != 0 {
             32
         } else {
             0
@@ -1117,7 +1229,13 @@ fn tar_pax_clean(body: &mut [u8]) -> Option<()> {
                 &record[..eq],
                 b"uid" | b"gid" | b"mtime" | b"atime" | b"ctime"
             );
-            let names = matches!(&record[..eq], b"uname" | b"gname");
+            // Owner names, and extended attributes (macOS records where a
+            // file came from) and the creation time.
+            let names = matches!(
+                &record[..eq],
+                b"uname" | b"gname" | b"LIBARCHIVE.creationtime"
+            ) || record[..eq].starts_with(b"SCHILY.xattr.")
+                || record[..eq].starts_with(b"LIBARCHIVE.xattr.");
             for byte in &mut record[eq + 1..] {
                 if names || numbers && byte.is_ascii_digit() {
                     *byte = b'0';
@@ -1258,11 +1376,23 @@ fn strip_flac(bytes: &[u8]) -> Option<Vec<u8>> {
 /// RTF: the text of the `{\info ...}` group (title, author, dates) and of the
 /// `{\*\userprops ...}` group is replaced by spaces.
 fn strip_rtf(bytes: &[u8]) -> Option<Vec<u8>> {
-    if find(bytes, b"\\bin", 0).is_some() {
-        return None;
+    // `\bin` followed by a number starts raw data whose bytes could look like
+    // braces; Word's own `\binfsxn` and `\binsxn` are other control words.
+    let mut from = 0;
+    while let Some(at) = find(bytes, b"\\bin", from) {
+        from = at + 4;
+        if !bytes.get(from).is_some_and(|b| b.is_ascii_alphabetic()) {
+            return None;
+        }
     }
     let mut out = bytes.to_vec();
-    for tag in [&b"{\\info"[..], b"{\\*\\userprops"] {
+    for tag in [
+        &b"{\\info"[..],
+        b"{\\*\\userprops",
+        // The authors of tracked changes and of comments.
+        b"{\\*\\revtbl",
+        b"{\\*\\atnauthor",
+    ] {
         let mut from = 0;
         while let Some(start) = find(bytes, tag, from) {
             let mut depth = 1usize;
@@ -2523,6 +2653,7 @@ mod tests {
             "uid=20768062",
             "mtime=1797300000.123456789",
             "uname=alice",
+            "SCHILY.xattr.com.apple.provenance=secretvalue",
             "path=keep/this",
         ] {
             let length = record.len() + 4;
@@ -2550,6 +2681,7 @@ mod tests {
             !text.contains("20768062") && !text.contains("1797300000") && !text.contains("alice")
         );
         assert!(text.contains("uid=00000000") && text.contains("mtime=0000000000.000000000"));
+        assert!(!text.contains("secretvalue"), "extended attributes go");
         assert!(text.contains("path=keep/this"), "other records stay");
         assert!(looks_like_tar(&after));
         assert!(strip(&after).is_none());
@@ -2583,6 +2715,89 @@ mod tests {
         assert!(!text.contains("alice") && text.contains("hello"));
         assert!(looks_like_tar(&inner));
         assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn problems_found_by_an_independent_review_stay_fixed() {
+        // A photo turned upright keeps its turn, and nothing else of its EXIF.
+        let mut tiff = b"MM\0*\0\0\0\x08\0\x02".to_vec();
+        tiff.extend_from_slice(&[0x01, 0x0F, 0, 2, 0, 0, 0, 6, 0, 0, 0, 0x26]); // Make
+        tiff.extend_from_slice(&[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0]); // Orientation 6
+        tiff.extend_from_slice(&[0, 0, 0, 0]);
+        tiff.extend_from_slice(b"Canon\0");
+        let mut photo = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        photo.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
+        photo.extend_from_slice(b"Exif\0\0");
+        photo.extend_from_slice(&tiff);
+        photo.extend_from_slice(&[0xFF, 0xDA, 0, 4, 1, 2, 0x12, 0x34, 0xFF, 0xD9]);
+        let after = strip(&photo).unwrap();
+        assert!(!String::from_utf8_lossy(&after).contains("Canon"));
+        assert_eq!(exif_orientation(&after[12..]), Some(6));
+        assert!(strip(&after).is_none(), "the kept block is stable");
+
+        // A self-closing metadata element does not swallow the drawing.
+        let svg = b"<svg xmlns=\"x\"><metadata id=\"a\"/><circle r=\"5\"/><g><metadata>who</metadata></g></svg>";
+        let after = String::from_utf8(strip(svg).unwrap()).unwrap();
+        assert!(after.contains("<circle r=\"5\"/>") && !after.contains("who"));
+
+        // An encrypted zip is left alone (its password check uses the time).
+        let mut zip = plain_zip();
+        let central = zip.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        zip[central + 8] |= 1;
+        assert!(strip(&zip).is_none());
+
+        // TIFF: document name and Windows author are details too.
+        let mut tiff = b"II*\0\x08\0\0\0\x01\0".to_vec();
+        tiff.extend_from_slice(&[13, 1, 2, 0, 12, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0]);
+        tiff.extend_from_slice(b"C:/Jane/x.doc\0");
+        let after = strip(&tiff).unwrap();
+        assert!(!String::from_utf8_lossy(&after).contains("Jane"));
+
+        // RTF: Word's own `\binfsxn` is not raw data; revision authors go.
+        let rtf =
+            b"{\\rtf1{\\info{\\author Jane Doe}}{\\*\\revtbl{Jane Doe;}}\\sectd\\binfsxn1 Hello}";
+        let after = String::from_utf8(strip(rtf).unwrap()).unwrap();
+        assert!(!after.contains("Jane") && after.contains("Hello"));
+        assert!(strip(b"{\\rtf1{\\info{\\author Jane}}\\bin3 {}}").is_none());
+
+        // EPUB: sort name, modified date and the table-of-contents author.
+        let opf = b"<dc:creator opf:file-as=\"Doe, Jane\">Jane Doe</dc:creator><meta property=\"dcterms:modified\">2020-01-02T03:04:05Z</meta><dc:title>Book</dc:title>";
+        let after = String::from_utf8(blank_opf(opf).unwrap()).unwrap();
+        assert!(!after.contains("Jane") && !after.contains("2020") && after.contains("Book"));
+        let ncx =
+            b"<docAuthor><text>Jane Doe</text></docAuthor><docTitle><text>Book</text></docTitle>";
+        let after = String::from_utf8(blank_opf(ncx).unwrap()).unwrap();
+        assert!(!after.contains("Jane") && after.contains("Book"));
+
+        // An encrypted PDF keeps its (cipher) strings.
+        assert!(strip(b"%PDF-1.4\n/Author (x) /Encrypt 5 0 R").is_none());
+
+        // A box too small to hold its times is not read past its end.
+        let mut mp4 = b"\0\0\0\x14ftypisom\0\0\0\0isom".to_vec();
+        mp4.extend_from_slice(&[0, 0, 0, 0x18, b'm', b'o', b'o', b'v']);
+        mp4.extend_from_slice(&[0, 0, 0, 9, b'm', b'v', b'h', b'd', 0]);
+        mp4.extend_from_slice(&[0xFF; 16]);
+        assert!(strip(&mp4).is_none());
+    }
+
+    #[test]
+    fn an_ape_tag_with_a_header_is_cut_off_with_its_header() {
+        let mut mp3 = vec![0xFF, 0xFB, 0x90, 0x00];
+        mp3.resize(100, 7);
+        let mut header = b"APETAGEX".to_vec();
+        header.extend_from_slice(&2000u32.to_le_bytes());
+        header.extend_from_slice(&(32u32 + 16).to_le_bytes());
+        header.extend_from_slice(&1u32.to_le_bytes());
+        header.extend_from_slice(&0xA000_0000u32.to_le_bytes());
+        header.extend_from_slice(&[0; 8]);
+        let mut footer = header.clone();
+        footer[20..24].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        mp3.extend(header);
+        mp3.extend_from_slice(b"ITEMSECRETVALUE!");
+        mp3.extend(footer);
+        // The size counts the items and the footer, not the header.
+        let after = strip(&mp3).unwrap();
+        assert_eq!(after.len(), 100, "header, items and footer are gone");
     }
 
     /// No input, cut short or damaged, may make a parser panic or index out of
