@@ -1,0 +1,173 @@
+#!/bin/bash
+# Checks Rustmail against other programs' files and parsers, which unit tests
+# written by the same author cannot do:
+#  - the hidden-detail remover (metadata_strip.rs): files made by ffmpeg,
+#    Pillow, sips, textutil, cupsfilter, pandoc, openpyxl, tar, gzip and zip,
+#    judged by ffprobe, ffmpeg, Pillow, sips, textutil, unzip and pandoc;
+#  - the local mail backends (mbox, Maildir, MH) reading what Python's
+#    `mailbox` module wrote;
+#  - the messages a send builds, parsed by Python's strict `email` policy.
+# Anything not installed is skipped or fails visibly. Not part of the normal gate.
+#   bash scripts/check-with-real-tools.sh
+set -u
+export PATH="$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH"
+cd "$(dirname "$0")/.." || exit 2
+work=$(mktemp -d "${TMPDIR:-/tmp}/strip-check.XXXXXX") || exit 2
+mkdir "$work/in" "$work/out"
+fail=0
+say() { printf '%-6s %s\n' "$1" "$2"; if [ "$1" = FAIL ]; then fail=1; fi; return 0; }
+M=(-metadata title=SecretTitle -metadata artist=SecretArtist -metadata comment=SecretComment -metadata creation_time=2020-05-05T05:05:05Z)
+A=(-f lavfi -i sine=frequency=440:duration=1)
+V=(-f lavfi -i color=c=red:s=64x64:d=1:r=10)
+if command -v ffmpeg >/dev/null; then
+  ff() { ffmpeg -v error -y "$@"; }
+  ff "${A[@]}" "${M[@]}" "$work/in/a.wav"
+  ff "${A[@]}" "${M[@]}" -c:a flac "$work/in/a.flac"
+  ff "${A[@]}" "${M[@]}" -c:a libmp3lame -id3v2_version 3 -write_id3v1 1 "$work/in/a.mp3"
+  ff "${A[@]}" "${M[@]}" -c:a libvorbis "$work/in/a.ogg"
+  ff "${A[@]}" "${M[@]}" -c:a libopus "$work/in/a.opus"
+  ff "${A[@]}" "${M[@]}" -c:a pcm_s16be "$work/in/a.aiff"
+  ff "${A[@]}" "${M[@]}" -c:a aac "$work/in/a.m4a"
+  ff "${A[@]}" "${V[@]}" "${M[@]}" -c:a aac -c:v libx264 -pix_fmt yuv420p "$work/in/a.mp4"
+  ff "${A[@]}" "${V[@]}" "${M[@]}" -c:a aac -c:v libx264 -pix_fmt yuv420p "$work/in/a.mov"
+  ff "${A[@]}" "${V[@]}" "${M[@]}" -c:a libopus -c:v libvpx "$work/in/a.mkv"
+  ff "${A[@]}" "${V[@]}" "${M[@]}" -c:a libopus -c:v libvpx "$work/in/a.webm"
+fi
+python3 - "$work/in" <<'PY' 2>/dev/null
+import sys
+from PIL import Image, PngImagePlugin
+d = sys.argv[1]
+im = Image.new("RGB", (64, 48))
+for x in range(64):
+    for y in range(48):
+        im.putpixel((x, y), ((x * 4) % 256, (y * 5) % 256, (x * y) % 256))
+exif = Image.Exif()
+exif[0x010F] = "SecretMake"; exif[0x013B] = "SecretArtist"
+im.save(d + "/p.jpg", exif=exif, comment=b"SecretComment")
+meta = PngImagePlugin.PngInfo(); meta.add_text("Author", "SecretAuthor")
+im.save(d + "/p.png", pnginfo=meta)
+im.save(d + "/p.tif", exif=exif)
+im.save(d + "/p.webp", exif=exif.tobytes())
+im.convert("P").save(d + "/p.gif", comment=b"SecretComment")
+PY
+if command -v tar >/dev/null; then
+  mkdir "$work/d"; echo hello > "$work/d/a.txt"
+  (cd "$work" && tar cf in/p.tar d && tar czf in/p.tar.gz d && gzip -c d/a.txt > in/p.gz && zip -q in/p.zip d/a.txt) 2>/dev/null
+fi
+if command -v sips >/dev/null; then sips -s format heic "$work/in/p.jpg" --out "$work/in/p.heic" >/dev/null 2>&1; fi
+if command -v textutil >/dev/null; then
+  echo Hello > "$work/t.txt"
+  textutil -convert rtf "$work/t.txt" -title SecretTitle -author SecretAuthor -output "$work/in/p.rtf" 2>/dev/null
+fi
+if command -v cupsfilter >/dev/null; then cupsfilter "$work/t.txt" > "$work/in/p.pdf" 2>/dev/null; fi
+if command -v pandoc >/dev/null; then
+  printf '%% SecretTitle\n%% SecretAuthor\n%% 2020-05-05\n\nHello world.\n' > "$work/p.md"
+  for ext in docx odt epub; do pandoc "$work/p.md" -o "$work/in/p.$ext" --metadata author=SecretAuthor 2>/dev/null; done
+fi
+python3 -c "
+import openpyxl, sys
+wb = openpyxl.Workbook(); wb.properties.creator = 'SecretCreator'; wb.active['A1'] = 'data'; wb.save(sys.argv[1])
+" "$work/in/p.xlsx" 2>/dev/null
+cargo run -q -p rustmail-core --example strip_file -- "$work"/in/* "$work/out" | sed "s#$work/##"
+for f in "$work"/in/*; do
+  n=$(basename "$f"); o="$work/out/$n"
+  [ -f "$o" ] || { say FAIL "$n was not changed"; continue; }
+  case "$n" in
+    *.wav|*.flac|*.mp3|*.ogg|*.opus|*.aiff|*.m4a|*.mp4|*.mov|*.mkv|*.webm)
+      left=$(ffprobe -v error -show_entries format_tags:stream_tags -of default=nw=1 "$o" | grep -ciE "secret|2020" | tr -d ' ')
+      bad=$(ffmpeg -v error -i "$o" -f null - 2>&1 | wc -l | tr -d ' ')
+      a=$(ffmpeg -v error -i "$f" -map 0:a:0 -f md5 - 2>/dev/null); b=$(ffmpeg -v error -i "$o" -map 0:a:0 -f md5 - 2>/dev/null)
+      if [ "$left" = 0 ] && [ "$bad" = 0 ] && [ "$a" = "$b" ]; then say ok "$n"; else say FAIL "$n tags left=$left decode errors=$bad audio same=$([ "$a" = "$b" ] && echo yes || echo no)"; fi;;
+    p.jpg|p.png|p.tif|p.webp|p.gif)
+      r=$(python3 - "$f" "$o" <<'PY'
+import sys
+from PIL import Image
+a, b = Image.open(sys.argv[1]), Image.open(sys.argv[2])
+print("ok" if a.convert("RGB").tobytes() == b.convert("RGB").tobytes() and b"Secret" not in open(sys.argv[2], "rb").read() else "bad")
+PY
+)
+      [ "$r" = ok ] && say ok "$n" || say FAIL "$n pixels or details";;
+    p.heic)
+      sips -s format png "$f" --out "$work/a.png" >/dev/null 2>&1; sips -s format png "$o" --out "$work/b.png" >/dev/null 2>&1
+      r=$(python3 -c "
+import sys
+from PIL import Image
+print('ok' if Image.open(sys.argv[1]).convert('RGB').tobytes() == Image.open(sys.argv[2]).convert('RGB').tobytes() else 'bad')
+" "$work/a.png" "$work/b.png")
+      left=$(sips -g all "$o" 2>&1 | grep -ci secret)
+      [ "$r" = ok ] && [ "$left" = 0 ] && say ok "$n" || say FAIL "$n pixels=$r secret lines=$left";;
+    p.rtf)
+      [ "$(grep -ac Secret "$o")" = 0 ] && [ "$(textutil -convert txt -stdout "$o" | tr -d ' \n')" = Hello ] && say ok "$n" || say FAIL "$n";;
+    p.pdf)
+      [ "$(grep -ao '/Producer[^/>]*' "$o" | grep -c 'Quartz')" = 0 ] && sips -g pixelWidth "$o" >/dev/null 2>&1 && say ok "$n" || say FAIL "$n";;
+    p.docx|p.odt|p.epub|p.xlsx)
+      unzip -tq "$o" >/dev/null 2>&1 || { say FAIL "$n zip is damaged"; continue; }
+      left=$(for e in docProps/core.xml docProps/app.xml meta.xml EPUB/content.opf; do unzip -p "$o" "$e" 2>/dev/null; done | grep -aci secret)
+      if [ "$n" = p.epub ]; then left=$(unzip -p "$o" EPUB/content.opf | grep -a -E 'creator|date' | grep -aci secret); fi
+      same=ok
+      case "$n" in p.docx|p.odt|p.epub) [ "$(pandoc "$f" -t plain 2>/dev/null)" = "$(pandoc "$o" -t plain 2>/dev/null)" ] || same=differs;; esac
+      [ "$left" = 0 ] && [ "$same" = ok ] && say ok "$n" || say FAIL "$n secret lines=$left text=$same";;
+    p.tar|p.tar.gz) tar tvf "$o" >/dev/null 2>&1 && ! tar tvf "$o" | grep -q "$(id -un)" && say ok "$n" || say FAIL "$n";;
+    p.gz) [ "$(gzip -dc "$o" 2>/dev/null)" = hello ] && say ok "$n" || say FAIL "$n does not unpack";;
+    p.zip) unzip -tq "$o" >/dev/null 2>&1 && say ok "$n" || say FAIL "$n";;
+  esac
+done
+
+# Mail files written by Python's mailbox module, read by the local backends.
+python3 - "$work/mail" <<'PY' 2>/dev/null
+import mailbox, email.message, os, sys
+root = sys.argv[1]
+def msg(subject):
+    m = email.message.EmailMessage()
+    m["From"] = "a@example.org"; m["To"] = "b@example.org"; m["Subject"] = subject
+    m["Message-ID"] = "<%s@x>" % subject.replace(" ", ""); m.set_content("Hello\nFrom the start of a line\n")
+    return m
+specs = [("one", "S"), ("two", "RS"), ("three", "F"), ("four", ""), ("five", "S")]
+os.makedirs(root + "/mbox")
+mb = mailbox.mbox(root + "/mbox/inbox", create=True)
+for s, f in specs:
+    m = mailbox.mboxMessage(msg(s)); m.set_flags({"S": "R", "RS": "RA", "F": "F", "": ""}.get(f, "R")); mb.add(m)
+mb.flush()
+md = mailbox.Maildir(root + "/maildir", create=True)
+for s, f in specs:
+    m = mailbox.MaildirMessage(msg(s)); m.set_flags(f); m.set_subdir("cur" if f else "new"); md.add(m)
+md.add_folder("Work").add(mailbox.MaildirMessage(msg("work one")))
+mh = mailbox.MH(root + "/mh", create=True)
+for s, f in specs:
+    m = mailbox.MHMessage(msg(s))
+    if "S" not in f: m.add_sequence("unseen")
+    if "R" in f: m.add_sequence("replied")
+    if "F" in f: m.add_sequence("flagged")
+    mh.add(m)
+PY
+for kind in mbox maildir mh; do
+  got=$(cargo run -q -p rustmail-core --example local_probe -- $kind "$work/mail/$kind" 2>&1 | sort | tr '\n' ' ')
+  case $kind in
+    mbox) want="INBOX|five|S INBOX|four| INBOX|one|S INBOX|three|F INBOX|two|RS ";;
+    maildir) want="INBOX|five|S INBOX|four| INBOX|one|S INBOX|three|F INBOX|two|RS Work|work one| ";;
+    mh) want="INBOX|five|S INBOX|four| INBOX|one|S INBOX|three|F INBOX|two|RS ";;
+  esac
+  [ "$got" = "$want" ] && say ok "reads $kind written by Python" || say FAIL "reads $kind: got [$got] want [$want]"
+done
+# Messages built by a send, judged by Python's strict mail parser.
+cargo run -q -p rustmail-core --example build_probe -- "$work/eml"
+r=$(python3 - "$work/eml" <<'PY'
+import email, email.policy, glob, sys
+bad = []
+for f in sorted(glob.glob(sys.argv[1] + "/*.eml")):
+    raw = open(f, "rb").read()
+    m = email.message_from_bytes(raw, policy=email.policy.strict)
+    if [d for p in m.walk() for d in p.defects]: bad.append(f + " defects")
+    if max(len(l) for l in raw.split(b"\r\n")) > 998: bad.append(f + " long line")
+    if "Köln" in str(m["subject"]) and "✓" not in str(m["subject"]): bad.append(f + " subject")
+    if f.endswith("attach.eml"):
+        names = [p.get_filename() for p in m.walk() if p.get_filename()]
+        if names != ["Ünïcödé résumé (final) 日本.pdf", 'quote"and;semicolon.txt']: bad.append("attachment names %r" % names)
+        data = [p.get_payload(decode=True) for p in m.walk() if p.get_filename()]
+        if data[0] != bytes(i % 256 for i in range(5000)): bad.append("attachment bytes")
+print("ok" if not bad else "; ".join(bad))
+PY
+)
+[ "$r" = ok ] && say ok "built messages parse cleanly" || say FAIL "built messages: $r"
+echo "files are in $work"
+exit $fail

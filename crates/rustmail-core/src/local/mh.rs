@@ -1,6 +1,6 @@
 //! MH folders (nmh / Claws Mail layout): one directory per folder, one file
 //! per message named by a decimal number. Read state is kept in the optional
-//! `.mh_sequences` file (`unseen`, `flagged`); other sequences are preserved.
+//! `.mh_sequences` file (`unseen`, `flagged`, `replied`); other sequences are preserved.
 //! Claws Mail's own binary `.claws_mark` is read when there are no sequences
 //! (format checked against the Claws Mail 4.4.0 source, see `claws_marks`);
 //! it is never written here.
@@ -301,6 +301,12 @@ fn apply_flags(dir: &Path, number: u32, flags: Flags) -> io::Result<()> {
     } else if sequences.iter().any(|(name, _)| name == "flagged") {
         sequence_mut(&mut sequences, "flagged").remove(&number);
     }
+    // Mutt and Python's `mailbox` name answered messages `replied`.
+    if flags.replied {
+        sequence_mut(&mut sequences, "replied").insert(number);
+    } else if sequences.iter().any(|(name, _)| name == "replied") {
+        sequence_mut(&mut sequences, "replied").remove(&number);
+    }
     if sequences == before {
         return Ok(());
     }
@@ -331,6 +337,7 @@ pub fn list(dir: &Path) -> io::Result<Vec<Entry>> {
     };
     let unseen = set_of("unseen");
     let flagged = set_of("flagged");
+    let replied = set_of("replied");
     let mut entries = Vec::new();
     for item in fs::read_dir(dir)?.filter_map(|item| item.ok()) {
         let Ok(kind) = item.file_type() else { continue };
@@ -351,6 +358,7 @@ pub fn list(dir: &Path) -> io::Result<Vec<Entry>> {
                 flags: Flags {
                     seen: !unseen.contains(&number),
                     flagged: flagged.contains(&number),
+                    replied: replied.contains(&number),
                     ..Flags::default()
                 },
                 size: item.metadata().map(|meta| meta.len()).unwrap_or(0),
@@ -590,6 +598,22 @@ mod tests {
         assert_eq!(format_set(&parsed[0].1), "1-3 5");
         assert_eq!(parsed.len(), 3);
         assert!(parse_sequences("x: 1-99999999999\n")[0].1.is_empty());
+    }
+
+    #[test]
+    fn the_replied_sequence_is_read_and_written() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("inbox");
+        put(&dir, "1", "x");
+        put(&dir, "2", "x");
+        fs::write(dir.join(".mh_sequences"), "replied: 2\nunseen: 1\n").unwrap();
+        let entries = list(&dir).unwrap();
+        assert!(!entries[0].flags.replied && entries[1].flags.replied);
+        let mut flags = entries[0].flags;
+        flags.replied = true;
+        apply_flags(&dir, 1, flags).unwrap();
+        let text = fs::read_to_string(dir.join(".mh_sequences")).unwrap();
+        assert!(text.contains("replied: 1-2"), "{text}");
     }
 
     #[test]

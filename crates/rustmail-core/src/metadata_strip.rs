@@ -844,10 +844,23 @@ fn mp4_children(bytes: &[u8], from: usize, to: usize) -> Option<Vec<(usize, usiz
     let mut found = Vec::new();
     let mut at = from;
     while at + 8 <= to {
-        let size = be32(bytes, at)?;
+        let short = be32(bytes, at)?;
         let kind: [u8; 4] = bytes.get(at + 4..at + 8)?.try_into().ok()?;
+        // A size of 1 means a 64-bit size follows the name (Apple writes the
+        // `mdat` box that way).
+        let (size, least) = if short == 1 {
+            (
+                usize::try_from(u64::from_be_bytes(
+                    bytes.get(at + 8..at + 16)?.try_into().ok()?,
+                ))
+                .ok()?,
+                16,
+            )
+        } else {
+            (short, 8)
+        };
         let end = if size == 0 { to } else { at.checked_add(size)? };
-        if size == 1 || size != 0 && size < 8 || end > to {
+        if size != 0 && size < least || end > to {
             return None;
         }
         found.push((at, end, kind));
