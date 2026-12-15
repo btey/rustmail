@@ -28,6 +28,7 @@ local-embeddings = [
 
 [dependencies]
 dirs = "6"
+flate2 = "1.1"
 keyring = { version = "3", features = ["sync-secret-service", "apple-native", "windows-native"] }
 tokio = { workspace = true, features = ["process"] }
 serde.workspace = true

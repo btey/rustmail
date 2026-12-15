@@ -26,6 +26,10 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         strip_matroska(bytes)?
     } else if bytes.starts_with(b"OggS") {
         strip_ogg(bytes)?
+    } else if bytes.starts_with(&[0x1F, 0x8B, 8]) {
+        strip_gzip(bytes)?
+    } else if bytes.starts_with(b"FORM") && matches!(bytes.get(8..12), Some(b"AIFF" | b"AIFC")) {
+        strip_aiff(bytes)?
     } else if bytes.starts_with(b"fLaC") {
         strip_flac(bytes)?
     } else if bytes.starts_with(b"{\\rtf") {
@@ -42,12 +46,17 @@ pub fn strip(bytes: &[u8]) -> Option<Vec<u8>> {
         || bytes.len() > 128
             && bytes[bytes.len() - 128..].starts_with(b"TAG")
             && looks_like_mp3(bytes)
+        || bytes.len() > 32
+            && bytes[bytes.len() - 32..bytes.len() - 24] == *b"APETAGEX"
+            && looks_like_mp3(bytes)
     {
         strip_mp3(bytes)?
     } else if bytes.starts_with(b"PK\x03\x04") {
         strip_zip(bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         strip_gif(bytes)?
+    } else if looks_like_tar(bytes) {
+        strip_tar(bytes)?
     } else {
         return None;
     };
@@ -382,13 +391,26 @@ fn strip_zip(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
-/// The entry at local header `lho`, when it is a stored (not compressed)
-/// picture or sound file in a media folder and has hidden details to remove:
-/// the file without them. Compressed entries are copied as they are.
-fn stored_picture(bytes: &[u8], lho: usize, flags: usize, csize: usize) -> Option<Vec<u8>> {
-    if flags & 8 != 0 || le16(bytes, lho + 8)? != 0 || le16(bytes, lho + 6)? & 1 != 0 {
+/// The largest picture inside a document that is looked at (bigger ones are
+/// copied as they are).
+const MAX_PICTURE: u64 = 32 * 1024 * 1024;
+
+/// The entry at local header `lho`, when it is a picture or sound file in a
+/// media folder (stored or deflated) that has hidden details to remove: its
+/// new compression method, data, checksum and size. Anything else is `None`
+/// and the entry is copied as it is.
+fn picture_entry(
+    bytes: &[u8],
+    lho: usize,
+    flags: usize,
+    csize: usize,
+    usize_: usize,
+) -> Option<(u16, Vec<u8>, u32, u32)> {
+    use std::io::{Read, Write};
+    if flags & 8 != 0 || le16(bytes, lho + 6)? & 1 != 0 {
         return None;
     }
+    let method = le16(bytes, lho + 8)?;
     let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
     let name = std::str::from_utf8(bytes.get(lho + 30..lho + 30 + n)?).ok()?;
     if !(name.contains("media/") || name.starts_with("Pictures/")) {
@@ -396,10 +418,42 @@ fn stored_picture(bytes: &[u8], lho: usize, flags: usize, csize: usize) -> Optio
     }
     let data_at = lho + 30 + n + e;
     let data = bytes.get(data_at..data_at.checked_add(csize)?)?;
-    if data.starts_with(b"PK") {
+    let plain = match method {
+        0 => data.to_vec(),
+        8 => {
+            if usize_ as u64 > MAX_PICTURE {
+                return None;
+            }
+            let mut plain = Vec::new();
+            flate2::read::DeflateDecoder::new(data)
+                .take(MAX_PICTURE + 1)
+                .read_to_end(&mut plain)
+                .ok()?;
+            if plain.len() != usize_ {
+                return None;
+            }
+            plain
+        }
+        _ => return None,
+    };
+    if plain.starts_with(b"PK") {
         return None;
     }
-    strip(data)
+    let new = strip(&plain)?;
+    let packed = if method == 8 {
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&new).ok()?;
+        encoder.finish().ok()?
+    } else {
+        new.clone()
+    };
+    Some((
+        method as u16,
+        packed,
+        crc32(&new),
+        u32::try_from(new.len()).ok()?,
+    ))
 }
 
 /// An Office document is a zip file; its author, program and dates are in a few
@@ -496,20 +550,23 @@ fn strip_office(bytes: &[u8]) -> Option<Vec<u8>> {
             record[24..28].copy_from_slice(&len.to_le_bytes());
             record[30..32].copy_from_slice(&0u16.to_le_bytes());
             record[32..34].copy_from_slice(&0u16.to_le_bytes());
-        } else if let Some(new) = stored_picture(bytes, lho, flags, csize) {
-            // A stored picture inside the document: its own hidden details go.
+        } else if let Some((method, packed, crc, len)) =
+            picture_entry(bytes, lho, flags, csize, le32(&record, 24)?)
+        {
+            // A picture inside the document: its own hidden details go.
             let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
             let data_at = lho + 30 + n + e;
-            let crc = crc32(&new);
-            let len = u32::try_from(new.len()).ok()?;
+            let packed_len = u32::try_from(packed.len()).ok()?;
             let start = out.len();
             out.extend_from_slice(bytes.get(lho..data_at)?);
+            out[start + 8..start + 10].copy_from_slice(&method.to_le_bytes());
             out[start + 14..start + 18].copy_from_slice(&crc.to_le_bytes());
-            out[start + 18..start + 22].copy_from_slice(&len.to_le_bytes());
+            out[start + 18..start + 22].copy_from_slice(&packed_len.to_le_bytes());
             out[start + 22..start + 26].copy_from_slice(&len.to_le_bytes());
-            out.extend_from_slice(&new);
+            out.extend_from_slice(&packed);
+            record[10..12].copy_from_slice(&method.to_le_bytes());
             record[16..20].copy_from_slice(&crc.to_le_bytes());
-            record[20..24].copy_from_slice(&len.to_le_bytes());
+            record[20..24].copy_from_slice(&packed_len.to_le_bytes());
             record[24..28].copy_from_slice(&len.to_le_bytes());
         } else {
             let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
@@ -676,7 +733,11 @@ fn mp4_walk(out: &mut [u8], from: usize, to: usize, depth: u8) -> Option<()> {
         }
         if mp4_metadata(&kind) && !(depth == 0 && &kind == b"meta") {
             out[at + 4..at + 8].copy_from_slice(b"free");
-        } else if matches!(&kind, b"moov" | b"trak") && depth < 4 {
+        } else if matches!(&kind, b"mvhd" | b"tkhd" | b"mdhd") {
+            // Creation and modification times (4 bytes each, 8 in version 1).
+            let width = if *out.get(at + 8)? == 1 { 16 } else { 8 };
+            out.get_mut(at + 12..at + 12 + width)?.fill(0);
+        } else if matches!(&kind, b"moov" | b"trak" | b"mdia") && depth < 4 {
             mp4_walk(out, at + 8, end, depth + 1)?;
         }
         at = end;
@@ -735,9 +796,137 @@ fn strip_mp3(bytes: &[u8]) -> Option<Vec<u8>> {
         }
         out[10..end].fill(0);
     }
+    let mut end = out.len();
     if out.len() >= 128 && out[out.len() - 128..].starts_with(b"TAG") {
         let at = out.len() - 128;
         out[at..].fill(0);
+        end = at;
+    }
+    // An APEv2 tag (often used by older players) ends with a 32-byte footer.
+    if end >= 32 && out[end - 32..end - 24] == *b"APETAGEX" {
+        let size = le32(&out, end - 20)?;
+        let header = if le32(&out, end - 8)? & 0x8000_0000 != 0 {
+            32
+        } else {
+            0
+        };
+        let start = end.checked_sub(size)?.checked_sub(header)?;
+        if !bytes.starts_with(b"ID3") || start > 10 {
+            out[start..end].fill(0);
+        }
+    }
+    (out != bytes).then_some(out)
+}
+
+/// AIFF and AIFC: the name, author, copyright, annotation, comment and ID3
+/// chunks become `FLLR` filler chunks of the same size.
+fn strip_aiff(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let kind: [u8; 4] = bytes.get(at..at + 4)?.try_into().ok()?;
+        let size = u32::from_be_bytes(bytes.get(at + 4..at + 8)?.try_into().ok()?) as usize;
+        let body = at + 8;
+        let end = body.checked_add(size)?;
+        if end > bytes.len() {
+            return None;
+        }
+        if matches!(
+            &kind,
+            b"NAME" | b"AUTH" | b"(c) " | b"ANNO" | b"COMT" | b"ID3 " | b"id3 "
+        ) {
+            out[at..at + 4].copy_from_slice(b"FLLR");
+            out[body..end].fill(0);
+        }
+        at = end + (size & 1);
+    }
+    (out != bytes).then_some(out)
+}
+
+/// gzip: the modification time and the original file name (and comment) in
+/// the header are zeroed; the compressed data is not touched.
+fn strip_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
+    let flags = *bytes.get(3)?;
+    if flags & 2 != 0 {
+        // A header checksum would need to be written again.
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out.get_mut(4..8)?.fill(0);
+    let mut at = 10;
+    if flags & 4 != 0 {
+        at += 2 + le16(bytes, at)?;
+    }
+    for flag in [8, 16] {
+        if flags & flag != 0 {
+            let len = bytes.get(at..)?.iter().position(|&b| b == 0)?;
+            out[at..at + len].fill(0);
+            at += len + 1;
+        }
+    }
+    (out != bytes).then_some(out)
+}
+
+/// The octal number in a tar header field.
+fn tar_octal(field: &[u8]) -> Option<usize> {
+    let text = std::str::from_utf8(field).ok()?;
+    let text = text.trim_matches(|c: char| c == '\0' || c == ' ');
+    if text.is_empty() {
+        return Some(0);
+    }
+    usize::from_str_radix(text, 8).ok()
+}
+
+/// The checksum of a tar header: the sum of its bytes with the checksum field
+/// counted as spaces.
+fn tar_checksum(header: &[u8]) -> usize {
+    header
+        .iter()
+        .enumerate()
+        .map(|(i, &b)| {
+            if (148..156).contains(&i) {
+                32
+            } else {
+                usize::from(b)
+            }
+        })
+        .sum()
+}
+
+fn looks_like_tar(bytes: &[u8]) -> bool {
+    bytes.len() >= 512
+        && bytes[257..262] == *b"ustar"
+        && tar_octal(&bytes[148..156]) == Some(tar_checksum(&bytes[..512]))
+}
+
+/// tar: in every header the owner numbers and names, the modification time
+/// are zeroed and the checksum is written again. Extended (pax) records are
+/// not rewritten.
+fn strip_tar(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    let mut at = 0;
+    while at + 512 <= bytes.len() {
+        let header = &bytes[at..at + 512];
+        if header.iter().all(|&b| b == 0) {
+            break;
+        }
+        if tar_octal(&header[148..156]) != Some(tar_checksum(header)) {
+            return None;
+        }
+        if header[124] & 0x80 != 0 {
+            return None;
+        }
+        let size = tar_octal(&header[124..136])?;
+        let block = &mut out[at..at + 512];
+        block[108..116].copy_from_slice(b"0000000\x00");
+        block[116..124].copy_from_slice(b"0000000\x00");
+        block[136..148].copy_from_slice(b"00000000000\0");
+        block[265..329].fill(0);
+        let sum = format!("{:06o}\0 ", tar_checksum(block));
+        block[148..156].copy_from_slice(sum.as_bytes());
+        at = at
+            .checked_add(512)?
+            .checked_add(size.checked_add(511)? / 512 * 512)?;
     }
     (out != bytes).then_some(out)
 }
@@ -1705,6 +1894,176 @@ mod tests {
         assert_eq!(picture, strip(&jpeg(true)).unwrap());
     }
 
+    fn tar() -> Vec<u8> {
+        let mut header = vec![0u8; 512];
+        header[..5].copy_from_slice(b"a.txt");
+        header[100..108].copy_from_slice(b"0000644\0");
+        header[108..116].copy_from_slice(b"0001750\0");
+        header[116..124].copy_from_slice(b"0001750\0");
+        header[124..136].copy_from_slice(b"00000000005\0");
+        header[136..148].copy_from_slice(b"14000000000\0");
+        header[156] = b'0';
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        header[265..270].copy_from_slice(b"alice");
+        header[297..302].copy_from_slice(b"staff");
+        let sum = format!("{:06o}\0 ", tar_checksum(&header));
+        header[148..156].copy_from_slice(sum.as_bytes());
+        let mut out = header;
+        let mut data = vec![0u8; 512];
+        data[..5].copy_from_slice(b"hello");
+        out.extend(data);
+        out.extend(vec![0u8; 1024]);
+        out
+    }
+
+    fn gzip() -> Vec<u8> {
+        let mut out = vec![0x1F, 0x8B, 8, 8, 0x80, 0x51, 0x2F, 0x5A, 0, 3];
+        out.extend_from_slice(b"secret.txt\0");
+        out.extend_from_slice(b"compressed-bytes");
+        out
+    }
+
+    fn aiff() -> Vec<u8> {
+        let mut body = b"AIFF".to_vec();
+        body.extend_from_slice(b"NAME\0\0\0\x06Secret");
+        body.extend_from_slice(b"SSND\0\0\0\x04wxyz");
+        let mut out = b"FORM".to_vec();
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        out.extend(body);
+        out
+    }
+
+    #[test]
+    fn tar_gzip_and_aiff_lose_names_owners_and_times_and_keep_the_content() {
+        let tar = tar();
+        let after = strip(&tar).unwrap();
+        assert_eq!(after.len(), tar.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("alice") && !text.contains("staff"));
+        assert!(!text.contains("1750") && !text.contains("14000000000"));
+        assert!(text.contains("a.txt") && text.contains("hello"));
+        assert!(looks_like_tar(&after), "the checksum is right again");
+        assert!(strip(&after).is_none());
+        let gz = gzip();
+        let after = strip(&gz).unwrap();
+        assert_eq!(&after[4..8], &[0; 4]);
+        assert!(!String::from_utf8_lossy(&after).contains("secret.txt"));
+        assert!(after.ends_with(b"compressed-bytes"));
+        assert!(strip(&after).is_none());
+        let aiff = aiff();
+        let after = strip(&aiff).unwrap();
+        assert!(!String::from_utf8_lossy(&after).contains("Secret"));
+        assert!(after.ends_with(b"wxyz"));
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn an_mp4_loses_its_creation_times_and_an_mp3_its_ape_tag() {
+        let boxed = |kind: &[u8; 4], body: &[u8]| {
+            let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(body);
+            out
+        };
+        let mut mvhd = vec![0u8, 0, 0, 0, 0xDE, 0xAD, 0xBE, 0xEF, 0xCA, 0xFE, 0xBA, 0xBE];
+        mvhd.extend_from_slice(&[0, 0, 3, 232]);
+        let mut mp4 = boxed(b"ftyp", b"isom\0\0\0\0isom");
+        mp4.extend(boxed(b"moov", &boxed(b"mvhd", &mvhd)));
+        let after = strip(&mp4).unwrap();
+        assert_eq!(after.len(), mp4.len());
+        assert!(!after.windows(4).any(|w| w == [0xDE, 0xAD, 0xBE, 0xEF]));
+        assert!(after.ends_with(&[0, 0, 3, 232]), "the time scale stays");
+        assert!(strip(&after).is_none());
+
+        let mut mp3 = vec![0xFF, 0xFB, 0x90, 0x00];
+        mp3.resize(100, 7);
+        let mut ape = b"APETAGEX".to_vec();
+        ape.extend_from_slice(&2000u32.to_le_bytes());
+        ape.extend_from_slice(&(32u32 + 16).to_le_bytes());
+        ape.extend_from_slice(&1u32.to_le_bytes());
+        ape.extend_from_slice(&0u32.to_le_bytes());
+        ape.extend_from_slice(&[0; 8]);
+        let mut tag = b"ITEMSECRETVALUE!".to_vec();
+        tag.extend(ape);
+        mp3.extend(tag);
+        let after = strip(&mp3).unwrap();
+        assert_eq!(after.len(), mp3.len());
+        assert!(!String::from_utf8_lossy(&after).contains("SECRET"));
+        assert_eq!(&after[..100], &mp3[..100]);
+        assert!(strip(&after).is_none());
+    }
+
+    #[test]
+    fn a_deflated_picture_inside_an_office_document_is_stripped_and_packed_again() {
+        use std::io::{Read, Write};
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, data) in [
+            ("[Content_Types].xml", &b"<T/>"[..]),
+            ("docProps/core.xml", b"<a>who</a>"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let mut doc = zip.finish().unwrap().into_inner();
+        // Add a deflated entry by hand to a document written without
+        // compression support: build the three pieces and splice them in.
+        let picture = jpeg(true);
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&picture).unwrap();
+        let packed = encoder.finish().unwrap();
+        let name = b"word/media/p.jpeg";
+        let dir_at = le32(&doc, doc.len() - 22 + 16).unwrap();
+        let central = doc[dir_at..doc.len() - 22].to_vec();
+        let mut entry = b"PK\x03\x04\x14\0\0\0\x08\0\0\0\x21\0".to_vec();
+        entry.extend_from_slice(&crc32(&picture).to_le_bytes());
+        entry.extend_from_slice(&(packed.len() as u32).to_le_bytes());
+        entry.extend_from_slice(&(picture.len() as u32).to_le_bytes());
+        entry.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        entry.extend_from_slice(&0u16.to_le_bytes());
+        entry.extend_from_slice(name);
+        entry.extend_from_slice(&packed);
+        let mut record = b"PK\x01\x02\x14\0\x14\0\0\0\x08\0\0\0\x21\0".to_vec();
+        record.extend_from_slice(&crc32(&picture).to_le_bytes());
+        record.extend_from_slice(&(packed.len() as u32).to_le_bytes());
+        record.extend_from_slice(&(picture.len() as u32).to_le_bytes());
+        record.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        record.extend_from_slice(&[0; 12]);
+        record.extend_from_slice(&(dir_at as u32).to_le_bytes());
+        record.extend_from_slice(name);
+        let mut rebuilt = doc[..dir_at].to_vec();
+        rebuilt.extend(entry);
+        let new_dir = rebuilt.len() as u32;
+        rebuilt.extend(central);
+        rebuilt.extend(record);
+        let total = 3u16;
+        let dir_len = (rebuilt.len() as u32) - new_dir;
+        rebuilt.extend_from_slice(b"PK\x05\x06\0\0\0\0");
+        rebuilt.extend_from_slice(&total.to_le_bytes());
+        rebuilt.extend_from_slice(&total.to_le_bytes());
+        rebuilt.extend_from_slice(&dir_len.to_le_bytes());
+        rebuilt.extend_from_slice(&new_dir.to_le_bytes());
+        rebuilt.extend_from_slice(&0u16.to_le_bytes());
+        doc = rebuilt;
+        let after = strip(&doc).unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(after)).unwrap();
+        // This build of the zip crate cannot inflate, so read the raw bytes.
+        let mut raw = Vec::new();
+        archive
+            .by_name_raw(b"word/media/p.jpeg")
+            .unwrap()
+            .read_to_end(&mut raw)
+            .unwrap();
+        let mut got = Vec::new();
+        flate2::read::DeflateDecoder::new(&raw[..])
+            .read_to_end(&mut got)
+            .unwrap();
+        assert_eq!(got, strip(&picture).unwrap());
+    }
+
     /// No input, cut short or damaged, may make a parser panic or index out of
     /// range: a bad file is sent as it was.
     #[test]
@@ -1752,6 +2111,9 @@ mod tests {
             ogg(),
             mkv(),
             plain_zip(),
+            tar(),
+            gzip(),
+            aiff(),
         ];
         for sample in &samples {
             let _ = strip(sample);

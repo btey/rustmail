@@ -76,7 +76,10 @@ test mail account. Do not use real mail.
    Also an MP3, WAV, FLAC, Ogg Vorbis and Opus file with title and artist, a
    WebM or MKV file with tags, and an RTF file with author and title: after
    sending, `exiftool` (or `mediainfo`) shows no title, artist or author, and
-   each file still plays or opens in a real player. Opus and WebM are the ones
+   each file still plays or opens in a real player. Also a `.tar` and a
+   `.tar.gz` made by `tar czf` (`tar tvf` then shows owner root and no real
+   times; `gzip -l` and `gunzip -t` still work), an AIFF, an MP4 (`ffprobe`
+   shows no creation time) and a `.docx` with photos (the photos show no EXIF). Opus and WebM are the ones
    most likely to be refused by a strict player; report any that is.
 5. A Google account's picture and the sender icons do not load until
    "Load remote images" is on.
