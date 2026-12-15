@@ -10,6 +10,7 @@ is encrypted, or has nothing to remove is sent as it was.
 
 | Kind | What goes |
 | --- | --- |
+| Pictures pasted into the message body | the same rules as attachments (they are sent as inline parts) |
 | JPEG | EXIF, XMP, IPTC, comments, maker notes, multi-picture data, data after the end marker |
 | PNG | text, time and EXIF chunks |
 | WebP, GIF | EXIF, XMP, comments |

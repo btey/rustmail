@@ -6,7 +6,9 @@
 #    judged by ffprobe, ffmpeg, Pillow, sips, textutil, unzip and pandoc;
 #  - the local mail backends (mbox, Maildir, MH) reading what Python's
 #    `mailbox` module wrote;
-#  - the messages a send builds, parsed by Python's strict `email` policy.
+#  - the messages a send builds, parsed by Python's strict `email` policy;
+#  - the databases (all migrations applied), judged by the `sqlite3` tool:
+#    integrity, foreign keys, and an index on every foreign-key column.
 # Anything not installed is skipped or fails visibly. Not part of the normal gate.
 #   bash scripts/check-with-real-tools.sh
 set -u
@@ -169,5 +171,16 @@ print("ok" if not bad else "; ".join(bad))
 PY
 )
 [ "$r" = ok ] && say ok "built messages parse cleanly" || say FAIL "built messages: $r"
+# The databases, as created by the migrations.
+if command -v sqlite3 >/dev/null; then
+  cargo run -q -p rustmail-core --example db_probe -- "$work/db"
+  for d in mail calendar files; do
+    out=$(sqlite3 "$work/db/$d.db" "PRAGMA integrity_check; PRAGMA foreign_key_check;" 2>&1)
+    [ "$out" = ok ] && say ok "$d database is sound" || say FAIL "$d database: $out"
+  done
+  # mail.db: only these two foreign-key columns may lack an index.
+  loose=$(sqlite3 "$work/db/mail.db" "select m.name || '.' || f.\"from\" from sqlite_master m, pragma_foreign_key_list(m.name) f where m.type='table' and not exists (select 1 from pragma_index_list(m.name) il join pragma_index_info(il.name) ii on ii.seqno=0 and ii.name=f.\"from\") and not exists (select 1 from pragma_table_info(m.name) ti where ti.name=f.\"from\" and ti.pk=1) order by 1" | tr '\n' ' ')
+  [ "$loose" = "folders.parent_id notification_outbox.account_id " ] && say ok "mail foreign keys are indexed" || say FAIL "unindexed foreign keys: $loose"
+fi
 echo "files are in $work"
 exit $fail

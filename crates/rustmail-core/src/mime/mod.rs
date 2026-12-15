@@ -2282,6 +2282,13 @@ fn extract_data_uri_images(html: &str) -> (std::borrow::Cow<'_, str>, Vec<Inline
             output.push_str(&cid);
             output.push('"');
             copied = source_start + 5 + endq + 1;
+            // A picture pasted or dragged into the message leaves without its
+            // hidden details too, when that Qubes option is on.
+            let bytes = if crate::qubes::strip_metadata() {
+                crate::metadata_strip::strip(&bytes).unwrap_or(bytes)
+            } else {
+                bytes
+            };
             images.push(InlineImage {
                 mime_type,
                 cid,
@@ -3760,5 +3767,42 @@ mod insert_header_tests {
             insert_headers(b"no separator".to_vec(), &[("A".into(), "b".into())]),
             b"no separator"
         );
+    }
+}
+
+#[cfg(test)]
+mod inline_picture_strip_tests {
+    use super::*;
+    use base64::Engine;
+
+    #[test]
+    fn a_picture_inside_the_message_body_loses_its_hidden_details_with_the_option_on() {
+        let _turn = crate::qubes::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // A JPEG with an EXIF segment that names a camera and a place.
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        let exif = b"Exif\0\0GPS 51.5N 0.1W SecretCamera";
+        jpeg.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
+        jpeg.extend_from_slice(exif);
+        jpeg.extend_from_slice(&[0xFF, 0xDA, 0, 4, 1, 2, 0x12, 0x34, 0xFF, 0xD9]);
+        let html = format!(
+            "<p><img src=\"data:image/jpeg;base64,{}\"></p>",
+            base64::engine::general_purpose::STANDARD.encode(&jpeg)
+        );
+        let mut settings = crate::models::Settings {
+            qubes_features: true,
+            qubes_strip_metadata: false,
+            ..crate::models::Settings::default()
+        };
+        crate::qubes::apply(&settings);
+        let (_, images) = extract_data_uri_images(&html);
+        assert_eq!(images[0].bytes, jpeg, "the option is off: sent as it was");
+        settings.qubes_strip_metadata = true;
+        crate::qubes::apply(&settings);
+        let (_, images) = extract_data_uri_images(&html);
+        assert!(!String::from_utf8_lossy(&images[0].bytes).contains("SecretCamera"));
+        assert!(images[0].bytes.ends_with(&[0x12, 0x34, 0xFF, 0xD9]));
+        crate::qubes::apply(&crate::models::Settings::default());
     }
 }

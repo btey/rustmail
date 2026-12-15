@@ -38,6 +38,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/033_importance_saved_searches.sql"),
     include_str!("migrations/034_read_receipts.sql"),
     include_str!("migrations/035_news_read_marks.sql"),
+    include_str!("migrations/036_foreign_key_indexes.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -122,6 +123,40 @@ mod tests {
             [],
         )
         .unwrap();
+    }
+
+    /// Every column that points at another table needs an index starting with
+    /// it (or be the start of the primary key), or deleting the other table's
+    /// rows scans this one; the few left out are small tables.
+    #[test]
+    fn every_foreign_key_column_has_an_index_except_the_known_small_tables() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run(&mut conn).unwrap();
+        let mut missing: Vec<String> = conn
+            .prepare(
+                "select m.name || '.' || f.\"from\"
+                 from sqlite_master m, pragma_foreign_key_list(m.name) f
+                 where m.type = 'table'
+                 and not exists (select 1 from pragma_index_list(m.name) il
+                                 join pragma_index_info(il.name) ii
+                                 on ii.seqno = 0 and ii.name = f.\"from\")
+                 and not exists (select 1 from pragma_table_info(m.name) ti
+                                 where ti.name = f.\"from\" and ti.pk = 1)
+                 order by 1",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(|row| row.unwrap())
+            .collect();
+        missing.sort();
+        // Folder parents are looked up with the account; the outbox and the
+        // account-scoped tables are small and deleted with their account.
+        assert_eq!(
+            missing,
+            ["folders.parent_id", "notification_outbox.account_id"],
+            "a new foreign key needs an index (see migration 036)"
+        );
     }
 
     #[test]

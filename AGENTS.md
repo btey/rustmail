@@ -18,6 +18,7 @@ whenever you finish or add an item, and state limits honestly.
 ## Environment
 - Toolchain via mise: `export PATH="$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH"`.
 - `.cargo/config.toml` sets `jobs = 1`; override with `CARGO_BUILD_JOBS=8` on a big machine.
+- `target/` grows without limit (it reached 200+ GB); run `scripts/sweep-target.sh [days] [--dry-run]` (needs `cargo install cargo-sweep`) now and then to drop build files unused for 7 days.
 - Release build (thin LTO) takes 12-19 min; run it in the background. Dev profile is much slower at runtime.
 - `slint-tr-extractor` 1.18.1 and GNU gettext are needed for translations.
 
@@ -36,7 +37,7 @@ See the `verify` skill. Report failures with output; never claim untested things
 - Mail list rows: `MailMessage.id` is the thread id; `message_id` is the real message id.
 - Mutations go through `Core::perform_action(PerformActionArgs{kind: ActionKind, thread_ids, params})`.
 - Non-IMAP backends (Gmail, JMAP, Local, News) plug into `sync::engine::spawn_account`; local/news accounts are stored with protocol `imap` plus a settings marker. See the `add-backend` skill.
-- New DB schema = new numbered migration; update the schema test.
+- New DB schema = new numbered migration; update the schema test. Every new foreign-key column needs an index starting with it (the test `every_foreign_key_column_has_an_index_except_the_known_small_tables` fails otherwise): without one, deleting the parent rows scans the child table for each row (15 s for 10,000 POP3 messages).
 - Security: no plaintext fallback after a failed STARTTLS; never follow symlinks or escape account roots in local backends; bound all reads from servers/files; shell commands come only from the user's own settings.
 - Credentials live in `crates/rustmail-core/src/accounts/secrets.rs` + `system.rs` (keychain slots). Touch only when the task requires it. If a permission rule denies access, stop and ask; do not work around it.
 - Do not make commits unless asked. Never send data to external services.
