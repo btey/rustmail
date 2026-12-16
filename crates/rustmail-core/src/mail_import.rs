@@ -429,9 +429,21 @@ struct Run<'a> {
     stop: bool,
 }
 
+/// What was taken out of one entry: a message in memory, or an mbox spooled to
+/// a temporary file (read from there one message at a time, deleted after).
+enum ZipBody {
+    Bytes(Vec<u8>),
+    Spooled(tempfile::NamedTempFile),
+}
+
+fn is_mbox_entry(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".mbox") || lower.ends_with(".mbx")
+}
+
 /// A group of mail entries taken out of a zip archive.
 struct ZipGroup {
-    entries: Vec<(String, Vec<u8>)>,
+    entries: Vec<(String, ZipBody)>,
     problems: Vec<String>,
     next: usize,
     budget: u64,
@@ -451,7 +463,8 @@ fn is_mail_entry(name: &str) -> bool {
 }
 
 /// Take the mail entries from `from` on out of the archive, about
-/// [`ZIP_GROUP_BYTES`] at a time. Nothing is written anywhere.
+/// [`ZIP_GROUP_BYTES`] at a time. Only an mbox is written anywhere: to a
+/// temporary file.
 fn read_zip_group(
     path: &Path,
     from: usize,
@@ -491,7 +504,10 @@ fn read_zip_group(
         if entry.is_dir() || !is_mail_entry(&name) {
             continue;
         }
-        if entry.size() > MAX_FILE_BYTES as u64 {
+        let mbox = is_mbox_entry(&name);
+        // A message or loose file is read into memory; an mbox goes to a
+        // temporary file, so it may be as large as the whole budget.
+        if !mbox && entry.size() > MAX_FILE_BYTES as u64 {
             group.problems.push(format!("{name}: it is too large"));
             continue;
         }
@@ -500,6 +516,34 @@ fn read_zip_group(
                 "the archive holds more mail than one import reads; the rest was left".into(),
             );
             break;
+        }
+        if mbox {
+            let spooled = tempfile::NamedTempFile::new().and_then(|mut file| {
+                // The size in the header can be a lie: copy at most the budget.
+                let copied = std::io::copy(&mut entry.by_ref().take(budget + 1), &mut file)?;
+                Ok((file, copied))
+            });
+            match spooled {
+                Ok((file, copied)) if copied <= budget => {
+                    budget -= copied;
+                    group.budget = budget;
+                    group.entries.push((name, ZipBody::Spooled(file)));
+                    // One spooled mbox per group: its file is read and removed
+                    // before the next one is made.
+                    return Ok(group);
+                }
+                Ok(_) => {
+                    group
+                        .problems
+                        .push(format!("{name}: more mail than one import reads"));
+                    group.budget = 0;
+                    break;
+                }
+                Err(error) => {
+                    group.problems.push(format!("{name}: {error}"));
+                    continue;
+                }
+            }
         }
         let mut bytes = Vec::with_capacity((entry.size() as usize).min(ZIP_GROUP_BYTES));
         // The size in the header can be a lie: read at most the limit.
@@ -518,10 +562,186 @@ fn read_zip_group(
         budget = budget.saturating_sub(bytes.len() as u64);
         group.budget = budget;
         bytes_in_group += bytes.len();
-        group.entries.push((name, bytes));
+        group.entries.push((name, ZipBody::Bytes(bytes)));
     }
     group.done = true;
     Ok(group)
+}
+
+/// What the thread reading a tar archive hands over.
+enum TarItem {
+    Entry(String, ZipBody),
+    Problem(String),
+}
+
+fn tar_text(field: &[u8]) -> String {
+    let end = field.iter().position(|b| *b == 0).unwrap_or(field.len());
+    String::from_utf8_lossy(&field[..end]).into_owned()
+}
+
+/// A tar number: octal text, or (for sizes over 8 GiB) base 256 with the high
+/// bit set.
+fn tar_number(field: &[u8]) -> Option<u64> {
+    if field.first().is_some_and(|b| b & 0x80 != 0) {
+        let mut value = u64::from(field[0] & 0x7f);
+        for byte in &field[1..] {
+            value = value.checked_mul(256)?.checked_add(u64::from(*byte))?;
+        }
+        return Some(value);
+    }
+    let text = tar_text(field);
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(0);
+    }
+    u64::from_str_radix(text, 8).ok()
+}
+
+/// Read a tar archive front to back and send its mail entries.
+fn read_tar_blocking(
+    path: &Path,
+    tx: &tokio::sync::mpsc::Sender<TarItem>,
+) -> std::result::Result<(), String> {
+    use std::io::Read;
+    fn skip(reader: &mut dyn Read, count: u64) -> std::result::Result<(), String> {
+        let copied = std::io::copy(&mut reader.take(count), &mut std::io::sink())
+            .map_err(|error| error.to_string())?;
+        if copied == count {
+            Ok(())
+        } else {
+            Err("the archive ends in the middle of a file".into())
+        }
+    }
+    fn read_small(
+        reader: &mut dyn Read,
+        size: u64,
+        limit: u64,
+    ) -> std::result::Result<Vec<u8>, String> {
+        let mut data = Vec::new();
+        reader
+            .take(size.min(limit))
+            .read_to_end(&mut data)
+            .map_err(|error| error.to_string())?;
+        if size > limit {
+            skip(reader, size - limit)?;
+        }
+        Ok(data)
+    }
+
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let lower = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let buffered = std::io::BufReader::new(file);
+    let mut reader: Box<dyn Read> = if lower.ends_with(".gz") || lower.ends_with(".tgz") {
+        Box::new(flate2::read::MultiGzDecoder::new(buffered))
+    } else {
+        Box::new(buffered)
+    };
+    let reader = reader.as_mut();
+    let mut budget = MAX_ZIP_TOTAL_BYTES;
+    let mut entries = 0usize;
+    let mut long_name: Option<String> = None;
+    let mut pax_path: Option<String> = None;
+    loop {
+        let mut header = [0u8; 512];
+        let mut filled = 0;
+        while filled < 512 {
+            let read = reader
+                .read(&mut header[filled..])
+                .map_err(|error| error.to_string())?;
+            if read == 0 {
+                break;
+            }
+            filled += read;
+        }
+        if filled == 0 || header.iter().all(|b| *b == 0) {
+            return Ok(());
+        }
+        if filled < 512 {
+            return Err("the archive ends in the middle of a header".into());
+        }
+        entries += 1;
+        if entries > MAX_ZIP_ENTRIES {
+            let _ = tx.blocking_send(TarItem::Problem(
+                "more entries than one import reads; the rest was left".into(),
+            ));
+            return Ok(());
+        }
+        let size = tar_number(&header[124..136]).ok_or("an entry has an unreadable size")?;
+        let padding = (512 - size % 512) % 512;
+        let kind = header[156];
+        let mut name = tar_text(&header[0..100]);
+        if &header[257..262] == b"ustar" {
+            let prefix = tar_text(&header[345..500]);
+            if !prefix.is_empty() {
+                name = format!("{prefix}/{name}");
+            }
+        }
+        match kind {
+            b'L' => {
+                long_name = Some(tar_text(&read_small(reader, size, 8192)?));
+                skip(reader, padding)?;
+                continue;
+            }
+            b'x' => {
+                let data = read_small(reader, size, 65_536)?;
+                for record in String::from_utf8_lossy(&data).split('\n') {
+                    if let Some((_, rest)) = record.split_once(' ')
+                        && let Some(value) = rest.strip_prefix("path=")
+                    {
+                        pax_path = Some(value.to_owned());
+                    }
+                }
+                skip(reader, padding)?;
+                continue;
+            }
+            b'0' | 0 => {}
+            _ => {
+                skip(reader, size + padding)?;
+                long_name = None;
+                pax_path = None;
+                continue;
+            }
+        }
+        if let Some(long) = long_name.take() {
+            name = long;
+        }
+        if let Some(pax) = pax_path.take() {
+            name = pax;
+        }
+        if !is_mail_entry(&name) {
+            skip(reader, size + padding)?;
+            continue;
+        }
+        let mbox = is_mbox_entry(&name);
+        if size > budget || (!mbox && size > MAX_FILE_BYTES as u64) {
+            let _ = tx.blocking_send(TarItem::Problem(format!("{name}: it is too large")));
+            skip(reader, size + padding)?;
+            continue;
+        }
+        budget -= size;
+        let body = if mbox {
+            let mut spool = tempfile::NamedTempFile::new().map_err(|error| error.to_string())?;
+            let copied = std::io::copy(&mut reader.take(size), &mut spool)
+                .map_err(|error| error.to_string())?;
+            if copied != size {
+                return Err("the archive ends in the middle of a file".into());
+            }
+            ZipBody::Spooled(spool)
+        } else {
+            let data = read_small(reader, size, MAX_FILE_BYTES as u64)?;
+            if data.len() as u64 != size {
+                return Err("the archive ends in the middle of a file".into());
+            }
+            ZipBody::Bytes(data)
+        };
+        skip(reader, padding)?;
+        if tx.blocking_send(TarItem::Entry(name, body)).is_err() {
+            return Ok(());
+        }
+    }
 }
 
 impl Core {
@@ -672,6 +892,13 @@ impl Core {
             .unwrap_or_default();
         if extension == "zip" {
             return self.read_import_zip(run, path, &file).await;
+        }
+        let lower_name = file.to_ascii_lowercase();
+        if lower_name.ends_with(".tar")
+            || lower_name.ends_with(".tar.gz")
+            || lower_name.ends_with(".tgz")
+        {
+            return self.read_import_tar(run, path, &file).await;
         }
         let opened = match tokio::fs::File::open(path).await {
             Ok(opened) => opened,
@@ -826,18 +1053,12 @@ impl Core {
             }
             next = group.next;
             budget = group.budget;
-            for (name, bytes) in group.entries {
+            for (name, body) in group.entries {
                 if run.stop {
                     return Ok(());
                 }
                 any = true;
-                let label = format!("{zip_name}: {name}");
-                let lower = name.to_ascii_lowercase();
-                if lower.ends_with(".mbox") || lower.ends_with(".mbx") {
-                    self.read_import_mbox(run, &bytes[..], &label).await?;
-                } else {
-                    self.take_single(run, &label, &name, bytes).await?;
-                }
+                self.take_archive_entry(run, zip_name, &name, body).await?;
             }
             if group.done {
                 break;
@@ -847,6 +1068,66 @@ impl Core {
             run.report
                 .skipped
                 .push(format!("{zip_name}: it holds no mail files"));
+        }
+        Ok(())
+    }
+
+    /// One mail entry taken out of an archive.
+    async fn take_archive_entry(
+        &self,
+        run: &mut Run<'_>,
+        archive: &str,
+        name: &str,
+        body: ZipBody,
+    ) -> Result<()> {
+        let label = format!("{archive}: {name}");
+        match body {
+            ZipBody::Spooled(file) => {
+                match tokio::fs::File::open(file.path()).await {
+                    Ok(opened) => {
+                        self.read_import_mbox(run, tokio::io::BufReader::new(opened), &label)
+                            .await?;
+                    }
+                    Err(error) => run.report.skipped.push(format!("{label}: {error}")),
+                }
+                // `file` is deleted here.
+            }
+            ZipBody::Bytes(bytes) => self.take_single(run, &label, name, bytes).await?,
+        }
+        Ok(())
+    }
+
+    /// Read the mail files inside a tar archive (`.tar`, `.tar.gz`, `.tgz`:
+    /// Google Takeout also comes as `.tgz`). The archive is read once, front
+    /// to back, on a thread of its own; an mbox is spooled to a temporary file.
+    async fn read_import_tar(&self, run: &mut Run<'_>, path: &Path, tar_name: &str) -> Result<()> {
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<TarItem>(1);
+        let owned = path.to_owned();
+        let worker = tokio::task::spawn_blocking(move || read_tar_blocking(&owned, &tx));
+        let mut any = false;
+        while let Some(item) = rx.recv().await {
+            if run.stop {
+                break;
+            }
+            match item {
+                TarItem::Problem(problem) => {
+                    run.report.skipped.push(format!("{tar_name}: {problem}"));
+                }
+                TarItem::Entry(name, body) => {
+                    any = true;
+                    self.take_archive_entry(run, tar_name, &name, body).await?;
+                }
+            }
+        }
+        // The sender stops when nobody receives any more.
+        drop(rx);
+        if let Ok(Err(error)) = worker.await {
+            run.report.skipped.push(format!("{tar_name}: {error}"));
+        }
+        if !any && !run.stop {
+            run.report
+                .skipped
+                .push(format!("{tar_name}: it holds no mail files"));
         }
         Ok(())
     }

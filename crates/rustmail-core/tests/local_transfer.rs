@@ -1564,3 +1564,52 @@ async fn a_zip_written_by_python_is_read() {
         "{report:?}"
     );
 }
+
+/// Archives written by Python's `tarfile` (plain, gzip, a long name that needs
+/// a pax header, and the GNU format with its long-name entry). Skipped when
+/// `python3` is not installed.
+#[tokio::test]
+async fn tar_archives_written_by_python_are_read() {
+    let temp = tempfile::tempdir().unwrap();
+    let script = "import tarfile,sys,io\n\
+         m=lambda i:('From: a@example.org\\nTo: me@example.org\\nSubject: %s\\nMessage-ID: <%s@example.org>\\n\\nbody %s\\n'%(i,i,'x'*3000)).encode()\n\
+         def add(t,name,data):\n\
+        \x20i=tarfile.TarInfo(name);i.size=len(data);t.addfile(i,io.BytesIO(data))\n\
+         def build(path,mode,fmt,tag):\n\
+        \x20t=tarfile.open(path,mode,format=fmt)\n\
+        \x20add(t,'Takeout/Mail/All.mbox',b'From a@x Mon Jan  1 00:00:00 2024\\n'+m(tag+'-one')+b'\\nFrom a@x Mon Jan  1 00:00:00 2024\\n'+m(tag+'-two'))\n\
+        \x20add(t,'box/cur/1.M1.h:2,S',m(tag+'-three'))\n\
+        \x20add(t,'d'*60+'/'+'e'*60+'/note.eml',m(tag+'-long'))\n\
+        \x20add(t,'readme.txt',b'not mail')\n\
+        \x20t.close()\n\
+         build(sys.argv[1]+'/plain.tar','w',tarfile.PAX_FORMAT,'plain')\n\
+         build(sys.argv[1]+'/pax.tar.gz','w:gz',tarfile.PAX_FORMAT,'pax')\n\
+         build(sys.argv[1]+'/gnu.tgz','w:gz',tarfile.GNU_FORMAT,'gnu')\n";
+    let made = std::process::Command::new("python3")
+        .arg("-c")
+        .arg(script)
+        .arg(temp.path())
+        .status();
+    if !made.is_ok_and(|status| status.success()) {
+        return;
+    }
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let report = s
+        .core
+        .import_mail_files(
+            inbox,
+            vec![
+                temp.path().join("plain.tar"),
+                temp.path().join("pax.tar.gz"),
+                temp.path().join("gnu.tgz"),
+            ],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (report.imported, report.skipped.len()),
+        (12, 0),
+        "{report:?}"
+    );
+}

@@ -1694,6 +1694,17 @@ async fn store_flag_set_inner(
     Ok(())
 }
 
+/// Mark every message of the selected mailbox as read on the server,
+/// including the ones this app has never downloaded.
+pub async fn mark_all_seen(session: &mut Session) -> Result<()> {
+    with_deadline(
+        "STORE ALL SEEN",
+        METADATA_TIMEOUT,
+        store_flag_set_inner(session, "1:*", "\\Seen", true),
+    )
+    .await
+}
+
 /// Move one UID without guessing at unsupported server extensions.
 ///
 /// RFC 6851 only permits `UID MOVE` when `MOVE` is advertised. Legacy IMAP

@@ -1604,3 +1604,62 @@ async fn backup_import_preserves_transport_settings_and_rejects_private_keys() {
     assert!(core.import_account_configs(vec![config]).await.is_err());
     assert_eq!(core.list_accounts().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn marking_a_whole_folder_read_stores_seen_on_every_uid() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let mut stream = BufReader::new(tls);
+        stream.write_all(b"* OK test IMAP ready\r\n").await.unwrap();
+        let login = line(&mut stream).await;
+        let tag = login.split_whitespace().next().unwrap();
+        stream
+            .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+            .await
+            .unwrap();
+        advertise_capabilities(&mut stream, "IMAP4rev1").await;
+        let select = line(&mut stream).await;
+        assert!(select.contains(" SELECT \"Archive\""), "{select:?}");
+        let tag = select.split_whitespace().next().unwrap();
+        stream
+            .write_all(
+                format!(
+                    "* FLAGS (\\Seen)\r\n* 2 EXISTS\r\n* OK [UIDVALIDITY 1] v\r\n* OK [UIDNEXT 43] n\r\n{tag} OK [READ-WRITE] selected\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let store = line(&mut stream).await;
+        assert!(
+            store.contains(" UID STORE 1:* +FLAGS.SILENT (\\Seen)"),
+            "unexpected command: {store:?}"
+        );
+        let tag = store.split_whitespace().next().unwrap();
+        stream
+            .write_all(format!("{tag} OK stored\r\n").as_bytes())
+            .await
+            .unwrap();
+        let logout = line(&mut stream).await;
+        let tag = logout.split_whitespace().next().unwrap();
+        stream
+            .write_all(format!("* BYE closing\r\n{tag} OK logout\r\n").as_bytes())
+            .await
+            .unwrap();
+    });
+    let mut session = imap::connect_with_settings(
+        "127.0.0.1",
+        port,
+        credentials(),
+        &settings(ConnectionSecurity::Tls),
+    )
+    .await
+    .unwrap();
+    imap::select(&mut session, "Archive").await.unwrap();
+    imap::mark_all_seen(&mut session).await.unwrap();
+    imap::logout(session).await;
+    task.await.unwrap();
+}

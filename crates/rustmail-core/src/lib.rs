@@ -5836,6 +5836,14 @@ impl Core {
     /// queued action as marking a single thread, so the server follows. Returns
     /// how many threads were changed.
     pub async fn mark_folder_read(&self, folder_id: i64) -> Result<usize> {
+        // Mail that only the server holds (older than the sync window) is
+        // marked there too, in the background; a failure is only logged.
+        let core = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = core.mark_folder_read_on_server(folder_id).await {
+                tracing::warn!(folder_id, %error, "could not mark the whole server folder as read");
+            }
+        });
         let thread_ids = self
             .db
             .read(move |conn| repo::threads::unread_thread_ids_in_folder(conn, folder_id))
@@ -5851,6 +5859,42 @@ impl Core {
         })
         .await?;
         Ok(count)
+    }
+
+    /// Mark every message of a folder of a plain IMAP account as read on the
+    /// server, also the older ones the app does not hold. Other accounts and
+    /// folders that cannot be selected are left alone (`Ok`).
+    pub async fn mark_folder_read_on_server(&self, folder_id: i64) -> Result<()> {
+        let found = self
+            .db
+            .read(move |conn| {
+                let Some(folder) = repo::folders::get(conn, folder_id)? else {
+                    return Ok(None);
+                };
+                let Some(config) = repo::accounts::get_config(conn, folder.account_id)? else {
+                    return Ok(None);
+                };
+                let plain = config.mail_protocol == MailProtocol::Imap
+                    && config.provider == crate::models::Provider::Imap
+                    && !config.settings.connection.is_local()
+                    && folder.selectable;
+                Ok(plain.then_some((config, folder.imap_name)))
+            })
+            .await?;
+        let Some((config, name)) = found else {
+            return Ok(());
+        };
+        let mut session = self.connect_folder_imap(&config).await?;
+        let result = async {
+            let selected = imap::select(&mut session, &name).await?;
+            if selected.exists > 0 {
+                imap::mark_all_seen(&mut session).await?;
+            }
+            Ok(())
+        }
+        .await;
+        imap::logout(session).await;
+        result
     }
 
     /// Choose whether the app syncs one folder of a plain IMAP account in the
