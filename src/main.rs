@@ -6554,8 +6554,17 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let app_weak = app.as_weak();
     let state_for_import_mail = Rc::clone(&state);
     let runtime_for_import_mail = Rc::clone(&runtime);
+    // The import that is running, so "Stop importing" can reach it.
+    let running_import: Rc<std::cell::RefCell<Option<rustmail_core::mail_import::ImportControl>>> =
+        Rc::new(std::cell::RefCell::new(None));
+    let running_import_for_start = Rc::clone(&running_import);
     app.on_import_mail_files(move |folder_id| {
         let Some(app) = app_weak.upgrade() else { return; };
+        if running_import_for_start.borrow().is_some() {
+            // One import at a time: show the one that is running.
+            app.set_import_dialog_open(true);
+            return;
+        }
         let core = {
             let state = state_for_import_mail.borrow();
             if !state.using_core || folder_id < 0 { return; }
@@ -6565,7 +6574,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let title = ui_message::translated(&app, &UiMessage::plain("Import mail files"));
         let mut dialog = rfd::FileDialog::new()
             .set_title(title.to_string())
-            .add_filter("Mail files", &["eml", "mbox", "mbx"]);
+            .add_filter("Mail files", &["eml", "mbox", "mbx", "zip"]);
         if let Some(dir) = rustmail_core::qubes::incoming_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -6573,23 +6582,71 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         else {
             return;
         };
-        match runtime_for_import_mail.block_on(core.import_mail_files(i64::from(folder_id), paths)) {
-            Ok(report) => {
-                if report.waiting > 0 {
-                    app.set_sync_status(UiMessage::plain(
-                        "The messages are still being filed; they will appear shortly.",
-                    ));
-                } else {
-                    app.set_sync_status(UiMessage::three_arguments(
-                        "Imported {} messages; {} were already in the folder and {} could not be used.",
-                        report.imported,
-                        report.already_there,
-                        report.skipped.len(),
-                    ));
+        let progress_text = |app: &AppWindow, imported: usize, there: usize, skipped: usize| {
+            ui_message::translated(
+                app,
+                &UiMessage::three_arguments(
+                    "Imported {} messages; {} were already in the folder and {} could not be used.",
+                    imported,
+                    there,
+                    skipped,
+                ),
+            )
+        };
+        let weak_for_progress = app_weak.clone();
+        let control = rustmail_core::mail_import::ImportControl::new().with_progress(move |report| {
+            let (imported, there, skipped) =
+                (report.imported, report.already_there, report.skipped.len());
+            let _ = weak_for_progress.upgrade_in_event_loop(move |app| {
+                app.set_import_progress(progress_text(&app, imported, there, skipped));
+            });
+        });
+        *running_import_for_start.borrow_mut() = Some(control.clone());
+        app.set_import_progress(progress_text(&app, 0, 0, 0));
+        app.set_import_dialog_open(true);
+        let core = core.file_core();
+        let handle = runtime_for_import_mail.spawn(async move {
+            core.import_mail_files_controlled(i64::from(folder_id), paths, &control)
+                .await
+                .map_err(|error| error.to_string())
+        });
+        let weak = app_weak.clone();
+        let state = Rc::clone(&state_for_import_mail);
+        let runtime = Rc::clone(&runtime_for_import_mail);
+        let running = Rc::clone(&running_import_for_start);
+        let _ = slint::spawn_local(async move {
+            let result = handle.await.map_err(|error| error.to_string()).and_then(|result| result);
+            *running.borrow_mut() = None;
+            let Some(app) = weak.upgrade() else { return; };
+            app.set_import_dialog_open(false);
+            match result {
+                Ok(report) => {
+                    if report.cancelled {
+                        app.set_sync_status(UiMessage::plain(
+                            "Import stopped. What was filed stays in the folder.",
+                        ));
+                    } else if report.waiting > 0 {
+                        app.set_sync_status(UiMessage::plain(
+                            "The messages are still being filed; they will appear shortly.",
+                        ));
+                    } else {
+                        app.set_sync_status(UiMessage::three_arguments(
+                            "Imported {} messages; {} were already in the folder and {} could not be used.",
+                            report.imported,
+                            report.already_there,
+                            report.skipped.len(),
+                        ));
+                    }
+                    let _ = refresh_from_source(&app, &state, &runtime, true, &[]);
                 }
-                let _ = refresh_from_source(&app, &state_for_import_mail, &runtime_for_import_mail, true, &[]);
+                Err(error) => app.set_render_status(UiMessage::detail("Could not import mail: {}", error)),
             }
-            Err(error) => app.set_render_status(UiMessage::detail("Could not import mail: {}", error)),
+        });
+    });
+    let running_import_for_stop = Rc::clone(&running_import);
+    app.on_stop_import(move || {
+        if let Some(control) = running_import_for_stop.borrow().as_ref() {
+            control.cancel();
         }
     });
 

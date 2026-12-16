@@ -2358,18 +2358,6 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
-    /// Import `.eml` and mbox files into a folder of a Local account.
-    pub async fn import_mail_files(
-        &self,
-        folder_id: i64,
-        paths: Vec<std::path::PathBuf>,
-    ) -> Result<rustmail_core::mail_import::ImportReport, String> {
-        self.core
-            .import_mail_files(folder_id, paths)
-            .await
-            .map_err(|error| error.to_string())
-    }
-
     pub async fn empty_trash(&self, account_id: Option<i64>) -> Result<(), String> {
         self.core
             .empty_trash(account_id)

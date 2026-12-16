@@ -649,6 +649,7 @@ export global I18n {
         if (key == "Thunderbird profile imported: {} messages and {} attachments saved as files; {} problems.") { return @tr("Thunderbird profile imported: {} messages and {} attachments saved as files; {} problems.", argument, second-argument, third-argument); }
         if (key == "Imported {} messages; {} were already in the folder and {} could not be used.") { return @tr("Imported {} messages; {} were already in the folder and {} could not be used.", argument, second-argument, third-argument); }
         if (key == "The messages are still being filed; they will appear shortly.") { return @tr("The messages are still being filed; they will appear shortly."); }
+        if (key == "Import stopped. What was filed stays in the folder.") { return @tr("Import stopped. What was filed stays in the folder."); }
         if (key == "Could not import mail: {}") { return @tr("Could not import mail: {}", argument); }
         if (key == "Blocked {}. Their mail now goes to Spam.") { return @tr("Blocked {}. Their mail now goes to Spam.", argument); }
         if (key == "Could not block the sender: {}") { return @tr("Could not block the sender: {}", argument); }
@@ -827,6 +828,10 @@ export component AppWindow inherits Window {
     callback mark_scope_read(string);
     callback skip_folder_sync(int);
     callback import_mail_files(int);
+    // Stops the import that is running (what was filed stays).
+    callback stop_import();
+    in-out property <bool> import_dialog_open: false;
+    in-out property <string> import_progress: "";
     callback set_email_checked(int, bool);
     callback set_all_emails_checked(bool);
     callback toggle_mail_label(int, bool);
@@ -1375,6 +1380,9 @@ export component AppWindow inherits Window {
     private property <length> compact-primary-nav-height: LayoutMetrics.compact-navigation-height;
     private property <bool> folder-dialog-open: false;
     private property <bool> trash-delete-open: false;
+    private property <bool> mark-read-open: false;
+    private property <int> mark-read-folder-id: -1;
+    private property <string> mark-read-scope: "";
     private property <string> trash-delete-kind: "";
     private property <int> trash-delete-id: -1;
 
@@ -1808,8 +1816,16 @@ export component AppWindow inherits Window {
             }
             toggle_mail_group(key) => { root.toggle_mail_group(key); }
             request_empty_trash(account-id) => { root.confirm-trash-deletion("empty", account-id); }
-            mark_folder_read(folder-id) => { root.mark_folder_read(folder-id); }
-            mark_scope_read(scope) => { root.mark_scope_read(scope); }
+            mark_folder_read(folder-id) => {
+                root.mark-read-folder-id = folder-id;
+                root.mark-read-scope = "";
+                root.mark-read-open = true;
+            }
+            mark_scope_read(scope) => {
+                root.mark-read-folder-id = -1;
+                root.mark-read-scope = scope;
+                root.mark-read-open = true;
+            }
             skip_folder_sync(folder-id) => { root.skip_folder_sync(folder-id); }
             import_mail_files(folder-id) => { root.import_mail_files(folder-id); }
             set_email_checked(id, checked) => { root.set_email_checked(id, checked); }
@@ -2489,6 +2505,53 @@ export component AppWindow inherits Window {
             else if root.trash-delete-kind == "row" { root.message_action_for_email(root.trash-delete-id, "delete_permanently"); }
             else { root.message_action("delete_permanently"); }
         }
+    }
+
+    if root.mark-read-open : ConfirmationDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 16000;
+        open <=> root.mark-read-open;
+        title: @tr("Mark as read?");
+        subject: "";
+        description: @tr("Mark every conversation in this folder as read?");
+        detail: "";
+        confirm-label: @tr("Mark as read");
+        icon: @image-url("icons/lucide/outline/mail-open.svg");
+        surface: root.surface;
+        dialog-border-color: root.border;
+        title-color: root.title-color;
+        body-color: root.body-text;
+        muted-color: root.muted-text;
+        danger-color: root.title-color;
+        confirmed => {
+            if root.mark-read-scope != "" { root.mark_scope_read(root.mark-read-scope); }
+            else { root.mark_folder_read(root.mark-read-folder-id); }
+        }
+    }
+
+    if root.import_dialog_open : ConfirmationDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 16001;
+        open <=> root.import_dialog_open;
+        title: @tr("Importing mail");
+        subject: "";
+        description: root.import_progress;
+        detail: "";
+        confirm-label: @tr("Stop importing");
+        cancel-label: @tr("Hide");
+        icon: @image-url("icons/lucide/outline/download.svg");
+        surface: root.surface;
+        dialog-border-color: root.border;
+        title-color: root.title-color;
+        body-color: root.body-text;
+        muted-color: root.muted-text;
+        confirmed => { root.stop_import(); }
     }
 
     if ScheduledUi.open : ScheduledDialog {

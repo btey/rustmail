@@ -53,6 +53,8 @@ pub struct ImportReport {
     pub consumed: usize,
     /// Attachments written to the attachments folder.
     pub attachments_saved: usize,
+    /// The import was stopped before it was through; what was filed stays.
+    pub cancelled: bool,
 }
 
 /// Where the attachments of imported messages are also written as files: a
@@ -246,19 +248,6 @@ fn name_of(path: &Path) -> String {
         .unwrap_or_else(|| "file".into())
 }
 
-/// Whether the bytes are an mbox: the first line is a `From ` line.
-fn is_mbox(bytes: &[u8], path: &Path) -> bool {
-    let extension = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    match extension.as_str() {
-        "eml" => false,
-        "mbox" | "mbx" => true,
-        _ => bytes.starts_with(b"From "),
-    }
-}
-
 /// `(label, Message-ID)` when the bytes look like a message at all: a header
 /// block with at least a sender, recipient, subject or date.
 #[allow(clippy::type_complexity)]
@@ -366,16 +355,204 @@ fn save_attachments_blocking(root: &Path, raw: &[u8], label: &str) -> usize {
     written
 }
 
+/// Messages read before they are filed; a long mailbox is filed in steps of
+/// this many, so memory holds this many messages and not the whole file.
+const BATCH: usize = 500;
+/// Most entries one zip archive is scanned for, and the most bytes read from
+/// all of its mail entries together (a zip can inflate a thousand-fold).
+const MAX_ZIP_ENTRIES: usize = 200_000;
+const MAX_ZIP_TOTAL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+/// Mail entries are taken out of the archive in groups of about this size.
+const ZIP_GROUP_BYTES: usize = 64 * 1024 * 1024;
+
+type ProgressCallback = std::sync::Arc<dyn Fn(&ImportReport) + Send + Sync>;
+
+/// Lets the caller stop an import and watch it. Clones share the same switch.
+#[derive(Clone, Default)]
+pub struct ImportControl {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    progress: Option<ProgressCallback>,
+    batch: Option<usize>,
+}
+
+impl ImportControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Call `progress` with the totals so far after each group of messages is
+    /// filed.
+    #[must_use]
+    pub fn with_progress(
+        mut self,
+        progress: impl Fn(&ImportReport) + Send + Sync + 'static,
+    ) -> Self {
+        self.progress = Some(std::sync::Arc::new(progress));
+        self
+    }
+
+    /// File this many messages at a time instead of the usual number.
+    #[must_use]
+    pub fn with_batch(mut self, messages: usize) -> Self {
+        self.batch = Some(messages.max(1));
+        self
+    }
+
+    fn batch(&self) -> usize {
+        self.batch.unwrap_or(BATCH)
+    }
+
+    /// Stop after the messages already read are filed. What was filed stays.
+    pub fn cancel(&self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// The state of one import call.
+struct Run<'a> {
+    report: ImportReport,
+    candidates: Vec<Candidate>,
+    seen_ids: HashSet<String>,
+    piece_index: usize,
+    accepted: usize,
+    skip: usize,
+    limits: Limits,
+    control: &'a ImportControl,
+    target_folder_id: i64,
+    account_id: i64,
+    imap: Option<(crate::models::AccountConfig, String)>,
+    sink: Option<&'a AttachmentSink>,
+    stop: bool,
+}
+
+/// A group of mail entries taken out of a zip archive.
+struct ZipGroup {
+    entries: Vec<(String, Vec<u8>)>,
+    problems: Vec<String>,
+    next: usize,
+    budget: u64,
+    done: bool,
+}
+
+/// Entries that can hold mail: `.eml`, `.mbox`, `.mbx`, and the files of a
+/// Maildir (inside a `cur` or `new` folder).
+fn is_mail_entry(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".eml") || lower.ends_with(".mbox") || lower.ends_with(".mbx") {
+        return true;
+    }
+    let mut parts = lower.rsplit('/');
+    parts.next();
+    parts.next().is_some_and(|dir| dir == "cur" || dir == "new")
+}
+
+/// Take the mail entries from `from` on out of the archive, about
+/// [`ZIP_GROUP_BYTES`] at a time. Nothing is written anywhere.
+fn read_zip_group(
+    path: &Path,
+    from: usize,
+    mut budget: u64,
+) -> std::result::Result<ZipGroup, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file))
+        .map_err(|error| format!("not a readable zip archive ({error})"))?;
+    let total = archive.len().min(MAX_ZIP_ENTRIES);
+    let mut group = ZipGroup {
+        entries: Vec::new(),
+        problems: Vec::new(),
+        next: from,
+        budget,
+        done: false,
+    };
+    let mut bytes_in_group = 0usize;
+    while group.next < total {
+        if bytes_in_group >= ZIP_GROUP_BYTES || group.entries.len() >= BATCH {
+            return Ok(group);
+        }
+        let index = group.next;
+        group.next += 1;
+        let mut entry = match archive.by_index(index) {
+            Ok(entry) => entry,
+            Err(error) => {
+                group
+                    .problems
+                    .push(format!("an entry cannot be read ({error})"));
+                continue;
+            }
+        };
+        let Ok(name) = entry.name().map(|name| name.into_owned()) else {
+            continue;
+        };
+        if entry.is_dir() || !is_mail_entry(&name) {
+            continue;
+        }
+        if entry.size() > MAX_FILE_BYTES as u64 {
+            group.problems.push(format!("{name}: it is too large"));
+            continue;
+        }
+        if entry.size() > budget {
+            group.problems.push(
+                "the archive holds more mail than one import reads; the rest was left".into(),
+            );
+            break;
+        }
+        let mut bytes = Vec::with_capacity((entry.size() as usize).min(ZIP_GROUP_BYTES));
+        // The size in the header can be a lie: read at most the limit.
+        let read = entry
+            .by_ref()
+            .take(MAX_FILE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes);
+        if let Err(error) = read {
+            group.problems.push(format!("{name}: {error}"));
+            continue;
+        }
+        if bytes.len() > MAX_FILE_BYTES {
+            group.problems.push(format!("{name}: it is too large"));
+            continue;
+        }
+        budget = budget.saturating_sub(bytes.len() as u64);
+        group.budget = budget;
+        bytes_in_group += bytes.len();
+        group.entries.push((name, bytes));
+    }
+    group.done = true;
+    Ok(group)
+}
+
 impl Core {
-    /// Import the messages in `paths` (`.eml` files and mbox files) into a
-    /// folder of a Local account. Nothing is deleted or changed in the files.
+    /// Import the messages in `paths` (`.eml` files, mbox files and zip
+    /// archives of them) into a folder of a Local account or an IMAP account.
+    /// Nothing is deleted or changed in the files.
     pub async fn import_mail_files(
         &self,
         target_folder_id: i64,
         paths: Vec<PathBuf>,
     ) -> Result<ImportReport> {
-        self.import_files_with(target_folder_id, paths, Limits::interactive(), 0, None)
+        self.import_mail_files_controlled(target_folder_id, paths, &ImportControl::default())
             .await
+    }
+
+    /// [`Core::import_mail_files`] that can be watched and stopped.
+    pub async fn import_mail_files_controlled(
+        &self,
+        target_folder_id: i64,
+        paths: Vec<PathBuf>,
+        control: &ImportControl,
+    ) -> Result<ImportReport> {
+        self.import_files_controlled(
+            target_folder_id,
+            paths,
+            Limits::interactive(),
+            0,
+            None,
+            control,
+        )
+        .await
     }
 
     /// The import behind [`Core::import_mail_files`], with its limits, a count
@@ -388,6 +565,26 @@ impl Core {
         limits: Limits,
         skip: usize,
         sink: Option<&AttachmentSink>,
+    ) -> Result<ImportReport> {
+        self.import_files_controlled(
+            target_folder_id,
+            paths,
+            limits,
+            skip,
+            sink,
+            &ImportControl::default(),
+        )
+        .await
+    }
+
+    pub(crate) async fn import_files_controlled(
+        &self,
+        target_folder_id: i64,
+        paths: Vec<PathBuf>,
+        limits: Limits,
+        skip: usize,
+        sink: Option<&AttachmentSink>,
+        control: &ImportControl,
     ) -> Result<ImportReport> {
         if paths.is_empty() {
             return Ok(ImportReport::default());
@@ -440,107 +637,315 @@ impl Core {
             ));
         }
 
-        let mut report = ImportReport::default();
-        let mut candidates: Vec<Candidate> = Vec::new();
-        let mut piece_index = 0usize;
-        'files: for path in &paths {
-            let file = name_of(path);
-            let bytes = match crate::file_io::read(path, MAX_FILE_BYTES, "mail file").await {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    report.skipped.push(format!("{file}: {error}"));
-                    continue;
-                }
-            };
-            let pieces: Vec<(Vec<u8>, bool, bool)> = if is_mbox(&bytes, path) {
-                // A message that mutt or Dovecot marked deleted (`X-Status: D`)
-                // is still in the file until it is compacted: not brought along.
-                let (gone, kept): (Vec<_>, Vec<_>) = mbox::parse(&bytes)
-                    .into_iter()
-                    .partition(|m| m.flags.deleted);
-                report.expunged += gone.len();
-                kept.into_iter()
-                    .map(|m| (m.raw, m.flags.seen, m.flags.flagged))
-                    .collect()
-            } else {
-                // A file named like a Maildir file carries its marks in the name.
-                let marks = maildir_name_marks(&file);
-                if marks.as_ref().is_some_and(|m| m.deleted) {
-                    report.expunged += 1;
-                    continue;
-                }
-                vec![(
-                    bytes,
-                    marks.as_ref().is_none_or(|m| m.seen),
-                    marks.is_some_and(|m| m.flagged),
-                )]
-            };
-            if pieces.is_empty() {
-                report.skipped.push(format!("{file}: it holds no messages"));
-                continue;
+        let mut run = Run {
+            report: ImportReport::default(),
+            candidates: Vec::new(),
+            seen_ids: HashSet::new(),
+            piece_index: 0,
+            accepted: 0,
+            skip,
+            limits,
+            control,
+            target_folder_id,
+            account_id,
+            imap,
+            sink,
+            stop: false,
+        };
+        for path in &paths {
+            if run.stop {
+                break;
             }
-            for (raw, mut seen, mut flagged) in pieces {
-                if piece_index < skip {
-                    piece_index += 1;
-                    continue;
+            self.read_import_path(&mut run, path).await?;
+        }
+        self.flush_import(&mut run).await?;
+        Ok(run.report)
+    }
+
+    /// Read one file the person picked and feed its messages to the import.
+    async fn read_import_path(&self, run: &mut Run<'_>, path: &Path) -> Result<()> {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+        let file = name_of(path);
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if extension == "zip" {
+            return self.read_import_zip(run, path, &file).await;
+        }
+        let opened = match tokio::fs::File::open(path).await {
+            Ok(opened) => opened,
+            Err(error) => {
+                run.report
+                    .skipped
+                    .push(format!("{file}: mail file: {error}"));
+                return Ok(());
+            }
+        };
+        let size = opened.metadata().await.map(|m| m.len()).unwrap_or(0);
+        let mut reader = tokio::io::BufReader::new(opened);
+        let head_is_from = match reader.fill_buf().await {
+            Ok(head) => head.starts_with(b"From "),
+            Err(error) => {
+                run.report
+                    .skipped
+                    .push(format!("{file}: mail file: {error}"));
+                return Ok(());
+            }
+        };
+        let mbox = match extension.as_str() {
+            "eml" => false,
+            "mbox" | "mbx" => true,
+            _ => head_is_from,
+        };
+        if mbox {
+            return self.read_import_mbox(run, reader, &file).await;
+        }
+        // A single message. A file named like a Maildir file carries its marks
+        // in the name.
+        if size > MAX_MESSAGE_BYTES as u64 {
+            run.report
+                .skipped
+                .push(format!("{file}: a message is too large"));
+            return Ok(());
+        }
+        let mut bytes = Vec::with_capacity(size as usize);
+        if let Err(error) = reader
+            .take(MAX_MESSAGE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .await
+        {
+            run.report
+                .skipped
+                .push(format!("{file}: mail file: {error}"));
+            return Ok(());
+        }
+        self.take_single(run, &file, &file, bytes).await
+    }
+
+    /// One message of a file named `name` (the name may carry Maildir marks).
+    async fn take_single(
+        &self,
+        run: &mut Run<'_>,
+        file: &str,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<()> {
+        let base = name.rsplit('/').next().unwrap_or(name);
+        let marks = maildir_name_marks(base);
+        if marks.as_ref().is_some_and(|m| m.deleted) {
+            run.report.expunged += 1;
+            return Ok(());
+        }
+        let seen = marks.as_ref().is_none_or(|m| m.seen);
+        let flagged = marks.is_some_and(|m| m.flagged);
+        self.take_piece(run, file, bytes, seen, flagged).await
+    }
+
+    /// Read the messages of an mbox one at a time.
+    async fn read_import_mbox<R: tokio::io::AsyncBufRead + Unpin>(
+        &self,
+        run: &mut Run<'_>,
+        reader: R,
+        file: &str,
+    ) -> Result<()> {
+        let mut splitter = mbox::Splitter::new(reader);
+        let mut found = 0usize;
+        loop {
+            if run.stop {
+                return Ok(());
+            }
+            match splitter.next().await {
+                Err(error) => {
+                    run.report.skipped.push(format!("{file}: {error}"));
+                    return Ok(());
                 }
-                if candidates.len() >= limits.messages {
-                    report.over_limit = true;
-                    break 'files;
-                }
-                piece_index += 1;
-                report.consumed += 1;
-                if raw.len() > MAX_MESSAGE_BYTES {
-                    report
-                        .skipped
-                        .push(format!("{file}: a message is too large"));
-                    continue;
-                }
-                // Thunderbird's own marks win over the generic ones, and a
-                // message it marked deleted is not brought along.
-                let tags = mozilla_keys(&raw);
-                let raw = match mozilla_marks(&raw) {
-                    Some(marks) => {
-                        if marks.deleted {
-                            report.expunged += 1;
-                            continue;
-                        }
-                        seen = marks.seen;
-                        flagged = marks.flagged;
-                        without_mozilla_headers(&raw)
+                Ok(None) => break,
+                Ok(Some(streamed)) => {
+                    if streamed.too_large {
+                        found += 1;
+                        run.report
+                            .skipped
+                            .push(format!("{file}: a message is too large"));
+                        continue;
                     }
-                    None => {
-                        if let Some(marks) = gmail_label_marks(&raw) {
-                            seen = marks.seen;
-                            flagged = marks.flagged;
-                        }
-                        raw
+                    let Some(message) = streamed.message else {
+                        continue;
+                    };
+                    // A message that mutt or Dovecot marked deleted
+                    // (`X-Status: D`) is still in the file until it is
+                    // compacted: not brought along.
+                    if message.flags.deleted {
+                        run.report.expunged += 1;
+                        continue;
                     }
-                };
-                match inspect(&raw) {
-                    Some((label, message_id, fields)) => candidates.push(Candidate {
-                        label,
-                        raw,
-                        seen,
-                        flagged,
-                        message_id,
-                        fields,
-                        tags,
-                    }),
-                    None => report.skipped.push(format!("{file}: not a mail message")),
+                    found += 1;
+                    self.take_piece(
+                        run,
+                        file,
+                        message.raw,
+                        message.flags.seen,
+                        message.flags.flagged,
+                    )
+                    .await?;
                 }
             }
         }
+        if found == 0 {
+            run.report
+                .skipped
+                .push(format!("{file}: it holds no messages"));
+        }
+        Ok(())
+    }
 
-        // Stage what is new; the same Message-ID twice (in one file or two,
-        // or already in the folder) is filed once.
-        let mut seen_ids: HashSet<String> = HashSet::new();
+    /// Read the mail files inside a zip archive (a Google Takeout download, a
+    /// zipped Maildir or a folder of `.eml` files).
+    async fn read_import_zip(&self, run: &mut Run<'_>, path: &Path, zip_name: &str) -> Result<()> {
+        let mut next = 0usize;
+        let mut budget = MAX_ZIP_TOTAL_BYTES;
+        let mut any = false;
+        loop {
+            if run.stop {
+                return Ok(());
+            }
+            let from = next;
+            let owned = path.to_owned();
+            let group = tokio::task::spawn_blocking(move || read_zip_group(&owned, from, budget))
+                .await
+                .map_err(|error| CoreError::Other(format!("{zip_name}: {error}")))?;
+            let group = match group {
+                Ok(group) => group,
+                Err(error) => {
+                    run.report.skipped.push(format!("{zip_name}: {error}"));
+                    return Ok(());
+                }
+            };
+            for problem in group.problems {
+                run.report.skipped.push(format!("{zip_name}: {problem}"));
+            }
+            next = group.next;
+            budget = group.budget;
+            for (name, bytes) in group.entries {
+                if run.stop {
+                    return Ok(());
+                }
+                any = true;
+                let label = format!("{zip_name}: {name}");
+                let lower = name.to_ascii_lowercase();
+                if lower.ends_with(".mbox") || lower.ends_with(".mbx") {
+                    self.read_import_mbox(run, &bytes[..], &label).await?;
+                } else {
+                    self.take_single(run, &label, &name, bytes).await?;
+                }
+            }
+            if group.done {
+                break;
+            }
+        }
+        if !any {
+            run.report
+                .skipped
+                .push(format!("{zip_name}: it holds no mail files"));
+        }
+        Ok(())
+    }
+
+    /// One message: its marks, whether it is a message at all, and a place in
+    /// the batch that is filed when it is full.
+    async fn take_piece(
+        &self,
+        run: &mut Run<'_>,
+        file: &str,
+        raw: Vec<u8>,
+        mut seen: bool,
+        mut flagged: bool,
+    ) -> Result<()> {
+        if run.control.cancelled() {
+            run.report.cancelled = true;
+            run.stop = true;
+            return Ok(());
+        }
+        if run.piece_index < run.skip {
+            run.piece_index += 1;
+            return Ok(());
+        }
+        if run.accepted >= run.limits.messages {
+            run.report.over_limit = true;
+            run.stop = true;
+            return Ok(());
+        }
+        run.piece_index += 1;
+        run.report.consumed += 1;
+        if raw.len() > MAX_MESSAGE_BYTES {
+            run.report
+                .skipped
+                .push(format!("{file}: a message is too large"));
+            return Ok(());
+        }
+        // Thunderbird's own marks win over the generic ones, and a message it
+        // marked deleted is not brought along.
+        let tags = mozilla_keys(&raw);
+        let raw = match mozilla_marks(&raw) {
+            Some(marks) => {
+                if marks.deleted {
+                    run.report.expunged += 1;
+                    return Ok(());
+                }
+                seen = marks.seen;
+                flagged = marks.flagged;
+                without_mozilla_headers(&raw)
+            }
+            None => {
+                if let Some(marks) = gmail_label_marks(&raw) {
+                    seen = marks.seen;
+                    flagged = marks.flagged;
+                }
+                raw
+            }
+        };
+        match inspect(&raw) {
+            Some((label, message_id, fields)) => {
+                run.accepted += 1;
+                run.candidates.push(Candidate {
+                    label,
+                    raw,
+                    seen,
+                    flagged,
+                    message_id,
+                    fields,
+                    tags,
+                });
+            }
+            None => {
+                run.report
+                    .skipped
+                    .push(format!("{file}: not a mail message"));
+                return Ok(());
+            }
+        }
+        if run.candidates.len() >= run.control.batch() {
+            self.flush_import(run).await?;
+        }
+        Ok(())
+    }
+
+    /// File the messages read so far: stage what is new, queue it for the
+    /// account's worker (or append it to the IMAP folder) and wait for it.
+    async fn flush_import(&self, run: &mut Run<'_>) -> Result<()> {
+        let candidates = std::mem::take(&mut run.candidates);
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        let target_folder_id = run.target_folder_id;
+        let account_id = run.account_id;
+        // The same Message-ID twice (in one file or two, or already in the
+        // folder) is filed once.
         let mut staged: Vec<(Candidate, PathBuf)> = Vec::new();
         let mut to_append: Vec<Candidate> = Vec::new();
         for candidate in candidates {
             // A message without a Message-ID is told apart by its content, so
-            // the same one in two files is filed once (a repeat import of it
-            // is not recognised: nothing in the folder says what it was).
+            // the same one in two files is filed once.
             let key = candidate.message_id.clone().unwrap_or_else(|| {
                 use sha2::{Digest, Sha256};
                 format!("sha256:{:x}", Sha256::digest(&candidate.raw))
@@ -558,50 +963,57 @@ impl Core {
                 }
                 (None, None) => false,
             };
-            if !seen_ids.insert(key) || there_already {
-                report.already_there += 1;
+            if !run.seen_ids.insert(key) || there_already {
+                run.report.already_there += 1;
                 continue;
             }
-            if let Some(sink) = sink {
-                report.attachments_saved +=
+            if let Some(sink) = run.sink {
+                run.report.attachments_saved +=
                     save_attachments(sink, &candidate.raw, &candidate.label).await;
             }
-            if imap.is_some() {
+            if run.imap.is_some() {
                 to_append.push(candidate);
                 continue;
             }
             match self.stage_message(&candidate.raw).await {
                 Ok(path) => staged.push((candidate, path)),
-                Err(error) => report.skipped.push(format!("{}: {error}", candidate.label)),
+                Err(error) => run
+                    .report
+                    .skipped
+                    .push(format!("{}: {error}", candidate.label)),
             }
         }
-        if let Some((config, folder_name)) = imap {
-            if to_append.is_empty() {
-                return Ok(report);
-            }
-            // One connection for the whole import; a message is on the server
-            // when APPEND is answered, and shows in the list after the next
-            // check for mail.
-            let mut session = self.connect_folder_imap(&config).await?;
-            for candidate in to_append {
-                match crate::imap::append_marked(
-                    &mut session,
-                    &folder_name,
-                    &candidate.raw,
-                    candidate.seen,
-                    candidate.flagged,
-                )
-                .await
-                {
-                    Ok(()) => report.imported += 1,
-                    Err(error) => report.skipped.push(format!("{}: {error}", candidate.label)),
+        if let Some((config, folder_name)) = run.imap.clone() {
+            if !to_append.is_empty() {
+                // One connection for the group; a message is on the server
+                // when APPEND is answered, and shows in the list after the
+                // next check for mail.
+                let mut session = self.connect_folder_imap(&config).await?;
+                for candidate in to_append {
+                    match crate::imap::append_marked(
+                        &mut session,
+                        &folder_name,
+                        &candidate.raw,
+                        candidate.seen,
+                        candidate.flagged,
+                    )
+                    .await
+                    {
+                        Ok(()) => run.report.imported += 1,
+                        Err(error) => run
+                            .report
+                            .skipped
+                            .push(format!("{}: {error}", candidate.label)),
+                    }
                 }
+                crate::imap::logout(session).await;
             }
-            crate::imap::logout(session).await;
-            return Ok(report);
+            self.report_import_progress(run);
+            return Ok(());
         }
         if staged.is_empty() {
-            return Ok(report);
+            self.report_import_progress(run);
+            return Ok(());
         }
 
         let jobs: Vec<(String, bool, bool, PathBuf)> = staged
@@ -641,17 +1053,17 @@ impl Core {
         for ((candidate, _), id) in staged.iter().zip(&action_ids) {
             match outcome.get(id) {
                 Some((state, _)) if state == "done" => {
-                    report.imported += 1;
+                    run.report.imported += 1;
                     if let (Some(message_id), false) =
                         (&candidate.message_id, candidate.tags.is_empty())
                     {
-                        report
+                        run.report
                             .pending_tags
                             .push((message_id.clone(), candidate.tags.clone()));
                     }
                 }
                 Some((state, error)) if state == "failed" || state == "cancelled" => {
-                    report.skipped.push(format!(
+                    run.report.skipped.push(format!(
                         "{}: {}",
                         candidate.label,
                         error
@@ -659,10 +1071,17 @@ impl Core {
                             .unwrap_or_else(|| "it could not be filed".into())
                     ));
                 }
-                _ => report.waiting += 1,
+                _ => run.report.waiting += 1,
             }
         }
-        Ok(report)
+        self.report_import_progress(run);
+        Ok(())
+    }
+
+    fn report_import_progress(&self, run: &Run<'_>) {
+        if let Some(progress) = &run.control.progress {
+            progress(&run.report);
+        }
     }
 }
 

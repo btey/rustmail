@@ -29,6 +29,8 @@ local-embeddings = [
 [dependencies]
 dirs = "6"
 flate2 = "1.1"
+# Reads the mail files inside a zip archive (import); stored and deflated entries.
+zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2"] }
 keyring = { version = "3", features = ["sync-secret-service", "apple-native", "windows-native"] }
 tokio = { workspace = true, features = ["process"] }
 serde.workspace = true
@@ -100,7 +102,6 @@ ignored = ["cfg_aliases"]
 cfg_aliases = "0.2"
 
 [dev-dependencies]
-zip = { version = "9.0.4", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Cargo cannot evaluate build.rs aliases; this is `rename_noreplace`.

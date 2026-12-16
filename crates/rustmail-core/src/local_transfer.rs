@@ -903,7 +903,11 @@ impl Core {
         ids: &[i64],
     ) -> Result<HashMap<i64, (String, Option<String>)>> {
         let list = serde_json::to_string(ids)?;
-        let deadline = tokio::time::Instant::now() + FILING_TIMEOUT;
+        // The wait ends when nothing has been filed for the whole timeout, not
+        // when the timeout has passed since the start: a long batch that keeps
+        // moving is waited for.
+        let mut deadline = tokio::time::Instant::now() + FILING_TIMEOUT;
+        let mut finished_before = 0usize;
         loop {
             let list = list.clone();
             let states: HashMap<i64, (String, Option<String>)> = self
@@ -919,14 +923,20 @@ impl Core {
                     Ok(rows.collect::<std::result::Result<_, _>>()?)
                 })
                 .await?;
-            let finished = ids.iter().all(|id| {
+            let is_finished = |id: &i64| {
                 states
                     .get(id)
                     // A row garbage collected after it finished counts as done.
                     .is_none_or(|(state, _)| {
                         matches!(state.as_str(), "done" | "failed" | "cancelled")
                     })
-            });
+            };
+            let finished_now = ids.iter().filter(|id| is_finished(id)).count();
+            if finished_now > finished_before {
+                finished_before = finished_now;
+                deadline = tokio::time::Instant::now() + FILING_TIMEOUT;
+            }
+            let finished = finished_now == ids.len();
             if finished || tokio::time::Instant::now() >= deadline {
                 let mut out = states;
                 for id in ids {

@@ -304,6 +304,117 @@ pub fn parse(bytes: &[u8]) -> Vec<Message> {
         .collect()
 }
 
+/// What [`Splitter::next`] cut out of the file.
+#[derive(Debug)]
+pub struct Streamed {
+    /// The message, as [`parse`] would give it; `None` for an empty one.
+    pub message: Option<Message>,
+    /// The message was larger than one message may be and was not kept.
+    pub too_large: bool,
+}
+
+/// Longest stretch read as one line, so a file without line breaks cannot
+/// grow a buffer without limit (the rest is read as the next stretch).
+const MAX_LINE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Reads an mbox one message at a time, so a mailbox of many gigabytes needs
+/// memory for one message, not for the file. It cuts at the same places as
+/// [`parse`]: a `From ` line at the start of the file or after a blank line.
+pub struct Splitter<R> {
+    reader: R,
+    /// The separator that opened the message being read next was consumed.
+    carried: bool,
+    previous_blank: bool,
+    at_line_start: bool,
+    finished: bool,
+}
+
+impl<R: tokio::io::AsyncBufRead + Unpin> Splitter<R> {
+    pub fn new(reader: R) -> Self {
+        Self {
+            reader,
+            carried: false,
+            previous_blank: true,
+            at_line_start: true,
+            finished: false,
+        }
+    }
+
+    /// The next message, `Ok(None)` at the end of the file.
+    pub async fn next(&mut self) -> std::io::Result<Option<Streamed>> {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+        if self.finished {
+            return Ok(None);
+        }
+        let mut opened = self.carried;
+        self.carried = false;
+        let mut body: Vec<u8> = Vec::new();
+        let mut too_large = false;
+        let mut line: Vec<u8> = Vec::new();
+        let mut ended_by_separator = false;
+        loop {
+            line.clear();
+            let read = (&mut self.reader)
+                .take(MAX_LINE_BYTES)
+                .read_until(b'\n', &mut line)
+                .await?;
+            if read == 0 {
+                self.finished = true;
+                break;
+            }
+            let complete = line.ends_with(b"\n");
+            let separator = self.at_line_start && self.previous_blank && line.starts_with(b"From ");
+            self.at_line_start = complete;
+            if separator {
+                self.previous_blank = false;
+                if opened {
+                    self.carried = true;
+                    ended_by_separator = true;
+                    break;
+                }
+                opened = true;
+                continue;
+            }
+            self.previous_blank = complete && (line == b"\n" || line == b"\r\n");
+            if !opened {
+                // Text before the first separator belongs to no message.
+                continue;
+            }
+            if body.len() + line.len() > MAX_MESSAGE_BYTES {
+                too_large = true;
+            } else if !too_large {
+                body.extend_from_slice(&line);
+            }
+        }
+        if !opened {
+            return Ok(None);
+        }
+        if too_large {
+            return Ok(Some(Streamed {
+                message: None,
+                too_large: true,
+            }));
+        }
+        // The blank line before the next separator is part of the separator.
+        if ended_by_separator {
+            if body.ends_with(b"\r\n") {
+                body.truncate(body.len() - 2);
+            } else if body.ends_with(b"\n") {
+                body.truncate(body.len() - 1);
+            }
+        }
+        // `parse` does the rest (un-escaping, the Status flags), on a file
+        // that holds this one message.
+        let mut one = Vec::with_capacity(body.len() + 6);
+        one.extend_from_slice(b"From x\n");
+        one.extend_from_slice(&body);
+        Ok(Some(Streamed {
+            message: parse(&one).into_iter().next(),
+            too_large: false,
+        }))
+    }
+}
+
 /// What to do with one message of an mbox.
 #[derive(Debug, Clone)]
 pub enum Edit {
@@ -845,6 +956,39 @@ mod tests {
         assert!(messages[1].flags.flagged);
         assert!(!messages[1].flags.seen);
         assert_ne!(messages[0].key, messages[1].key);
+    }
+
+    /// The reader gives what `parse` gives, for the awkward layouts too: CRLF,
+    /// a blank line before the separator, text before the first separator, an
+    /// escaped separator, and a file that does not end in a line break.
+    #[tokio::test]
+    async fn the_streaming_reader_cuts_where_parse_cuts() {
+        let files: [&[u8]; 7] = [
+            b"From a@x Mon Jan  1 00:00:00 2024\nSubject: one\nStatus: RO\n\nhello\n>From quoted\n\nFrom b@x Mon\nSubject: two\nX-Status: F\n\nbye\n",
+            b"From a@x Mon\r\nSubject: one\r\n\r\nbody\r\n\r\nFrom b@x Mon\r\nSubject: two\r\n\r\nbye\r\n",
+            b"junk before\n\nFrom a@x Mon\nSubject: one\n\nbody\n",
+            b"From a@x Mon\nSubject: one\n\nbody without newline",
+            b"From a@x Mon\nSubject: one\n\nFrom not a separator\nbecause the line before is text\nFrom b@x\n\nFrom c@x Mon\nSubject: two\n\nz\n",
+            b"",
+            b"no separator at all\n",
+        ];
+        for file in files {
+            let expected = parse(file);
+            let mut splitter = Splitter::new(file);
+            let mut got = Vec::new();
+            while let Some(streamed) = splitter.next().await.unwrap() {
+                got.extend(streamed.message);
+            }
+            assert_eq!(
+                got.iter().map(|m| (&m.raw, &m.flags)).collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .map(|m| (&m.raw, &m.flags))
+                    .collect::<Vec<_>>(),
+                "{}",
+                String::from_utf8_lossy(file)
+            );
+        }
     }
 
     #[test]

@@ -1392,3 +1392,175 @@ async fn marks_come_from_maildir_file_names_and_takeout_labels() {
         ]
     );
 }
+
+fn plain_message(id: &str, extra: &str) -> String {
+    format!(
+        "From: a@example.org\nTo: me@example.org\nSubject: {id}\nMessage-ID: <{id}@example.org>\n{extra}\nbody of {id}\n"
+    )
+}
+
+#[tokio::test]
+async fn mail_inside_a_zip_archive_is_imported_with_its_marks() {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let zip_path = temp.path().join("takeout.zip");
+    {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let deflated =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let stored =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let mbox = format!(
+            "From a@x Mon Jan  1 00:00:00 2024\n{}\nFrom a@x Mon Jan  1 00:00:00 2024\n{}",
+            plain_message("zip-one", "X-Gmail-Labels: Inbox,Unread"),
+            plain_message("zip-two", "X-Gmail-Labels: Inbox,Starred"),
+        );
+        zip.start_file("Takeout/Mail/All mail.mbox", deflated)
+            .unwrap();
+        zip.write_all(mbox.as_bytes()).unwrap();
+        zip.start_file("Takeout/Mail/readme.txt", stored).unwrap();
+        zip.write_all(b"not mail").unwrap();
+        zip.start_file("box/cur/1.M1.host:2,FS", stored).unwrap();
+        zip.write_all(plain_message("zip-maildir", "").as_bytes())
+            .unwrap();
+        zip.start_file("loose/note.eml", deflated).unwrap();
+        zip.write_all(plain_message("zip-eml", "").as_bytes())
+            .unwrap();
+        zip.finish().unwrap();
+    }
+    let broken = temp.path().join("broken.zip");
+    std::fs::write(&broken, b"PK\x03\x04 this is not an archive").unwrap();
+    let report = s
+        .core
+        .import_mail_files(inbox, vec![zip_path.clone(), broken])
+        .await
+        .unwrap();
+    assert_eq!(report.imported, 4, "{report:?}");
+    assert_eq!(
+        report.skipped.len(),
+        1,
+        "the broken archive is reported: {report:?}"
+    );
+    assert!(report.skipped[0].starts_with("broken.zip"), "{report:?}");
+    let marks = s
+        .core
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT subject, is_read, is_starred FROM messages WHERE folder_id = ?1 ORDER BY subject",
+            )?;
+            let rows = stmt
+                .query_map([inbox], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?, row.get::<_, bool>(2)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        marks,
+        vec![
+            ("zip-eml".to_owned(), true, false),
+            ("zip-maildir".to_owned(), true, true),
+            ("zip-one".to_owned(), false, false),
+            ("zip-two".to_owned(), true, true),
+        ]
+    );
+    // The same archive again changes nothing.
+    let again = s
+        .core
+        .import_mail_files(inbox, vec![zip_path])
+        .await
+        .unwrap();
+    assert_eq!((again.imported, again.already_there), (0, 4), "{again:?}");
+}
+
+#[tokio::test]
+async fn a_long_mailbox_is_filed_in_steps_and_can_be_stopped() {
+    use rustmail_core::mail_import::ImportControl;
+    use std::sync::{Arc, Mutex};
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let mut mbox = String::new();
+    for index in 0..110 {
+        mbox.push_str("From a@x Mon Jan  1 00:00:00 2024\n");
+        mbox.push_str(&plain_message(&format!("long-{index}"), ""));
+        mbox.push('\n');
+    }
+    let path = temp.path().join("long.mbox");
+    std::fs::write(&path, mbox).unwrap();
+
+    // Stopped from the progress call after the first group.
+    let steps: Arc<Mutex<Vec<usize>>> = Arc::default();
+    let control = ImportControl::new();
+    let stopper = control.clone();
+    let seen_steps = Arc::clone(&steps);
+    let control = control.with_batch(50).with_progress(move |report| {
+        seen_steps.lock().unwrap().push(report.imported);
+        stopper.cancel();
+    });
+    let stopped = s
+        .core
+        .import_mail_files_controlled(inbox, vec![path.clone()], &control)
+        .await
+        .unwrap();
+    assert!(stopped.cancelled, "{stopped:?}");
+    assert_eq!(stopped.imported, 50, "{stopped:?}");
+    assert_eq!(*steps.lock().unwrap(), vec![50]);
+
+    // Run again: the 500 are recognised, the rest is filed, in steps of 50.
+    let steps: Arc<Mutex<Vec<usize>>> = Arc::default();
+    let seen_steps = Arc::clone(&steps);
+    let control = ImportControl::new()
+        .with_batch(50)
+        .with_progress(move |report| {
+            seen_steps.lock().unwrap().push(report.imported);
+        });
+    let rest = s
+        .core
+        .import_mail_files_controlled(inbox, vec![path], &control)
+        .await
+        .unwrap();
+    assert!(!rest.cancelled);
+    assert_eq!((rest.imported, rest.already_there), (60, 50), "{rest:?}");
+    // The 50 known messages, then 50 new ones, then the last 10.
+    let steps = steps.lock().unwrap().clone();
+    assert_eq!(steps, vec![0, 50, 60]);
+}
+
+/// A zip written by Python's `zipfile` (another program, not the crate that
+/// reads it). Skipped when `python3` is not installed.
+#[tokio::test]
+async fn a_zip_written_by_python_is_read() {
+    let temp = tempfile::tempdir().unwrap();
+    let zip_path = temp.path().join("py.zip");
+    let script = "import zipfile,sys\nz=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED)\n\
+         m=lambda i:'From: a@example.org\\nTo: me@example.org\\nSubject: %s\\nMessage-ID: <%s@example.org>\\n\\nbody %s\\n'%(i,i,'x'*5000)\n\
+         z.writestr('Mail/inbox.mbox','From a@x Mon Jan  1 00:00:00 2024\\n'+m('py-one')+'\\nFrom a@x Mon Jan  1 00:00:00 2024\\n'+m('py-two'))\n\
+         z.writestr('Mail/cur/9.M1.h:2,S',m('py-three'))\nz.writestr('empty-dir/',b'')\nz.close()\n";
+    let made = std::process::Command::new("python3")
+        .arg("-c")
+        .arg(script)
+        .arg(&zip_path)
+        .status();
+    if !made.is_ok_and(|status| status.success()) {
+        return;
+    }
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let report = s
+        .core
+        .import_mail_files(inbox, vec![zip_path])
+        .await
+        .unwrap();
+    assert_eq!(
+        (report.imported, report.skipped.len()),
+        (3, 0),
+        "{report:?}"
+    );
+}
