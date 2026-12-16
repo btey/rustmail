@@ -6366,6 +6366,12 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
+        // Reply and forward keys on a list row: show the message, then write.
+        if matches!(action.as_str(), "reply" | "reply_all" | "forward") {
+            app.invoke_select_email(id);
+            app.invoke_compose_message_action(action);
+            return;
+        }
         if let Err(error) = perform_mail_list_action(
             &app,
             &state_for_row_action,
