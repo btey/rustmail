@@ -1568,6 +1568,18 @@ export component MailReadingPane inherits Rectangle {
                                             text: EmailReader.receipt-busy ? @tr("Sending…") : @tr("Send receipt");
                                             clicked => { EmailReader.send-receipt(EmailReader.receipt-message-id); }
                                         }
+                                        Button {
+                                            height: 26px;
+                                            width: max(80px, self.content-width + 28px);
+                                            enabled: !EmailReader.receipt-busy && EmailReader.receipt-message-id > 0;
+                                            text: @tr("Ignore");
+                                            clicked => { EmailReader.ignore-receipt(EmailReader.receipt-message-id); }
+                                        }
+                                    }
+                                    if EmailReader.receipts-back != "" && !EmailReader.body-pending : Text {
+                                        height: root.compact ? 44px : 24px;
+                                        text: @tr("Read receipt received from: {}", EmailReader.receipts-back);
+                                        overflow: elide; color: root.secondary-text; vertical-alignment: center;
                                     }
                                     if EmailReader.stub-kind != "" && !EmailReader.body-pending : HorizontalBox {
                                         height: root.compact ? 44px : 32px; padding: 0px; spacing: 8px;

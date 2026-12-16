@@ -1684,6 +1684,7 @@ mod tests {
             has_replied: false,
             is_important: false,
             receipt_to: String::new(),
+            receipts_back: String::new(),
             invitation: None,
             is_outgoing: false,
             labels: Vec::new(),

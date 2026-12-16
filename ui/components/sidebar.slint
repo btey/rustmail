@@ -40,6 +40,8 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
     callback request-delete-folder(int, string);
     callback request-empty-trash(int);
     callback request-mark-read(int);
+    callback request-mark-scope-read(string);
+    callback request-skip-sync(int);
     callback request-import-mail(int);
     callback request-rename-label(int, string, color, string, bool);
     callback request-delete-label(int, string, string, bool, bool);
@@ -475,14 +477,17 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
                         folder-id: entry.mailbox.folder_id;
                         has-children: entry.mailbox.has_children;
                         expanded: entry.mailbox.expanded;
-                        folder-menu-enabled: entry.mailbox.folder_id >= 0
+                        folder-menu-enabled: (entry.mailbox.folder_id >= 0 || (entry.mailbox.is_standard && entry.mailbox.is_selectable
+                            && entry.mailbox.label != "Drafts" && entry.mailbox.label != "Sent"))
                             && !(entry.mailbox.is_standard && entry.mailbox.label == "Trash")
                             && (entry.mailbox.can_create_children
                             || (!entry.mailbox.is_standard && entry.mailbox.can_rename)
                             || (!entry.mailbox.is_standard && entry.mailbox.can_delete)
                             || entry.mailbox.is_selectable);
                         can-mark-read: entry.mailbox.is_selectable && entry.mailbox.label != "Drafts"
-                            && entry.mailbox.label != "Sent" && entry.mailbox.label != "Starred";
+                            && entry.mailbox.label != "Sent";
+                        can-skip-sync: entry.mailbox.folder_id >= 0 && !entry.mailbox.is_standard
+                            && entry.mailbox.is_selectable;
                         can-import-mail: entry.mailbox.is_selectable && entry.mailbox.folder_id >= 0;
                         can-create-child: entry.mailbox.can_create_children;
                         can-rename: !entry.mailbox.is_standard && entry.mailbox.can_rename;
@@ -538,6 +543,8 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
                         delete-folder(folder-id, name) => { root.request-delete-folder(folder-id, name); }
                         empty-trash(account-id) => { root.request-empty-trash(account-id); }
                         mark-read(folder-id) => { root.request-mark-read(folder-id); }
+                        mark-scope-read(scope) => { root.request-mark-scope-read(scope); }
+                        skip-sync(folder-id) => { root.request-skip-sync(folder-id); }
                         import-mail(folder-id) => { root.request-import-mail(folder-id); }
                     }
 

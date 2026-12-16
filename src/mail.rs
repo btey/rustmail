@@ -134,6 +134,9 @@ pub struct MailMessage {
     pub is_important: bool,
     /// Address the sender asked a read receipt for, when it may be sent.
     pub receipt_to: String,
+    /// For a message the user sent: the people whose read receipts came back,
+    /// separated by commas.
+    pub receipts_back: String,
     /// The meeting invitation the message carries, to answer from the reader.
     pub invitation: Option<Invitation>,
     pub is_outgoing: bool,
@@ -217,6 +220,7 @@ impl MailMessage {
             has_replied: email.has_replied,
             is_important: email.is_important,
             receipt_to: String::new(),
+            receipts_back: String::new(),
             invitation: None,
             is_outgoing: false,
             labels: Vec::new(),
@@ -2279,6 +2283,32 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Leave a folder of an IMAP account out of the background sync.
+    pub async fn set_folder_synced(&self, folder_id: i64, synced: bool) -> Result<(), String> {
+        self.core
+            .set_folder_synced(folder_id, synced)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Mark every unread conversation of a standard list (the Inbox, Starred,
+    /// Archive, Spam or Trash of one account or of all) as read. A scope that
+    /// is not one of those marks nothing.
+    pub async fn mark_scope_read(&self, scope: Scope) -> Result<usize, String> {
+        let (view, account_id) = match scope {
+            Scope::Unified(mailbox) => (standard_mailbox_view(mailbox), None),
+            Scope::Account {
+                account_id,
+                mailbox,
+            } => (standard_mailbox_view(mailbox), Some(account_id)),
+            _ => return Ok(0),
+        };
+        self.core
+            .mark_view_read(view, account_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn list_saved_searches(
         &self,
     ) -> Result<Vec<rustmail_core::saved_searches::SavedSearch>, String> {
@@ -3405,6 +3435,7 @@ fn summary_to_message(
         has_replied: thread.has_replied,
         is_important: thread.is_important,
         receipt_to: String::new(),
+        receipts_back: String::new(),
             invitation: None,
         is_outgoing: false,
         labels: thread.labels,
@@ -3485,6 +3516,7 @@ fn message_summary_to_message(
         has_replied: message.has_replied,
         is_important: message.is_important,
         receipt_to: String::new(),
+        receipts_back: String::new(),
             invitation: None,
         is_outgoing: message.is_outgoing,
         labels: message.labels,
@@ -3588,6 +3620,7 @@ fn detail_to_message(row: &MailMessage, message: &MessageDetail, body_loaded: bo
         has_replied: row.has_replied,
         is_important: message.importance == 1,
         receipt_to: message.receipt_to.clone().unwrap_or_default(),
+        receipts_back: message.returned_receipts.join(", "),
         invitation: None,
         is_outgoing: message.is_outgoing,
         labels: row.labels.clone(),

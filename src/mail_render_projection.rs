@@ -187,6 +187,7 @@ pub(super) fn apply_email(
     } else {
         email.receipt_to.clone().into()
     });
+    reader.set_receipts_back(email.receipts_back.clone().into());
     reader.set_receipt_message_id(i32::try_from(email.message_id.max(0)).unwrap_or(0));
     // Whether the message is in a news account (to offer cancelling an article).
     let news = crate::account_controller::connected_account_rows(app)

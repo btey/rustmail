@@ -4329,6 +4329,9 @@ async fn persist_body(
                 message_id,
                 parsed.headers.receipt_to.as_deref(),
             )?;
+            if let Some(receipt) = &parsed.headers.returned_receipt {
+                repo::returned_receipts::record(&tx, message_id, receipt)?;
+            }
             let atts: Vec<repo::messages::NewAttachment> = parsed
                 .attachments
                 .iter()

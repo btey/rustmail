@@ -690,6 +690,31 @@ impl Core {
     }
 
     /// Whether a message with this Message-ID is already in the folder.
+    /// Whether the folder holds a message without a Message-ID with this
+    /// date (milliseconds), first sender and subject: how a repeat import
+    /// recognises mail that has no id.
+    pub(crate) async fn is_in_folder_by_fields(
+        &self,
+        folder_id: i64,
+        date_ms: i64,
+        sender: &str,
+        subject: &str,
+    ) -> bool {
+        let (sender, subject) = (sender.to_owned(), subject.to_owned());
+        self.db
+            .read(move |conn| {
+                Ok(conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM messages
+                     WHERE folder_id = ?1 AND date = ?2 AND from_addr = ?3 COLLATE NOCASE
+                       AND subject = ?4 AND (message_id IS NULL OR message_id = ''))",
+                    params![folder_id, date_ms, sender, subject],
+                    |row| row.get::<_, bool>(0),
+                )?)
+            })
+            .await
+            .unwrap_or(false)
+    }
+
     pub(crate) async fn is_in_folder(&self, folder_id: i64, header_id: Option<String>) -> bool {
         let Some(header_id) = header_id.filter(|id| !id.trim().is_empty()) else {
             return false;

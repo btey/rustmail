@@ -14,6 +14,7 @@ pub mod labels;
 pub mod messages;
 pub mod nntp;
 pub mod notifications;
+pub mod returned_receipts;
 pub mod search;
 pub mod sender_identities;
 pub mod settings;

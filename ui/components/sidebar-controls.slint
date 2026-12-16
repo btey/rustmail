@@ -76,6 +76,7 @@ export component SidebarItem inherits SidebarRowSurface {
     in property <bool> can-delete: false;
     in property <bool> can-empty-trash: false;
     in property <bool> can-mark-read: false;
+    in property <bool> can-skip-sync: false;
     in property <bool> can-import-mail: false;
     in property <bool> label-manageable: false;
     in property <bool> label-can-create-child: false;
@@ -97,6 +98,8 @@ export component SidebarItem inherits SidebarRowSurface {
     callback delete-folder(int, string);
     callback empty-trash(int);
     callback mark-read(int);
+    callback mark-scope-read(string);
+    callback skip-sync(int);
     callback import-mail(int);
     callback new-child-label(int, int, string, string);
     callback rename-label(int, string, color, string, bool);
@@ -202,7 +205,19 @@ export component SidebarItem inherits SidebarRowSurface {
             MenuItem {
                 title: @tr("Mark all as read");
                 enabled: root.can-mark-read;
-                activated => { root.mark-read(root.folder-id); }
+                activated => {
+                    if (root.folder-id >= 0) {
+                        root.mark-read(root.folder-id);
+                    } else {
+                        root.mark-scope-read(root.scope);
+                    }
+                }
+            }
+
+            MenuItem {
+                title: @tr("Do not sync this folder");
+                enabled: root.can-skip-sync;
+                activated => { root.skip-sync(root.folder-id); }
             }
 
             MenuItem {

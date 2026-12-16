@@ -1424,6 +1424,9 @@ pub struct MessageDetail {
     /// Where to send a read receipt the sender asked for, only when the
     /// message may be answered with one (see `repo::messages::receipt_offer`).
     pub receipt_to: Option<String>,
+    /// For a message the user sent: who has opened it, as far as read
+    /// receipts that came back say (see `repo::returned_receipts`).
+    pub returned_receipts: Vec<String>,
     /// Delivery state for a local draft that has been queued to send:
     /// `"queued"` while its send is still in flight, `"failed"` once a dispatch
     /// attempt errored (e.g. the account needs re-authentication, or SMTP

@@ -3832,6 +3832,35 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             });
         });
     }
+    // "Ignore": the person will not answer the receipt request; it is not
+    // offered again and nothing is sent.
+    {
+        let ignore_app = app.as_weak();
+        let ignore_state = Rc::clone(&state);
+        let ignore_runtime = Rc::clone(&runtime);
+        app.global::<EmailReader>().on_ignore_receipt(move |message_id| {
+            let Some(app) = ignore_app.upgrade() else {
+                return;
+            };
+            let Some(core) = ignore_state.borrow().core.clone() else {
+                return;
+            };
+            let core = core.file_core();
+            let weak = ignore_app.clone();
+            app.global::<EmailReader>().set_receipt_to("".into());
+            mail_render_projection::note_receipt_sent(i64::from(message_id));
+            ignore_runtime.spawn(async move {
+                if let Err(error) = core.ignore_read_receipt(i64::from(message_id)).await {
+                    let _ = weak.upgrade_in_event_loop(move |app| {
+                        app.set_sync_status(UiMessage::detail(
+                            "Could not save the choice: {}",
+                            error,
+                        ))
+                    });
+                }
+            });
+        });
+    }
     let (mail_list_raw_tx, mail_list_rx) = bounded_ui_channel::<MailListUpdate>();
     let mail_list_tx = UiSender::new(
         mail_list_raw_tx,
@@ -6475,6 +6504,48 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             Ok(_) => {
                 app.set_sync_status(UiMessage::plain("Marked the folder as read."));
                 let _ = refresh_from_source(&app, &state_for_mark_read, &runtime_for_mark_read, true, &[]);
+            }
+            Err(error) => app.set_render_status(UiMessage::detail("Message action failed: {}", error)),
+        }
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_skip_sync = Rc::clone(&state);
+    let runtime_for_skip_sync = Rc::clone(&runtime);
+    app.on_skip_folder_sync(move |folder_id| {
+        let Some(app) = app_weak.upgrade() else { return; };
+        let core = {
+            let state = state_for_skip_sync.borrow();
+            if !state.using_core || folder_id < 0 { return; }
+            state.core.clone()
+        };
+        let Some(core) = core else { return; };
+        match runtime_for_skip_sync.block_on(core.set_folder_synced(i64::from(folder_id), false)) {
+            Ok(()) => {
+                app.set_sync_status(UiMessage::plain("The folder is left out of the sync. Put it back in Settings, Accounts, Folders."));
+                let _ = refresh_from_source(&app, &state_for_skip_sync, &runtime_for_skip_sync, true, &[]);
+            }
+            Err(error) => app.set_render_status(UiMessage::detail("Could not leave the folder out: {}", error)),
+        }
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_mark_scope = Rc::clone(&state);
+    let runtime_for_mark_scope = Rc::clone(&runtime);
+    app.on_mark_scope_read(move |scope| {
+        let Some(app) = app_weak.upgrade() else { return; };
+        let Ok(scope) = scope.as_str().parse::<mail_scope::Scope>() else { return; };
+        let core = {
+            let state = state_for_mark_scope.borrow();
+            if !state.using_core { return; }
+            state.core.clone()
+        };
+        let Some(core) = core else { return; };
+        match runtime_for_mark_scope.block_on(core.mark_scope_read(scope)) {
+            Ok(0) => app.set_sync_status(UiMessage::plain("There is no unread mail in this folder.")),
+            Ok(_) => {
+                app.set_sync_status(UiMessage::plain("Marked the folder as read."));
+                let _ = refresh_from_source(&app, &state_for_mark_scope, &runtime_for_mark_scope, true, &[]);
             }
             Err(error) => app.set_render_status(UiMessage::detail("Message action failed: {}", error)),
         }

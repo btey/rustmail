@@ -184,7 +184,60 @@ struct Candidate {
     seen: bool,
     flagged: bool,
     message_id: Option<String>,
+    /// What tells a message without a Message-ID from another one: its date
+    /// (milliseconds), first sender and subject.
+    fields: Option<(i64, String, String)>,
     tags: Vec<String>,
+}
+
+/// The marks in the name of a Maildir file such as `1700000000.M1.host:2,FS`
+/// (`S` seen, `F` flagged, `T` trashed). Windows tools write `!` or `;`
+/// instead of the colon.
+pub(crate) fn maildir_name_marks(name: &str) -> Option<MozillaMarks> {
+    let (_, flags) = [":2,", "!2,", ";2,"]
+        .into_iter()
+        .find_map(|separator| name.rsplit_once(separator))?;
+    Some(MozillaMarks {
+        seen: flags.contains('S'),
+        flagged: flags.contains('F'),
+        deleted: flags.contains('T'),
+    })
+}
+
+/// Google Takeout lists a message's Gmail labels in `X-Gmail-Labels`:
+/// "Unread" means not read, "Starred" means starred.
+pub(crate) fn gmail_label_marks(raw: &[u8]) -> Option<MozillaMarks> {
+    let head = String::from_utf8_lossy(&raw[..header_end(raw).min(raw.len())]).into_owned();
+    let mut value = String::new();
+    let mut inside = false;
+    for line in head.lines() {
+        if line.starts_with([' ', '\t']) {
+            if inside {
+                value.push_str(line.trim());
+            }
+            continue;
+        }
+        inside = false;
+        if let Some((name, rest)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("x-gmail-labels")
+        {
+            inside = true;
+            value = rest.trim().to_owned();
+        }
+    }
+    if value.is_empty() {
+        return None;
+    }
+    let has = |wanted: &str| {
+        value
+            .split(',')
+            .any(|label| label.trim().eq_ignore_ascii_case(wanted))
+    };
+    Some(MozillaMarks {
+        seen: !has("Unread"),
+        flagged: has("Starred"),
+        deleted: false,
+    })
 }
 
 fn name_of(path: &Path) -> String {
@@ -208,7 +261,8 @@ fn is_mbox(bytes: &[u8], path: &Path) -> bool {
 
 /// `(label, Message-ID)` when the bytes look like a message at all: a header
 /// block with at least a sender, recipient, subject or date.
-fn inspect(raw: &[u8]) -> Option<(String, Option<String>)> {
+#[allow(clippy::type_complexity)]
+fn inspect(raw: &[u8]) -> Option<(String, Option<String>, Option<(i64, String, String)>)> {
     let message = mail_parser::MessageParser::default().parse(raw)?;
     if message.from().is_none()
         && message.to().is_none()
@@ -223,7 +277,11 @@ fn inspect(raw: &[u8]) -> Option<(String, Option<String>)> {
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
     let subject = message.subject().unwrap_or("(no subject)").to_owned();
-    Some((shorten(&subject), id))
+    let fields = message.date().and_then(|date| {
+        let sender = message.from()?.first()?.address()?.to_owned();
+        Some((date.to_timestamp() * 1000, sender, subject.clone()))
+    });
+    Some((shorten(&subject), id, fields))
 }
 
 /// Most attachments written for one message, and the largest one.
@@ -395,12 +453,27 @@ impl Core {
                 }
             };
             let pieces: Vec<(Vec<u8>, bool, bool)> = if is_mbox(&bytes, path) {
-                mbox::parse(&bytes)
+                // A message that mutt or Dovecot marked deleted (`X-Status: D`)
+                // is still in the file until it is compacted: not brought along.
+                let (gone, kept): (Vec<_>, Vec<_>) = mbox::parse(&bytes)
                     .into_iter()
+                    .partition(|m| m.flags.deleted);
+                report.expunged += gone.len();
+                kept.into_iter()
                     .map(|m| (m.raw, m.flags.seen, m.flags.flagged))
                     .collect()
             } else {
-                vec![(bytes, true, false)]
+                // A file named like a Maildir file carries its marks in the name.
+                let marks = maildir_name_marks(&file);
+                if marks.as_ref().is_some_and(|m| m.deleted) {
+                    report.expunged += 1;
+                    continue;
+                }
+                vec![(
+                    bytes,
+                    marks.as_ref().is_none_or(|m| m.seen),
+                    marks.is_some_and(|m| m.flagged),
+                )]
             };
             if pieces.is_empty() {
                 report.skipped.push(format!("{file}: it holds no messages"));
@@ -436,15 +509,22 @@ impl Core {
                         flagged = marks.flagged;
                         without_mozilla_headers(&raw)
                     }
-                    None => raw,
+                    None => {
+                        if let Some(marks) = gmail_label_marks(&raw) {
+                            seen = marks.seen;
+                            flagged = marks.flagged;
+                        }
+                        raw
+                    }
                 };
                 match inspect(&raw) {
-                    Some((label, message_id)) => candidates.push(Candidate {
+                    Some((label, message_id, fields)) => candidates.push(Candidate {
                         label,
                         raw,
                         seen,
                         flagged,
                         message_id,
+                        fields,
                         tags,
                     }),
                     None => report.skipped.push(format!("{file}: not a mail message")),
@@ -465,12 +545,20 @@ impl Core {
                 use sha2::{Digest, Sha256};
                 format!("sha256:{:x}", Sha256::digest(&candidate.raw))
             });
-            if !seen_ids.insert(key)
-                || (candidate.message_id.is_some()
-                    && self
-                        .is_in_folder(target_folder_id, candidate.message_id.clone())
-                        .await)
-            {
+            let there_already = match (&candidate.message_id, &candidate.fields) {
+                (Some(_), _) => {
+                    self.is_in_folder(target_folder_id, candidate.message_id.clone())
+                        .await
+                }
+                // Without a Message-ID a repeat import recognises the message
+                // by its date, sender and subject.
+                (None, Some((date, sender, subject))) => {
+                    self.is_in_folder_by_fields(target_folder_id, *date, sender, subject)
+                        .await
+                }
+                (None, None) => false,
+            };
+            if !seen_ids.insert(key) || there_already {
                 report.already_there += 1;
                 continue;
             }

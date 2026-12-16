@@ -962,6 +962,9 @@ pub(crate) fn insert_parsed_with(
     )?;
     repo::messages::set_sender_verification(tx, message_id, headers.sender_verification)?;
     repo::messages::set_receipt_request(tx, message_id, headers.receipt_to.as_deref())?;
+    if let Some(receipt) = &headers.returned_receipt {
+        repo::returned_receipts::record(tx, message_id, receipt)?;
+    }
     let attachments = m
         .parsed
         .attachments

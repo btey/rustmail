@@ -1313,4 +1313,82 @@ async fn the_same_message_without_a_message_id_in_two_files_is_filed_once() {
         (1, 1),
         "{report:?}"
     );
+    // Importing the same file again files nothing: the date, sender and
+    // subject recognise it.
+    let again = s
+        .core
+        .import_mail_files(inbox, vec![temp.path().join("a.eml")])
+        .await
+        .unwrap();
+    assert_eq!((again.imported, again.already_there), (0, 1), "{again:?}");
+}
+
+#[tokio::test]
+async fn marks_come_from_maildir_file_names_and_takeout_labels() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let message = |id: &str, extra: &str| {
+        format!(
+            "From: a@example.org\r\nTo: me@example.org\r\nSubject: {id}\r\nMessage-ID: <{id}@example.org>\r\n{extra}\r\nbody\r\n"
+        )
+    };
+    let files = [
+        ("1.M1.host:2,S", message("seen", "")),
+        ("2.M1.host:2,", message("unseen", "")),
+        ("3.M1.host:2,FS", message("flagged", "")),
+        ("4.M1.host:2,ST", message("trashed", "")),
+        ("plain.eml", message("plain", "")),
+        (
+            "takeout.eml",
+            message("takeout", "X-Gmail-Labels: Inbox,Starred,\r\n Unread\r\n"),
+        ),
+    ];
+    let mut paths = Vec::new();
+    for (name, text) in &files {
+        let path = temp.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        paths.push(path);
+    }
+    // An mbox with one message the other program marked deleted.
+    let mbox = temp.path().join("old.mbox");
+    std::fs::write(
+        &mbox,
+        format!(
+            "From a@x Mon Jan  1 00:00:00 2024\n{}\nFrom a@x Mon Jan  1 00:00:00 2024\nX-Status: D\n{}",
+            message("mboxkept", "").replace("\r\n", "\n"),
+            message("mboxgone", "").replace("\r\n", "\n"),
+        ),
+    )
+    .unwrap();
+    paths.push(mbox);
+    let report = s.core.import_mail_files(inbox, paths).await.unwrap();
+    assert_eq!((report.imported, report.expunged), (6, 2), "{report:?}");
+    let marks = s
+        .core
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT subject, is_read, is_starred FROM messages WHERE folder_id = ?1 ORDER BY subject",
+            )?;
+            let rows = stmt
+                .query_map([inbox], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?, row.get::<_, bool>(2)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        marks,
+        vec![
+            ("flagged".to_owned(), true, true),
+            ("mboxkept".to_owned(), false, false),
+            ("plain".to_owned(), true, false),
+            ("seen".to_owned(), true, false),
+            ("takeout".to_owned(), false, true),
+            ("unseen".to_owned(), false, false),
+        ]
+    );
 }

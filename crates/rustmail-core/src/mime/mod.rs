@@ -41,6 +41,77 @@ pub struct ParsedHeaders {
     pub via: Option<String>,
     /// Strongest authentication result reported by the receiving MTA.
     pub sender_verification: SenderVerification,
+    /// Set when this message is a read receipt (RFC 8098) for mail sent
+    /// earlier: which message, for whom, and what happened to it.
+    pub returned_receipt: Option<ReturnedReceipt>,
+}
+
+/// What a read receipt that came back says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReturnedReceipt {
+    /// The Message-ID of the message it reports on, without angle brackets.
+    pub original_message_id: String,
+    /// The address it reports for.
+    pub recipient: String,
+    /// `displayed`, `deleted`, `dispatched` or `processed`.
+    pub disposition: &'static str,
+}
+
+/// The read receipt a message is, if it is one: the
+/// `message/disposition-notification` part names the message, the recipient
+/// and the disposition. Receipts that say "denied" or "failed" are not kept.
+fn returned_receipt(msg: &mail_parser::Message) -> Option<ReturnedReceipt> {
+    for part in msg.parts.iter() {
+        let Some(content_type) = part.content_type() else {
+            continue;
+        };
+        if !content_type.ctype().eq_ignore_ascii_case("message")
+            || !content_type
+                .subtype()
+                .is_some_and(|s| s.eq_ignore_ascii_case("disposition-notification"))
+        {
+            continue;
+        }
+        let body = String::from_utf8_lossy(part.contents());
+        let (mut original, mut recipient, mut disposition) = (None, None, None);
+        for line in body.lines().take(64) {
+            let Some((name, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim();
+            match name.trim().to_ascii_lowercase().as_str() {
+                "original-message-id" => {
+                    original = Some(value.trim_matches(|c| c == '<' || c == '>').to_owned());
+                }
+                "final-recipient" | "original-recipient" if recipient.is_none() => {
+                    recipient = value
+                        .split_once(';')
+                        .map(|(_, address)| address.trim().to_owned())
+                        .filter(|address| address.contains('@'));
+                }
+                "disposition" => {
+                    let action = value.rsplit_once(';').map_or(value, |(_, rest)| rest);
+                    let action = action
+                        .split([',', '/'])
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_ascii_lowercase();
+                    disposition = ["displayed", "deleted", "dispatched", "processed"]
+                        .into_iter()
+                        .find(|known| *known == action);
+                }
+                _ => {}
+            }
+        }
+        let original = original.filter(|id| !id.is_empty() && id.len() <= 998)?;
+        return Some(ReturnedReceipt {
+            original_message_id: original,
+            recipient: recipient.filter(|r| r.len() <= 320)?,
+            disposition: disposition?,
+        });
+    }
+    None
 }
 
 #[derive(Debug, Clone)]
@@ -2201,6 +2272,11 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
         list_unsubscribe_post: raw_header(msg, "List-Unsubscribe-Post"),
         via,
         sender_verification,
+        returned_receipt: if is_report {
+            returned_receipt(msg)
+        } else {
+            None
+        },
     }
 }
 

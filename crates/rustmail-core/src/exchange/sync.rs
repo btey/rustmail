@@ -1153,6 +1153,9 @@ pub(crate) async fn download_message(
                 message_id,
                 parsed.headers.receipt_to.as_deref(),
             )?;
+            if let Some(receipt) = &parsed.headers.returned_receipt {
+                repo::returned_receipts::record(&tx, message_id, receipt)?;
+            }
             tx.execute(
                 "UPDATE messages SET size=?2 WHERE id=?1",
                 params![message_id, raw.len() as i64],

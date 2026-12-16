@@ -955,6 +955,7 @@ fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
         ),
         importance: row.get("importance")?,
         receipt_to,
+        returned_receipts: Vec::new(),
         send_state: row.get("send_state")?,
         send_error: row.get("send_error")?,
     })
@@ -1037,6 +1038,20 @@ pub fn detail(conn: &Connection, id: i64) -> Result<MessageDetail> {
     let atts = astmt.query_map(params![id], |row| attachment_meta_from_row(row, 0))?;
     for a in atts {
         detail.attachments.push(a?);
+    }
+    if detail.is_outgoing && !detail.is_draft {
+        let own_id: Option<String> = conn.query_row(
+            "SELECT message_id FROM messages WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )?;
+        if let Some(own_id) = own_id {
+            detail.returned_receipts = super::returned_receipts::displayed_for(
+                conn,
+                detail.account_id,
+                own_id.trim_matches(|c| c == '<' || c == '>'),
+            )?;
+        }
     }
     Ok(detail)
 }

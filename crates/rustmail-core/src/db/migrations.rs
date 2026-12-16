@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/034_read_receipts.sql"),
     include_str!("migrations/035_news_read_marks.sql"),
     include_str!("migrations/036_foreign_key_indexes.sql"),
+    include_str!("migrations/037_returned_receipts.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -206,6 +207,7 @@ mod tests {
             "notification_outbox",
             "pending_actions",
             "pop3_seen",
+            "returned_receipts",
             "route_cache",
             "saved_searches",
             "sender_identities",

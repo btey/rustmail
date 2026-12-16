@@ -159,6 +159,8 @@ export component MailView inherits FocusScope {
     callback toggle_mail_group(string);
     callback request_empty_trash(int);
     callback mark_folder_read(int);
+    callback mark_scope_read(string);
+    callback skip_folder_sync(int);
     callback import_mail_files(int);
     callback set_email_checked(int, bool);
     callback set_all_emails_checked(bool);
@@ -316,6 +318,8 @@ export component MailView inherits FocusScope {
                 request-delete-folder(id, name) => { root.request_folder_delete(id, name); }
                 request-empty-trash(account-id) => { root.request_empty_trash(account-id); }
                 request-mark-read(folder-id) => { root.mark_folder_read(folder-id); }
+                request-mark-scope-read(scope) => { root.mark_scope_read(scope); }
+                request-skip-sync(folder-id) => { root.skip_folder_sync(folder-id); }
                 request-import-mail(folder-id) => { root.import_mail_files(folder-id); }
                 request-rename-label(id, name, color, account, global) => { root.request_label_rename(id, name, color, account, global); }
                 request-delete-label(id, name, account, global, has-children) => {
@@ -804,6 +808,8 @@ export component MailView inherits FocusScope {
                 request-delete-folder(id, name) => { root.request_folder_delete(id, name); }
                 request-empty-trash(account-id) => { root.request_empty_trash(account-id); }
                 request-mark-read(folder-id) => { root.mark_folder_read(folder-id); }
+                request-mark-scope-read(scope) => { root.mark_scope_read(scope); }
+                request-skip-sync(folder-id) => { root.skip_folder_sync(folder-id); }
                 request-import-mail(folder-id) => { root.import_mail_files(folder-id); }
                 request-rename-label(id, name, color, account, global) => { root.request_label_rename(id, name, color, account, global); }
                 request-delete-label(id, name, account, global, has-children) => {

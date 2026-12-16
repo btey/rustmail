@@ -500,9 +500,12 @@ export global EmailReader {
     in-out property <string> receipt-to;
     in-out property <int> receipt-message-id: 0;
     in-out property <bool> receipt-busy: false;
+    // For a message the user sent: who has opened it (read receipts that came back).
+    in-out property <string> receipts-back;
     // The open message is in a news account (offers "Cancel article").
     in-out property <bool> news-account: false;
     callback send-receipt(int);
+    callback ignore-receipt(int);
     // A meeting invitation in the open message: the event, what to show, and
     // what was answered ("", "accepted", "tentative" or "declined").
     in-out property <int> invite-event-id: 0;

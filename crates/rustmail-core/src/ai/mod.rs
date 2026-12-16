@@ -1508,6 +1508,7 @@ mod tests {
             sender_verification: Default::default(),
             importance: 0,
             receipt_to: None,
+            returned_receipts: Vec::new(),
             send_state: None,
             send_error: None,
         }

@@ -87,6 +87,20 @@ pub(crate) fn build_receipt(
 }
 
 impl Core {
+    /// The person chose not to answer the request: it is not offered again,
+    /// and nothing is sent.
+    pub async fn ignore_read_receipt(&self, message_id: i64) -> Result<()> {
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE messages SET receipt_state = 2 WHERE id = ?1 AND receipt_state = 0",
+                    [message_id],
+                )?;
+                Ok(())
+            })
+            .await
+    }
+
     /// Send the read receipt the sender asked for, if this message may be
     /// answered with one, and remember that it was. Sent directly (the person
     /// asked for it just now and expects a definite answer), never queued.
@@ -186,9 +200,59 @@ mod tests {
             sender_verification: Default::default(),
             importance: 0,
             receipt_to: Some("boss@example.org".into()),
+            returned_receipts: Vec::new(),
             send_state: None,
             send_error: None,
         }
+    }
+
+    #[test]
+    fn a_receipt_we_build_is_recognised_when_it_comes_back() {
+        let own = Address {
+            name: None,
+            email: "bob@example.org".into(),
+        };
+        let now = chrono::DateTime::parse_from_rfc2822("Mon, 7 Dec 2026 10:00:00 +0000").unwrap();
+        let raw = build_receipt(
+            &original(),
+            Some("<sent-1@example.org>"),
+            &own,
+            "boss@example.org",
+            now,
+            "<r1@example.org>",
+        );
+        let parsed = crate::mime::parse_message(&raw).unwrap();
+        let receipt = parsed.headers.returned_receipt.expect("a receipt");
+        assert_eq!(receipt.original_message_id, "sent-1@example.org");
+        assert_eq!(receipt.recipient, "bob@example.org");
+        assert_eq!(receipt.disposition, "displayed");
+        // A receipt written by another program, with other casing and extras.
+        let other = b"From: carol@example.org\r\nTo: me@example.org\r\nSubject: Read\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/report; report-type=disposition-notification; boundary=\"b\"\r\n\r\n\
+--b\r\nContent-Type: text/plain\r\n\r\nRead.\r\n--b\r\n\
+Content-Type: message/disposition-notification\r\n\r\n\
+Reporting-UA: Other Mail\r\nOriginal-Recipient: rfc822;carol@example.org\r\nFinal-Recipient: RFC822; Carol@Example.org\r\n\
+ORIGINAL-MESSAGE-ID: <sent-2@example.org>\r\nDisposition: manual-action/MDN-sent-manually; Deleted/unknown\r\n--b--\r\n";
+        let parsed = crate::mime::parse_message(other).unwrap();
+        let receipt = parsed.headers.returned_receipt.expect("a receipt");
+        assert_eq!(receipt.recipient, "carol@example.org");
+        assert_eq!(receipt.disposition, "deleted");
+        // Ordinary mail and a refused receipt are not receipts.
+        assert!(
+            crate::mime::parse_message(b"From: a@example.org\r\n\r\nhi\r\n")
+                .unwrap()
+                .headers
+                .returned_receipt
+                .is_none()
+        );
+        let denied = String::from_utf8_lossy(other).replace("Deleted/unknown", "denied");
+        assert!(
+            crate::mime::parse_message(denied.as_bytes())
+                .unwrap()
+                .headers
+                .returned_receipt
+                .is_none()
+        );
     }
 
     #[test]

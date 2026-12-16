@@ -5853,6 +5853,121 @@ impl Core {
         Ok(count)
     }
 
+    /// Choose whether the app syncs one folder of a plain IMAP account in the
+    /// background (the idea is Flectar Mail's per-folder switch). A folder
+    /// left out is added to the account's list of folders to leave out (its
+    /// whole name) and keeps the mail it has; one switched back on is taken
+    /// off that list again, whether it was listed by its whole name or by
+    /// its last part. The Inbox, Sent and Drafts always sync. Other kinds of
+    /// account sync all their folders together.
+    pub async fn set_folder_synced(&self, folder_id: i64, synced: bool) -> Result<()> {
+        let account_id = self
+            .db
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                let folder = repo::folders::get(&tx, folder_id)?
+                    .ok_or_else(|| CoreError::NotFound(format!("folder {folder_id}")))?;
+                let mut config = repo::accounts::get_config(&tx, folder.account_id)?
+                    .ok_or_else(|| CoreError::NotFound("account".into()))?;
+                if config.mail_protocol != MailProtocol::Imap
+                    || config.settings.connection.is_local()
+                {
+                    return Err(CoreError::Other(format!(
+                        "{} syncs all its folders together",
+                        config.email
+                    )));
+                }
+                if folder.imap_name.eq_ignore_ascii_case("INBOX")
+                    || matches!(folder.role.as_deref(), Some("inbox" | "sent" | "drafts"))
+                {
+                    return Err(CoreError::Other(
+                        "the Inbox, Sent and Drafts always sync".into(),
+                    ));
+                }
+                let remote = crate::imap::RemoteFolder {
+                    name: folder.imap_name.clone(),
+                    delimiter: folder.delimiter.clone(),
+                    attributes: Vec::new(),
+                };
+                let skip = &mut config.settings.connection.imap_skip_folders;
+                skip.retain(|name| {
+                    !crate::sync::folder_map::is_skipped(&remote, std::slice::from_ref(name))
+                });
+                if !synced {
+                    skip.push(folder.imap_name.clone());
+                }
+                repo::accounts::set_settings(&tx, folder.account_id, &config.settings)?;
+                // The next folder listing sets this again; doing it now makes
+                // the change show at once. A folder that holds no mail may be a
+                // container, so it is left as it was.
+                tx.execute(
+                    "UPDATE folders SET selectable = ?2
+                     WHERE id = ?1 AND (?2 = 0 OR EXISTS (SELECT 1 FROM messages WHERE folder_id = ?1))",
+                    rusqlite::params![folder_id, synced],
+                )?;
+                tx.commit()?;
+                Ok(folder.account_id)
+            })
+            .await?;
+        self.nudge(Some(account_id), || SyncCmd::SyncNow { complete: None })
+            .await;
+        Ok(())
+    }
+
+    /// Mark every unread conversation a standard list shows as read (the
+    /// Inbox, Starred, Archive, Spam or Trash of one account or of all of
+    /// them), through the same queued action as one thread. Returns how many
+    /// conversations were changed. At most 50,000 are taken at once.
+    pub async fn mark_view_read(&self, view: View, account_id: Option<i64>) -> Result<usize> {
+        use repo::threads::ListArgs;
+        const PAGE: i64 = 500;
+        const MAX: usize = 50_000;
+        if matches!(view, View::Sent | View::Drafts) {
+            return Ok(0);
+        }
+        let mut thread_ids = Vec::new();
+        let mut cursor = None;
+        loop {
+            let page = self
+                .db
+                .read(move |conn| {
+                    repo::threads::list(
+                        conn,
+                        &ListArgs {
+                            view,
+                            tab: None,
+                            account_id,
+                            folder_id: None,
+                            cursor,
+                            limit: PAGE,
+                        },
+                    )
+                })
+                .await?;
+            thread_ids.extend(
+                page.threads
+                    .iter()
+                    .filter(|thread| thread.unread_count > 0)
+                    .map(|thread| thread.id),
+            );
+            match page.next_cursor {
+                Some(next) if thread_ids.len() < MAX => cursor = Some(next),
+                _ => break,
+            }
+        }
+        if thread_ids.is_empty() {
+            return Ok(0);
+        }
+        let count = thread_ids.len();
+        self.perform_action(PerformActionArgs {
+            kind: ActionKind::MarkRead,
+            thread_ids,
+            params: None,
+        })
+        .await?;
+        Ok(count)
+    }
+
     pub async fn undo_last(&self) -> Result<bool> {
         let cutoff = now_ms() - 30_000;
         let last = self

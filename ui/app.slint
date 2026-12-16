@@ -441,7 +441,10 @@ export global I18n {
         if (key == "Background mail refresh failed: {}") { return @tr("Background mail refresh failed: {}", argument); }
         if (key == "Could not change the calendar colour: {}") { return @tr("Could not change the calendar colour: {}", argument); }
         if (key == "Read receipt sent.") { return @tr("Read receipt sent."); }
+        if (key == "The folder is left out of the sync. Put it back in Settings, Accounts, Folders.") { return @tr("The folder is left out of the sync. Put it back in Settings, Accounts, Folders."); }
         if (key == "Could not send the read receipt: {}") { return @tr("Could not send the read receipt: {}", argument); }
+        if (key == "Could not leave the folder out: {}") { return @tr("Could not leave the folder out: {}", argument); }
+        if (key == "Could not save the choice: {}") { return @tr("Could not save the choice: {}", argument); }
         if (key == "Could not download the message: {}") { return @tr("Could not download the message: {}", argument); }
         if (key == "No conversations in this folder") { return @tr("No conversations in this folder"); }
         if (key == "No conversations match this search") { return @tr("No conversations match this search"); }
@@ -821,6 +824,8 @@ export component AppWindow inherits Window {
     callback toggle_mail_group(string);
     callback empty_trash(int);
     callback mark_folder_read(int);
+    callback mark_scope_read(string);
+    callback skip_folder_sync(int);
     callback import_mail_files(int);
     callback set_email_checked(int, bool);
     callback set_all_emails_checked(bool);
@@ -1804,6 +1809,8 @@ export component AppWindow inherits Window {
             toggle_mail_group(key) => { root.toggle_mail_group(key); }
             request_empty_trash(account-id) => { root.confirm-trash-deletion("empty", account-id); }
             mark_folder_read(folder-id) => { root.mark_folder_read(folder-id); }
+            mark_scope_read(scope) => { root.mark_scope_read(scope); }
+            skip_folder_sync(folder-id) => { root.skip_folder_sync(folder-id); }
             import_mail_files(folder-id) => { root.import_mail_files(folder-id); }
             set_email_checked(id, checked) => { root.set_email_checked(id, checked); }
             set_all_emails_checked(checked) => { root.set_all_emails_checked(checked); }

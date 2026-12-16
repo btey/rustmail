@@ -2238,6 +2238,9 @@ async fn fetch_body(ctx: &SyncCtx, config: &AccountConfig, message_id: i64) -> R
                 message_id,
                 parsed.headers.receipt_to.as_deref(),
             )?;
+            if let Some(receipt) = &parsed.headers.returned_receipt {
+                repo::returned_receipts::record(&tx, message_id, receipt)?;
+            }
             let attachments = parsed
                 .attachments
                 .iter()
