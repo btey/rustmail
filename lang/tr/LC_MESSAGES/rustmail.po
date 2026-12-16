@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-16 20:27+0000\n"
+"POT-Creation-Date: 2026-12-16 20:55+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -184,7 +184,7 @@ msgstr "Konuşma geçmişi mevcut"
 msgid "New address-book entry"
 msgstr "Yeni adres defteri kaydı"
 
-#: ui/app.slint:174 ui/app.slint:1238 ui/components/composer-fields.slint:80
+#: ui/app.slint:174 ui/app.slint:1239 ui/components/composer-fields.slint:80
 #: ui/dialogs/compose-dialog.slint:39
 msgid "No connected account"
 msgstr "Bağlı hesap yok"
@@ -2277,19 +2277,23 @@ msgstr "İleti yükleniyor…"
 msgid "Rustmail"
 msgstr "Rustmail"
 
-#: ui/app.slint:1469 ui/app.slint:1494
+#: ui/app.slint:1470 ui/app.slint:1495
 msgid "Global Labels (local only)"
 msgstr "Genel Etiketler (yalnızca yerel)"
 
-#: ui/app.slint:2452
+#: ui/app.slint:2453
 msgid "Drop files here to attach them"
 msgstr "Eklemek için dosyaları buraya bırakın"
 
-#: ui/app.slint:2492
+#: ui/app.slint:2453
+msgid "Drop files here to start a message with them"
+msgstr "Bu dosyalarla yeni bir ileti başlatmak için buraya bırakın"
+
+#: ui/app.slint:2493
 msgid "Cancel this article?"
 msgstr "Bu makale iptal edilsin mi?"
 
-#: ui/app.slint:2494
+#: ui/app.slint:2495
 msgid ""
 "A cancel message asks the news servers to remove your article for everyone. "
 "Servers may ignore it."
@@ -2297,133 +2301,133 @@ msgstr ""
 "İptal iletisi haber sunucularından makalenizi herkes için kaldırmalarını "
 "ister. Sunucular bunu yok sayabilir."
 
-#: ui/app.slint:2495 ui/app.slint:2522 ui/components/calendar.slint:1003
+#: ui/app.slint:2496 ui/app.slint:2523 ui/components/calendar.slint:1003
 msgid "This action cannot be undone."
 msgstr "Bu işlem geri alınamaz."
 
-#: ui/app.slint:2496
+#: ui/app.slint:2497
 msgid "Cancel article"
 msgstr "Makaleyi iptal et"
 
-#: ui/app.slint:2513
+#: ui/app.slint:2514
 msgid "Empty Trash?"
 msgstr "Çöp kutusu boşaltılsın mı?"
 
-#: ui/app.slint:2513 ui/views/files-view.slint:539
+#: ui/app.slint:2514 ui/views/files-view.slint:539
 msgid "Delete permanently?"
 msgstr "Kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2517
+#: ui/app.slint:2518
 msgid ""
 "Permanently delete all messages in Trash across every connected account?"
 msgstr ""
 "Bağlı tüm hesaplardaki Çöp kutusunda bulunan iletiler kalıcı olarak silinsin "
 "mi?"
 
-#: ui/app.slint:2518
+#: ui/app.slint:2519
 msgid "Permanently delete all messages in this account’s Trash?"
 msgstr "Bu hesabın Çöp kutusundaki tüm iletiler kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2520
+#: ui/app.slint:2521
 msgid "Permanently delete the selected conversations from Trash?"
 msgstr "Seçili konuşmalar Çöp kutusundan kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2521
+#: ui/app.slint:2522
 msgid "Permanently delete this conversation from Trash?"
 msgstr "Bu konuşma Çöp kutusundan kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2523
+#: ui/app.slint:2524
 msgid "Empty Trash"
 msgstr "Çöp kutusunu boşalt"
 
-#: ui/app.slint:2523 ui/views/files-view.slint:621
+#: ui/app.slint:2524 ui/views/files-view.slint:621
 msgid "Delete permanently"
 msgstr "Kalıcı olarak sil"
 
-#: ui/app.slint:2545
+#: ui/app.slint:2546
 msgid "Mark as read?"
 msgstr "Okundu olarak işaretlensin mi?"
 
-#: ui/app.slint:2547
+#: ui/app.slint:2548
 msgid "Mark every conversation in this folder as read?"
 msgstr "Bu klasördeki tüm konuşmalar okundu olarak işaretlensin mi?"
 
-#: ui/app.slint:2549 ui/components/filter-rules.slint:164
+#: ui/app.slint:2550 ui/components/filter-rules.slint:164
 #: ui/views/mail-list-pane.slint:849 ui/views/mail-reading-pane.slint:566
 #: ui/views/mail-reading-pane.slint:965
 msgid "Mark as read"
 msgstr "Okundu olarak işaretle"
 
-#: ui/app.slint:2570
+#: ui/app.slint:2571
 msgid "Importing mail"
 msgstr "E-posta içe aktarılıyor"
 
-#: ui/app.slint:2574
+#: ui/app.slint:2575
 msgid "Stop importing"
 msgstr "İçe aktarmayı durdur"
 
-#: ui/app.slint:2575 ui/dialogs/settings-dialog.slint:2595
+#: ui/app.slint:2576 ui/dialogs/settings-dialog.slint:2595
 msgid "Hide"
 msgstr "Gizle"
 
-#: ui/app.slint:2756
+#: ui/app.slint:2757
 msgid "Mailbox startup failed"
 msgstr "Posta kutusu başlatılamadı"
 
-#: ui/app.slint:2762
+#: ui/app.slint:2763
 msgid "Rustmail could not open local storage"
 msgstr "Rustmail yerel depolamayı açamadı"
 
-#: ui/app.slint:2775
+#: ui/app.slint:2776
 msgid "Diagnostic ID: {}"
 msgstr "Tanılama kimliği: {}"
 
-#: ui/app.slint:2778
+#: ui/app.slint:2779
 msgid "Diagnostic ID {}"
 msgstr "Tanılama kimliği {}"
 
-#: ui/app.slint:2783 ui/views/mail-list-pane.slint:662
+#: ui/app.slint:2784 ui/views/mail-list-pane.slint:662
 msgid "Retry"
 msgstr "Yeniden dene"
 
-#: ui/app.slint:2791 ui/components/copyable-diagnostic.slint:43
+#: ui/app.slint:2792 ui/components/copyable-diagnostic.slint:43
 msgid "Copy diagnostics"
 msgstr "Tanılama bilgilerini kopyala"
 
-#: ui/app.slint:2864 ui/app.slint:2956 ui/app.slint:3014
+#: ui/app.slint:2865 ui/app.slint:2957 ui/app.slint:3015
 msgid "Dismiss"
 msgstr "Yoksay"
 
-#: ui/app.slint:2891 ui/app.slint:2896
+#: ui/app.slint:2892 ui/app.slint:2897
 msgid "Sent and linked"
 msgstr "Gönderildi ve bağlandı"
 
-#: ui/app.slint:2914
+#: ui/app.slint:2915
 msgid "Task moved to Waiting for"
 msgstr "Görev Beklenenler'e taşındı"
 
-#: ui/app.slint:2914
+#: ui/app.slint:2915
 msgid "Task marked as done"
 msgstr "Görev tamamlandı olarak işaretlendi"
 
-#: ui/app.slint:2923
+#: ui/app.slint:2924
 msgid "Follow-up in {} days"
 msgstr "{} gün içinde takip"
 
-#: ui/app.slint:2932
+#: ui/app.slint:2933
 msgid "Follow-up added to the calendar"
 msgstr "Takip takvime eklendi"
 
-#: ui/app.slint:2942
+#: ui/app.slint:2943
 msgid "Back to board"
 msgstr "Panoya dön"
 
-#: ui/app.slint:3001 ui/components/linked-task-banner.slint:116
+#: ui/app.slint:3002 ui/components/linked-task-banner.slint:116
 #: ui/components/task-reply.slint:23
 msgid "Open task"
 msgstr "Görevi aç"
 
-#: ui/app.slint:3047 ui/components/workspace-navigation.slint:126
+#: ui/app.slint:3048 ui/components/workspace-navigation.slint:126
 #: ui/dialogs/settings-dialog.slint:2720
 msgid "Tasks"
 msgstr "Görevler"
@@ -4706,7 +4710,7 @@ msgid "Unstar"
 msgstr "Yıldızı kaldır"
 
 #: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164
-#: ui/views/mail-list-pane.slint:1408 ui/views/mail-reading-pane.slint:594
+#: ui/views/mail-list-pane.slint:1409 ui/views/mail-reading-pane.slint:594
 msgid "Archive"
 msgstr "Arşivle"
 
@@ -5561,7 +5565,7 @@ msgstr "Genel etiketi sil"
 msgid "Delete label from {}"
 msgstr "{} içindeki etiketi sil"
 
-#: ui/components/sidebar.slint:71 ui/views/mail-list-pane.slint:1492
+#: ui/components/sidebar.slint:71 ui/views/mail-list-pane.slint:1493
 msgid "New email"
 msgstr "Yeni e-posta"
 
@@ -6759,7 +6763,7 @@ msgid ""
 msgstr ""
 "İptal edilen ileti taslak olarak kalır. Uygulama o saatte açık olmalıdır."
 
-#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:974
+#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:975
 #: ui/views/mail-reading-pane.slint:828
 msgid "(No subject)"
 msgstr "(Konu yok)"
@@ -9585,7 +9589,7 @@ msgstr "Okunmamış"
 msgid "Starred"
 msgstr "Yıldızlı"
 
-#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:979
+#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:980
 msgid "Has attachments"
 msgstr "Ek içeriyor"
 
@@ -9683,7 +9687,7 @@ msgstr "Gönderilemeyen değişiklikler"
 msgid "Select all messages on this page"
 msgstr "Bu sayfadaki tüm iletileri seç"
 
-#: ui/views/mail-list-pane.slint:821 ui/views/mail-list-pane.slint:1411
+#: ui/views/mail-list-pane.slint:821 ui/views/mail-list-pane.slint:1412
 #: ui/views/mail-reading-pane.slint:597
 msgid "Move to spam"
 msgstr "İstenmeyene taşı"
@@ -9696,12 +9700,12 @@ msgstr "Seçilenleri kalıcı olarak sil"
 msgid "More message actions"
 msgstr "Diğer ileti işlemleri"
 
-#: ui/views/mail-list-pane.slint:851 ui/views/mail-list-pane.slint:1405
+#: ui/views/mail-list-pane.slint:851 ui/views/mail-list-pane.slint:1406
 #: ui/views/mail-reading-pane.slint:579
 msgid "Star message"
 msgstr "İletiye yıldız ekle"
 
-#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1405
+#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1406
 #: ui/views/mail-reading-pane.slint:579
 msgid "Remove star"
 msgstr "Yıldızı kaldır"
@@ -9710,76 +9714,76 @@ msgstr "Yıldızı kaldır"
 msgid "Create tasks"
 msgstr "Görev oluştur"
 
-#: ui/views/mail-list-pane.slint:854 ui/views/mail-list-pane.slint:1409
+#: ui/views/mail-list-pane.slint:854 ui/views/mail-list-pane.slint:1410
 #: ui/views/mail-reading-pane.slint:595
 msgid "Copy to local folder…"
 msgstr "Yerel klasöre kopyala…"
 
-#: ui/views/mail-list-pane.slint:855 ui/views/mail-list-pane.slint:1410
+#: ui/views/mail-list-pane.slint:855 ui/views/mail-list-pane.slint:1411
 #: ui/views/mail-reading-pane.slint:596
 msgid "Move to local folder…"
 msgstr "Yerel klasöre taşı…"
 
-#: ui/views/mail-list-pane.slint:940
+#: ui/views/mail-list-pane.slint:941
 msgid ""
 "Keys: Delete moves the message to the trash, S stars it, U marks it read or "
 "unread, E archives it, ! moves it to spam, R replies, A replies to all, F "
-"forwards it."
+"forwards it, C writes a new message."
 msgstr ""
 "Tuşlar: Delete iletiyi çöp kutusuna taşır, S yıldızlar, U okundu veya "
 "okunmadı işaretler, E arşivler, ! istenmeyen posta klasörüne taşır, R "
-"yanıtlar, A tümünü yanıtlar, F iletir."
+"yanıtlar, A tümünü yanıtlar, F iletir, C yeni ileti yazar."
 
-#: ui/views/mail-list-pane.slint:974
+#: ui/views/mail-list-pane.slint:975
 msgid "{}, {}"
 msgstr "{}, {}"
 
-#: ui/views/mail-list-pane.slint:976
+#: ui/views/mail-list-pane.slint:977
 msgid "Profile: {}"
 msgstr "Profil: {}"
 
-#: ui/views/mail-list-pane.slint:977
+#: ui/views/mail-list-pane.slint:978
 msgid "{} messages"
 msgstr "{} ileti"
 
-#: ui/views/mail-list-pane.slint:980
+#: ui/views/mail-list-pane.slint:981
 msgid "Replied"
 msgstr "Yanıtlandı"
 
-#: ui/views/mail-list-pane.slint:981
+#: ui/views/mail-list-pane.slint:982
 msgid "High importance"
 msgstr "Yüksek önem"
 
-#: ui/views/mail-list-pane.slint:1121
+#: ui/views/mail-list-pane.slint:1122
 msgid "{} messages in this conversation"
 msgstr "Bu konuşmada {} ileti"
 
-#: ui/views/mail-list-pane.slint:1206
+#: ui/views/mail-list-pane.slint:1207
 msgid "Account: {}"
 msgstr "Hesap: {}"
 
-#: ui/views/mail-list-pane.slint:1395
+#: ui/views/mail-list-pane.slint:1396
 msgid "Deselect {}"
 msgstr "Seçimini kaldır: {}"
 
-#: ui/views/mail-list-pane.slint:1403
+#: ui/views/mail-list-pane.slint:1404
 msgid "Open in new tab"
 msgstr "Yeni sekmede aç"
 
-#: ui/views/mail-list-pane.slint:1412 ui/views/mail-reading-pane.slint:545
+#: ui/views/mail-list-pane.slint:1413 ui/views/mail-reading-pane.slint:545
 #: ui/views/mail-reading-pane.slint:598
 msgid "Delete permanently…"
 msgstr "Kalıcı olarak sil…"
 
-#: ui/views/mail-list-pane.slint:1469 ui/views/onboarding-view.slint:144
+#: ui/views/mail-list-pane.slint:1470 ui/views/onboarding-view.slint:144
 msgid "Opening your mailbox…"
 msgstr "Posta kutunuz açılıyor…"
 
-#: ui/views/mail-list-pane.slint:1469
+#: ui/views/mail-list-pane.slint:1470
 msgid "Nothing here"
 msgstr "Burada hiçbir şey yok"
 
-#: ui/views/mail-list-pane.slint:1470
+#: ui/views/mail-list-pane.slint:1471
 msgid "Try another folder or search term."
 msgstr "Başka bir klasör veya arama terimi deneyin."
 

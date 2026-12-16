@@ -280,3 +280,118 @@ fn known_script_injection_forms_do_not_survive_sanitizing() {
         survivors.join("\n")
     );
 }
+
+/// Big and deeply nested messages, the way a hostile sender builds them: each
+/// is parsed and cleaned on a thread with the 2 MiB stack the app's worker
+/// threads have, and must come back quickly without a panic or a stack
+/// overflow (which would end the whole test run).
+#[test]
+fn hostile_message_shapes_finish_quickly() {
+    use std::time::{Duration, Instant};
+
+    fn run(name: &'static str, work: impl FnOnce() + Send + 'static) {
+        let started = Instant::now();
+        std::thread::Builder::new()
+            .name(name.into())
+            .stack_size(2 * 1024 * 1024)
+            .spawn(work)
+            .unwrap()
+            .join()
+            .unwrap_or_else(|_| panic!("{name} panicked"));
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{name} took {:?}",
+            started.elapsed()
+        );
+    }
+
+    fn every_parser(raw: &[u8]) {
+        let _ = crate::mime::parse_message(raw);
+        let _ = crate::mime::parse_header_block(raw);
+        let _ = crate::mime::extract_attachment(raw, "1");
+        let _ = crate::mime::extract_attachment(raw, "1.1.1.1.1");
+    }
+
+    // Multiparts inside multiparts, thousands of levels.
+    run("nested multipart", || {
+        let depth = 3000;
+        let mut raw = String::from("From: a@example.org\r\nMIME-Version: 1.0\r\n");
+        raw.push_str("Content-Type: multipart/mixed; boundary=\"b0\"\r\n\r\n");
+        for level in 0..depth {
+            raw.push_str(&format!(
+                "--b{level}\r\nContent-Type: multipart/mixed; boundary=\"b{}\"\r\n\r\n",
+                level + 1
+            ));
+        }
+        raw.push_str(&format!(
+            "--b{depth}\r\nContent-Type: text/plain\r\n\r\nbottom\r\n"
+        ));
+        every_parser(raw.as_bytes());
+    });
+
+    // Tens of thousands of parts, and a boundary that is a prefix of text.
+    run("many parts", || {
+        let mut raw = String::from("From: a@example.org\r\nMIME-Version: 1.0\r\n");
+        raw.push_str("Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n");
+        for n in 0..30_000 {
+            raw.push_str(&format!(
+                "--b\r\nContent-Type: text/plain; name=\"{n}.txt\"\r\nContent-Disposition: attachment; filename=\"{n}.txt\"\r\n\r\nx\r\n"
+            ));
+        }
+        raw.push_str("--b--\r\n");
+        every_parser(raw.as_bytes());
+    });
+
+    // A very long header, many headers, and many addresses in one header.
+    run("big headers", || {
+        let mut raw = format!("Subject: {}\r\n", "A".repeat(4 * 1024 * 1024));
+        for n in 0..100_000 {
+            raw.push_str(&format!("X-H{n}: v\r\n"));
+        }
+        let recipients: Vec<String> = (0..20_000).map(|n| format!("u{n}@example.org")).collect();
+        raw.push_str(&format!("To: {}\r\n\r\nbody\r\n", recipients.join(", ")));
+        every_parser(raw.as_bytes());
+    });
+
+    // Encoded words and folded lines without end.
+    run("encoded words", || {
+        let word = "=?UTF-8?B?".to_owned() + &"QUJD".repeat(50_000) + "?=";
+        let raw = format!(
+            "Subject: {}\r\nFrom: {} <a@example.org>\r\n\r\nx\r\n",
+            vec![word.clone(); 20].join(" "),
+            word
+        );
+        every_parser(raw.as_bytes());
+        let _ = crate::mime::normalize_subject(&raw);
+    });
+
+    // HTML: deep nesting, an unclosed tag storm, many links and attributes.
+    run("html shapes", || {
+        let nested = "<div>".repeat(200_000) + "text" + &"</div>".repeat(200_000);
+        let tables = "<table><tr><td>".repeat(50_000);
+        let storm = "<a ".repeat(300_000);
+        let links = "<a href=\"https://example.org/x\">l</a>".repeat(100_000);
+        let style = format!("<p style=\"{}\">x</p>", "color:red;".repeat(200_000));
+        let comments = "<!--".repeat(200_000);
+        let entities = "&#".repeat(200_000) + &"&amp;".repeat(200_000);
+        for html in [nested, tables, storm, links, style, comments, entities] {
+            let cleaned = crate::mime::sanitize_html(&html);
+            let _ = crate::mime::make_html_snippet(&html);
+            let _ = crate::mime::quotable_html(&html);
+            let _ = crate::mime::referenced_cids(&html);
+            drop(cleaned);
+        }
+    });
+
+    // Bodies that decode to far more than they hold.
+    run("transfer encodings", || {
+        let qp = "=".repeat(2_000_000);
+        let b64 = "A".repeat(3_000_000);
+        for (encoding, body) in [("quoted-printable", &qp), ("base64", &b64)] {
+            let raw = format!(
+                "From: a@example.org\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{body}\r\n"
+            );
+            every_parser(raw.as_bytes());
+        }
+    });
+}

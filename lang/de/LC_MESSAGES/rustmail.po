@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-16 20:27+0000\n"
+"POT-Creation-Date: 2026-12-16 20:55+0000\n"
 "PO-Revision-Date: 2026-09-24 11:59+0000\n"
 "Last-Translator: Christoph Seibel <christoph_seibel@t-online.de>\n"
 "Language-Team: German <https://translate.rustmail.org/projects/rustmail/mail/"
@@ -186,7 +186,7 @@ msgstr "Gesprächsverlauf verfügbar"
 msgid "New address-book entry"
 msgstr "Neuer Adressbuch-Eintrag"
 
-#: ui/app.slint:174 ui/app.slint:1238 ui/components/composer-fields.slint:80
+#: ui/app.slint:174 ui/app.slint:1239 ui/components/composer-fields.slint:80
 #: ui/dialogs/compose-dialog.slint:39
 msgid "No connected account"
 msgstr "Kein verknüpftes Konto"
@@ -2318,19 +2318,23 @@ msgstr "Nachricht wird geladen…"
 msgid "Rustmail"
 msgstr "Rustmail"
 
-#: ui/app.slint:1469 ui/app.slint:1494
+#: ui/app.slint:1470 ui/app.slint:1495
 msgid "Global Labels (local only)"
 msgstr "Globale Labels (nur lokal)"
 
-#: ui/app.slint:2452
+#: ui/app.slint:2453
 msgid "Drop files here to attach them"
 msgstr "Dateien hier ablegen, um sie anzuhängen"
 
-#: ui/app.slint:2492
+#: ui/app.slint:2453
+msgid "Drop files here to start a message with them"
+msgstr "Dateien hier ablegen, um eine Nachricht damit zu beginnen"
+
+#: ui/app.slint:2493
 msgid "Cancel this article?"
 msgstr "Diesen Artikel zurückziehen?"
 
-#: ui/app.slint:2494
+#: ui/app.slint:2495
 msgid ""
 "A cancel message asks the news servers to remove your article for everyone. "
 "Servers may ignore it."
@@ -2338,132 +2342,132 @@ msgstr ""
 "Eine Cancel-Nachricht bittet die Newsserver, Ihren Artikel für alle zu "
 "entfernen. Server können sie ignorieren."
 
-#: ui/app.slint:2495 ui/app.slint:2522 ui/components/calendar.slint:1003
+#: ui/app.slint:2496 ui/app.slint:2523 ui/components/calendar.slint:1003
 msgid "This action cannot be undone."
 msgstr "Diese Aktion kann nicht rückgängig gemacht werden."
 
-#: ui/app.slint:2496
+#: ui/app.slint:2497
 msgid "Cancel article"
 msgstr "Artikel zurückziehen"
 
-#: ui/app.slint:2513
+#: ui/app.slint:2514
 msgid "Empty Trash?"
 msgstr "Papierkorb leeren?"
 
-#: ui/app.slint:2513 ui/views/files-view.slint:539
+#: ui/app.slint:2514 ui/views/files-view.slint:539
 msgid "Delete permanently?"
 msgstr "Endgültig löschen?"
 
-#: ui/app.slint:2517
+#: ui/app.slint:2518
 msgid ""
 "Permanently delete all messages in Trash across every connected account?"
 msgstr ""
 "Alle Nachrichten im Papierkorb aller verbundenen Konten endgültig löschen?"
 
-#: ui/app.slint:2518
+#: ui/app.slint:2519
 msgid "Permanently delete all messages in this account’s Trash?"
 msgstr "Alle Nachrichten im Papierkorb dieses Kontos endgültig löschen?"
 
-#: ui/app.slint:2520
+#: ui/app.slint:2521
 msgid "Permanently delete the selected conversations from Trash?"
 msgstr "Die ausgewählten Konversationen endgültig aus dem Papierkorb löschen?"
 
-#: ui/app.slint:2521
+#: ui/app.slint:2522
 msgid "Permanently delete this conversation from Trash?"
 msgstr "Diese Konversation endgültig aus dem Papierkorb löschen?"
 
-#: ui/app.slint:2523
+#: ui/app.slint:2524
 msgid "Empty Trash"
 msgstr "Papierkorb leeren"
 
-#: ui/app.slint:2523 ui/views/files-view.slint:621
+#: ui/app.slint:2524 ui/views/files-view.slint:621
 msgid "Delete permanently"
 msgstr "Endgültig löschen"
 
-#: ui/app.slint:2545
+#: ui/app.slint:2546
 msgid "Mark as read?"
 msgstr "Als gelesen markieren?"
 
-#: ui/app.slint:2547
+#: ui/app.slint:2548
 msgid "Mark every conversation in this folder as read?"
 msgstr "Alle Unterhaltungen in diesem Ordner als gelesen markieren?"
 
-#: ui/app.slint:2549 ui/components/filter-rules.slint:164
+#: ui/app.slint:2550 ui/components/filter-rules.slint:164
 #: ui/views/mail-list-pane.slint:849 ui/views/mail-reading-pane.slint:566
 #: ui/views/mail-reading-pane.slint:965
 msgid "Mark as read"
 msgstr "Als gelesen markieren"
 
-#: ui/app.slint:2570
+#: ui/app.slint:2571
 msgid "Importing mail"
 msgstr "E-Mails werden importiert"
 
-#: ui/app.slint:2574
+#: ui/app.slint:2575
 msgid "Stop importing"
 msgstr "Import anhalten"
 
-#: ui/app.slint:2575 ui/dialogs/settings-dialog.slint:2595
+#: ui/app.slint:2576 ui/dialogs/settings-dialog.slint:2595
 msgid "Hide"
 msgstr "Ausblenden"
 
-#: ui/app.slint:2756
+#: ui/app.slint:2757
 msgid "Mailbox startup failed"
 msgstr "Postfachstart fehlgeschlagen"
 
-#: ui/app.slint:2762
+#: ui/app.slint:2763
 msgid "Rustmail could not open local storage"
 msgstr "Rustmail konnte den lokalen Speicher nicht öffnen"
 
-#: ui/app.slint:2775
+#: ui/app.slint:2776
 msgid "Diagnostic ID: {}"
 msgstr "Diagnose-ID: {}"
 
-#: ui/app.slint:2778
+#: ui/app.slint:2779
 msgid "Diagnostic ID {}"
 msgstr "Diagnose-ID {}"
 
-#: ui/app.slint:2783 ui/views/mail-list-pane.slint:662
+#: ui/app.slint:2784 ui/views/mail-list-pane.slint:662
 msgid "Retry"
 msgstr "Wiederholen"
 
-#: ui/app.slint:2791 ui/components/copyable-diagnostic.slint:43
+#: ui/app.slint:2792 ui/components/copyable-diagnostic.slint:43
 msgid "Copy diagnostics"
 msgstr "Diagnose kopieren"
 
-#: ui/app.slint:2864 ui/app.slint:2956 ui/app.slint:3014
+#: ui/app.slint:2865 ui/app.slint:2957 ui/app.slint:3015
 msgid "Dismiss"
 msgstr "Schließen"
 
-#: ui/app.slint:2891 ui/app.slint:2896
+#: ui/app.slint:2892 ui/app.slint:2897
 msgid "Sent and linked"
 msgstr "Gesendet und verknüpft"
 
-#: ui/app.slint:2914
+#: ui/app.slint:2915
 msgid "Task moved to Waiting for"
 msgstr "Aufgabe nach Wartet auf verschoben"
 
-#: ui/app.slint:2914
+#: ui/app.slint:2915
 msgid "Task marked as done"
 msgstr "Aufgabe als erledigt markiert"
 
-#: ui/app.slint:2923
+#: ui/app.slint:2924
 msgid "Follow-up in {} days"
 msgstr "Nachfassen in {} Tagen"
 
-#: ui/app.slint:2932
+#: ui/app.slint:2933
 msgid "Follow-up added to the calendar"
 msgstr "Nachfassen zum Kalender hinzugefügt"
 
-#: ui/app.slint:2942
+#: ui/app.slint:2943
 msgid "Back to board"
 msgstr "Zurück zum Board"
 
-#: ui/app.slint:3001 ui/components/linked-task-banner.slint:116
+#: ui/app.slint:3002 ui/components/linked-task-banner.slint:116
 #: ui/components/task-reply.slint:23
 msgid "Open task"
 msgstr "Aufgabe öffnen"
 
-#: ui/app.slint:3047 ui/components/workspace-navigation.slint:126
+#: ui/app.slint:3048 ui/components/workspace-navigation.slint:126
 #: ui/dialogs/settings-dialog.slint:2720
 msgid "Tasks"
 msgstr "Aufgaben"
@@ -4767,7 +4771,7 @@ msgid "Unstar"
 msgstr "Stern entfernen"
 
 #: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164
-#: ui/views/mail-list-pane.slint:1408 ui/views/mail-reading-pane.slint:594
+#: ui/views/mail-list-pane.slint:1409 ui/views/mail-reading-pane.slint:594
 msgid "Archive"
 msgstr "Archivieren"
 
@@ -5625,7 +5629,7 @@ msgstr "Globales Label löschen"
 msgid "Delete label from {}"
 msgstr "Label aus {} löschen"
 
-#: ui/components/sidebar.slint:71 ui/views/mail-list-pane.slint:1492
+#: ui/components/sidebar.slint:71 ui/views/mail-list-pane.slint:1493
 msgid "New email"
 msgstr "Neue E-Mail"
 
@@ -6829,7 +6833,7 @@ msgstr ""
 "Beim Abbrechen bleibt die Nachricht als Entwurf erhalten. Die App muss zur "
 "Sendezeit laufen."
 
-#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:974
+#: ui/dialogs/scheduled-dialog.slint:69 ui/views/mail-list-pane.slint:975
 #: ui/views/mail-reading-pane.slint:828
 msgid "(No subject)"
 msgstr "(Kein Betreff)"
@@ -9690,7 +9694,7 @@ msgstr "Ungelesen"
 msgid "Starred"
 msgstr "Mit Stern"
 
-#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:979
+#: ui/views/mail-list-pane.slint:525 ui/views/mail-list-pane.slint:980
 msgid "Has attachments"
 msgstr "Mit Anhängen"
 
@@ -9788,7 +9792,7 @@ msgstr "Änderungen, die nicht gesendet werden konnten"
 msgid "Select all messages on this page"
 msgstr "Alle Nachrichten dieser Seite auswählen"
 
-#: ui/views/mail-list-pane.slint:821 ui/views/mail-list-pane.slint:1411
+#: ui/views/mail-list-pane.slint:821 ui/views/mail-list-pane.slint:1412
 #: ui/views/mail-reading-pane.slint:597
 msgid "Move to spam"
 msgstr "In Spam verschieben"
@@ -9801,12 +9805,12 @@ msgstr "Ausgewählte endgültig löschen"
 msgid "More message actions"
 msgstr "Weitere Nachrichtenaktionen"
 
-#: ui/views/mail-list-pane.slint:851 ui/views/mail-list-pane.slint:1405
+#: ui/views/mail-list-pane.slint:851 ui/views/mail-list-pane.slint:1406
 #: ui/views/mail-reading-pane.slint:579
 msgid "Star message"
 msgstr "Nachricht mit Stern versehen"
 
-#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1405
+#: ui/views/mail-list-pane.slint:852 ui/views/mail-list-pane.slint:1406
 #: ui/views/mail-reading-pane.slint:579
 msgid "Remove star"
 msgstr "Stern entfernen"
@@ -9815,76 +9819,77 @@ msgstr "Stern entfernen"
 msgid "Create tasks"
 msgstr "Aufgaben erstellen"
 
-#: ui/views/mail-list-pane.slint:854 ui/views/mail-list-pane.slint:1409
+#: ui/views/mail-list-pane.slint:854 ui/views/mail-list-pane.slint:1410
 #: ui/views/mail-reading-pane.slint:595
 msgid "Copy to local folder…"
 msgstr "In lokalen Ordner kopieren…"
 
-#: ui/views/mail-list-pane.slint:855 ui/views/mail-list-pane.slint:1410
+#: ui/views/mail-list-pane.slint:855 ui/views/mail-list-pane.slint:1411
 #: ui/views/mail-reading-pane.slint:596
 msgid "Move to local folder…"
 msgstr "In lokalen Ordner verschieben…"
 
-#: ui/views/mail-list-pane.slint:940
+#: ui/views/mail-list-pane.slint:941
 msgid ""
 "Keys: Delete moves the message to the trash, S stars it, U marks it read or "
 "unread, E archives it, ! moves it to spam, R replies, A replies to all, F "
-"forwards it."
+"forwards it, C writes a new message."
 msgstr ""
 "Tasten: Entf verschiebt die Nachricht in den Papierkorb, S markiert sie mit "
 "Stern, U als gelesen oder ungelesen, E archiviert sie, ! verschiebt sie in "
-"den Spam-Ordner, R antwortet, A antwortet allen, F leitet sie weiter."
+"den Spam-Ordner, R antwortet, A antwortet allen, F leitet sie weiter, C "
+"schreibt eine neue Nachricht."
 
-#: ui/views/mail-list-pane.slint:974
+#: ui/views/mail-list-pane.slint:975
 msgid "{}, {}"
 msgstr "{}, {}"
 
-#: ui/views/mail-list-pane.slint:976
+#: ui/views/mail-list-pane.slint:977
 msgid "Profile: {}"
 msgstr "Profil: {}"
 
-#: ui/views/mail-list-pane.slint:977
+#: ui/views/mail-list-pane.slint:978
 msgid "{} messages"
 msgstr "{} Nachrichten"
 
-#: ui/views/mail-list-pane.slint:980
+#: ui/views/mail-list-pane.slint:981
 msgid "Replied"
 msgstr "Beantwortet"
 
-#: ui/views/mail-list-pane.slint:981
+#: ui/views/mail-list-pane.slint:982
 msgid "High importance"
 msgstr "Hohe Wichtigkeit"
 
-#: ui/views/mail-list-pane.slint:1121
+#: ui/views/mail-list-pane.slint:1122
 msgid "{} messages in this conversation"
 msgstr "{} Nachrichten in dieser Konversation"
 
-#: ui/views/mail-list-pane.slint:1206
+#: ui/views/mail-list-pane.slint:1207
 msgid "Account: {}"
 msgstr "Konto: {}"
 
-#: ui/views/mail-list-pane.slint:1395
+#: ui/views/mail-list-pane.slint:1396
 msgid "Deselect {}"
 msgstr "{} abwählen"
 
-#: ui/views/mail-list-pane.slint:1403
+#: ui/views/mail-list-pane.slint:1404
 msgid "Open in new tab"
 msgstr "In neuem Tab öffnen"
 
-#: ui/views/mail-list-pane.slint:1412 ui/views/mail-reading-pane.slint:545
+#: ui/views/mail-list-pane.slint:1413 ui/views/mail-reading-pane.slint:545
 #: ui/views/mail-reading-pane.slint:598
 msgid "Delete permanently…"
 msgstr "Endgültig löschen…"
 
-#: ui/views/mail-list-pane.slint:1469 ui/views/onboarding-view.slint:144
+#: ui/views/mail-list-pane.slint:1470 ui/views/onboarding-view.slint:144
 msgid "Opening your mailbox…"
 msgstr "Dein Postfach wird geöffnet…"
 
-#: ui/views/mail-list-pane.slint:1469
+#: ui/views/mail-list-pane.slint:1470
 msgid "Nothing here"
 msgstr "Hier ist nichts"
 
-#: ui/views/mail-list-pane.slint:1470
+#: ui/views/mail-list-pane.slint:1471
 msgid "Try another folder or search term."
 msgstr "Probiere einen anderen Ordner oder Suchbegriff."
 

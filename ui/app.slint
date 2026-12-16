@@ -1222,7 +1222,8 @@ export component AppWindow inherits Window {
     in-out property <bool> remote-images-enabled: false;
     in property <bool> remote-images-blocked: false;
     in-out property <bool> compose_open: false;
-    // A file is held over the window while the composer is open.
+    // A file is held over the window where it would be taken (the composer,
+    // or the mail view, where it starts a message).
     in-out property <bool> compose_file_hover: false;
     in property <string> compose_mode: "new";
     in-out property <string> compose_to: "";
@@ -2441,7 +2442,7 @@ export component AppWindow inherits Window {
         }
 
         // Shown while a file is held over the window with the composer open.
-        if root.compose_open && root.compose_file_hover : Rectangle {
+        if root.compose_file_hover : Rectangle {
             x: 0px; y: 0px;
             width: parent.width; height: parent.height;
             background: root.accent.with-alpha(0.12);
@@ -2449,7 +2450,7 @@ export component AppWindow inherits Window {
             border-color: root.accent;
             accessible-role: none;
             Text {
-                text: @tr("Drop files here to attach them");
+                text: root.compose_open ? @tr("Drop files here to attach them") : @tr("Drop files here to start a message with them");
                 color: root.accent;
                 font-size: 18px;
                 font-weight: 700;

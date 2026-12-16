@@ -51,6 +51,17 @@ fn make_profile(root: &Path) {
         "From: Bob <bob@example.org>\r\nTo: me@example.org\r\nSubject: Old archive\r\nMessage-ID: <arc1@example.org>\r\nDate: Mon, 01 Jan 2024 10:00:00 +0000\r\n\r\nold\r\n",
     )
     .unwrap();
+    // Unread and starred, and one Thunderbird's Maildir marked trashed.
+    std::fs::write(
+        archives.join("cur/1700000002.M2P1.host:2,F"),
+        "From: Bob <bob@example.org>\r\nTo: me@example.org\r\nSubject: Flagged archive\r\nMessage-ID: <arc2@example.org>\r\nDate: Mon, 01 Jan 2024 11:00:00 +0000\r\n\r\nflag\r\n",
+    )
+    .unwrap();
+    std::fs::write(
+        archives.join("cur/1700000003.M3P1.host:2,ST"),
+        "From: Bob <bob@example.org>\r\nTo: me@example.org\r\nSubject: Trashed archive\r\nMessage-ID: <arc3@example.org>\r\nDate: Mon, 01 Jan 2024 12:00:00 +0000\r\n\r\ngone\r\n",
+    )
+    .unwrap();
     // An IMAP account's offline copy, with an encoded folder name.
     let imap = root.join("ImapMail/imap.example.com");
     std::fs::create_dir_all(&imap).unwrap();
@@ -211,9 +222,10 @@ async fn a_profile_is_imported_with_its_folders_marks_and_attachments() {
         )
         .await
         .unwrap();
-    // 4 + 1 + 1 + 1 + 1 mailbox messages, one of them deleted by Thunderbird.
-    assert_eq!(report.imported, 7, "{report:?}");
-    assert_eq!(report.expunged, 1, "{report:?}");
+    // 4 + 1 + 1 + 1 + 1 mailbox messages and 1 more in the Maildir, one of
+    // them deleted by Thunderbird and one trashed in the Maildir.
+    assert_eq!(report.imported, 8, "{report:?}");
+    assert_eq!(report.expunged, 2, "{report:?}");
     assert_eq!(report.stores, 2, "{report:?}");
     assert_eq!(report.attachments_saved, 1, "{report:?}");
     assert!(report.skipped.is_empty(), "{report:?}");
@@ -235,6 +247,12 @@ async fn a_profile_is_imported_with_its_folders_marks_and_attachments() {
             "{expected} in {names:?}"
         );
     }
+    // A Maildir folder's marks come from its file names.
+    assert_eq!(
+        found(&core, account, "Flagged archive").await,
+        [("Local Folders/Archives".to_string(), false, true)]
+    );
+    assert!(found(&core, account, "Trashed archive").await.is_empty());
     // Read and starred marks came from Thunderbird; a deleted message did not.
     assert_eq!(
         found(&core, account, "Read one").await,

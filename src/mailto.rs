@@ -106,6 +106,33 @@ pub(crate) fn open(app: &crate::AppWindow, link: &str) -> bool {
     true
 }
 
+/// Opens the message when the accounts are loaded, so that the sender can be
+/// chosen from them; after 30 seconds without accounts it opens anyway.
+#[cfg(desktop)]
+pub(crate) fn open_when_ready(
+    app: &crate::AppWindow,
+    state: std::rc::Rc<std::cell::RefCell<crate::InboxState>>,
+    link: String,
+) {
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let started = std::time::Instant::now();
+    let (weak, keep) = (slint::ComponentHandle::as_weak(app), std::rc::Rc::clone(&timer));
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(200),
+        move || {
+            if !state.borrow().using_core && started.elapsed() < std::time::Duration::from_secs(30)
+            {
+                return;
+            }
+            keep.stop();
+            if let Some(app) = weak.upgrade() {
+                open(&app, &link);
+            }
+        },
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

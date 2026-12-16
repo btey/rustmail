@@ -206,13 +206,13 @@ fn register_desktop_events(app: &AppWindow) {
                     return EventResult::PreventDefault;
                 }
             }
-            winit::event::WindowEvent::HoveredFile(_) if app.get_compose_open() => {
+            winit::event::WindowEvent::HoveredFile(_) if accepts_dropped_files(&app) => {
                 app.set_compose_file_hover(true);
             }
             winit::event::WindowEvent::HoveredFileCancelled => {
                 app.set_compose_file_hover(false);
             }
-            winit::event::WindowEvent::DroppedFile(path) if app.get_compose_open() => {
+            winit::event::WindowEvent::DroppedFile(path) if accepts_dropped_files(&app) => {
                 app.set_compose_file_hover(false);
                 // A name with a line break cannot be passed on in a list of
                 // lines; such a file is not attached.
@@ -226,6 +226,11 @@ fn register_desktop_events(app: &AppWindow) {
                     move || {
                         let paths = dropped.borrow_mut().drain(..).collect::<Vec<_>>().join("\n");
                         if let Some(app) = weak.upgrade() {
+                            // Files dropped on the mail view start a message
+                            // that carries them.
+                            if !app.get_compose_open() && accepts_dropped_files(&app) {
+                                app.invoke_open_compose();
+                            }
                             app.invoke_drop_compose_attachments(paths.into());
                         }
                     },
@@ -408,4 +413,11 @@ pub(crate) fn before_show() {
 /// back-navigation policies apply unchanged.
 fn close(window: &slint::Window) {
     window.dispatch_event(slint::platform::WindowEvent::CloseRequested);
+}
+
+/// Whether files dropped on the window are taken: while the composer is open,
+/// or on the mail view with nothing else (settings, a dialog) in front, where
+/// they start a new message.
+fn accepts_dropped_files(app: &AppWindow) -> bool {
+    app.get_compose_open() || (app.get_active_view() == "mail" && !app.get_settings_open())
 }

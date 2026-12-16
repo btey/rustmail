@@ -1839,13 +1839,6 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             });
         });
     }
-    // The first process opens its own link once the event loop runs.
-    #[cfg(desktop)]
-    if let Some(link) = launch_mailto.filter(|_| !background_launch) {
-        let _ = app.as_weak().upgrade_in_event_loop(move |app| {
-            mailto::open(&app, &link);
-        });
-    }
     let email_renderer = Rc::clone(&initial_state.email_renderer);
 
     let gpu_startup_error = Rc::new(RefCell::new(None::<String>));
@@ -2022,6 +2015,12 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     app.set_thread_messages(Rc::clone(&initial_state.conversation_rows).into());
     app.set_sidebar_rows(Rc::clone(&initial_state.sidebar_rows).into());
     let state = Rc::new(RefCell::new(initial_state));
+    // The first process opens its own link once its accounts are loaded (the
+    // sender is chosen from them), or after 30 seconds without any.
+    #[cfg(desktop)]
+    if let Some(link) = launch_mailto.filter(|_| !background_launch) {
+        mailto::open_when_ready(&app, Rc::clone(&state), link);
+    }
     mail_work::register(&app, &state, &runtime);
     files_controller::register(
         &app,
