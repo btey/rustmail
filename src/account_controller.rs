@@ -497,6 +497,11 @@ pub(super) fn apply_connected_accounts(
                     .ok()
                     .and_then(|id| last_synced.get(&id).cloned())
                     .unwrap_or_default(),
+                next_check: rustmail_core::sync::engine::next_check_at(account.id)
+                    .and_then(chrono::DateTime::from_timestamp_millis)
+                    .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+                    .unwrap_or_default()
+                    .into(),
                 folders_synced: i32::try_from(account.id)
                     .ok()
                     .and_then(|id| folders_synced.get(&id).copied())

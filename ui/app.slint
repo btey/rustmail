@@ -30,7 +30,7 @@ import { ReadDelayUi } from "components/read-delay.slint";
 import { AttachmentOpenUi } from "components/attachment-open.slint";
 import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
-import { ReceiptUi } from "components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi } from "components/receipt-policy.slint";
 import { TlsUi } from "components/tls-policy.slint";
 import { QubesUi } from "components/qubes-features.slint";
 import { ContactDirectoryUi } from "components/contact-directory.slint";
@@ -69,7 +69,7 @@ export { ReadDelayUi } from "components/read-delay.slint";
 export { AttachmentOpenUi } from "components/attachment-open.slint";
 export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
-export { ReceiptUi } from "components/receipt-policy.slint";
+export { ReceiptUi, MarkAllUi } from "components/receipt-policy.slint";
 export { TlsUi } from "components/tls-policy.slint";
 export { QubesUi } from "components/qubes-features.slint";
 export { GroupFindUi } from "components/account-setup-form.slint";
@@ -1817,14 +1817,20 @@ export component AppWindow inherits Window {
             toggle_mail_group(key) => { root.toggle_mail_group(key); }
             request_empty_trash(account-id) => { root.confirm-trash-deletion("empty", account-id); }
             mark_folder_read(folder-id) => {
-                root.mark-read-folder-id = folder-id;
-                root.mark-read-scope = "";
-                root.mark-read-open = true;
+                if MarkAllUi.skip { root.mark_folder_read(folder-id); }
+                else {
+                    root.mark-read-folder-id = folder-id;
+                    root.mark-read-scope = "";
+                    root.mark-read-open = true;
+                }
             }
             mark_scope_read(scope) => {
-                root.mark-read-folder-id = -1;
-                root.mark-read-scope = scope;
-                root.mark-read-open = true;
+                if MarkAllUi.skip { root.mark_scope_read(scope); }
+                else {
+                    root.mark-read-folder-id = -1;
+                    root.mark-read-scope = scope;
+                    root.mark-read-open = true;
+                }
             }
             skip_folder_sync(folder-id) => { root.skip_folder_sync(folder-id); }
             import_mail_files(folder-id) => { root.import_mail_files(folder-id); }

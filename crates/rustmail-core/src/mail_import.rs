@@ -425,6 +425,8 @@ struct Run<'a> {
     target_folder_id: i64,
     account_id: i64,
     imap: Option<(crate::models::AccountConfig, String)>,
+    /// A JMAP account: its configuration and the mailbox's id.
+    jmap: Option<(crate::models::AccountConfig, String)>,
     sink: Option<&'a AttachmentSink>,
     stop: bool,
 }
@@ -815,7 +817,7 @@ impl Core {
                 limits.files
             )));
         }
-        let (account_id, is_local, has_folder, imap) = self
+        let (account_id, is_local, has_folder, imap, jmap) = self
             .db
             .read(move |conn| {
                 let folder = repo::folders::get(conn, target_folder_id)?
@@ -836,18 +838,27 @@ impl Core {
                     && folder.selectable
                     && folder.role.as_deref() != Some("inbox"))
                 .then(|| (config.clone(), folder.imap_name.clone()));
+                // A JMAP account takes mail by upload and `Email/import` into
+                // a mailbox that can be selected, other than the Inbox.
+                let jmap = (config.mail_protocol == MailProtocol::Jmap
+                    && folder.selectable
+                    && folder.role.as_deref() != Some("inbox"))
+                .then(|| folder.jmap_id.clone())
+                .flatten()
+                .map(|id| (config.clone(), id));
                 Ok((
                     config.id,
                     config.mail_protocol == MailProtocol::Local,
                     has_folder,
                     imap,
+                    jmap,
                 ))
             })
             .await?;
-        if !is_local && imap.is_none() {
+        if !is_local && imap.is_none() && jmap.is_none() {
             return Err(CoreError::Other(
                 "mail can be imported into the folders of a Local folders account, or into \
-                 a folder of an IMAP account other than its Inbox"
+                 a folder of an IMAP or JMAP account other than its Inbox"
                     .into(),
             ));
         }
@@ -869,6 +880,7 @@ impl Core {
             target_folder_id,
             account_id,
             imap,
+            jmap,
             sink,
             stop: false,
         };
@@ -1252,7 +1264,7 @@ impl Core {
                 run.report.attachments_saved +=
                     save_attachments(sink, &candidate.raw, &candidate.label).await;
             }
-            if run.imap.is_some() {
+            if run.imap.is_some() || run.jmap.is_some() {
                 to_append.push(candidate);
                 continue;
             }
@@ -1288,6 +1300,37 @@ impl Core {
                     }
                 }
                 crate::imap::logout(session).await;
+            }
+            self.report_import_progress(run);
+            return Ok(());
+        }
+        if let Some((config, mailbox_id)) = run.jmap.clone() {
+            if !to_append.is_empty() {
+                let secret = crate::accounts::secrets::load_async(
+                    self.credentials.clone(),
+                    config.id,
+                    crate::accounts::secrets::Slot::Password,
+                )
+                .await?;
+                let connected = crate::jmap::client::connect(&config, &secret).await?;
+                for candidate in to_append {
+                    match crate::jmap::import::import_raw(
+                        &connected,
+                        &mailbox_id,
+                        candidate.raw.clone(),
+                        candidate.seen,
+                        candidate.flagged,
+                    )
+                    .await
+                    {
+                        Ok(()) => run.report.imported += 1,
+                        Err(error) => run
+                            .report
+                            .skipped
+                            .push(format!("{}: {error}", candidate.label)),
+                    }
+                }
+                let _ = self.sync_now(Some(account_id)).await;
             }
             self.report_import_progress(run);
             return Ok(());

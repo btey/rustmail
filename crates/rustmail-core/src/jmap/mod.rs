@@ -7,5 +7,6 @@
 //! pending-action semantics.
 
 pub mod client;
+pub(crate) mod import;
 pub mod sync;
 pub(crate) mod vacation;

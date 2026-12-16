@@ -5960,7 +5960,8 @@ impl Core {
 
     /// Mark every unread conversation a standard list shows as read (the
     /// Inbox, Starred, Archive, Spam or Trash of one account or of all of
-    /// them), through the same queued action as one thread. Returns how many
+    /// them), through the same queued action as one thread, and the matching
+    /// folder of plain IMAP accounts on the server. Returns how many
     /// conversations were changed. At most 50,000 are taken at once.
     pub async fn mark_view_read(&self, view: View, account_id: Option<i64>) -> Result<usize> {
         use repo::threads::ListArgs;
@@ -5968,6 +5969,46 @@ impl Core {
         const MAX: usize = 50_000;
         if matches!(view, View::Sent | View::Drafts) {
             return Ok(0);
+        }
+        // The same folder of each plain IMAP account is also marked on the
+        // server, in the background, so mail older than the app holds is read
+        // too (Starred and the other lists have no folder of their own).
+        let role = match view {
+            View::Inbox => Some("inbox"),
+            View::Trash => Some("trash"),
+            View::Spam => Some("spam"),
+            View::Done => Some("archive"),
+            _ => None,
+        };
+        if let Some(role) = role {
+            let core = self.clone();
+            tokio::spawn(async move {
+                let folders = core
+                    .db
+                    .read(move |conn| {
+                        let accounts: Vec<i64> = match account_id {
+                            Some(id) => vec![id],
+                            None => repo::accounts::list_configs(conn)?
+                                .into_iter()
+                                .map(|config| config.id)
+                                .collect(),
+                        };
+                        let mut ids = Vec::new();
+                        for account in accounts {
+                            if let Some(folder) = repo::folders::by_role(conn, account, role)? {
+                                ids.push(folder.id);
+                            }
+                        }
+                        Ok(ids)
+                    })
+                    .await
+                    .unwrap_or_default();
+                for folder_id in folders {
+                    if let Err(error) = core.mark_folder_read_on_server(folder_id).await {
+                        tracing::warn!(folder_id, %error, "could not mark the server folder as read");
+                    }
+                }
+            });
         }
         let mut thread_ids = Vec::new();
         let mut cursor = None;

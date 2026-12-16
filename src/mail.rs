@@ -1387,6 +1387,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_skip_mark_all_read_question(&self, skip: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.skip_mark_all_read_question = skip;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_corner_style(&self, style: u8) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.corner_style = style.min(2);

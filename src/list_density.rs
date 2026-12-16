@@ -58,6 +58,15 @@ pub(super) fn register(
             let _ = core.set_hide_read_receipt_requests(hide).await;
         });
     });
+    let (state_for_mark_all, runtime_for_mark_all) = (Rc::clone(state), Rc::clone(runtime));
+    app.global::<crate::MarkAllUi>().on_save(move |skip| {
+        let Some(core) = state_for_mark_all.borrow().core.clone() else {
+            return;
+        };
+        runtime_for_mark_all.spawn(async move {
+            let _ = core.set_skip_mark_all_read_question(skip).await;
+        });
+    });
     let (state, runtime) = (Rc::clone(state), Rc::clone(runtime));
     app.global::<CornerUi>().on_save(move |index| {
         let Some(core) = state.borrow().core.clone() else {

@@ -4,3 +4,9 @@ export global ReceiptUi {
     in-out property <bool> hide: false;
     callback save(bool);
 }
+
+// Whether "Mark as read" on a folder or list goes ahead without asking.
+export global MarkAllUi {
+    in-out property <bool> skip: false;
+    callback save(bool);
+}

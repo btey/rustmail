@@ -496,6 +496,30 @@ async fn run_send_dispatcher(
     }
 }
 
+/// When each account's next scheduled check is due (Unix milliseconds), as of
+/// the end of its last cycle. A push (IDLE) or a manual check can come
+/// sooner.
+static NEXT_CHECK: std::sync::Mutex<Vec<(i64, i64)>> = std::sync::Mutex::new(Vec::new());
+
+fn note_next_check(account_id: i64, wait: std::time::Duration) {
+    let due = chrono::Utc::now().timestamp_millis() + i64::try_from(wait.as_millis()).unwrap_or(0);
+    if let Ok(mut list) = NEXT_CHECK.lock() {
+        list.retain(|(id, _)| *id != account_id);
+        list.push((account_id, due));
+    }
+}
+
+/// The time of the account's next scheduled check (Unix milliseconds), when
+/// the account has finished a cycle in this run of the app.
+pub fn next_check_at(account_id: i64) -> Option<i64> {
+    NEXT_CHECK
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(id, _)| *id == account_id)
+        .map(|(_, due)| *due)
+}
+
 /// The pause between checks for one account: its own interval when it has
 /// one (1 to 1440 minutes), else the one chosen in Settings.
 pub(crate) async fn account_sync_interval(db: &Db, account_id: i64) -> std::time::Duration {
@@ -1087,7 +1111,9 @@ async fn run_actor(
         );
         // Pacing for the next cycle; also applies after errors so a flaky
         // server isn't hammered.
-        cycle_due = tokio::time::Instant::now() + account_sync_interval(&ctx.db, account_id).await;
+        let wait = account_sync_interval(&ctx.db, account_id).await;
+        cycle_due = tokio::time::Instant::now() + wait;
+        note_next_check(account_id, wait);
         let mut rerun_immediately = false;
         match cycle_result {
             Ok(work_remaining) => {

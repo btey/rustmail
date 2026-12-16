@@ -101,6 +101,7 @@ mod tests {
         s.mail_list_comfortable = true;
         s.corner_style = 2;
         s.hide_read_receipt_requests = true;
+        s.skip_mark_all_read_question = true;
         s.group_mail_by_date = false;
         s.workspace_layout = "minimal".into();
         s.contact_suggest_all_accounts = true;
@@ -174,6 +175,7 @@ mod tests {
         assert!(back.mail_list_comfortable);
         assert_eq!(back.corner_style, 2);
         assert!(back.hide_read_receipt_requests);
+        assert!(back.skip_mark_all_read_question);
         assert!(!back.group_mail_by_date);
         assert!(back.contact_suggest_all_accounts);
         assert_eq!(back.workspace_layout, "minimal");
