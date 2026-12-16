@@ -241,4 +241,27 @@ if command -v sqlite3 >/dev/null; then
   [ "$loose" = "folders.parent_id notification_outbox.account_id " ] && say ok "mail foreign keys are indexed" || say FAIL "unindexed foreign keys: $loose"
 fi
 echo "files are in $work"
+# Round trip: what Rustmail builds, Rustmail reads back like Python does.
+if cargo run -q -p rustmail-core --example parse_probe -- "$work/eml" && r=$(python3 scripts/compare_parse.py "$work/eml"); then
+  say ok "round trip: $(echo "$r" | grep -c '^ok') built messages read back like Python reads them"
+else
+  echo "$r" | grep FAIL; say FAIL "built messages read back differently from Python"
+fi
+# Contacts: CSV written by Rustmail read by Python's csv module and the other way round.
+if cargo build -q -p rustmail-core --example contacts_probe; then
+  mkdir "$work/csv"
+  r=$(python3 scripts/check_contacts_csv.py "${CARGO_TARGET_DIR:-target}/debug/examples/contacts_probe" "$work/csv") \
+    && say ok "contacts: CSV export and five CSV styles from Python's csv module" \
+    || { echo "$r"; say FAIL "contacts CSV"; }
+fi
+# Reading: the same messages read by Python's `email` package and by Rustmail.
+if command -v python3 >/dev/null; then
+  mkdir "$work/mail"
+  python3 scripts/make_test_mail.py "$work/mail" \
+    && cargo run -q -p rustmail-core --example parse_probe -- "$work/mail" \
+    && r=$(python3 scripts/compare_parse.py "$work/mail") \
+    && say ok "reading: $(echo "$r" | grep -c '^ok') messages read like Python's email package" \
+    || { echo "$r" | grep FAIL; say FAIL "reading messages differs from Python's email package"; }
+fi
+
 exit $fail

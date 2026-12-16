@@ -1833,6 +1833,83 @@ pub fn first_email(value: &str) -> Option<String> {
         .then(|| candidate.to_owned())
 }
 
+/// Some mailers cut a multi-byte character in two and put the halves in two
+/// encoded words (`=?UTF-8?Q?=E2?= =?UTF-8?Q?=9C=93?=`). Each word alone is
+/// not valid text, so the header reader shows replacement characters. The
+/// bytes of neighbouring words with the same character set are joined before
+/// they are decoded. `None` when the value has no such words or one cannot be read.
+fn rejoin_split_words(raw: &str) -> Option<String> {
+    use base64::Engine;
+    fn word(token: &str) -> Option<(String, Vec<u8>)> {
+        let inner = token.strip_prefix("=?")?.strip_suffix("?=")?;
+        let mut parts = inner.splitn(3, '?');
+        let charset = parts.next()?.split('*').next()?.to_ascii_lowercase();
+        let encoding = parts.next()?;
+        let text = parts.next()?;
+        let bytes = if encoding.eq_ignore_ascii_case("b") {
+            base64::engine::general_purpose::STANDARD_NO_PAD
+                .decode(text.trim_end_matches('='))
+                .ok()?
+        } else if encoding.eq_ignore_ascii_case("q") {
+            let raw = text.as_bytes();
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < raw.len() {
+                match raw[i] {
+                    b'_' => out.push(b' '),
+                    b'=' => {
+                        let hex = std::str::from_utf8(raw.get(i + 1..i + 3)?).ok()?;
+                        out.push(u8::from_str_radix(hex, 16).ok()?);
+                        i += 2;
+                    }
+                    c => out.push(c),
+                }
+                i += 1;
+            }
+            out
+        } else {
+            return None;
+        };
+        Some((charset, bytes))
+    }
+    let mut out = String::new();
+    let mut run: Option<(String, Vec<u8>)> = None;
+    let mut changed = false;
+    let flush = |run: &mut Option<(String, Vec<u8>)>, out: &mut String| -> Option<()> {
+        if let Some((charset, bytes)) = run.take() {
+            let encoding = encoding_rs::Encoding::for_label(charset.as_bytes())?;
+            let (text, _, _) = encoding.decode(&bytes);
+            out.push_str(&text);
+        }
+        Some(())
+    };
+    for token in raw.split_whitespace() {
+        if let Some((charset, bytes)) = word(token) {
+            match &mut run {
+                Some((same, joined)) if *same == charset => {
+                    joined.extend(bytes);
+                    changed = true;
+                }
+                _ => {
+                    flush(&mut run, &mut out)?;
+                    if !out.is_empty() {
+                        out.push(' ');
+                    }
+                    run = Some((charset, bytes));
+                }
+            }
+        } else {
+            flush(&mut run, &mut out)?;
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(token);
+        }
+    }
+    flush(&mut run, &mut out)?;
+    (changed && !out.contains('\u{FFFD}')).then_some(out)
+}
+
 fn raw_header(msg: &mail_parser::Message, name: &str) -> Option<String> {
     let raw = msg.header_raw(name)?;
     let unfolded = collapse_whitespace(raw, None);
@@ -2092,7 +2169,16 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
         submission_id: raw_header(msg, SUBMISSION_ID_HEADER)
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty() && !value.chars().any(char::is_whitespace)),
-        subject: msg.subject().unwrap_or_default().to_string(),
+        subject: {
+            let decoded = msg.subject().unwrap_or_default();
+            if decoded.contains('\u{FFFD}') {
+                raw_header(msg, "Subject")
+                    .and_then(|raw| rejoin_split_words(&raw))
+                    .unwrap_or_else(|| decoded.to_string())
+            } else {
+                decoded.to_string()
+            }
+        },
         from,
         to: collect_addrs(msg.to()),
         cc: collect_addrs(msg.cc()),
@@ -2907,6 +2993,24 @@ mod tests {
         assert_eq!(
             parse_message(raw).unwrap().headers.via.as_deref(),
             Some("dkim.example")
+        );
+    }
+
+    #[test]
+    fn a_character_split_between_two_encoded_words_is_joined() {
+        let raw = b"From: a@example.org\r\nSubject: =?UTF-8?Q?split_=E2?= =?UTF-8?Q?=9C=93_mid_char?=\r\n\r\nbody\r\n";
+        assert_eq!(
+            parse_message(raw).unwrap().headers.subject,
+            "split \u{2713} mid char"
+        );
+        let raw =
+            b"From: a@example.org\r\nSubject: =?UTF-8?B?4pw=?= =?UTF-8?B?kw==?= ok\r\n\r\nbody\r\n";
+        assert_eq!(parse_message(raw).unwrap().headers.subject, "\u{2713} ok");
+        // Ordinary subjects are untouched.
+        let raw = b"From: a@example.org\r\nSubject: =?UTF-8?Q?caf=C3=A9?= =?ISO-8859-1?Q?_na=EFve?=\r\n\r\nbody\r\n";
+        assert_eq!(
+            parse_message(raw).unwrap().headers.subject,
+            "caf\u{e9} na\u{ef}ve"
         );
     }
 
