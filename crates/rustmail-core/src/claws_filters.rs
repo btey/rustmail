@@ -154,7 +154,7 @@ fn flag_test(field: FilterField, yes: bool) -> FilterCondition {
 }
 
 /// Reads one test from the tokens at `at` and moves `at` past it.
-fn one_test(items: &[Token], at: &mut usize) -> Result<FilterCondition, String> {
+fn one_test(items: &[Token], at: &mut usize) -> Result<(Vec<FilterCondition>, bool), String> {
     let Some(Token::Word(word)) = items.get(*at) else {
         return Err("a test it does not understand".into());
     };
@@ -182,7 +182,7 @@ fn one_test(items: &[Token], at: &mut usize) -> Result<FilterCondition, String> 
     };
     if let Some(field) = field {
         let (kind, text) = take_type_and_text(at)?;
-        return text_test(field, "", negated, &kind, &text);
+        return text_test(field, "", negated, &kind, &text).map(|c| (vec![c], false));
     }
     match key {
         "header" => {
@@ -191,27 +191,69 @@ fn one_test(items: &[Token], at: &mut usize) -> Result<FilterCondition, String> 
             };
             *at += 1;
             let (kind, text) = take_type_and_text(at)?;
-            text_test(FilterField::Header, name, negated, &kind, &text)
+            text_test(FilterField::Header, name, negated, &kind, &text).map(|c| (vec![c], false))
         }
         "age_greater" | "age_lower" => {
             let Some(Token::Number(days)) = items.get(*at) else {
                 return Err(format!("a malformed \"{key}\" test"));
             };
             *at += 1;
-            Ok(FilterCondition {
-                field: FilterField::Age,
-                op: if key == "age_greater" {
-                    FilterOp::Greater
-                } else {
-                    FilterOp::Less
-                },
-                value: days.to_string(),
-                name: String::new(),
-            })
+            Ok((
+                vec![FilterCondition {
+                    field: FilterField::Age,
+                    op: if key == "age_greater" {
+                        FilterOp::Greater
+                    } else {
+                        FilterOp::Less
+                    },
+                    value: days.to_string(),
+                    name: String::new(),
+                }],
+                false,
+            ))
         }
-        "unread" => Ok(flag_test(FilterField::Read, negated)),
-        "marked" => Ok(flag_test(FilterField::Starred, !negated)),
-        "has_attachment" => Ok(flag_test(FilterField::HasAttachment, !negated)),
+        "unread" => Ok((vec![flag_test(FilterField::Read, negated)], false)),
+        "marked" => Ok((vec![flag_test(FilterField::Starred, !negated)], false)),
+        "has_attachment" => Ok((vec![flag_test(FilterField::HasAttachment, !negated)], false)),
+        // Claws counts bytes, we count kilobytes: only whole kilobytes agree.
+        "size_greater" | "size_smaller" => {
+            let Some(Token::Number(bytes)) = items.get(*at) else {
+                return Err(format!("a malformed \"{key}\" test"));
+            };
+            *at += 1;
+            if *bytes <= 0 || bytes % 1024 != 0 {
+                return Err(format!(
+                    "a size of {bytes} bytes (Rustmail counts whole kilobytes)"
+                ));
+            }
+            Ok((
+                vec![FilterCondition {
+                    field: FilterField::Size,
+                    op: if key == "size_greater" {
+                        FilterOp::Greater
+                    } else {
+                        FilterOp::Less
+                    },
+                    value: (bytes / 1024).to_string(),
+                    name: String::new(),
+                }],
+                false,
+            ))
+        }
+        // To or Cc: two conditions of which either may match.
+        "to_or_cc" => {
+            let (kind, text) = take_type_and_text(at)?;
+            if negated {
+                return Err("a negated \"to_or_cc\" test".into());
+            }
+            Ok((
+                vec![
+                    text_test(FilterField::To, "", false, &kind, &text)?,
+                    text_test(FilterField::Cc, "", false, &kind, &text)?,
+                ],
+                true,
+            ))
+        }
         "all" => Err("it matches every message".into()),
         other => Err(format!("the test \"{other}\"")),
     }
@@ -276,14 +318,20 @@ fn rule_of(line: &str, number: usize) -> Result<FilterRule, String> {
     if matches!(items.get(at), Some(Token::Word(word)) if word == "account") {
         return Err("it belongs to one account".into());
     }
-    let mut conditions = vec![one_test(&items, &mut at)?];
+    let (mut conditions, mut either) = one_test(&items, &mut at)?;
     let mut joiner = None;
     while let Some(token @ (Token::And | Token::Or)) = items.get(at) {
         if *joiner.get_or_insert(token) != token {
             return Err("tests joined with both & and |".into());
         }
         at += 1;
-        conditions.push(one_test(&items, &mut at)?);
+        let (mut more, is_either) = one_test(&items, &mut at)?;
+        either |= is_either;
+        conditions.append(&mut more);
+    }
+    // "To or Cc" is an either-or: it cannot sit among tests that must all match.
+    if either && !matches!(joiner, Some(Token::Or)) && conditions.len() > 2 {
+        return Err("\"to_or_cc\" together with other tests that must all match".into());
     }
     let (actions, stop) = actions_of(&items, at)?;
     Ok(FilterRule {
@@ -295,7 +343,7 @@ fn rule_of(line: &str, number: usize) -> Result<FilterRule, String> {
             .take(60)
             .collect(),
         enabled,
-        match_all: !matches!(joiner, Some(Token::Or)),
+        match_all: !either && !matches!(joiner, Some(Token::Or)),
         conditions,
         actions,
         stop,
@@ -392,6 +440,36 @@ enabled from matchcase \"bob\" mark\n\
         assert!(whys[1].starts_with("Gone: the action \"delete\""));
         assert!(whys[2].starts_with("Mixed: tests joined with both"));
         assert!(whys[3].starts_with("Everything: it matches every message"));
+    }
+
+    #[test]
+    fn to_or_cc_and_whole_kilobyte_sizes_are_read_and_the_rest_is_named() {
+        let file = "[filtering]\n\
+enabled rulename \"Boss\" to_or_cc matchcase \"boss@example.org\" mark\n\
+enabled rulename \"Either\" to_or_cc matchcase \"a\" | subject matchcase \"b\" mark\n\
+enabled rulename \"Both\" to_or_cc matchcase \"a\" & subject matchcase \"b\" mark\n\
+enabled rulename \"Neg\" ~to_or_cc matchcase \"a\" mark\n\
+enabled rulename \"Big\" size_greater 102400 & size_smaller 1048576 mark\n\
+enabled rulename \"Odd\" size_greater 1000 mark\n";
+        let found = parse(file);
+        let names: Vec<&str> = found.rules.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["Boss", "Either", "Big"], "{found:?}");
+        let boss = &found.rules[0];
+        assert!(!boss.match_all);
+        assert_eq!(
+            (boss.conditions[0].field, boss.conditions[1].field),
+            (FilterField::To, FilterField::Cc)
+        );
+        assert!(!found.rules[1].match_all);
+        let big = &found.rules[2];
+        assert_eq!(
+            (
+                big.conditions[0].value.as_str(),
+                big.conditions[1].value.as_str()
+            ),
+            ("100", "1024")
+        );
+        assert_eq!(found.left_out.len(), 3, "{:?}", found.left_out);
     }
 
     #[test]

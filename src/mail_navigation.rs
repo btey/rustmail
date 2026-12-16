@@ -12,11 +12,14 @@ pub(super) fn target(
     let mut count = 0_usize;
     let mut current = None;
     let mut selected = None;
+    // Whether each visible row is unread, in order.
+    let mut unread = Vec::new();
     for index in 0..entries.row_count() {
         let Some(entry) = entries.row_data(index) else {
             continue;
         };
         if !entry.is_header && entry.show_row {
+            unread.push(entry.email.unread);
             if entry.email.selected {
                 selected = Some(count);
             }
@@ -39,6 +42,26 @@ pub(super) fn target(
     let index = match movement.as_str() {
         "next" => current.map_or(0, |index| index.saturating_add(step).min(last)),
         "previous" => current.map_or(last, |index| index.saturating_sub(step)),
+        // The next (or previous) unread row; the cursor stays where it is when
+        // there is none in that direction.
+        "next_unread" => current
+            .and_then(|at| (at + 1..count).find(|&i| unread[i]))
+            .or_else(|| {
+                current
+                    .is_none()
+                    .then(|| unread.iter().position(|&u| u))
+                    .flatten()
+            })
+            .unwrap_or_else(|| current.unwrap_or(0)),
+        "previous_unread" => current
+            .and_then(|at| (0..at).rev().find(|&i| unread[i]))
+            .or_else(|| {
+                current
+                    .is_none()
+                    .then(|| unread.iter().rposition(|&u| u))
+                    .flatten()
+            })
+            .unwrap_or_else(|| current.unwrap_or(last)),
         "first" => 0,
         "last" => last,
         _ => current.unwrap_or(0),
@@ -126,5 +149,38 @@ mod tests {
         assert_eq!(target(model.clone(), 3, "first".into(), 0).id, 2);
         assert_eq!(target(model, 2, "last".into(), 1).id, 3);
         assert_eq!(target(ModelRc::default(), -1, "next".into(), 1).id, -1);
+    }
+
+    #[test]
+    fn the_next_and_previous_unread_row_are_found_without_wrapping() {
+        let row = |id: i32, unread: bool| MailListEntry {
+            show_row: true,
+            email: crate::EmailRow {
+                id,
+                unread,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // 1 read, 2 unread, 3 read, 4 unread, 5 read.
+        let model = ModelRc::new(slint::VecModel::from(vec![
+            row(1, false),
+            row(2, true),
+            row(3, false),
+            row(4, true),
+            row(5, false),
+        ]));
+        let go = |from: i32, how: &str| target(model.clone(), from, how.into(), 1).id;
+        assert_eq!(go(1, "next_unread"), 2);
+        assert_eq!(go(2, "next_unread"), 4);
+        // None after the last unread one: the cursor stays.
+        assert_eq!(go(4, "next_unread"), 4);
+        assert_eq!(go(5, "next_unread"), 5);
+        assert_eq!(go(5, "previous_unread"), 4);
+        assert_eq!(go(4, "previous_unread"), 2);
+        assert_eq!(go(2, "previous_unread"), 2);
+        // With no cursor yet: the first or the last unread row.
+        assert_eq!(go(-1, "next_unread"), 2);
+        assert_eq!(go(-1, "previous_unread"), 4);
     }
 }

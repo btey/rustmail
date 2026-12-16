@@ -878,10 +878,14 @@ export component MailListPane inherits Rectangle {
                             }
                             key-pressed(event) => {
                                 // Child controls keep their own activation and navigation.
-                                if !self.has-focus || event.modifiers.control || event.modifiers.meta || event.modifiers.alt || event.modifiers.shift { return reject; }
+                                if !self.has-focus || event.modifiers.control || event.modifiers.meta || event.modifiers.alt { return reject; }
+                                // "!" needs Shift on most keyboards; every other key is plain.
+                                if event.modifiers.shift && event.text != "!" { return reject; }
                                 let page = max(1, floor(mail-list-scroll.visible-height / root.message-row-height));
                                 if event.text == Key.DownArrow { root.move-cursor("next", 1, true); return accept; }
                                 if event.text == Key.UpArrow { root.move-cursor("previous", 1, true); return accept; }
+                                if event.text == "n" { root.move-cursor("next_unread", 1, true); return accept; }
+                                if event.text == "p" { root.move-cursor("previous_unread", 1, true); return accept; }
                                 if event.text == "j" { root.move-cursor("next", 1, true); return accept; }
                                 if event.text == "k" { root.move-cursor("previous", 1, true); return accept; }
                                 if event.text == Key.Home { root.move-cursor("first", 1, true); return accept; }
@@ -943,7 +947,7 @@ export component MailListPane inherits Rectangle {
                             horizontal-scrollbar-policy: always-off;
                             mouse-drag-pan-enabled: root.compact;
                             accessible-label: root.scope_title;
-                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it, ! moves it to spam, R replies, A replies to all, F forwards it, C writes a new message.");
+                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it, ! moves it to spam, R replies, A replies to all, F forwards it, C writes a new message, N and P go to the next and previous unread message.");
                             accessible-item-count: root.emails.length;
                             accessible-delegate-focus: list-keyboard.has-focus ? root.keyboard-entry-index : -1;
                             scrolled => {

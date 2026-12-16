@@ -85,3 +85,25 @@ async fn claws_actions_are_added_once_and_a_claws_address_book_becomes_contacts(
     assert_eq!((again.added, again.skipped), (0, 1));
     assert!(core.export_contacts(ContactFormat::ClawsXml).await.is_err());
 }
+
+#[tokio::test]
+async fn a_thunderbird_tag_rule_makes_its_label() {
+    let temp = tempfile::tempdir().unwrap();
+    let core = start(temp.path()).await;
+    let file = temp.path().join("msgFilterRules.dat");
+    std::fs::write(
+        &file,
+        "name=\"Work mail\"\nenabled=\"yes\"\naction=\"AddTag\"\nactionValue=\"$label2\"\ncondition=\"AND (from,contains,boss)\"\n",
+    )
+    .unwrap();
+    let (added, ..) = core.import_filter_file(file.clone()).await.unwrap();
+    assert_eq!(added, 1);
+    let labels = core.list_labels().await.unwrap();
+    assert!(labels.iter().any(|l| l.name == "Work"), "{labels:?}");
+    // A repeat adds neither a rule nor a second label.
+    core.import_filter_file(file).await.unwrap();
+    let labels = core.list_labels().await.unwrap();
+    assert_eq!(labels.iter().filter(|l| l.name == "Work").count(), 1);
+    let rules = core.get_settings().await.unwrap().filter_rules;
+    assert_eq!(rules[0].actions[0].kind, "add_label");
+}

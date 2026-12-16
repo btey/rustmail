@@ -96,6 +96,28 @@ fn condition_of(
     operator: &str,
     value: &str,
 ) -> Result<Vec<FilterCondition>, String> {
+    // Size (in KB, as Thunderbird counts it) and age (in days) are numbers.
+    if matches!(attribute, "size" | "age in days") {
+        let op = match operator {
+            "is greater than" => FilterOp::Greater,
+            "is less than" => FilterOp::Less,
+            other => return Err(format!("the test \"{other}\"")),
+        };
+        let number = value
+            .trim()
+            .parse::<u32>()
+            .map_err(|_| format!("the number \"{value}\""))?;
+        return Ok(vec![FilterCondition {
+            field: if attribute == "size" {
+                FilterField::Size
+            } else {
+                FilterField::Age
+            },
+            op,
+            value: number.to_string(),
+            name: String::new(),
+        }]);
+    }
     let op = match operator {
         "contains" => FilterOp::Contains,
         "doesn't contain" => FilterOp::NotContains,
@@ -118,8 +140,28 @@ fn condition_of(
         "to" => text(FilterField::To),
         "cc" => text(FilterField::Cc),
         "body" => text(FilterField::Body),
-        // Thunderbird's "To or Cc" has no single field here.
-        "to or cc" => Err("the test \"To or Cc\"".into()),
+        // "To or Cc" is two conditions, either of which may match; the caller
+        // allows it only where "either" is what the rule means.
+        "to or cc"
+            if matches!(
+                op,
+                FilterOp::Contains | FilterOp::Equals | FilterOp::StartsWith | FilterOp::EndsWith
+            ) =>
+        {
+            Ok(["to", "cc"]
+                .map(|field| FilterCondition {
+                    field: if field == "to" {
+                        FilterField::To
+                    } else {
+                        FilterField::Cc
+                    },
+                    op,
+                    value: value.to_owned(),
+                    name: String::new(),
+                })
+                .to_vec())
+        }
+        "to or cc" => Err("a negative test on \"To or Cc\"".into()),
         other if other.starts_with('"') && other.ends_with('"') && other.len() > 2 => {
             Ok(vec![FilterCondition {
                 field: FilterField::Header,
@@ -141,7 +183,10 @@ fn folder_of(uri: &str) -> Option<String> {
     (!name.trim().is_empty()).then_some(name)
 }
 
-fn actions_of(actions: &[(String, String)]) -> Result<(Vec<FilterAction>, bool), String> {
+fn actions_of(
+    actions: &[(String, String)],
+    tags: &Tags,
+) -> Result<(Vec<FilterAction>, bool), String> {
     let mut out = Vec::new();
     let mut stop = false;
     for (action, value) in actions {
@@ -172,6 +217,21 @@ fn actions_of(actions: &[(String, String)]) -> Result<(Vec<FilterAction>, bool),
                     value: value.clone(),
                 });
             }
+            "AddTag" => {
+                // The tag's name from the profile; a key it does not name is
+                // used as written.
+                let name = tags
+                    .get(value.as_str())
+                    .map(|(name, _)| name.clone())
+                    .unwrap_or_else(|| value.trim_start_matches('$').to_owned());
+                if name.trim().is_empty() || name.len() > 100 {
+                    return Err("a tag it cannot name".into());
+                }
+                out.push(FilterAction {
+                    kind: "add_label".into(),
+                    value: name,
+                });
+            }
             "Stop execution" => stop = true,
             other => return Err(format!("the action \"{other}\"")),
         }
@@ -183,6 +243,7 @@ fn actions_of(actions: &[(String, String)]) -> Result<(Vec<FilterAction>, bool),
 }
 
 fn finish(
+    tags: &Tags,
     name: &str,
     enabled: bool,
     condition: &str,
@@ -203,13 +264,29 @@ fn finish(
         return left_out("it matches every message".into(), out);
     }
     let mut conditions = Vec::new();
+    let mut either = false;
     for (attribute, operator, value) in &terms {
         match condition_of(attribute, operator, value) {
-            Ok(mut part) => conditions.append(&mut part),
+            Ok(mut part) => {
+                either |= attribute == "to or cc";
+                conditions.append(&mut part);
+            }
             Err(why) => return left_out(why, out),
         }
     }
-    let (actions, stop) = match actions_of(actions) {
+    // "To or Cc" among other tests joined by AND cannot be written here.
+    let match_all = if either {
+        if terms.len() > 1 && match_all {
+            return left_out(
+                "\"To or Cc\" together with other tests that must all match".into(),
+                out,
+            );
+        }
+        false
+    } else {
+        match_all
+    };
+    let (actions, stop) = match actions_of(actions, tags) {
         Ok(found) => found,
         Err(why) => return left_out(why, out),
     };
@@ -228,8 +305,18 @@ fn finish(
 /// their values.
 type RuleInProgress = (String, bool, String, Vec<(String, String)>);
 
-/// The rules of a `msgFilterRules.dat`.
+/// Thunderbird tag keys to their names and colours (the profile's own, or
+/// the five Thunderbird ships with).
+type Tags = std::collections::HashMap<String, (String, String)>;
+
+/// The rules of a `msgFilterRules.dat`, with Thunderbird's default tag names.
 pub fn parse(text: &str) -> ParsedFilters {
+    parse_with_tags(text, &crate::thunderbird::tag_definitions(""))
+}
+
+/// The rules of a `msgFilterRules.dat`; `tags` names the keys an `AddTag`
+/// action uses.
+pub fn parse_with_tags(text: &str, tags: &Tags) -> ParsedFilters {
     let mut out = ParsedFilters::default();
     let mut current: Option<RuleInProgress> = None;
     let mut pending_action: Option<String> = None;
@@ -240,7 +327,7 @@ pub fn parse(text: &str) -> ParsedFilters {
         match key {
             "name" => {
                 if let Some((name, enabled, condition, actions)) = current.take() {
-                    finish(&name, enabled, &condition, &actions, &mut out);
+                    finish(tags, &name, enabled, &condition, &actions, &mut out);
                 }
                 if out.rules.len() + out.left_out.len() >= MAX_RULES {
                     break;
@@ -284,7 +371,7 @@ pub fn parse(text: &str) -> ParsedFilters {
         if let Some(action) = pending_action.take() {
             actions.push((action, String::new()));
         }
-        finish(&name, enabled, &condition, &actions, &mut out);
+        finish(tags, &name, enabled, &condition, &actions, &mut out);
     }
     out
 }
@@ -299,6 +386,7 @@ impl crate::Core {
         &self,
         profile: std::path::PathBuf,
     ) -> crate::error::Result<(usize, Vec<String>)> {
+        let profile_for_tags = profile.clone();
         let texts = tokio::task::spawn_blocking(move || {
             let mut texts = Vec::new();
             for group in ["Mail", "ImapMail"] {
@@ -329,9 +417,22 @@ impl crate::Core {
         })
         .await
         .map_err(|error| crate::error::CoreError::Other(error.to_string()))?;
+        // The profile's own tag names, when its prefs.js can be read.
+        let prefs_path = profile_for_tags.join("prefs.js");
+        let tags = tokio::task::spawn_blocking(move || {
+            let text = std::fs::symlink_metadata(&prefs_path)
+                .ok()
+                .filter(|m| m.is_file() && m.len() <= crate::thunderbird::MAX_PREFS_BYTES)
+                .and_then(|_| std::fs::read(&prefs_path).ok())
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default();
+            crate::thunderbird::tag_definitions(&text)
+        })
+        .await
+        .map_err(|error| crate::error::CoreError::Other(error.to_string()))?;
         let mut parsed = ParsedFilters::default();
         for text in texts {
-            let mut one = parse(&text);
+            let mut one = parse_with_tags(&text, &tags);
             parsed.rules.append(&mut one.rules);
             parsed.left_out.append(&mut one.left_out);
         }
@@ -375,6 +476,27 @@ impl crate::Core {
         Ok((added, left_out, source))
     }
 
+    /// A local label of this name, made when there is none.
+    async fn ensure_local_label(&self, name: &str, color: &str) -> crate::error::Result<()> {
+        let existing = self.list_labels().await?;
+        let wanted = name.to_lowercase();
+        if existing
+            .iter()
+            .any(|l| l.owner_account_id.is_none() && !l.is_auto && l.name.to_lowercase() == wanted)
+        {
+            return Ok(());
+        }
+        self.save_label(
+            None,
+            name.to_owned(),
+            color.to_owned(),
+            existing.len() as i64,
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Adds rules after the ones already there. A rule with the name of an
     /// existing one is skipped, so a repeat adds nothing; the list holds at
     /// most [`crate::filters::MAX_RULES`] rules.
@@ -390,6 +512,7 @@ impl crate::Core {
             .read(|conn| Ok(crate::db::repo::settings::get(conn)?.filter_rules))
             .await?;
         let mut added = 0;
+        let colors = crate::thunderbird::tag_definitions("");
         for rule in parsed.rules {
             if rules.len() >= crate::filters::MAX_RULES {
                 parsed
@@ -402,6 +525,15 @@ impl crate::Core {
                 .any(|existing| existing.name.eq_ignore_ascii_case(&rule.name))
             {
                 continue;
+            }
+            // A rule that adds a label needs the label to exist.
+            for action in rule.actions.iter().filter(|a| a.kind == "add_label") {
+                let color = colors
+                    .values()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(&action.value))
+                    .map(|(_, color)| color.clone())
+                    .unwrap_or_else(|| "#6b7280".to_owned());
+                self.ensure_local_label(&action.value, &color).await?;
             }
             rules.push(rule);
             added += 1;
@@ -429,7 +561,7 @@ name=\"Size\"\nenabled=\"yes\"\ntype=\"17\"\naction=\"Delete\"\ncondition=\"AND 
     #[test]
     fn rules_we_can_express_are_read_and_the_others_are_named() {
         let found = parse(FILE);
-        assert_eq!(found.rules.len(), 2, "{found:?}");
+        assert_eq!(found.rules.len(), 3, "{found:?}");
         let invoices = &found.rules[0];
         assert!(invoices.enabled && !invoices.match_all && !invoices.stop);
         assert_eq!(invoices.conditions[0].field, FilterField::Subject);
@@ -451,9 +583,47 @@ name=\"Size\"\nenabled=\"yes\"\ntype=\"17\"\naction=\"Delete\"\ncondition=\"AND 
                 .collect::<Vec<_>>(),
             ["mark_read", "star"]
         );
-        assert_eq!(found.left_out.len(), 2);
+        assert_eq!(found.left_out.len(), 1, "{:?}", found.left_out);
         assert!(found.left_out[0].starts_with("Odd: the action"));
-        assert!(found.left_out[1].starts_with("Size: "));
+    }
+
+    #[test]
+    fn size_age_and_to_or_cc_are_read_where_they_mean_the_same() {
+        let file = "name=\"Big\"\nenabled=\"yes\"\naction=\"Delete\"\ncondition=\"AND (size,is greater than,100) (age in days,is less than,7)\"\n\
+name=\"Boss\"\nenabled=\"yes\"\naction=\"Mark flagged\"\ncondition=\"AND (to or cc,contains,boss@example.org)\"\n\
+name=\"Mixed\"\nenabled=\"yes\"\naction=\"Mark read\"\ncondition=\"AND (to or cc,contains,x) (subject,contains,y)\"\n\
+name=\"Not\"\nenabled=\"yes\"\naction=\"Mark read\"\ncondition=\"OR (to or cc,doesn't contain,x)\"\n\
+name=\"Words\"\nenabled=\"yes\"\naction=\"Mark read\"\ncondition=\"AND (size,is greater than,lots)\"\n";
+        let found = parse(file);
+        let names: Vec<&str> = found.rules.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["Big", "Boss"], "{found:?}");
+        let big = &found.rules[0];
+        assert!(big.match_all);
+        assert_eq!(
+            (
+                big.conditions[0].field,
+                big.conditions[0].op,
+                big.conditions[0].value.as_str()
+            ),
+            (FilterField::Size, FilterOp::Greater, "100")
+        );
+        assert_eq!(big.conditions[1].field, FilterField::Age);
+        assert_eq!(big.conditions[1].op, FilterOp::Less);
+        let boss = &found.rules[1];
+        assert!(!boss.match_all, "either To or Cc");
+        assert_eq!(boss.conditions.len(), 2);
+        assert_eq!(found.left_out.len(), 3, "{:?}", found.left_out);
+    }
+
+    #[test]
+    fn a_tag_action_becomes_a_label_by_the_profiles_tag_name() {
+        let file = "name=\"Tag\"\nenabled=\"yes\"\naction=\"AddTag\"\nactionValue=\"$label2\"\ncondition=\"AND (subject,contains,x)\"\n\
+name=\"Mine\"\nenabled=\"yes\"\naction=\"AddTag\"\nactionValue=\"project\"\ncondition=\"AND (subject,contains,y)\"\n";
+        let found = parse(file);
+        assert_eq!(found.rules.len(), 2, "{found:?}");
+        assert_eq!(found.rules[0].actions[0].kind, "add_label");
+        assert_eq!(found.rules[0].actions[0].value, "Work");
+        assert_eq!(found.rules[1].actions[0].value, "project");
     }
 
     #[test]
