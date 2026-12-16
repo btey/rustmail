@@ -896,8 +896,8 @@ export component MailListPane inherits Rectangle {
                                 }
                                 // One-key actions on the row with the cursor: Delete moves it to the
                                 // trash (in the Trash view it asks before deleting for good), s stars, u marks read or unread,
-                                // e archives.
-                                if event.text == Key.Delete || event.text == "s" || event.text == "u" || event.text == "e" {
+                                // e archives, ! reports it as spam.
+                                if event.text == Key.Delete || event.text == "s" || event.text == "u" || event.text == "e" || event.text == "!" {
                                     root.move-cursor("current", 1, false);
                                     let target = MailListNavigation.target(root.list_entries, root.keyboard-email-id, "current", 1);
                                     if target.id >= 0 && target.entry_index >= 0 && target.entry_index < root.list_entries.length {
@@ -905,6 +905,7 @@ export component MailListPane inherits Rectangle {
                                         if event.text == Key.Delete { root.message_action_for_email(target.id, root.trash_view ? "delete_permanently" : "trash"); }
                                         else if event.text == "s" { root.message_action_for_email(target.id, row.starred ? "unstar" : "star"); }
                                         else if event.text == "u" { root.message_action_for_email(target.id, row.unread ? "mark_read" : "mark_unread"); }
+                                        else if event.text == "!" { root.message_action_for_email(target.id, "spam"); }
                                         else { root.message_action_for_email(target.id, "archive"); }
                                     }
                                     return accept;
@@ -928,7 +929,7 @@ export component MailListPane inherits Rectangle {
                             horizontal-scrollbar-policy: always-off;
                             mouse-drag-pan-enabled: root.compact;
                             accessible-label: root.scope_title;
-                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it.");
+                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it, ! moves it to spam.");
                             accessible-item-count: root.emails.length;
                             accessible-delegate-focus: list-keyboard.has-focus ? root.keyboard-entry-index : -1;
                             scrolled => {

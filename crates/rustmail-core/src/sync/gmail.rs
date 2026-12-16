@@ -422,6 +422,23 @@ impl GmailApi {
         parse_history_page(&value, history_id)
     }
 
+    /// File a raw message in Gmail (`messages.import`: no delivery, no
+    /// filters), with the given labels. A message over [`MAX_GMAIL_IMPORT_BYTES`]
+    /// would need Google's resumable upload, which is not built.
+    async fn import_message(&self, raw: &[u8], label_ids: &[String]) -> Result<()> {
+        if raw.len() > MAX_GMAIL_IMPORT_BYTES {
+            return Err(CoreError::Other(
+                "the message is too large for Gmail's simple import (5 MiB)".into(),
+            ));
+        }
+        self.post_json(
+            &format!("{GMAIL_API}/messages/import?neverMarkSpam=true"),
+            &import_body(raw, label_ids),
+        )
+        .await?;
+        Ok(())
+    }
+
     async fn modify_message(
         &self,
         message_id: &str,
@@ -1319,6 +1336,37 @@ async fn sync_sender_identities(
             repo::sender_identities::replace(conn, account_id, &identities)?;
             Ok(())
         })
+        .await
+}
+
+/// The most a simple (JSON) Gmail import takes.
+pub(crate) const MAX_GMAIL_IMPORT_BYTES: usize = 5 * 1024 * 1024;
+
+/// The request body of `messages.import`.
+fn import_body(raw: &[u8], label_ids: &[String]) -> Value {
+    json!({ "raw": URL_SAFE_NO_PAD.encode(raw), "labelIds": label_ids })
+}
+
+/// Import `raw` into the Gmail account, with the label of the target folder
+/// (none for Archive and All Mail) and the read and starred marks it had.
+pub(crate) async fn import_message(
+    ctx: &SyncCtx,
+    config: &AccountConfig,
+    folder_label: Option<&str>,
+    raw: &[u8],
+    seen: bool,
+    flagged: bool,
+) -> Result<()> {
+    let mut labels: Vec<String> = folder_label.map(str::to_owned).into_iter().collect();
+    if !seen {
+        labels.push("UNREAD".into());
+    }
+    if flagged {
+        labels.push("STARRED".into());
+    }
+    GmailApi::new(ctx.clone(), config.clone())
+        .await?
+        .import_message(raw, &labels)
         .await
 }
 
@@ -3963,6 +4011,26 @@ async fn fetch_attachment(ctx: &SyncCtx, api: &GmailApi, attachment_id: i64) -> 
     let provider_attachment_id = provider_attachment_id
         .ok_or_else(|| CoreError::NotFound("Gmail attachment resource".into()))?;
     api.attachment(&message_id, &provider_attachment_id).await
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    #[test]
+    fn the_import_body_carries_the_message_and_its_labels() {
+        let body = import_body(
+            b"Subject: hi\r\n\r\nbody",
+            &["Label_1".into(), "UNREAD".into()],
+        );
+        assert_eq!(
+            URL_SAFE_NO_PAD
+                .decode(body["raw"].as_str().unwrap())
+                .unwrap(),
+            b"Subject: hi\r\n\r\nbody"
+        );
+        assert_eq!(body["labelIds"], json!(["Label_1", "UNREAD"]));
+    }
 }
 
 #[cfg(test)]

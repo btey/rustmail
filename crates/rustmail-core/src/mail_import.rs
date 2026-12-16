@@ -427,6 +427,9 @@ struct Run<'a> {
     imap: Option<(crate::models::AccountConfig, String)>,
     /// A JMAP account: its configuration and the mailbox's id.
     jmap: Option<(crate::models::AccountConfig, String)>,
+    /// A Gmail account: its configuration and the label of the folder (none
+    /// for Archive and All Mail).
+    gmail: Option<(crate::models::AccountConfig, Option<String>)>,
     sink: Option<&'a AttachmentSink>,
     stop: bool,
 }
@@ -817,7 +820,7 @@ impl Core {
                 limits.files
             )));
         }
-        let (account_id, is_local, has_folder, imap, jmap) = self
+        let (account_id, is_local, has_folder, imap, jmap, gmail) = self
             .db
             .read(move |conn| {
                 let folder = repo::folders::get(conn, target_folder_id)?
@@ -846,19 +849,36 @@ impl Core {
                 .then(|| folder.jmap_id.clone())
                 .flatten()
                 .map(|id| (config.clone(), id));
+                // A Gmail account takes mail through `messages.import`, into
+                // the label of the folder (Archive and All Mail have none).
+                let gmail = (config.provider == crate::models::Provider::Gmail
+                    && folder.selectable
+                    && folder.role.as_deref() != Some("inbox"))
+                .then(|| {
+                    let label: Option<String> = conn
+                        .query_row(
+                            "SELECT provider_id FROM gmail_labels
+                             WHERE account_id = ?1 AND folder_id = ?2",
+                            params![config.id, folder.id],
+                            |row| row.get(0),
+                        )
+                        .ok();
+                    (config.clone(), label)
+                });
                 Ok((
                     config.id,
                     config.mail_protocol == MailProtocol::Local,
                     has_folder,
                     imap,
                     jmap,
+                    gmail,
                 ))
             })
             .await?;
-        if !is_local && imap.is_none() && jmap.is_none() {
+        if !is_local && imap.is_none() && jmap.is_none() && gmail.is_none() {
             return Err(CoreError::Other(
                 "mail can be imported into the folders of a Local folders account, or into \
-                 a folder of an IMAP or JMAP account other than its Inbox"
+                 a folder of an IMAP, JMAP or Gmail account other than its Inbox"
                     .into(),
             ));
         }
@@ -881,6 +901,7 @@ impl Core {
             account_id,
             imap,
             jmap,
+            gmail,
             sink,
             stop: false,
         };
@@ -1264,7 +1285,7 @@ impl Core {
                 run.report.attachments_saved +=
                     save_attachments(sink, &candidate.raw, &candidate.label).await;
             }
-            if run.imap.is_some() || run.jmap.is_some() {
+            if run.imap.is_some() || run.jmap.is_some() || run.gmail.is_some() {
                 to_append.push(candidate);
                 continue;
             }
@@ -1301,6 +1322,30 @@ impl Core {
                 }
                 crate::imap::logout(session).await;
             }
+            self.report_import_progress(run);
+            return Ok(());
+        }
+        if let Some((config, label)) = run.gmail.clone() {
+            let ctx = self.sync_ctx();
+            for candidate in to_append {
+                match crate::sync::gmail::import_message(
+                    &ctx,
+                    &config,
+                    label.as_deref(),
+                    &candidate.raw,
+                    candidate.seen,
+                    candidate.flagged,
+                )
+                .await
+                {
+                    Ok(()) => run.report.imported += 1,
+                    Err(error) => run
+                        .report
+                        .skipped
+                        .push(format!("{}: {error}", candidate.label)),
+                }
+            }
+            let _ = self.sync_now(Some(account_id)).await;
             self.report_import_progress(run);
             return Ok(());
         }
