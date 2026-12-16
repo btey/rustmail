@@ -206,7 +206,14 @@ fn register_desktop_events(app: &AppWindow) {
                     return EventResult::PreventDefault;
                 }
             }
+            winit::event::WindowEvent::HoveredFile(_) if app.get_compose_open() => {
+                app.set_compose_file_hover(true);
+            }
+            winit::event::WindowEvent::HoveredFileCancelled => {
+                app.set_compose_file_hover(false);
+            }
             winit::event::WindowEvent::DroppedFile(path) if app.get_compose_open() => {
+                app.set_compose_file_hover(false);
                 // A name with a line break cannot be passed on in a list of
                 // lines; such a file is not attached.
                 if let Some(path) = path.to_str().filter(|path| !path.contains(['\n', '\r'])) {

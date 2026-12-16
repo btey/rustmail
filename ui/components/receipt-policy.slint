@@ -10,3 +10,11 @@ export global MarkAllUi {
     in-out property <bool> skip: false;
     callback save(bool);
 }
+
+// Whether Rustmail opens `mailto:` links for the desktop. `state` is "yes",
+// "no", "failed" (the last try did not change it) or "unsupported" (nothing
+// here can ask or set it).
+export global DefaultAppUi {
+    in-out property <string> state: "unsupported";
+    callback make-default();
+}

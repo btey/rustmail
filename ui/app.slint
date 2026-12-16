@@ -30,7 +30,7 @@ import { ReadDelayUi } from "components/read-delay.slint";
 import { AttachmentOpenUi } from "components/attachment-open.slint";
 import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
-import { ReceiptUi, MarkAllUi } from "components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi } from "components/receipt-policy.slint";
 import { TlsUi } from "components/tls-policy.slint";
 import { QubesUi } from "components/qubes-features.slint";
 import { ContactDirectoryUi } from "components/contact-directory.slint";
@@ -69,7 +69,7 @@ export { ReadDelayUi } from "components/read-delay.slint";
 export { AttachmentOpenUi } from "components/attachment-open.slint";
 export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
-export { ReceiptUi, MarkAllUi } from "components/receipt-policy.slint";
+export { ReceiptUi, MarkAllUi, DefaultAppUi } from "components/receipt-policy.slint";
 export { TlsUi } from "components/tls-policy.slint";
 export { QubesUi } from "components/qubes-features.slint";
 export { GroupFindUi } from "components/account-setup-form.slint";
@@ -1222,6 +1222,8 @@ export component AppWindow inherits Window {
     in-out property <bool> remote-images-enabled: false;
     in property <bool> remote-images-blocked: false;
     in-out property <bool> compose_open: false;
+    // A file is held over the window while the composer is open.
+    in-out property <bool> compose_file_hover: false;
     in property <string> compose_mode: "new";
     in-out property <string> compose_to: "";
     in-out property <string> compose_cc: "";
@@ -1548,6 +1550,7 @@ export component AppWindow inherits Window {
 
     changed compose_open => {
         if (!root.compose_open) {
+            root.compose_file_hover = false;
             root.compose-back-request = 0;
             root.compose_editor_scroll_y = 0px;
             root.compose_editor_preedit_text = "";
@@ -2435,6 +2438,25 @@ export component AppWindow inherits Window {
             use_email_template(id) => root.use_email_template(id);
             save_email_template(id, name, shortcut, subject, body) => root.save_email_template(id, name, shortcut, subject, body);
             delete_email_template(id) => root.delete_email_template(id);
+        }
+
+        // Shown while a file is held over the window with the composer open.
+        if root.compose_open && root.compose_file_hover : Rectangle {
+            x: 0px; y: 0px;
+            width: parent.width; height: parent.height;
+            background: root.accent.with-alpha(0.12);
+            border-width: 3px;
+            border-color: root.accent;
+            accessible-role: none;
+            Text {
+                text: @tr("Drop files here to attach them");
+                color: root.accent;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width; height: parent.height;
+            }
         }
 
         // The rail width comes from the shared workspace geometry. Its hover label is

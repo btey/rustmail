@@ -17,6 +17,7 @@ pub mod carddav;
 pub mod config;
 pub mod contacts_io;
 pub mod db;
+pub mod dns_srv;
 pub mod downloaded_mark;
 pub mod embed;
 pub mod error;

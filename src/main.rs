@@ -84,6 +84,7 @@ mod attachment_open;
 mod clipboard_clear;
 mod qubes_preview;
 mod qubes_settings;
+mod default_mail_app;
 mod list_density;
 mod read_delay;
 pub use mcp_controller::run_mcp_bridge_if_requested;
@@ -8633,6 +8634,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     attachment_open::register(&app, &state, &runtime);
     qubes_settings::register(&app, &state, &runtime);
     list_density::register(&app, &state, &runtime);
+    default_mail_app::register(&app);
     contact_directory::register(&app, &state, &runtime);
     thunderbird_import::register(&app, &state, &runtime);
     gpg_keys::register(&app, &state, &runtime);

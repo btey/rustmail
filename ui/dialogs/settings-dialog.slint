@@ -2,7 +2,7 @@ import { ReadDelayChoice } from "../components/read-delay.slint";
 import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
-import { ReceiptUi, MarkAllUi } from "../components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi } from "../components/receipt-policy.slint";
 import { TlsUi } from "../components/tls-policy.slint";
 import { QubesUi, QubesLinkChoice, QubesClipboardChoice, QubesReport } from "../components/qubes-features.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
@@ -1348,6 +1348,28 @@ export component SettingsDialog inherits Rectangle {
                                         toggled(checked) => {
                                             MarkAllUi.skip = !checked;
                                             MarkAllUi.save(!checked);
+                                        }
+                                    }
+                                    if DefaultAppUi.state != "unsupported" : Rectangle { height: 1px; background: root.border-subtle; }
+                                    if DefaultAppUi.state != "unsupported" : HorizontalBox {
+                                        spacing: 8px;
+                                        VerticalBox {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            padding: 0px;
+                                            Text { text: @tr("Default mail app"); color: root.body-text; font-size: TypeScale.body; wrap: word-wrap; }
+                                            Text {
+                                                text: DefaultAppUi.state == "yes" ? @tr("Rustmail opens mailto: links.")
+                                                    : (DefaultAppUi.state == "failed" ? @tr("It could not be changed here. Choose Rustmail in the desktop's settings.")
+                                                    : @tr("Another app opens mailto: links."));
+                                                color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap;
+                                            }
+                                        }
+                                        Button {
+                                            text: @tr("Make Rustmail the default");
+                                            enabled: DefaultAppUi.state != "yes";
+                                            width: max(190px, self.content-width + 28px);
+                                            clicked => { DefaultAppUi.make-default(); }
                                         }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
