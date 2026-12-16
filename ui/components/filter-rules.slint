@@ -54,6 +54,8 @@ export global FilterRules {
     callback toggle-rule(string);
     callback move-rule(string, int);
     callback run-now();
+    // Pick a Thunderbird or Claws Mail filter file and add its rules.
+    callback import-file();
     callback send-to-servers();
     // Result of the last "send to servers", one line per account.
     in-out property <string> server-status;
@@ -274,6 +276,12 @@ export component FilterRulesSettings inherits VerticalBox {
             text: @tr("Run filters on the Inboxes now");
             enabled: !FilterRules.busy && FilterRules.rows.length > 0;
             clicked => { FilterRules.run-now(); }
+        }
+        Button {
+            width: max(200px, self.content-width + 28px);
+            text: @tr("Import filters from a file…");
+            enabled: !FilterRules.busy;
+            clicked => { FilterRules.import-file(); }
         }
         Button {
             width: max(200px, self.content-width + 28px);

@@ -33,16 +33,17 @@ export global DavDetectUi {
     out property <string> invalid-text: @tr("Enter your full email address as the user name first.");
 }
 
-// "Import from Thunderbird…" in the account form: the person chooses the
+// "Import from Thunderbird…" in the account form (it also reads a K-9 Mail
+// export and the accountrc of Claws Mail): the person chooses the
 // prefs.js file of a Thunderbird profile and the form is filled from one of
 // its accounts (never the password).
 export global ThunderbirdImportUi {
     in-out property <bool> busy: false;
     callback import();
-    out property <string> title-text: @tr("Choose the prefs.js file of your Thunderbird profile");
-    out property <string> filled-text: @tr("Filled in from Thunderbird account:");
+    out property <string> title-text: @tr("Choose a Thunderbird prefs.js, a K-9 Mail export or a Claws Mail accountrc");
+    out property <string> filled-text: @tr("Filled in from the account:");
     out property <string> none-text: @tr("No IMAP or POP3 account was found in that file.");
-    out property <string> large-text: @tr("That file is too large to be a prefs.js.");
+    out property <string> large-text: @tr("That file is too large to be a settings file.");
     out property <string> next-text: @tr("Press again for the next account.");
 }
 

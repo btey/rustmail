@@ -27,15 +27,19 @@ const MAX_FIELD: usize = 4_000;
 pub enum ContactFormat {
     VCard,
     Csv,
+    /// A Claws Mail address book (`addrbook-NNNNNN.xml`); read only.
+    ClawsXml,
 }
 
 impl ContactFormat {
-    /// From a file name: `.vcf` and `.vcard` are vCard, `.csv` is CSV.
+    /// From a file name: `.vcf` and `.vcard` are vCard, `.csv` is CSV and `.xml`
+    /// is a Claws Mail address book.
     pub fn from_file_name(name: &str) -> Option<Self> {
         let extension = name.rsplit_once('.')?.1.to_ascii_lowercase();
         match extension.as_str() {
             "vcf" | "vcard" => Some(Self::VCard),
             "csv" => Some(Self::Csv),
+            "xml" => Some(Self::ClawsXml),
             _ => None,
         }
     }
@@ -435,6 +439,11 @@ impl Core {
         Ok(match format {
             ContactFormat::VCard => to_vcards(&records),
             ContactFormat::Csv => to_csv(&records),
+            ContactFormat::ClawsXml => {
+                return Err(CoreError::Other(
+                    "Contacts can be exported as .vcf or .csv".into(),
+                ));
+            }
         })
     }
 
@@ -451,6 +460,7 @@ impl Core {
         let (records, invalid, over_limit) = match format {
             ContactFormat::VCard => from_vcards(&text),
             ContactFormat::Csv => from_csv(&text)?,
+            ContactFormat::ClawsXml => crate::claws_addressbook::parse(&text, MAX_IMPORT),
         };
         self.import_records(records, invalid, over_limit).await
     }

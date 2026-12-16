@@ -2684,7 +2684,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let title = ui_message::translated(&app, &UiMessage::plain("Import contacts"));
         let mut dialog = rfd::FileDialog::new()
             .set_title(title.to_string())
-            .add_filter("Contacts", &["vcf", "vcard", "csv"]);
+            .add_filter("Contacts", &["vcf", "vcard", "csv", "xml"]);
         if let Some(dir) = rustmail_core::qubes::incoming_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -2697,7 +2697,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 .file_name()
                 .and_then(|name| name.to_str())
                 .and_then(ContactFormat::from_file_name)
-                .ok_or_else(|| "choose a .vcf or .csv file".to_owned())?;
+                .ok_or_else(|| "choose a .vcf, .csv or Claws Mail .xml file".to_owned())?;
             let size = std::fs::metadata(&path)
                 .map_err(|error| error.to_string())?
                 .len();
@@ -8795,7 +8795,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 ui.set_busy(true);
                 let request = documents.import_with(documents::DocumentDialog {
                     title: ui.get_title_text().to_string(),
-                    filter: Some(("Thunderbird or K-9 Mail settings".to_owned(), &["js", "xml", "k9s"])),
+                    // Claws Mail's `accountrc` has no extension, so no filter.
+                    filter: None,
                 });
                 let weak = app.as_weak();
                 let found = Rc::clone(&found);
@@ -8834,6 +8835,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                             // A K-9 Mail export is XML; Thunderbird's file is not.
                             let accounts = if text.trim_start().starts_with('<') {
                                 rustmail_core::thunderbird::parse_k9_settings(&text)
+                            } else if text.contains("[Account:") {
+                                // Claws Mail's accountrc.
+                                rustmail_core::thunderbird::parse_claws_accounts(&text)
                             } else {
                                 rustmail_core::thunderbird::parse_prefs(&text)
                             };

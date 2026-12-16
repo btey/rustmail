@@ -499,6 +499,61 @@ pub(super) fn register(
         );
     });
 
+    let (weak, st, rt, rl) = (app.as_weak(), state.clone(), runtime.clone(), rules.clone());
+    ui.on_import_file(move || {
+        let (Some(app), Some(core)) = (weak.upgrade(), core(&st)) else {
+            return;
+        };
+        let ui = app.global::<FilterRules>();
+        ui.set_busy(true);
+        ui.set_run_status("Choose a Thunderbird or Claws Mail filter file…".into());
+        let rl = rl.clone();
+        spawn(
+            &app,
+            &rt,
+            async move {
+                let Some(file) = rfd::AsyncFileDialog::new()
+                    .set_title("Choose msgFilterRules.dat (Thunderbird) or matcherrc (Claws Mail)")
+                    .pick_file()
+                    .await
+                else {
+                    return Ok(None);
+                };
+                let (added, left_out, source) = core
+                    .import_filter_file(file.path().to_path_buf())
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let settings = core.get_settings().await.map_err(|e| e.to_string())?;
+                Ok(Some((added, left_out, source, settings)))
+            },
+            move |app, result| {
+                let ui = app.global::<FilterRules>();
+                ui.set_busy(false);
+                ui.set_run_status(match result {
+                    Ok(None) => "".into(),
+                    Ok(Some((added, left_out, source, settings))) => {
+                        project(&app, &rl, &settings);
+                        let mut text = format!("{added} filter rules added from {source}.");
+                        if !left_out.is_empty() {
+                            text.push_str(&format!(
+                                " {} left out because they would not do the same here: {}",
+                                left_out.len(),
+                                left_out
+                                    .iter()
+                                    .take(3)
+                                    .cloned()
+                                    .collect::<Vec<_>>()
+                                    .join("; ")
+                            ));
+                        }
+                        text.into()
+                    }
+                    Err(error) => error.into(),
+                });
+            },
+        );
+    });
+
     let (weak, st, rt) = (app.as_weak(), state.clone(), runtime.clone());
     ui.on_run_now(move || {
         let (Some(app), Some(core)) = (weak.upgrade(), core(&st)) else {

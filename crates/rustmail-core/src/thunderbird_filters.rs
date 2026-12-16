@@ -335,6 +335,53 @@ impl crate::Core {
             parsed.rules.append(&mut one.rules);
             parsed.left_out.append(&mut one.left_out);
         }
+        self.add_filter_rules(parsed).await
+    }
+
+    /// Reads one file of filters: a Thunderbird `msgFilterRules.dat` or a
+    /// Claws Mail `matcherrc` (told apart by what is in it), and adds what can
+    /// be expressed. Returns how many rules were added, the rules left out
+    /// with reasons, and the program the file came from.
+    pub async fn import_filter_file(
+        &self,
+        path: std::path::PathBuf,
+    ) -> crate::error::Result<(usize, Vec<String>, &'static str)> {
+        let text = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+            let meta = std::fs::symlink_metadata(&path)?;
+            if !meta.is_file() || meta.len() as usize > MAX_BYTES {
+                return Err(std::io::Error::other("not a filter file of a usable size"));
+            }
+            Ok(String::from_utf8_lossy(&std::fs::read(&path)?).into_owned())
+        })
+        .await
+        .map_err(|error| crate::error::CoreError::Other(error.to_string()))?
+        .map_err(|error| crate::error::CoreError::Other(error.to_string()))?;
+        let (parsed, source) = if text
+            .lines()
+            .any(|line| line.trim().eq_ignore_ascii_case("[filtering]"))
+        {
+            (crate::claws_filters::parse(&text), "Claws Mail")
+        } else if text
+            .lines()
+            .any(|line| line.trim_start().starts_with("condition=\""))
+        {
+            (parse(&text), "Thunderbird")
+        } else {
+            return Err(crate::error::CoreError::Other(
+                "This is not a Thunderbird msgFilterRules.dat or a Claws Mail matcherrc".into(),
+            ));
+        };
+        let (added, left_out) = self.add_filter_rules(parsed).await?;
+        Ok((added, left_out, source))
+    }
+
+    /// Adds rules after the ones already there. A rule with the name of an
+    /// existing one is skipped, so a repeat adds nothing; the list holds at
+    /// most [`crate::filters::MAX_RULES`] rules.
+    async fn add_filter_rules(
+        &self,
+        mut parsed: ParsedFilters,
+    ) -> crate::error::Result<(usize, Vec<String>)> {
         if parsed.rules.is_empty() {
             return Ok((0, parsed.left_out));
         }

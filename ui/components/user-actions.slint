@@ -27,6 +27,8 @@ export global UserActions {
     // The profile or its settings changed; reload everything.
     callback context-changed();
     callback add-action();
+    // Pick a Claws Mail `actionsrc` file and add the actions it holds.
+    callback import-claws();
     callback delete-action(string);
     callback save-editor();
     // Run the saved action with this id on the open message.
@@ -147,6 +149,12 @@ export component UserActionsSettings inherits VerticalBox {
             text: @tr("Add action");
             enabled: !UserActions.busy && UserActions.new-name != "" && UserActions.new-command != "";
             clicked => { UserActions.add-action(); }
+        }
+        Button {
+            width: max(120px, self.content-width + 28px);
+            text: @tr("Import from Claws Mail…");
+            enabled: !UserActions.busy;
+            clicked => { UserActions.import-claws(); }
         }
     }
     if UserActions.status != "" : Text {

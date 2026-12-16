@@ -276,6 +276,117 @@ pub fn parse_prefs(text: &str) -> Vec<ThunderbirdAccount> {
     accounts
 }
 
+/// The IMAP and POP3 accounts of a Claws Mail `accountrc`: sections headed
+/// `[Account: N]` with `key=value` lines. The keys and numbers are from Claws
+/// Mail's own source (`prefs_account.c`, `prefs_account.h`, `ssl.h`):
+/// `protocol` 0 is POP and 1 is IMAP (NNTP, local mbox and SMTP-only accounts
+/// are left out), `ssl_pop`/`ssl_imap`/`ssl_smtp` 0 is none, 1 a TLS tunnel and
+/// 2 STARTTLS, `receive_server`, `smtp_server`, `user_id`, `smtp_user_id`, and
+/// a port counts only when its `set_*port` switch is TRUE. No password is
+/// ever read (Claws keeps them in a separate store).
+pub fn parse_claws_accounts(text: &str) -> Vec<ThunderbirdAccount> {
+    let mut sections: Vec<HashMap<&str, &str>> = Vec::new();
+    for line in text.lines().take(50_000) {
+        let line = line.trim();
+        if line.starts_with("[Account:") {
+            sections.push(HashMap::new());
+        } else if line.starts_with('[') {
+            sections.push(HashMap::new());
+            // Another kind of section: its keys are not an account's.
+            sections.last_mut().map(|s| s.insert("\0other", "1"));
+        } else if let (Some(section), Some((key, value))) =
+            (sections.last_mut(), line.split_once('='))
+        {
+            section.insert(key.trim(), value.trim());
+        }
+    }
+    let security = |value: Option<&&str>| match value.copied() {
+        Some("1") => ConnectionSecurity::Tls,
+        Some("2") => ConnectionSecurity::Starttls,
+        _ => ConnectionSecurity::None,
+    };
+    let port = |section: &HashMap<&str, &str>, set: &str, key: &str, default: u16| {
+        let custom = section
+            .get(set)
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        custom
+            .then(|| section.get(key).and_then(|p| p.parse::<u16>().ok()))
+            .flatten()
+            .filter(|p| *p > 0)
+            .unwrap_or(default)
+    };
+    let mut accounts = Vec::new();
+    for section in sections.iter().filter(|s| !s.contains_key("\0other")) {
+        let protocol = match section.get("protocol").copied() {
+            Some("0") => Protocol::Pop3,
+            Some("1") => Protocol::Imap,
+            _ => continue,
+        };
+        let host = section.get("receive_server").copied().unwrap_or("");
+        if !host_ok(host) {
+            continue;
+        }
+        let (ssl_key, set_key, port_key, plain, secure) = match protocol {
+            Protocol::Imap => ("ssl_imap", "set_imapport", "imap_port", 143, 993),
+            Protocol::Pop3 => ("ssl_pop", "set_popport", "pop_port", 110, 995),
+        };
+        let sec = security(section.get(ssl_key));
+        let default = if sec == ConnectionSecurity::Tls {
+            secure
+        } else {
+            plain
+        };
+        let email = section.get("address").copied().unwrap_or("").to_owned();
+        let username = section
+            .get("user_id")
+            .copied()
+            .filter(|u| !u.is_empty())
+            .unwrap_or(&email)
+            .to_owned();
+        let outgoing = section
+            .get("smtp_server")
+            .copied()
+            .filter(|h| host_ok(h))
+            .map(|host| {
+                let sec = security(section.get("ssl_smtp"));
+                let default = match sec {
+                    ConnectionSecurity::Tls => 465,
+                    ConnectionSecurity::Starttls => 587,
+                    _ => 25,
+                };
+                Outgoing {
+                    host: host.to_owned(),
+                    port: port(section, "set_smtpport", "smtp_port", default),
+                    security: sec,
+                    username: section
+                        .get("smtp_user_id")
+                        .copied()
+                        .unwrap_or("")
+                        .to_owned(),
+                }
+            });
+        accounts.push(ThunderbirdAccount {
+            name: section
+                .get("account_name")
+                .copied()
+                .filter(|n| !n.is_empty())
+                .unwrap_or(&email)
+                .to_owned(),
+            email,
+            protocol,
+            host: host.to_owned(),
+            port: port(section, set_key, port_key, default),
+            security: sec,
+            username,
+            outgoing,
+        });
+        if accounts.len() >= MAX_ACCOUNTS {
+            break;
+        }
+    }
+    accounts
+}
+
 fn k9_security(value: &str) -> ConnectionSecurity {
     match value.trim().to_ascii_uppercase().as_str() {
         "SSL_TLS_REQUIRED" => ConnectionSecurity::Tls,
@@ -628,5 +739,42 @@ user_pref("mail.smtpserver.smtp1.username", "me");
         assert!(!map.contains_key("e") && !map.contains_key("f"));
         assert_eq!(map.get("c").map(String::as_str), Some("true"));
         assert_eq!(map.get("d").map(String::as_str), Some("12"));
+    }
+
+    #[test]
+    fn claws_accounts_are_read_from_the_numbers_in_claws_source() {
+        let text = "[Account: 1]\naccount_name=Work\nname=Ann\naddress=ann@example.org\nprotocol=1\nreceive_server=imap.example.org\nsmtp_server=smtp.example.org\nuser_id=ann\nsmtp_user_id=ann@example.org\nssl_imap=1\nssl_smtp=2\nset_smtpport=TRUE\nsmtp_port=2525\n\n\
+[Account: 2]\naccount_name=Old\naddress=old@example.org\nprotocol=0\nreceive_server=pop.example.org\nssl_pop=0\nset_popport=TRUE\npop_port=1110\n\n\
+[Account: 3]\nprotocol=2\nreceive_server=news.example.org\n\n\
+[Account: 4]\nprotocol=1\nreceive_server=bad host\n\n\
+[Other]\nprotocol=1\nreceive_server=imap.other.example\n";
+        let found = parse_claws_accounts(text);
+        assert_eq!(found.len(), 2, "{found:?}");
+        let work = &found[0];
+        assert_eq!(
+            (work.protocol, work.host.as_str(), work.port),
+            (Protocol::Imap, "imap.example.org", 993)
+        );
+        assert_eq!(work.security, ConnectionSecurity::Tls);
+        assert_eq!(
+            (work.name.as_str(), work.username.as_str()),
+            ("Work", "ann")
+        );
+        let out = work.outgoing.as_ref().unwrap();
+        assert_eq!(
+            (out.host.as_str(), out.port, out.security),
+            ("smtp.example.org", 2525, ConnectionSecurity::Starttls)
+        );
+        assert_eq!(out.username, "ann@example.org");
+        let old = &found[1];
+        assert_eq!(
+            (old.protocol, old.port, old.security),
+            (Protocol::Pop3, 1110, ConnectionSecurity::None)
+        );
+        // The user name falls back to the address; no server means none.
+        assert_eq!(old.username, "old@example.org");
+        assert!(old.outgoing.is_none());
+        assert!(parse_claws_accounts("").is_empty());
+        assert!(parse_claws_accounts("[Account: 1]\nprotocol=1\n=\n\0\n").is_empty());
     }
 }

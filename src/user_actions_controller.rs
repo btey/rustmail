@@ -167,6 +167,55 @@ pub(super) fn register(
         save_actions(&app, &state_add, &runtime_add, list, "Action added.", true);
     });
 
+    let (weak, state_claws, runtime_claws) = (app.as_weak(), state.clone(), runtime.clone());
+    ui.on_import_claws(move || {
+        let (Some(app), Some(core)) = (weak.upgrade(), core(&state_claws)) else {
+            return;
+        };
+        let ui = app.global::<UserActions>();
+        ui.set_busy(true);
+        ui.set_status("Choose the actionsrc file of Claws Mail…".into());
+        spawn(
+            &app,
+            &runtime_claws,
+            async move {
+                let Some(file) = rfd::AsyncFileDialog::new()
+                    .set_title("Choose the actionsrc file of Claws Mail")
+                    .pick_file()
+                    .await
+                else {
+                    return Ok(None);
+                };
+                let (added, left_out) = core
+                    .import_claws_actions(file.path().to_path_buf())
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let settings = core.get_settings().await.map_err(|e| e.to_string())?;
+                Ok(Some((added, left_out, settings)))
+            },
+            |app, result| {
+                let ui = app.global::<UserActions>();
+                ui.set_busy(false);
+                ui.set_status(match result {
+                    Ok(None) => "".into(),
+                    Ok(Some((added, left_out, settings))) => {
+                        project(&app, &settings);
+                        let mut text = format!("{added} actions added from Claws Mail.");
+                        if !left_out.is_empty() {
+                            text.push_str(&format!(
+                                " {} left out because they would not do the same here: {}",
+                                left_out.len(),
+                                left_out.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+                            ));
+                        }
+                        text.into()
+                    }
+                    Err(error) => error.into(),
+                });
+            },
+        );
+    });
+
     let (weak, state_delete, runtime_delete) = (app.as_weak(), state.clone(), runtime.clone());
     ui.on_delete_action(move |id| {
         let Some(app) = weak.upgrade() else { return };

@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-16 22:05+0000\n"
+"POT-Creation-Date: 2026-12-16 22:44+0000\n"
 "PO-Revision-Date: 2026-09-24 11:59+0000\n"
 "Last-Translator: Christoph Seibel <christoph_seibel@t-online.de>\n"
 "Language-Team: German <https://translate.rustmail.org/projects/rustmail/mail/"
@@ -2401,7 +2401,7 @@ msgstr "Als gelesen markieren?"
 msgid "Mark every conversation in this folder as read?"
 msgstr "Alle Unterhaltungen in diesem Ordner als gelesen markieren?"
 
-#: ui/app.slint:2551 ui/components/filter-rules.slint:164
+#: ui/app.slint:2551 ui/components/filter-rules.slint:166
 #: ui/views/mail-list-pane.slint:854 ui/views/mail-reading-pane.slint:566
 #: ui/views/mail-reading-pane.slint:965
 msgid "Mark as read"
@@ -2631,7 +2631,7 @@ msgid "Last day (optional)"
 msgstr "Letzter Tag (optional)"
 
 #: ui/components/account-mail-preferences.slint:187
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Subject"
 msgstr "Betreff"
 
@@ -2742,7 +2742,7 @@ msgid "Add sender address"
 msgstr "Absenderadresse hinzufügen"
 
 #: ui/components/account-mail-preferences.slint:234
-#: ui/components/filter-rules.slint:398 ui/dialogs/folder-dialog.slint:132
+#: ui/components/filter-rules.slint:406 ui/dialogs/folder-dialog.slint:132
 #: ui/dialogs/gpg-keys-dialog.slint:126 ui/dialogs/gpg-keys-dialog.slint:227
 #: ui/dialogs/settings-dialog.slint:2620 ui/dialogs/settings-dialog.slint:3440
 #: ui/dialogs/settings-dialog.slint:3675 ui/views/contacts-view.slint:680
@@ -2854,7 +2854,7 @@ msgid "Save signature"
 msgstr "Signatur speichern"
 
 #: ui/components/account-mail-preferences.slint:265
-#: ui/components/filter-rules.slint:265 ui/components/user-actions.slint:120
+#: ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
 #: ui/dialogs/gpg-keys-dialog.slint:107 ui/views/files-view.slint:581
 #: ui/views/tasks-view.slint:4017
 msgid "Delete"
@@ -3106,148 +3106,151 @@ msgid "Enter your full email address as the user name first."
 msgstr ""
 "Geben Sie zuerst Ihre vollständige E-Mail-Adresse als Benutzernamen ein."
 
-#: ui/components/account-setup-form.slint:42
-msgid "Choose the prefs.js file of your Thunderbird profile"
-msgstr "Wählen Sie die Datei prefs.js Ihres Thunderbird-Profils"
-
 #: ui/components/account-setup-form.slint:43
-msgid "Filled in from Thunderbird account:"
-msgstr "Aus dem Thunderbird-Konto übernommen:"
+msgid ""
+"Choose a Thunderbird prefs.js, a K-9 Mail export or a Claws Mail accountrc"
+msgstr ""
+"Wählen Sie eine Thunderbird-prefs.js, einen K-9-Mail-Export oder die "
+"accountrc von Claws Mail"
 
 #: ui/components/account-setup-form.slint:44
+msgid "Filled in from the account:"
+msgstr "Ausgefüllt aus dem Konto:"
+
+#: ui/components/account-setup-form.slint:45
 msgid "No IMAP or POP3 account was found in that file."
 msgstr "In dieser Datei wurde kein IMAP- oder POP3-Konto gefunden."
 
-#: ui/components/account-setup-form.slint:45
-msgid "That file is too large to be a prefs.js."
-msgstr "Diese Datei ist zu groß für eine prefs.js."
-
 #: ui/components/account-setup-form.slint:46
+msgid "That file is too large to be a settings file."
+msgstr "Diese Datei ist zu groß für eine Einstellungsdatei."
+
+#: ui/components/account-setup-form.slint:47
 msgid "Press again for the next account."
 msgstr "Drücken Sie erneut für das nächste Konto."
 
-#: ui/components/account-setup-form.slint:100 ui/views/files-view.slint:662
+#: ui/components/account-setup-form.slint:101 ui/views/files-view.slint:662
 msgid "Account"
 msgstr "Konto"
 
-#: ui/components/account-setup-form.slint:100
+#: ui/components/account-setup-form.slint:101
 msgid "Security"
 msgstr "Sicherheit"
 
-#: ui/components/account-setup-form.slint:100
+#: ui/components/account-setup-form.slint:101
 msgid "Network"
 msgstr "Netzwerk"
 
-#: ui/components/account-setup-form.slint:102
+#: ui/components/account-setup-form.slint:103
 msgid "Sign-in"
 msgstr "Anmeldung"
 
-#: ui/components/account-setup-form.slint:103
+#: ui/components/account-setup-form.slint:104
 msgid "Identity"
 msgstr "Identität"
 
-#: ui/components/account-setup-form.slint:103 ui/views/files-view.slint:542
+#: ui/components/account-setup-form.slint:104 ui/views/files-view.slint:542
 msgid "Folders"
 msgstr "Ordner"
 
-#: ui/components/account-setup-form.slint:191 ui/views/contacts-view.slint:802
+#: ui/components/account-setup-form.slint:192 ui/views/contacts-view.slint:802
 msgid "name@example.com"
 msgstr "name@example.com"
 
-#: ui/components/account-setup-form.slint:198
+#: ui/components/account-setup-form.slint:199
 #: ui/dialogs/settings-dialog.slint:3284
 msgid "Username"
 msgstr "Benutzername"
 
-#: ui/components/account-setup-form.slint:200
+#: ui/components/account-setup-form.slint:201
 msgid "Empty for anonymous access"
 msgstr "Leer lassen für anonymen Zugriff"
 
-#: ui/components/account-setup-form.slint:200
+#: ui/components/account-setup-form.slint:201
 msgid "Usually your email address"
 msgstr "Meist deine E-Mail-Adresse"
 
-#: ui/components/account-setup-form.slint:239
+#: ui/components/account-setup-form.slint:240
 msgid "Password, app password, or API token"
 msgstr "Passwort, App-Passwort oder API-Token"
 
-#: ui/components/account-setup-form.slint:239
+#: ui/components/account-setup-form.slint:240
 msgid "SMTP password · Optional"
 msgstr "SMTP-Passwort · Optional"
 
-#: ui/components/account-setup-form.slint:239
+#: ui/components/account-setup-form.slint:240
 msgid "Password · Optional"
 msgstr "Passwort · Optional"
 
-#: ui/components/account-setup-form.slint:239
+#: ui/components/account-setup-form.slint:240
 msgid "Password or app password"
 msgstr "Passwort oder App-Passwort"
 
-#: ui/components/account-setup-form.slint:242
+#: ui/components/account-setup-form.slint:243
 msgid "Only needed to send mail"
 msgstr "Nur zum Senden von Mails nötig"
 
-#: ui/components/account-setup-form.slint:242
+#: ui/components/account-setup-form.slint:243
 msgid "Only if the server asks for a login"
 msgstr "Nur falls der Server eine Anmeldung verlangt"
 
-#: ui/components/account-setup-form.slint:253
+#: ui/components/account-setup-form.slint:254
 msgid "IMAP"
 msgstr "IMAP"
 
-#: ui/components/account-setup-form.slint:254
+#: ui/components/account-setup-form.slint:255
 msgid "JMAP"
 msgstr "JMAP"
 
-#: ui/components/account-setup-form.slint:255
+#: ui/components/account-setup-form.slint:256
 msgid "Local"
 msgstr "Lokal"
 
-#: ui/components/account-setup-form.slint:261
+#: ui/components/account-setup-form.slint:262
 msgid "News"
 msgstr "News"
 
-#: ui/components/account-setup-form.slint:262
+#: ui/components/account-setup-form.slint:263
 msgid "POP3"
 msgstr "POP3"
 
-#: ui/components/account-setup-form.slint:263
+#: ui/components/account-setup-form.slint:264
 msgid "Exchange"
 msgstr "Exchange"
 
-#: ui/components/account-setup-form.slint:264
+#: ui/components/account-setup-form.slint:265
 msgid "ActiveSync"
 msgstr "ActiveSync"
 
-#: ui/components/account-setup-form.slint:286
+#: ui/components/account-setup-form.slint:287
 msgid "Mail folder"
 msgstr "Mailordner"
 
-#: ui/components/account-setup-form.slint:286
+#: ui/components/account-setup-form.slint:287
 msgid "/home/you/Mail"
 msgstr "/home/du/Mail"
 
-#: ui/components/account-setup-form.slint:291
+#: ui/components/account-setup-form.slint:292
 msgid "Choose file…"
 msgstr "Datei wählen…"
 
-#: ui/components/account-setup-form.slint:291
+#: ui/components/account-setup-form.slint:292
 msgid "Choose folder…"
 msgstr "Ordner wählen…"
 
-#: ui/components/account-setup-form.slint:298
+#: ui/components/account-setup-form.slint:299
 msgid "Maildir"
 msgstr "Maildir"
 
-#: ui/components/account-setup-form.slint:299
+#: ui/components/account-setup-form.slint:300
 msgid "MH"
 msgstr "MH"
 
-#: ui/components/account-setup-form.slint:300
+#: ui/components/account-setup-form.slint:301
 msgid "mbox"
 msgstr "mbox"
 
-#: ui/components/account-setup-form.slint:303
+#: ui/components/account-setup-form.slint:304
 msgid ""
 "mbox files. Read and starred marks, moves and deletions rewrite the whole "
 "file, so close other mail programs that use it first."
@@ -3256,7 +3259,7 @@ msgstr ""
 "schreiben die ganze Datei neu; schließe daher zuerst andere Mailprogramme, "
 "die sie nutzen."
 
-#: ui/components/account-setup-form.slint:303
+#: ui/components/account-setup-form.slint:304
 msgid ""
 "MH folders with numbered message files. Moves and deletions are written to "
 "the files; read and starred marks go in each folder's .mh_sequences file."
@@ -3265,7 +3268,7 @@ msgstr ""
 "werden in die Dateien geschrieben; Gelesen- und Stern-Markierungen stehen in "
 "der Datei .mh_sequences des Ordners."
 
-#: ui/components/account-setup-form.slint:303
+#: ui/components/account-setup-form.slint:304
 msgid ""
 "Maildir or Maildir++ folders. Flags, moves and deletions are written back to "
 "the files, so other mail programs stay in sync."
@@ -3274,7 +3277,7 @@ msgstr ""
 "in die Dateien zurückgeschrieben, sodass andere Mailprogramme synchron "
 "bleiben."
 
-#: ui/components/account-setup-form.slint:307
+#: ui/components/account-setup-form.slint:308
 msgid ""
 "An empty folder starts a new, empty mail store there, to keep copies of mail "
 "from your other accounts."
@@ -3282,7 +3285,7 @@ msgstr ""
 "Ein leerer Ordner beginnt dort einen neuen, leeren E-Mail-Speicher, um "
 "Kopien der E-Mails Ihrer anderen Konten aufzubewahren."
 
-#: ui/components/account-setup-form.slint:311
+#: ui/components/account-setup-form.slint:312
 msgid ""
 "Sending is optional: enter an SMTP server below to send mail from this "
 "account."
@@ -3290,63 +3293,63 @@ msgstr ""
 "Senden ist optional: Gib unten einen SMTP-Server ein, um von diesem Konto zu "
 "senden."
 
-#: ui/components/account-setup-form.slint:318
+#: ui/components/account-setup-form.slint:319
 msgid "SMTP server · Optional"
 msgstr "SMTP-Server · Optional"
 
-#: ui/components/account-setup-form.slint:318
+#: ui/components/account-setup-form.slint:319
 msgid "smtp.example.com"
 msgstr "smtp.example.com"
 
-#: ui/components/account-setup-form.slint:319
+#: ui/components/account-setup-form.slint:320
 msgid "Port"
 msgstr "Port"
 
-#: ui/components/account-setup-form.slint:319
+#: ui/components/account-setup-form.slint:320
 msgid "465"
 msgstr "465"
 
-#: ui/components/account-setup-form.slint:325
+#: ui/components/account-setup-form.slint:326
 msgid "News server"
 msgstr "News-Server"
 
-#: ui/components/account-setup-form.slint:325
+#: ui/components/account-setup-form.slint:326
 msgid "news.example.com"
 msgstr "news.example.com"
 
-#: ui/components/account-setup-form.slint:326
+#: ui/components/account-setup-form.slint:327
 msgid "563"
 msgstr "563"
 
-#: ui/components/account-setup-form.slint:331
+#: ui/components/account-setup-form.slint:332
 msgid "Newsgroups"
 msgstr "Newsgroups"
 
-#: ui/components/account-setup-form.slint:333
+#: ui/components/account-setup-form.slint:334
 msgid "comp.lang.rust, alt.test"
 msgstr "comp.lang.rust, alt.test"
 
-#: ui/components/account-setup-form.slint:341
+#: ui/components/account-setup-form.slint:342
 msgid "Find groups on the server"
 msgstr "Gruppen auf dem Server suchen"
 
-#: ui/components/account-setup-form.slint:341
+#: ui/components/account-setup-form.slint:342
 msgid "rust, comp.lang.*"
 msgstr "rust, comp.lang.*"
 
-#: ui/components/account-setup-form.slint:342
+#: ui/components/account-setup-form.slint:343
 msgid "Loading…"
 msgstr "Lädt …"
 
-#: ui/components/account-setup-form.slint:342
+#: ui/components/account-setup-form.slint:343
 msgid "Browse groups"
 msgstr "Gruppen durchsuchen"
 
-#: ui/components/account-setup-form.slint:412
+#: ui/components/account-setup-form.slint:413
 msgid "Show more groups"
 msgstr "Weitere Gruppen anzeigen"
 
-#: ui/components/account-setup-form.slint:414
+#: ui/components/account-setup-form.slint:415
 msgid ""
 "Separate groups with commas or spaces; a pasted .newsrc works too. To start "
 "a new discussion, address the message to the group name, such as comp.lang."
@@ -3357,44 +3360,44 @@ msgstr ""
 "Gruppennamen, etwa comp.lang.rust (gruppenname@news geht auch); Antworten "
 "gehen an die Gruppe, auf die sie sich beziehen."
 
-#: ui/components/account-setup-form.slint:421
+#: ui/components/account-setup-form.slint:422
 msgid "POP3 server"
 msgstr "POP3-Server"
 
-#: ui/components/account-setup-form.slint:421
+#: ui/components/account-setup-form.slint:422
 msgid "pop.example.com"
 msgstr "pop.example.com"
 
-#: ui/components/account-setup-form.slint:422
+#: ui/components/account-setup-form.slint:423
 msgid "995"
 msgstr "995"
 
-#: ui/components/account-setup-form.slint:435
+#: ui/components/account-setup-form.slint:436
 msgid "Keep mail on the server"
 msgstr "E-Mails auf dem Server lassen"
 
-#: ui/components/account-setup-form.slint:442
+#: ui/components/account-setup-form.slint:443
 msgid "Delete after days · Optional"
 msgstr "Löschen nach Tagen · Optional"
 
-#: ui/components/account-setup-form.slint:442
+#: ui/components/account-setup-form.slint:443
 msgid "Never"
 msgstr "Nie"
 
-#: ui/components/account-setup-form.slint:443
+#: ui/components/account-setup-form.slint:444
 msgid "Largest message, KiB · Optional"
 msgstr "Größte Nachricht, KiB · Optional"
 
-#: ui/components/account-setup-form.slint:443
+#: ui/components/account-setup-form.slint:444
 #: ui/dialogs/settings-dialog.slint:590
 msgid "No limit"
 msgstr "Keine Grenze"
 
-#: ui/components/account-setup-form.slint:449
+#: ui/components/account-setup-form.slint:450
 msgid "Sign in to POP3 before sending"
 msgstr "Vor dem Senden bei POP3 anmelden"
 
-#: ui/components/account-setup-form.slint:453
+#: ui/components/account-setup-form.slint:454
 msgid ""
 "Without keeping mail on the server, each message is deleted there once it is "
 "stored here. Larger messages are fetched as headers only and stay on the "
@@ -3404,15 +3407,15 @@ msgstr ""
 "gelöscht, sobald sie hier gespeichert ist. Größere Nachrichten werden nur "
 "als Kopfzeilen geladen und bleiben auf dem Server."
 
-#: ui/components/account-setup-form.slint:459
+#: ui/components/account-setup-form.slint:460
 msgid "Server address · Optional"
 msgstr "Serveradresse · Optional"
 
-#: ui/components/account-setup-form.slint:461
+#: ui/components/account-setup-form.slint:462
 msgid "Discovered from your email domain"
 msgstr "Aus deiner E-Mail-Domain ermittelt"
 
-#: ui/components/account-setup-form.slint:475
+#: ui/components/account-setup-form.slint:476
 msgid ""
 "Exchange ActiveSync for on-premises Exchange, Zimbra, Kerio and similar "
 "servers. Leave the address blank to look it up from your email domain; the "
@@ -3424,7 +3427,7 @@ msgstr ""
 "das Passwort wird nur an die eigenen Server dieser Domain gesendet. Für eine "
 "Anmeldung mit Domain geben Sie DOMAIN\\user als Benutzernamen ein."
 
-#: ui/components/account-setup-form.slint:479
+#: ui/components/account-setup-form.slint:480
 msgid ""
 "If the server demands a device password, device encryption or a remote wipe, "
 "Rustmail refuses to connect and says why."
@@ -3432,45 +3435,45 @@ msgstr ""
 "Verlangt der Server ein Gerätepasswort, eine Geräteverschlüsselung oder eine "
 "Fernlöschung, verweigert Rustmail die Verbindung und nennt den Grund."
 
-#: ui/components/account-setup-form.slint:483
+#: ui/components/account-setup-form.slint:484
 msgid "Leave blank to discover /.well-known/jmap from your email domain."
 msgstr ""
 "Leer lassen, um /.well-known/jmap aus deiner E-Mail-Domain zu ermitteln."
 
-#: ui/components/account-setup-form.slint:493
+#: ui/components/account-setup-form.slint:494
 #: ui/dialogs/settings-dialog.slint:3301
 msgid "Detecting…"
 msgstr "Suche läuft…"
 
-#: ui/components/account-setup-form.slint:493
+#: ui/components/account-setup-form.slint:494
 msgid "Detect settings"
 msgstr "Einstellungen suchen"
 
-#: ui/components/account-setup-form.slint:500
+#: ui/components/account-setup-form.slint:501
 msgid "Import from Thunderbird…"
 msgstr "Aus Thunderbird importieren …"
 
-#: ui/components/account-setup-form.slint:507
+#: ui/components/account-setup-form.slint:508
 msgid "Asks your email domain for its server settings."
 msgstr "Fragt Ihre E-Mail-Domain nach ihren Servereinstellungen."
 
-#: ui/components/account-setup-form.slint:515
+#: ui/components/account-setup-form.slint:516
 msgid "IMAP server"
 msgstr "IMAP-Server"
 
-#: ui/components/account-setup-form.slint:515
+#: ui/components/account-setup-form.slint:516
 msgid "imap.example.com"
 msgstr "imap.example.com"
 
-#: ui/components/account-setup-form.slint:516
+#: ui/components/account-setup-form.slint:517
 msgid "993"
 msgstr "993"
 
-#: ui/components/account-setup-form.slint:522
+#: ui/components/account-setup-form.slint:523
 msgid "SMTP server"
 msgstr "SMTP-Server"
 
-#: ui/components/account-setup-form.slint:526
+#: ui/components/account-setup-form.slint:527
 msgid ""
 "Proton Bridge: use the local servers, ports and password shown in Bridge, "
 "and match its encryption settings."
@@ -4196,7 +4199,7 @@ msgstr "Neue Nachricht"
 msgid "Open in its own window"
 msgstr "In eigenem Fenster öffnen"
 
-#: ui/components/composer-fields.slint:345 ui/components/filter-rules.slint:83
+#: ui/components/composer-fields.slint:345 ui/components/filter-rules.slint:85
 msgid "To"
 msgstr "An"
 
@@ -4204,7 +4207,7 @@ msgstr "An"
 msgid "name@example.com · separate with commas"
 msgstr "name@example.com · mit Kommas trennen"
 
-#: ui/components/composer-fields.slint:380 ui/components/filter-rules.slint:83
+#: ui/components/composer-fields.slint:380 ui/components/filter-rules.slint:85
 msgid "Cc"
 msgstr "Cc"
 
@@ -4293,7 +4296,7 @@ msgstr "Ignorieren"
 msgid "Add to dictionary"
 msgstr "Zum Wörterbuch hinzufügen"
 
-#: ui/components/email-composer.slint:273 ui/components/filter-rules.slint:83
+#: ui/components/email-composer.slint:273 ui/components/filter-rules.slint:85
 msgid "From"
 msgstr "Von"
 
@@ -4771,7 +4774,7 @@ msgstr "Als gelesen markieren"
 msgid "Mark unread"
 msgstr "Als ungelesen markieren"
 
-#: ui/components/failed-changes.slint:21 ui/components/filter-rules.slint:164
+#: ui/components/failed-changes.slint:21 ui/components/filter-rules.slint:166
 msgid "Star"
 msgstr "Mit Stern markieren"
 
@@ -4779,7 +4782,7 @@ msgstr "Mit Stern markieren"
 msgid "Unstar"
 msgstr "Stern entfernen"
 
-#: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:164
+#: ui/components/failed-changes.slint:23 ui/components/filter-rules.slint:166
 #: ui/views/mail-list-pane.slint:1414 ui/views/mail-reading-pane.slint:594
 msgid "Archive"
 msgstr "Archivieren"
@@ -4788,13 +4791,13 @@ msgstr "Archivieren"
 msgid "Unarchive"
 msgstr "Aus dem Archiv holen"
 
-#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:164
+#: ui/components/failed-changes.slint:25 ui/components/filter-rules.slint:166
 #: ui/views/mail-list-pane.slint:835 ui/views/mail-reading-pane.slint:545
 #: ui/views/mail-reading-pane.slint:598
 msgid "Move to trash"
 msgstr "In den Papierkorb"
 
-#: ui/components/failed-changes.slint:27 ui/components/filter-rules.slint:164
+#: ui/components/failed-changes.slint:27 ui/components/filter-rules.slint:166
 msgid "Mark as spam"
 msgstr "Als Spam markieren"
 
@@ -4814,7 +4817,7 @@ msgstr "Zurückstellen"
 msgid "Unsnooze"
 msgstr "Zurückstellung aufheben"
 
-#: ui/components/failed-changes.slint:32 ui/components/filter-rules.slint:164
+#: ui/components/failed-changes.slint:32 ui/components/filter-rules.slint:166
 msgid "Add label"
 msgstr "Label hinzufügen"
 
@@ -4826,179 +4829,179 @@ msgstr "Label entfernen"
 msgid "Copy to local folder"
 msgstr "In lokalen Ordner kopieren"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Header"
 msgstr "Kopfzeile"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Body"
 msgstr "Text"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Age"
 msgstr "Alter"
 
-#: ui/components/filter-rules.slint:83 ui/views/files-view.slint:543
+#: ui/components/filter-rules.slint:85 ui/views/files-view.slint:543
 msgid "Size"
 msgstr "Größe"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Is read"
 msgstr "Ist gelesen"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Is starred"
 msgstr "Hat Stern"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Has attachment"
 msgstr "Hat Anhang"
 
-#: ui/components/filter-rules.slint:83
+#: ui/components/filter-rules.slint:85
 msgid "Mailing list"
 msgstr "Mailingliste"
 
-#: ui/components/filter-rules.slint:92
+#: ui/components/filter-rules.slint:94
 msgid "contains"
 msgstr "enthält"
 
-#: ui/components/filter-rules.slint:92
+#: ui/components/filter-rules.slint:94
 msgid "does not contain"
 msgstr "enthält nicht"
 
-#: ui/components/filter-rules.slint:92
+#: ui/components/filter-rules.slint:94
 msgid "is exactly"
 msgstr "ist genau"
 
-#: ui/components/filter-rules.slint:92
+#: ui/components/filter-rules.slint:94
 msgid "starts with"
 msgstr "beginnt mit"
 
-#: ui/components/filter-rules.slint:92
+#: ui/components/filter-rules.slint:94
 msgid "ends with"
 msgstr "endet mit"
 
-#: ui/components/filter-rules.slint:92
+#: ui/components/filter-rules.slint:94
 msgid "matches regex"
 msgstr "passt auf Regex"
 
-#: ui/components/filter-rules.slint:101
+#: ui/components/filter-rules.slint:103
 msgid "older than (days)"
 msgstr "älter als (Tage)"
 
-#: ui/components/filter-rules.slint:101
+#: ui/components/filter-rules.slint:103
 msgid "newer than (days)"
 msgstr "neuer als (Tage)"
 
-#: ui/components/filter-rules.slint:101
+#: ui/components/filter-rules.slint:103
 msgid "larger than (KB)"
 msgstr "größer als (KB)"
 
-#: ui/components/filter-rules.slint:101
+#: ui/components/filter-rules.slint:103
 msgid "smaller than (KB)"
 msgstr "kleiner als (KB)"
 
-#: ui/components/filter-rules.slint:110
+#: ui/components/filter-rules.slint:112
 msgid "yes"
 msgstr "ja"
 
-#: ui/components/filter-rules.slint:110
+#: ui/components/filter-rules.slint:112
 msgid "no"
 msgstr "nein"
 
-#: ui/components/filter-rules.slint:120
+#: ui/components/filter-rules.slint:122
 msgid "Header name"
 msgstr "Name der Kopfzeile"
 
-#: ui/components/filter-rules.slint:121
+#: ui/components/filter-rules.slint:123
 msgid "Header, e.g. X-Spam-Flag"
 msgstr "Kopfzeile, z. B. X-Spam-Flag"
 
-#: ui/components/filter-rules.slint:130
+#: ui/components/filter-rules.slint:132
 msgid "Condition value"
 msgstr "Vergleichswert"
 
-#: ui/components/filter-rules.slint:131
+#: ui/components/filter-rules.slint:133
 msgid "Number of days"
 msgstr "Anzahl Tage"
 
-#: ui/components/filter-rules.slint:131
+#: ui/components/filter-rules.slint:133
 msgid "Size in KB"
 msgstr "Größe in KB"
 
-#: ui/components/filter-rules.slint:131
+#: ui/components/filter-rules.slint:133
 msgid "Regular expression"
 msgstr "Regulärer Ausdruck"
 
-#: ui/components/filter-rules.slint:131
+#: ui/components/filter-rules.slint:133
 msgid "Text to look for"
 msgstr "Suchtext"
 
-#: ui/components/filter-rules.slint:164 ui/views/mail-list-pane.slint:855
+#: ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:855
 #: ui/views/mail-reading-pane.slint:566 ui/views/mail-reading-pane.slint:965
 msgid "Mark as unread"
 msgstr "Als ungelesen markieren"
 
-#: ui/components/filter-rules.slint:164 ui/views/files-view.slint:539
+#: ui/components/filter-rules.slint:166 ui/views/files-view.slint:539
 msgid "Move to folder"
 msgstr "In Ordner verschieben"
 
-#: ui/components/filter-rules.slint:164 ui/views/files-view.slint:539
+#: ui/components/filter-rules.slint:166 ui/views/files-view.slint:539
 msgid "Copy to folder"
 msgstr "In Ordner kopieren"
 
-#: ui/components/filter-rules.slint:164
+#: ui/components/filter-rules.slint:166
 msgid "Forward to address"
 msgstr "An Adresse weiterleiten"
 
-#: ui/components/filter-rules.slint:164
+#: ui/components/filter-rules.slint:166
 msgid "Run command"
 msgstr "Befehl ausführen"
 
-#: ui/components/filter-rules.slint:164 ui/views/mail-reading-pane.slint:567
+#: ui/components/filter-rules.slint:166 ui/views/mail-reading-pane.slint:567
 #: ui/views/mail-reading-pane.slint:983
 msgid "Create task"
 msgstr "Aufgabe erstellen"
 
-#: ui/components/filter-rules.slint:173 ui/components/sidebar.slint:243
+#: ui/components/filter-rules.slint:175 ui/components/sidebar.slint:243
 #: ui/views/tasks-view.slint:502
 msgid "Inbox"
 msgstr "Posteingang"
 
-#: ui/components/filter-rules.slint:173 ui/dialogs/settings-dialog.slint:580
+#: ui/components/filter-rules.slint:175 ui/dialogs/settings-dialog.slint:580
 msgid "Next actions"
 msgstr "Nächste Aktionen"
 
-#: ui/components/filter-rules.slint:173 ui/dialogs/settings-dialog.slint:582
+#: ui/components/filter-rules.slint:175 ui/dialogs/settings-dialog.slint:582
 msgid "Scheduled"
 msgstr "Geplant"
 
-#: ui/components/filter-rules.slint:201
+#: ui/components/filter-rules.slint:203
 msgid "Action value"
 msgstr "Aktionswert"
 
-#: ui/components/filter-rules.slint:202
+#: ui/components/filter-rules.slint:204
 msgid "Folder name, for example Receipts"
 msgstr "Ordnername, z. B. Belege"
 
-#: ui/components/filter-rules.slint:202 ui/views/mail-reading-pane.slint:2314
+#: ui/components/filter-rules.slint:204 ui/views/mail-reading-pane.slint:2314
 #: ui/views/tasks-view.slint:3062
 msgid "Label name"
 msgstr "Name des Labels"
 
-#: ui/components/filter-rules.slint:202
+#: ui/components/filter-rules.slint:204
 msgid "Address, for example me@example.org"
 msgstr "Adresse, z. B. ich@example.org"
 
-#: ui/components/filter-rules.slint:202
+#: ui/components/filter-rules.slint:204
 msgid "Command; %f is the message file"
 msgstr "Befehl; %f ist die Nachrichtendatei"
 
-#: ui/components/filter-rules.slint:225
+#: ui/components/filter-rules.slint:227
 msgid "Your filters"
 msgstr "Deine Filter"
 
-#: ui/components/filter-rules.slint:231
+#: ui/components/filter-rules.slint:233
 msgid ""
 "Filters run on new mail that arrives in an Inbox, in the order shown. Move, "
 "label and flag actions apply to the whole conversation; copy, forward and "
@@ -5011,27 +5014,31 @@ msgstr ""
 "Nachricht selbst. Bereits vorhandene Mails bleiben unverändert, außer du "
 "führst die Filter manuell aus."
 
-#: ui/components/filter-rules.slint:239
+#: ui/components/filter-rules.slint:241
 msgid "No filters yet."
 msgstr "Noch keine Filter."
 
-#: ui/components/filter-rules.slint:264
+#: ui/components/filter-rules.slint:266
 msgid "Turn off"
 msgstr "Ausschalten"
 
-#: ui/components/filter-rules.slint:264
+#: ui/components/filter-rules.slint:266
 msgid "Turn on"
 msgstr "Einschalten"
 
-#: ui/components/filter-rules.slint:274
+#: ui/components/filter-rules.slint:276
 msgid "Run filters on the Inboxes now"
 msgstr "Filter jetzt auf die Posteingänge anwenden"
 
-#: ui/components/filter-rules.slint:280
+#: ui/components/filter-rules.slint:282
+msgid "Import filters from a file…"
+msgstr "Filter aus einer Datei importieren…"
+
+#: ui/components/filter-rules.slint:288
 msgid "Also run these rules on the mail server"
 msgstr "Diese Regeln auch auf dem Mailserver ausführen"
 
-#: ui/components/filter-rules.slint:286
+#: ui/components/filter-rules.slint:294
 msgid ""
 "For IMAP accounts whose server offers Sieve (ManageSieve). The server sorts "
 "new mail while Rustmail is closed. Only the first rules the server can run "
@@ -5041,59 +5048,59 @@ msgstr ""
 "sortiert neue Mails, auch wenn Rustmail geschlossen ist. Gesendet werden nur "
 "die ersten Regeln, die der Server ausführen kann; die übrigen bleiben hier."
 
-#: ui/components/filter-rules.slint:310
+#: ui/components/filter-rules.slint:318
 msgid "Edit filter"
 msgstr "Filter bearbeiten"
 
-#: ui/components/filter-rules.slint:310
+#: ui/components/filter-rules.slint:318
 msgid "New filter"
 msgstr "Neuer Filter"
 
-#: ui/components/filter-rules.slint:319
+#: ui/components/filter-rules.slint:327
 msgid "Filter name"
 msgstr "Filtername"
 
-#: ui/components/filter-rules.slint:320
+#: ui/components/filter-rules.slint:328
 msgid "Name, for example Receipts"
 msgstr "Name, z. B. Belege"
 
-#: ui/components/filter-rules.slint:327
+#: ui/components/filter-rules.slint:335
 msgid "Apply when"
 msgstr "Anwenden, wenn"
 
-#: ui/components/filter-rules.slint:331
+#: ui/components/filter-rules.slint:339
 msgid "all"
 msgstr "alle"
 
-#: ui/components/filter-rules.slint:331
+#: ui/components/filter-rules.slint:339
 msgid "any"
 msgstr "eine"
 
-#: ui/components/filter-rules.slint:335
+#: ui/components/filter-rules.slint:343
 msgid "of these match:"
 msgstr "dieser Bedingungen zutreffen:"
 
-#: ui/components/filter-rules.slint:350
+#: ui/components/filter-rules.slint:358
 msgid "Add condition"
 msgstr "Bedingung hinzufügen"
 
-#: ui/components/filter-rules.slint:357
+#: ui/components/filter-rules.slint:365
 msgid "Then:"
 msgstr "Dann:"
 
-#: ui/components/filter-rules.slint:374 ui/components/user-actions.slint:147
+#: ui/components/filter-rules.slint:382 ui/components/user-actions.slint:149
 msgid "Add action"
 msgstr "Aktion hinzufügen"
 
-#: ui/components/filter-rules.slint:380
+#: ui/components/filter-rules.slint:388
 msgid "Stop: skip the filters below when this one matches"
 msgstr "Stopp: Folgende Filter überspringen, wenn dieser zutrifft"
 
-#: ui/components/filter-rules.slint:392
+#: ui/components/filter-rules.slint:400
 msgid "Save changes"
 msgstr "Änderungen speichern"
 
-#: ui/components/filter-rules.slint:392 ui/views/tasks-view.slint:3948
+#: ui/components/filter-rules.slint:400 ui/views/tasks-view.slint:3948
 msgid "Add filter"
 msgstr "Filter hinzufügen"
 
@@ -5891,19 +5898,19 @@ msgstr "Speichern"
 msgid "Save palette"
 msgstr "Palette speichern"
 
-#: ui/components/user-actions.slint:49
+#: ui/components/user-actions.slint:51
 msgid "External editor"
 msgstr "Externer Editor"
 
-#: ui/components/user-actions.slint:58
+#: ui/components/user-actions.slint:60
 msgid "Editor command"
 msgstr "Editor-Befehl"
 
-#: ui/components/user-actions.slint:59
+#: ui/components/user-actions.slint:61
 msgid "alacritty -e nvim %f"
 msgstr "alacritty -e nvim %f"
 
-#: ui/components/user-actions.slint:62
+#: ui/components/user-actions.slint:64
 msgid ""
 "Opens the message text in your editor from the composer. %f is the file to "
 "edit; use a terminal command for terminal editors, and a --wait option for "
@@ -5915,15 +5922,15 @@ msgstr ""
 "für grafische Editoren die Option --wait, damit der Befehl bis zum Schließen "
 "läuft. Leer lassen, um die Schaltfläche im Verfassen-Fenster auszublenden."
 
-#: ui/components/user-actions.slint:74
+#: ui/components/user-actions.slint:76
 msgid "Save editor command"
 msgstr "Editor-Befehl speichern"
 
-#: ui/components/user-actions.slint:83
+#: ui/components/user-actions.slint:85
 msgid "Message actions"
 msgstr "Nachrichtenaktionen"
 
-#: ui/components/user-actions.slint:89
+#: ui/components/user-actions.slint:91
 msgid ""
 "Commands you can run on the open message from the Actions button in the "
 "reader. %f is a private temporary copy of the message (.eml). The subject "
@@ -5936,21 +5943,25 @@ msgstr ""
 "$RUSTMAIL_FROM bereit; setze sie in Anführungszeichen. Befehle werden nach "
 "60 Sekunden beendet. Füge nur vertrauenswürdige Befehle hinzu."
 
-#: ui/components/user-actions.slint:97
+#: ui/components/user-actions.slint:99
 msgid "No actions yet."
 msgstr "Noch keine Aktionen."
 
-#: ui/components/user-actions.slint:130
+#: ui/components/user-actions.slint:132
 msgid "Action name"
 msgstr "Aktionsname"
 
-#: ui/components/user-actions.slint:131
+#: ui/components/user-actions.slint:133
 msgid "Name, for example Open in Thunderbird"
 msgstr "Name, z. B. In Thunderbird öffnen"
 
-#: ui/components/user-actions.slint:138
+#: ui/components/user-actions.slint:140
 msgid "thunderbird -file %f"
 msgstr "thunderbird -file %f"
+
+#: ui/components/user-actions.slint:155
+msgid "Import from Claws Mail…"
+msgstr "Aus Claws Mail importieren…"
 
 #: ui/components/workspace-layout.slint:376
 msgid "Rename “{}”…"
