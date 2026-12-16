@@ -558,7 +558,7 @@ export component MailListPane inherits Rectangle {
                             x: root.compact ? LayoutMetrics.compact-inset : LayoutMetrics.content-inset;
                             y: parent.height;
                             width: max(260px, min(460px, root.width - 16px));
-                            height: 396px;
+                            height: 474px;
                             close-policy: close-on-click-outside;
                             Rectangle {
                                 background: root.surface;
@@ -582,9 +582,12 @@ export component MailListPane inherits Rectangle {
                                     for tip in [
                                         { operator: "from:alice", meaning: @tr("Sender contains") },
                                         { operator: "to:bob", meaning: @tr("Recipient contains") },
+                                        { operator: "cc:carol", meaning: @tr("Copy recipient contains") },
                                         { operator: "subject:invoice", meaning: @tr("Word in the subject") },
-                                        { operator: "in:sent", meaning: @tr("In inbox, sent, drafts, trash, spam or archive") },
-                                        { operator: "is:unread", meaning: @tr("Also is:read, is:starred, is:important") },
+                                        { operator: "filename:report", meaning: @tr("An attachment's name contains") },
+                                        { operator: "label:work", meaning: @tr("Has this label") },
+                                        { operator: "in:sent", meaning: @tr("In inbox, sent, drafts, trash, spam, archive or a folder name") },
+                                        { operator: "is:unread", meaning: @tr("Also is:read, is:starred, is:flagged, is:important") },
                                         { operator: "has:attachment", meaning: @tr("Has an attachment") },
                                         { operator: "after:2026-01-31", meaning: @tr("Dated on or after a day") },
                                         { operator: "before:2026-02-01", meaning: @tr("Dated before a day") },

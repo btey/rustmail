@@ -499,7 +499,7 @@ pub(super) fn apply_connected_accounts(
                     .unwrap_or_default(),
                 next_check: rustmail_core::sync::engine::next_check_at(account.id)
                     .and_then(chrono::DateTime::from_timestamp_millis)
-                    .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+                    .map(|at| crate::date_style::time(&at.with_timezone(&chrono::Local)))
                     .unwrap_or_default()
                     .into(),
                 folders_synced: i32::try_from(account.id)
@@ -803,7 +803,7 @@ pub(super) fn apply_account_states(
     if finished_sync {
         let now = chrono::Local::now();
         state_guard.last_mail_sync_ms = Some(now.timestamp_millis());
-        app.set_last_sync_text(now.format("%H:%M").to_string().into());
+        app.set_last_sync_text(crate::date_style::time(&now).into());
     }
     // A failed fetch is shown on the refresh button until a later one works.
     let any_error = state_guard
@@ -814,7 +814,7 @@ pub(super) fn apply_account_states(
         failed_sync,
         any_error,
         &app.get_last_sync_failed_text(),
-        &chrono::Local::now().format("%H:%M").to_string(),
+        &crate::date_style::time(&chrono::Local::now()),
     );
     if let Some(text) = failed_text {
         app.set_last_sync_failed_text(text.into());
@@ -824,7 +824,7 @@ pub(super) fn apply_account_states(
         refresh_connected_accounts(app, inbox_state);
     }
     if !synced_clean.is_empty() {
-        let at = slint::SharedString::from(chrono::Local::now().format("%H:%M").to_string());
+        let at = slint::SharedString::from(crate::date_style::time(&chrono::Local::now()));
         let model = app.get_connected_accounts();
         for index in 0..model.row_count() {
             if let Some(mut row) = model.row_data(index)

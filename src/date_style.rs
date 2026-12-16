@@ -188,6 +188,19 @@ fn full_date_in(order: DateOrder, language: u8, date: &DateTime<Local>) -> Strin
     }
 }
 
+/// A time of day without a date (a calendar event's start), in the chosen clock.
+pub(crate) fn clock(time: chrono::NaiveTime) -> String {
+    clock_with(current().1, time)
+}
+
+fn clock_with(clock_12: bool, time: chrono::NaiveTime) -> String {
+    if clock_12 {
+        time.format("%-I:%M %p").to_string()
+    } else {
+        time.format("%H:%M").to_string()
+    }
+}
+
 pub(crate) fn time(date: &DateTime<Local>) -> String {
     time_with(current().1, date)
 }
@@ -224,6 +237,9 @@ mod tests {
         let date = at();
         assert_eq!(time_with(false, &date), "15:05");
         assert_eq!(time_with(true, &date), "3:05 PM");
+        let afternoon = chrono::NaiveTime::from_hms_opt(15, 5, 0).unwrap();
+        assert_eq!(clock_with(false, afternoon), "15:05");
+        assert_eq!(clock_with(true, afternoon), "3:05 PM");
         assert_eq!(short_date_in(DateOrder::MonthDay, 0, &date), "Dec 7");
         assert_eq!(short_date_in(DateOrder::DayMonth, 0, &date), "7 Dec");
         assert_eq!(short_date_in(DateOrder::Iso, 0, &date), "12-07");

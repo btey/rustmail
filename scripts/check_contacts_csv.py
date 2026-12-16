@@ -10,7 +10,7 @@ rows = list(csv.reader(open(f"{work}/out.csv", newline="", encoding="utf-8")))
 names = [r[0] for r in rows[1:]]
 if names != ["Zoë Müller, Jr.", "日本語 名前", "'=HYPERLINK(\"http://x\")", "Plain"]:
     bad.append(f"export names {names}")
-if rows[1][-2] != "line one\nline two, with comma" or rows[1][7] != "1 Main St\nSpringfield":
+if rows[1][8] != "line one\nline two, with comma" or rows[1][7] != "1 Main St\nSpringfield":
     bad.append("export multi-line cells")
 if rows[1][3] != 'Acme, Inc. "Quality"':
     bad.append("export quotes")

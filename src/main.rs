@@ -8412,7 +8412,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     let when = Local
                         .timestamp_millis_opt(queued.dispatch_at)
                         .single()
-                        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+                        .map(|t| crate::date_style::detail(&t))
                         .unwrap_or_default();
                     app.set_sync_status(UiMessage::detail("Message scheduled for {}.", when));
                     let _ = refresh_from_source(

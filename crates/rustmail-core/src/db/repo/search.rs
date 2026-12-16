@@ -42,7 +42,11 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
     !q.fts.is_empty()
         || q.from.is_some()
         || q.to.is_some()
+        || q.cc.is_some()
+        || q.filename.is_some()
+        || q.label.is_some()
         || q.in_folder.is_some()
+        || q.in_folder_name.is_some()
         || q.is_unread == Some(true)
         || q.is_read == Some(true)
         || q.is_important == Some(true)
@@ -77,13 +81,47 @@ fn append_operator_clauses(
         bind.push(Box::new(format!("%{}%", to.to_lowercase())));
         where_clauses.push(format!("LOWER(m.to_json) LIKE ?{}", bind.len()));
     }
+    if let Some(cc) = &q.cc {
+        bind.push(Box::new(format!("%{}%", cc.to_lowercase())));
+        where_clauses.push(format!("LOWER(m.cc_json) LIKE ?{}", bind.len()));
+    }
+    if let Some(name) = &q.filename {
+        bind.push(Box::new(format!("%{}%", name.to_lowercase())));
+        where_clauses.push(format!(
+            "EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.is_inline = 0 AND LOWER(COALESCE(a.filename,'')) LIKE ?{})",
+            bind.len()
+        ));
+    }
+    if let Some(label) = &q.label {
+        bind.push(Box::new(label.to_lowercase()));
+        where_clauses.push(format!(
+            "EXISTS (SELECT 1 FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = m.id AND LOWER(l.name) = ?{})",
+            bind.len()
+        ));
+    }
+    if let Some(name) = &q.in_folder_name {
+        // The whole name, or its last part after the folder separator.
+        let escaped = name
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        bind.push(Box::new(name.clone()));
+        let exact = bind.len();
+        bind.push(Box::new(format!("%/{escaped}")));
+        let slash = bind.len();
+        bind.push(Box::new(format!("%.{escaped}")));
+        let dot = bind.len();
+        where_clauses.push(format!(
+            "EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND (LOWER(f.imap_name) = ?{exact} OR LOWER(f.imap_name) LIKE ?{slash} ESCAPE '\\' OR LOWER(f.imap_name) LIKE ?{dot} ESCAPE '\\'))"
+        ));
+    }
     if let Some(role) = &q.in_folder {
         bind.push(Box::new(role.clone()));
         where_clauses.push(format!(
             "EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND f.role = ?{})",
             bind.len()
         ));
-    } else if has_positive_selector(q) {
+    } else if q.in_folder_name.is_none() && has_positive_selector(q) {
         // No explicit `in:` scope: keep Trash and Spam out of results, the same
         // way the inbox and folder views do. Without this, a `from:`/keyword
         // search matches messages in every folder, so triaging a result (trash,
@@ -826,6 +864,65 @@ mod tests {
 
         // ...but an explicit `in:trash` opts back in.
         assert_eq!(ids("in:trash from:sender"), vec![thread_id]);
+    }
+
+    #[test]
+    fn cc_filename_and_label_find_only_what_carries_them() {
+        let c = testutil::conn();
+        testutil::seed_account(&c);
+        let (with, with_message) = testutil::seed_message(&c, "a@test.dev", "Budget", false);
+        let (without, _) = testutil::seed_message(&c, "b@test.dev", "Lunch", false);
+        c.execute(
+            "UPDATE messages SET cc_json = '[{\"name\":\"Carol\",\"email\":\"carol@test.dev\"}]' WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO attachments (message_id, part_id, filename, is_inline) VALUES (?1,'2','Q4 Report.PDF',0), (?1,'3','logo.png',1)",
+            params![with_message],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO labels (id, name, keyword) VALUES (7, 'Work', 'work')",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO message_labels (message_id, label_id) VALUES (?1, 7)",
+            params![with_message],
+        )
+        .unwrap();
+        let ids = |q: &str| {
+            search(&c, &crate::search::parse(q), 20)
+                .unwrap()
+                .iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("cc:carol"), vec![with]);
+        assert!(ids("cc:dave").is_empty());
+        // Case does not matter; an inline picture's name is not an attachment.
+        assert_eq!(ids("filename:report"), vec![with]);
+        assert!(ids("filename:logo").is_empty());
+        // A label must match by its whole name, in any case.
+        assert_eq!(ids("label:work"), vec![with]);
+        assert!(ids("label:wor").is_empty());
+        let _ = without;
+        // `in:` with a folder's own name, whole or its last part.
+        c.execute(
+            "INSERT INTO folders (id, account_id, imap_name, role) VALUES (9,1,'Work/Projects_1','')",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE messages SET folder_id = 9 WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        assert_eq!(ids("in:projects_1"), vec![with]);
+        assert_eq!(ids("in:work/projects_1"), vec![with]);
+        assert!(ids("in:projects").is_empty());
+        assert!(ids("in:projectsx1").is_empty(), "_ is not a wildcard");
     }
 
     #[test]

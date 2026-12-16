@@ -78,7 +78,7 @@ fn parse_task_sync_key(key: &str) -> Option<TaskSyncChoice> {
 
 fn clock_text(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
-        .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .map(|at| crate::date_style::time(&at.with_timezone(&chrono::Local)))
         .unwrap_or_default()
 }
 

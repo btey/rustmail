@@ -27,7 +27,16 @@ pub struct ParsedQuery {
     pub terms: Vec<String>,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// `cc:carol`: a Cc address or name contains this.
+    pub cc: Option<String>,
+    /// `filename:report`: an attachment's file name contains this.
+    pub filename: Option<String>,
+    /// `label:work`: the message carries a label of exactly this name.
+    pub label: Option<String>,
     pub in_folder: Option<String>,
+    /// `in:Projects`: any other word after `in:` names a folder of that name
+    /// (its whole name or its last part, in any case).
+    pub in_folder_name: Option<String>,
     pub is_unread: Option<bool>,
     pub is_starred: Option<bool>,
     /// `is:read`: only messages already read.
@@ -193,6 +202,21 @@ pub fn parse(input: &str) -> ParsedQuery {
                     q.to = Some(value.to_string());
                 }
             }
+            "cc" => {
+                if !value.is_empty() {
+                    q.cc = Some(value.to_string());
+                }
+            }
+            "filename" => {
+                if !value.is_empty() {
+                    q.filename = Some(value.to_string());
+                }
+            }
+            "label" => {
+                if !value.is_empty() {
+                    q.label = Some(value.to_string());
+                }
+            }
             "in" => {
                 match value.to_ascii_lowercase().as_str() {
                     "inbox" => q.in_folder = Some("inbox".into()),
@@ -201,14 +225,16 @@ pub fn parse(input: &str) -> ParsedQuery {
                     "trash" => q.in_folder = Some("trash".into()),
                     "spam" => q.in_folder = Some("spam".into()),
                     "archive" | "done" => q.in_folder = Some("archive".into()),
-                    _ => {} // unknown folder: ignore the operator, drop the token
+                    // Not a standard place: a folder with that name.
+                    "" => {}
+                    _ => q.in_folder_name = Some(value.to_lowercase()),
                 }
             }
             "is" => match value.to_ascii_lowercase().as_str() {
                 "unread" => q.is_unread = Some(true),
                 "read" => q.is_read = Some(true),
                 "important" => q.is_important = Some(true),
-                "starred" => q.is_starred = Some(true),
+                "starred" | "flagged" => q.is_starred = Some(true),
                 _ => {}
             },
             "has" => {
@@ -384,6 +410,31 @@ mod tests {
         assert_eq!(q.is_unread, Some(true));
         assert_eq!(q.has_attachment, Some(true));
         assert_eq!(q.fts, "\"quarterly\"* AND \"report\"*");
+    }
+
+    #[test]
+    fn cc_filename_and_label_operators_are_read_and_stay_out_of_the_text() {
+        let q = parse("cc:carol filename:report.pdf label:Work is:flagged budget");
+        assert_eq!(q.cc.as_deref(), Some("carol"));
+        assert_eq!(q.filename.as_deref(), Some("report.pdf"));
+        assert_eq!(q.label.as_deref(), Some("Work"));
+        assert_eq!(q.is_starred, Some(true));
+        assert_eq!(q.fts, "\"budget\"*");
+        // A bare operator is no filter.
+        let q = parse("cc: filename: label:");
+        assert!(q.cc.is_none() && q.filename.is_none() && q.label.is_none());
+    }
+
+    #[test]
+    fn in_names_a_standard_place_or_any_folder() {
+        let q = parse("in:Projects budget");
+        assert!(q.in_folder.is_none());
+        assert_eq!(q.in_folder_name.as_deref(), Some("projects"));
+        assert_eq!(q.fts, "\"budget\"*");
+        let q = parse("in:sent");
+        assert_eq!(q.in_folder.as_deref(), Some("sent"));
+        assert!(q.in_folder_name.is_none());
+        assert!(parse("in:").in_folder_name.is_none());
     }
 
     #[test]

@@ -989,9 +989,9 @@ fn event_row(
         } else {
             format!(
                 "{} – {}",
-                start_time.format("%H:%M"),
+                crate::date_style::clock(start_time),
                 if event.end.date() == event.date {
-                    event.end.format("%H:%M").to_string()
+                    crate::date_style::clock(event.end.time())
                 } else {
                     event.end.format("%Y-%m-%d %H:%M").to_string()
                 }

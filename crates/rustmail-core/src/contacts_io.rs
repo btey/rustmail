@@ -115,7 +115,7 @@ fn valid_email(email: &str) -> bool {
 
 // ------------------------------------------------------------------ CSV
 
-const HEADER: [&str; 10] = [
+const HEADER: [&str; 13] = [
     "Name",
     "Email",
     "Phone",
@@ -126,7 +126,39 @@ const HEADER: [&str; 10] = [
     "Address",
     "Notes",
     "Tags",
+    "Other emails",
+    "Other phones",
+    "Other addresses",
 ];
+
+/// The values of one extra list as one cell: separated by `; `, so a value
+/// with a comma still reads back (a value holding `;` or a line break is
+/// written with the break and `;` made into spaces, as a list cell cannot
+/// hold them).
+fn list_cell(values: &[String]) -> String {
+    values
+        .iter()
+        .map(|value| {
+            value
+                .replace([';', '\r', '\n'], " ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The values of a list cell (`;` or a line break between them), at most
+/// [`MAX_CONTACT_EXTRAS`](crate::models::MAX_CONTACT_EXTRAS).
+fn split_list(cell: &str) -> Vec<String> {
+    cell.split([';', '\n'])
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .take(crate::models::MAX_CONTACT_EXTRAS)
+        .collect()
+}
 
 fn csv_cell(value: &str) -> String {
     let mut value = value.replace("\r\n", "\n").replace('\r', "\n");
@@ -145,6 +177,11 @@ pub fn to_csv(records: &[ContactRecord]) -> String {
     let mut out = HEADER.join(",");
     out.push_str("\r\n");
     for record in records {
+        let (emails, phones, addresses) = (
+            list_cell(&record.extras.emails),
+            list_cell(&record.extras.phones),
+            list_cell(&record.extras.addresses),
+        );
         let cells = [
             &record.name,
             &record.email,
@@ -156,6 +193,9 @@ pub fn to_csv(records: &[ContactRecord]) -> String {
             &record.postal_address,
             &record.notes,
             &record.tags,
+            &emails,
+            &phones,
+            &addresses,
         ];
         out.push_str(&cells.map(|cell| csv_cell(cell)).join(","));
         out.push_str("\r\n");
@@ -224,6 +264,11 @@ enum Column {
     Address,
     Notes,
     Tags,
+    /// More addresses, phones and postal addresses (this app writes them in
+    /// one cell each; Google and Outlook number them: `E-mail 2 - Value`).
+    OtherEmails,
+    OtherPhones,
+    OtherAddresses,
 }
 
 fn column_of(header: &str) -> Option<Column> {
@@ -251,6 +296,11 @@ fn column_of(header: &str) -> Option<Column> {
         "address" | "postaladdress" | "homeaddress" | "street" => Column::Address,
         "notes" | "note" | "comments" => Column::Notes,
         "tags" | "categories" | "labels" | "groups" => Column::Tags,
+        "otheremails" | "email2value" | "email3value" | "email2" | "email3" | "secondaryemail" => {
+            Column::OtherEmails
+        }
+        "otherphones" | "phone2value" | "phone3value" | "phone2" | "phone3" => Column::OtherPhones,
+        "otheraddresses" | "address2value" | "address2" => Column::OtherAddresses,
         _ => return None,
     })
 }
@@ -321,7 +371,25 @@ pub fn from_csv(text: &str) -> Result<(Vec<ContactRecord>, usize, usize)> {
             if cell.is_empty() {
                 continue;
             }
+            let extras = match column {
+                Column::OtherEmails => Some((&mut record.extras.emails, true)),
+                Column::OtherPhones => Some((&mut record.extras.phones, false)),
+                Column::OtherAddresses => Some((&mut record.extras.addresses, false)),
+                _ => None,
+            };
+            if let Some((list, is_email)) = extras {
+                for value in split_list(&cell) {
+                    if (!is_email || valid_email(&value))
+                        && !list.contains(&value)
+                        && list.len() < crate::models::MAX_CONTACT_EXTRAS
+                    {
+                        list.push(value);
+                    }
+                }
+                continue;
+            }
             let target = match column {
+                Column::OtherEmails | Column::OtherPhones | Column::OtherAddresses => continue,
                 Column::Name => &mut record.name,
                 Column::First => &mut first,
                 Column::Last => &mut last,
@@ -465,6 +533,28 @@ mod tests {
         assert_eq!(back[0].notes, ada.notes);
         assert_eq!(back[0].company, ada.company);
         assert_eq!(back[1].email, "bob@example.com");
+    }
+
+    #[test]
+    fn extra_addresses_phones_and_places_survive_a_csv_round_trip() {
+        let mut ann = record("Ann", "ann@example.com");
+        ann.extras.emails = vec!["ann@work.example".into(), "a.b@home.example".into()];
+        ann.extras.phones = vec!["+1 555 0100".into(), "+1 555, 0101".into()];
+        ann.extras.addresses = vec!["1 Main St; Springfield".into()];
+        let csv = to_csv(&[ann.clone()]);
+        let (back, invalid, _) = from_csv(&csv).unwrap();
+        assert_eq!(invalid, 0);
+        assert_eq!(back[0].extras.emails, ann.extras.emails);
+        assert_eq!(back[0].extras.phones, ann.extras.phones);
+        // A `;` inside a value cannot be kept in a list cell.
+        assert_eq!(back[0].extras.addresses, ["1 Main St Springfield"]);
+        // Google's numbered columns fill the same lists; bad addresses and
+        // repeats are left out.
+        let google = "Name,E-mail 1 - Value,E-mail 2 - Value,E-mail 3 - Value,Phone 2 - Value\r\nBo,bo@example.com,not-an-address,bo@example.com,+1 555 0199\r\n";
+        let (back, _, _) = from_csv(google).unwrap();
+        assert_eq!(back[0].email, "bo@example.com");
+        assert_eq!(back[0].extras.emails, ["bo@example.com"]);
+        assert_eq!(back[0].extras.phones, ["+1 555 0199"]);
     }
 
     #[test]
