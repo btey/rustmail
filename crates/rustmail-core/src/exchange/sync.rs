@@ -176,6 +176,7 @@ async fn actor(
         } else {
             Duration::from_secs(mail_poll_secs(configured.as_secs(), watching, failures))
         };
+        crate::sync::engine::note_next_check(config.id, wait);
         light = false;
         tokio::select! {
             command = rx.recv() => match command {

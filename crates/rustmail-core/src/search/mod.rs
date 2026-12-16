@@ -29,6 +29,14 @@ pub struct ParsedQuery {
     pub to: Option<String>,
     /// `cc:carol`: a Cc address or name contains this.
     pub cc: Option<String>,
+    /// `bcc:dave`: a Bcc address or name (kept on mail you sent).
+    pub bcc: Option<String>,
+    /// `is:draft`, `is:sent` (written by you), `is:automated` (bulk or
+    /// no-reply mail) and `has:unsubscribe` (carries a List-Unsubscribe).
+    pub is_draft: Option<bool>,
+    pub is_sent: Option<bool>,
+    pub is_automated: Option<bool>,
+    pub has_unsubscribe: Option<bool>,
     /// `filename:report`: an attachment's file name contains this.
     pub filename: Option<String>,
     /// `label:work`: the message carries a label of exactly this name.
@@ -207,6 +215,11 @@ pub fn parse(input: &str) -> ParsedQuery {
                     q.cc = Some(value.to_string());
                 }
             }
+            "bcc" => {
+                if !value.is_empty() {
+                    q.bcc = Some(value.to_string());
+                }
+            }
             "filename" => {
                 if !value.is_empty() {
                     q.filename = Some(value.to_string());
@@ -235,11 +248,16 @@ pub fn parse(input: &str) -> ParsedQuery {
                 "read" => q.is_read = Some(true),
                 "important" => q.is_important = Some(true),
                 "starred" | "flagged" => q.is_starred = Some(true),
+                "draft" => q.is_draft = Some(true),
+                "sent" => q.is_sent = Some(true),
+                "automated" | "bulk" => q.is_automated = Some(true),
                 _ => {}
             },
             "has" => {
                 if value.eq_ignore_ascii_case("attachment") {
                     q.has_attachment = Some(true);
+                } else if value.eq_ignore_ascii_case("unsubscribe") {
+                    q.has_unsubscribe = Some(true);
                 }
             }
             "after" => {
@@ -414,6 +432,13 @@ mod tests {
 
     #[test]
     fn cc_filename_and_label_operators_are_read_and_stay_out_of_the_text() {
+        let q = parse("bcc:dave is:draft is:sent is:automated has:unsubscribe");
+        assert_eq!(q.bcc.as_deref(), Some("dave"));
+        assert_eq!(
+            (q.is_draft, q.is_sent, q.is_automated, q.has_unsubscribe),
+            (Some(true), Some(true), Some(true), Some(true))
+        );
+        assert!(q.fts.is_empty());
         let q = parse("cc:carol filename:report.pdf label:Work is:flagged budget");
         assert_eq!(q.cc.as_deref(), Some("carol"));
         assert_eq!(q.filename.as_deref(), Some("report.pdf"));

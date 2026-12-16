@@ -51,6 +51,12 @@ fn make_profile(root: &Path) {
         "From: Bob <bob@example.org>\r\nTo: me@example.org\r\nSubject: Old archive\r\nMessage-ID: <arc1@example.org>\r\nDate: Mon, 01 Jan 2024 10:00:00 +0000\r\n\r\nold\r\n",
     )
     .unwrap();
+    // A message filter of the account.
+    std::fs::write(
+        local.join("msgFilterRules.dat"),
+        "version=\"9\"\nname=\"Invoices\"\nenabled=\"yes\"\ntype=\"17\"\naction=\"Move to folder\"\nactionValue=\"mailbox://nobody@Local%20Folders/Archives\"\ncondition=\"AND (subject,contains,invoice)\"\n",
+    )
+    .unwrap();
     // Unread and starred, and one Thunderbird's Maildir marked trashed.
     std::fs::write(
         archives.join("cur/1700000002.M2P1.host:2,F"),
@@ -227,6 +233,11 @@ async fn a_profile_is_imported_with_its_folders_marks_and_attachments() {
     assert_eq!(report.imported, 8, "{report:?}");
     assert_eq!(report.expunged, 2, "{report:?}");
     assert_eq!(report.stores, 2, "{report:?}");
+    assert_eq!(report.filters, 1, "{report:?}");
+    let rules = core.get_settings().await.unwrap().filter_rules;
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].name, "Invoices");
+    assert_eq!(rules[0].actions[0].value, "Archives");
     assert_eq!(report.attachments_saved, 1, "{report:?}");
     assert!(report.skipped.is_empty(), "{report:?}");
     assert!(!steps.lock().unwrap().is_empty());

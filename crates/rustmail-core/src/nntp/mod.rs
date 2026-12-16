@@ -128,6 +128,7 @@ async fn actor(
         } else {
             crate::sync::engine::account_sync_interval(&ctx.db, config.id).await
         };
+        crate::sync::engine::note_next_check(config.id, wait);
         tokio::select! {
             command = rx.recv() => match command {
                 None | Some(SyncCmd::Shutdown) => return,

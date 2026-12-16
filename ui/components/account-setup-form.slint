@@ -483,7 +483,7 @@ export component AccountSetupForm inherits Rectangle {
                             text: @tr("Leave blank to discover /.well-known/jmap from your email domain.");
                             color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
                         }
-                        if root.account-protocol == "imap" : HorizontalBox {
+                        if root.account-protocol == "imap" || root.account-protocol == "pop3" : HorizontalBox {
                             padding: 0px;
                             height: 32px;
                             spacing: 10px;

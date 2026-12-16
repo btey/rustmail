@@ -65,6 +65,7 @@ pub mod sync;
 pub mod tasks;
 pub mod thunderbird;
 pub mod thunderbird_contacts;
+pub mod thunderbird_filters;
 pub mod thunderbird_profile;
 pub mod tls;
 pub mod unsubscribe;

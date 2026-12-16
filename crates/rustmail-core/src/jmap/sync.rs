@@ -130,6 +130,7 @@ async fn actor(
         } else {
             std::time::Duration::from_secs(retry)
         };
+        crate::sync::engine::note_next_check(config.id, delay);
         if let Some(connected) = connected {
             // RFC 8620 EventSource gives Stalwart an immediate new-mail path;
             // the selected periodic interval remains the correctness backstop.

@@ -43,6 +43,11 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
         || q.from.is_some()
         || q.to.is_some()
         || q.cc.is_some()
+        || q.bcc.is_some()
+        || q.is_draft == Some(true)
+        || q.is_sent == Some(true)
+        || q.is_automated == Some(true)
+        || q.has_unsubscribe == Some(true)
         || q.filename.is_some()
         || q.label.is_some()
         || q.in_folder.is_some()
@@ -84,6 +89,22 @@ fn append_operator_clauses(
     if let Some(cc) = &q.cc {
         bind.push(Box::new(format!("%{}%", cc.to_lowercase())));
         where_clauses.push(format!("LOWER(m.cc_json) LIKE ?{}", bind.len()));
+    }
+    if let Some(bcc) = &q.bcc {
+        bind.push(Box::new(format!("%{}%", bcc.to_lowercase())));
+        where_clauses.push(format!("LOWER(m.bcc_json) LIKE ?{}", bind.len()));
+    }
+    if q.is_draft == Some(true) {
+        where_clauses.push("m.is_draft = 1".into());
+    }
+    if q.is_sent == Some(true) {
+        where_clauses.push("m.is_outgoing = 1 AND m.is_draft = 0".into());
+    }
+    if q.is_automated == Some(true) {
+        where_clauses.push("m.is_automated = 1".into());
+    }
+    if q.has_unsubscribe == Some(true) {
+        where_clauses.push("COALESCE(m.list_unsubscribe, '') <> ''".into());
     }
     if let Some(name) = &q.filename {
         bind.push(Box::new(format!("%{}%", name.to_lowercase())));
@@ -908,6 +929,23 @@ mod tests {
         assert_eq!(ids("label:work"), vec![with]);
         assert!(ids("label:wor").is_empty());
         let _ = without;
+        // Flags and headers kept on the message.
+        c.execute(
+            "UPDATE messages SET bcc_json = '[{\"email\":\"dave@test.dev\"}]', is_automated = 1, list_unsubscribe = '<https://x.test/u>' WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        assert_eq!(ids("bcc:dave"), vec![with]);
+        assert_eq!(ids("is:automated"), vec![with]);
+        assert_eq!(ids("has:unsubscribe"), vec![with]);
+        assert!(ids("is:draft").is_empty());
+        assert!(ids("is:sent").is_empty());
+        c.execute(
+            "UPDATE messages SET is_outgoing = 1 WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        assert_eq!(ids("is:sent"), vec![with]);
         // `in:` with a folder's own name, whole or its last part.
         c.execute(
             "INSERT INTO folders (id, account_id, imap_name, role) VALUES (9,1,'Work/Projects_1','')",

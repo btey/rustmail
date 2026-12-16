@@ -84,6 +84,13 @@ fn usable(server: &Server, domain: &str) -> Option<(String, u16, ConnectionSecur
 /// The IMAP and SMTP settings in a provider's file for `email`, or `None`
 /// when it has no usable pair.
 pub fn parse(xml: &str, email: &str) -> Option<DetectedMailSettings> {
+    parse_incoming(xml, email, false)
+}
+
+/// Like [`parse`]; with `pop3` the incoming server is the file's POP3 one
+/// (its settings are in the `imap_*` fields, which the form uses for POP3).
+pub fn parse_incoming(xml: &str, email: &str, pop3: bool) -> Option<DetectedMailSettings> {
+    let incoming_kind = if pop3 { "in:pop3" } else { "in:imap" };
     let (local, domain) = email.rsplit_once('@')?;
     let domain = domain.to_ascii_lowercase();
     let mut reader = Reader::from_str(xml);
@@ -159,7 +166,7 @@ pub fn parse(xml: &str, email: &str) -> Option<DetectedMailSettings> {
     }
     let incoming = servers
         .iter()
-        .filter(|server| server.kind == "in:imap")
+        .filter(|server| server.kind == incoming_kind)
         .find_map(|server| usable(server, &domain).map(|found| (server, found)))?;
     let outgoing = servers
         .iter()
@@ -266,20 +273,30 @@ impl Core {
     /// Ask the address's own mail domain for its server settings. `Ok(None)`
     /// when it publishes none we can use. The address itself is not sent.
     pub async fn detect_mail_settings(&self, email: &str) -> Result<Option<DetectedMailSettings>> {
+        self.detect_mail_settings_for(email, false).await
+    }
+
+    /// The same for a POP3 account (`pop3`): the incoming server is the
+    /// provider's POP3 one, where it publishes one.
+    pub async fn detect_mail_settings_for(
+        &self,
+        email: &str,
+        pop3: bool,
+    ) -> Result<Option<DetectedMailSettings>> {
         let email = email.trim();
         let domain = mail_domain(email)
             .ok_or_else(|| CoreError::Other("enter a full email address first".into()))?;
-        if let Some(found) = published_file(&domain, email).await {
+        if let Some(found) = published_file(&domain, email, pop3).await {
             return Ok(Some(found));
         }
         // No published file: the domain's SRV records (RFC 6186).
-        if let Some(found) = srv_settings(&domain, &[]).await {
+        if let Some(found) = srv_settings(&domain, &[], pop3).await {
             return Ok(Some(found));
         }
         // A domain hosted by a provider: the provider's own file, found
         // through the domain's mail exchanger (the way Thunderbird guesses).
         for provider in mx_provider_domains(&domain, &[]).await {
-            if let Some(found) = published_file(&provider, email).await {
+            if let Some(found) = published_file(&provider, email, pop3).await {
                 return Ok(Some(found));
             }
         }
@@ -288,7 +305,7 @@ impl Core {
 }
 
 /// The settings file a domain publishes in the two usual places, if any.
-async fn published_file(domain: &str, email: &str) -> Option<DetectedMailSettings> {
+async fn published_file(domain: &str, email: &str, pop3: bool) -> Option<DetectedMailSettings> {
     for url in urls(domain) {
         let Ok(url) = crate::unsubscribe::validated_public_https_url(&url) else {
             continue;
@@ -306,7 +323,7 @@ async fn published_file(domain: &str, email: &str) -> Option<DetectedMailSetting
         else {
             continue;
         };
-        if let Some(found) = parse(&text, email) {
+        if let Some(found) = parse_incoming(&text, email, pop3) {
             return Some(found);
         }
     }
@@ -392,6 +409,7 @@ pub async fn srv_dav_address(
 pub async fn srv_settings(
     domain: &str,
     resolvers: &[std::net::SocketAddr],
+    pop3: bool,
 ) -> Option<DetectedMailSettings> {
     async fn first(
         domain: &str,
@@ -411,10 +429,17 @@ pub async fn srv_settings(
     let (imap_host, imap_port, imap_security) = first(
         domain,
         resolvers,
-        [
-            ("_imaps", ConnectionSecurity::Tls),
-            ("_imap", ConnectionSecurity::Starttls),
-        ],
+        if pop3 {
+            [
+                ("_pop3s", ConnectionSecurity::Tls),
+                ("_pop3", ConnectionSecurity::Starttls),
+            ]
+        } else {
+            [
+                ("_imaps", ConnectionSecurity::Tls),
+                ("_imap", ConnectionSecurity::Starttls),
+            ]
+        },
     )
     .await?;
     let (smtp_host, smtp_port, smtp_security) = first(
@@ -465,7 +490,9 @@ mod tests {
                 let _ = server.send_to(&packet, from).await;
             }
         });
-        let found = srv_settings("example.org", &[address]).await.unwrap();
+        let found = srv_settings("example.org", &[address], false)
+            .await
+            .unwrap();
         assert_eq!(found.imap_host, "imap.example.org");
         assert_eq!(found.imap_security, ConnectionSecurity::Tls);
         assert_eq!(found.smtp_host, "smtp.example.org");
@@ -618,6 +645,22 @@ mod tests {
         );
         // The pop3 entry was passed over; the name is the part before the @.
         assert_eq!(found.username.as_deref(), Some("Anna"));
+    }
+
+    #[test]
+    fn a_pop3_account_gets_the_providers_pop3_server_and_the_same_smtp() {
+        let found = parse_incoming(FILE, "Anna@Example.org", true).unwrap();
+        assert_eq!(found.imap_host, "pop.example.org");
+        assert_eq!(
+            (found.imap_port, found.imap_security),
+            (995, ConnectionSecurity::Tls)
+        );
+        assert_eq!(found.smtp_host, "smtp.example.org");
+        // The sign-in name is the pop3 entry's: the whole address.
+        assert_eq!(found.username.as_deref(), Some("Anna@Example.org"));
+        // A file with no POP3 server gives nothing for POP3.
+        let imap_only = FILE.replace("type=\"pop3\"", "type=\"other\"");
+        assert!(parse_incoming(&imap_only, "a@example.org", true).is_none());
     }
 
     #[test]

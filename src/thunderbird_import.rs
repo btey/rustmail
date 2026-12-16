@@ -162,6 +162,12 @@ async fn run(
             report.attachments_saved,
             report.skipped.len(),
         ),
+        Ok(report) if report.filters > 0 => UiMessage::three_arguments(
+            "Thunderbird profile imported: {} messages, {} contacts and {} filter rules added. Open the Thunderbird import account to read the mail.",
+            report.imported,
+            report.contacts,
+            report.filters,
+        ),
         Ok(report) if report.contacts > 0 => UiMessage::three_arguments(
             "Thunderbird profile imported: {} messages and {} contacts added; {} problems. Open the Thunderbird import account to read the mail.",
             report.imported,

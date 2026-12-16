@@ -501,7 +501,7 @@ async fn run_send_dispatcher(
 /// sooner.
 static NEXT_CHECK: std::sync::Mutex<Vec<(i64, i64)>> = std::sync::Mutex::new(Vec::new());
 
-fn note_next_check(account_id: i64, wait: std::time::Duration) {
+pub(crate) fn note_next_check(account_id: i64, wait: std::time::Duration) {
     let due = chrono::Utc::now().timestamp_millis() + i64::try_from(wait.as_millis()).unwrap_or(0);
     if let Ok(mut list) = NEXT_CHECK.lock() {
         list.retain(|(id, _)| *id != account_id);

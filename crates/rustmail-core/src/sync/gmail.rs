@@ -3819,6 +3819,7 @@ async fn run_actor(
                 } else {
                     BACKFILL_INTERVAL
                 };
+                crate::sync::engine::note_next_check(config.id, delay);
                 (delay, actions_remaining)
             }
             Err(CoreError::NeedsReauth) | Err(CoreError::Auth(_)) => {

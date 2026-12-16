@@ -8865,8 +8865,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             let core = core.file_core();
             let email = email.to_string();
             let weak = detect_app.clone();
+            let pop3 = app.get_account_protocol().as_str() == "pop3";
             detect_runtime.spawn(async move {
-                let result = core.detect_mail_settings(&email).await;
+                let result = core.detect_mail_settings_for(&email, pop3).await;
                 let _ = weak.upgrade_in_event_loop(move |app| {
                     let ui = app.global::<MailDetectUi>();
                     ui.set_busy(false);

@@ -310,6 +310,8 @@ pub struct ProfileImportReport {
     pub attachments_saved: usize,
     /// Contacts added from the profile's address books.
     pub contacts: usize,
+    /// Filter rules added from the profile's `msgFilterRules.dat` files.
+    pub filters: usize,
     /// Messages that got Thunderbird tags as labels.
     pub tagged: usize,
     /// Tag keys waiting to become labels (filled per folder, then emptied).
@@ -377,6 +379,7 @@ impl Core {
         }
         let prefs_path = profile.join("prefs.js");
         let book_profile = profile.clone();
+        let filter_profile = profile.clone();
         let stores = tokio::task::spawn_blocking(move || scan_profile(&profile))
             .await
             .map_err(|error| CoreError::Other(error.to_string()))?;
@@ -528,6 +531,16 @@ impl Core {
             match self.import_thunderbird_contacts(book_profile).await {
                 Ok(summary) => report.contacts = summary.added,
                 Err(error) => note(&mut report, format!("address book: {error}")),
+            }
+            // Its message filters, as far as they can be expressed.
+            match self.import_thunderbird_filters(filter_profile).await {
+                Ok((added, left_out)) => {
+                    report.filters = added;
+                    for why in left_out {
+                        note(&mut report, format!("filter {why}"));
+                    }
+                }
+                Err(error) => note(&mut report, format!("filters: {error}")),
             }
         }
         Ok(report)
