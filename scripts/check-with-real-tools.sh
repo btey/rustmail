@@ -30,6 +30,9 @@ if command -v ffmpeg >/dev/null; then
   ff "${A[@]}" "${M[@]}" -c:a libmp3lame -id3v2_version 3 -write_id3v1 1 "$work/in/a.mp3"
   ff "${A[@]}" "${M[@]}" -c:a libvorbis "$work/in/a.ogg"
   ff "${A[@]}" "${M[@]}" -c:a libopus "$work/in/a.opus"
+  ff "${A[@]}" "${M[@]}" -c:a flac "$work/in/a.oga"
+  ff "${A[@]}" -ar 16000 "${M[@]}" -c:a libspeex "$work/in/a.spx"
+  ff "${V[@]}" "${M[@]}" -c:v libtheora "$work/in/a.ogv"
   ff "${A[@]}" "${M[@]}" -c:a pcm_s16be "$work/in/a.aiff"
   ff "${A[@]}" "${M[@]}" -c:a aac "$work/in/a.m4a"
   ff "${A[@]}" "${V[@]}" "${M[@]}" -c:a aac -c:v libx264 -pix_fmt yuv420p "$work/in/a.mp4"
@@ -49,7 +52,7 @@ exif = Image.Exif()
 exif[0x010F] = "SecretMake"; exif[0x013B] = "SecretArtist"; exif[0x0112] = 6
 im.save(d + "/p.jpg", exif=exif, comment=b"SecretComment")
 meta = PngImagePlugin.PngInfo(); meta.add_text("Author", "SecretAuthor")
-im.save(d + "/p.png", pnginfo=meta)
+im.save(d + "/p.png", pnginfo=meta, exif=exif)
 im.save(d + "/p.tif", exif=exif)
 im.save(d + "/p.webp", exif=exif.tobytes())
 im.convert("P").save(d + "/p.gif", comment=b"SecretComment")
@@ -81,7 +84,7 @@ for f in "$work"/in/*; do
   fi
   [ -f "$o" ] || { say FAIL "$n was not changed"; continue; }
   case "$n" in
-    *.wav|*.flac|*.mp3|*.ogg|*.opus|*.aiff|*.m4a|*.mp4|*.mov|*.mkv|*.webm)
+    *.wav|*.flac|*.mp3|*.ogg|*.opus|*.oga|*.spx|*.ogv|*.aiff|*.m4a|*.mp4|*.mov|*.mkv|*.webm)
       left=$(ffprobe -v error -show_entries format_tags:stream_tags -of default=nw=1 "$o" | grep -ciE "secret|2020" | tr -d ' ')
       bad=$(ffmpeg -v error -i "$o" -f null - 2>&1 | wc -l | tr -d ' ')
       a=$(ffmpeg -v error -i "$f" -map 0:a:0 -f md5 - 2>/dev/null); b=$(ffmpeg -v error -i "$o" -map 0:a:0 -f md5 - 2>/dev/null)
@@ -91,7 +94,7 @@ for f in "$work"/in/*; do
 import sys
 from PIL import Image
 a, b = Image.open(sys.argv[1]), Image.open(sys.argv[2])
-turn_ok = sys.argv[1].endswith("p.jpg") is False or b.getexif().get(0x0112) == 6
+turn_ok = not sys.argv[1].endswith(("p.jpg", "p.png", "p.webp")) or b.getexif().get(0x0112) == 6
 print("ok" if a.convert("RGB").tobytes() == b.convert("RGB").tobytes() and b"Secret" not in open(sys.argv[2], "rb").read() and turn_ok else "bad")
 PY
 )

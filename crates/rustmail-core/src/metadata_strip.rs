@@ -115,6 +115,19 @@ fn exif_with_only_orientation(turn: u16) -> Vec<u8> {
     out
 }
 
+/// The same one-tag EXIF structure without the JPEG wrapper, as PNG and WebP
+/// keep it.
+fn exif_tiff_with_only_orientation(turn: u16) -> Vec<u8> {
+    exif_with_only_orientation(turn)[10..].to_vec()
+}
+
+/// The turn recorded in the EXIF bytes of a PNG or WebP chunk (some writers
+/// put the `Exif\0\0` prefix in front, as JPEG does).
+fn chunk_orientation(data: &[u8]) -> Option<u16> {
+    let tiff = data.strip_prefix(b"Exif\0\0").unwrap_or(data);
+    exif_orientation(tiff)
+}
+
 fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&bytes[..2]);
@@ -233,7 +246,16 @@ fn strip_png(bytes: &[u8]) -> Option<Vec<u8>> {
         if end > bytes.len() {
             return None;
         }
-        if !png_metadata(kind) {
+        if kind == b"eXIf" {
+            // A phone photo saved as PNG still needs its turn.
+            if let Some(turn) = chunk_orientation(&bytes[at + 8..end - 4]) {
+                let mut chunk = Vec::from(&b"eXIf"[..]);
+                chunk.extend_from_slice(&exif_tiff_with_only_orientation(turn));
+                out.extend_from_slice(&((chunk.len() - 4) as u32).to_be_bytes());
+                out.extend_from_slice(&chunk);
+                out.extend_from_slice(&crc32(&chunk).to_be_bytes());
+            }
+        } else if !png_metadata(kind) {
             out.extend_from_slice(&bytes[at..end]);
         }
         let last = kind == b"IEND";
@@ -261,6 +283,39 @@ const PDF_KEYS: [&[u8]; 7] = [
 /// blanks of the same length, so every offset in the file stays right. Only
 /// what is written in plain text is found: a PDF that keeps its information in
 /// a compressed object stream, or an encrypted one, is left as it was.
+/// Overwrites the literal `(...)` or hex `<...>` string that starts at `at`
+/// with blanks of the same length. Returns where it ended.
+fn blank_pdf_string(out: &mut [u8], at: usize) -> Option<usize> {
+    match out.get(at) {
+        Some(b'(') => {
+            let mut depth = 0usize;
+            let mut i = at;
+            while i < out.len() && i < at + 4096 {
+                match out[i] {
+                    b'\\' => i += 1,
+                    b'(' => depth += 1,
+                    b')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            out[at + 1..i].fill(b' ');
+                            return Some(i);
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            None
+        }
+        Some(b'<') if out.get(at + 1) != Some(&b'<') => {
+            let len = out[at..].iter().take(4096).position(|&b| b == b'>')?;
+            out[at + 1..at + len].fill(b'0');
+            Some(at + len)
+        }
+        _ => None,
+    }
+}
+
 fn strip_pdf(bytes: &[u8]) -> Option<Vec<u8>> {
     // The strings of an encrypted file are ciphertext: blanking them would
     // damage it.
@@ -282,38 +337,31 @@ fn strip_pdf(bytes: &[u8]) -> Option<Vec<u8>> {
             while matches!(out.get(at), Some(b' ' | b'\t' | b'\r' | b'\n')) {
                 at += 1;
             }
-            match out.get(at) {
-                Some(b'(') => {
-                    let mut depth = 0usize;
-                    let mut i = at;
-                    let mut end = None;
-                    while i < out.len() && i < at + 4096 {
-                        match out[i] {
-                            b'\\' => i += 1,
-                            b'(' => depth += 1,
-                            b')' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    end = Some(i);
-                                    break;
-                                }
+            if let Some(end) = blank_pdf_string(&mut out, at) {
+                from = end;
+            } else if out.get(at).is_some_and(u8::is_ascii_digit) {
+                // An indirect value (`/Author 12 0 R`): the string sits in
+                // the object `12 0 obj`.
+                let reference = out[at..].iter().take(32).copied().collect::<Vec<_>>();
+                let text = String::from_utf8_lossy(&reference).into_owned();
+                let mut parts = text.split_ascii_whitespace();
+                if let (Some(number), Some(generation), Some("R")) = (
+                    parts.next(),
+                    parts.next(),
+                    parts.next().map(|r| r.trim_end()),
+                ) {
+                    for separator in ["\n", "\r"] {
+                        let header = format!("{separator}{number} {generation} obj");
+                        if let Some(object) = find(&out, header.as_bytes(), 0) {
+                            let mut inner = object + header.len();
+                            while matches!(out.get(inner), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+                                inner += 1;
                             }
-                            _ => {}
+                            blank_pdf_string(&mut out, inner);
+                            break;
                         }
-                        i += 1;
-                    }
-                    if let Some(end) = end {
-                        out[at + 1..end].fill(b' ');
-                        from = end;
                     }
                 }
-                Some(b'<') if out.get(at + 1) != Some(&b'<') => {
-                    if let Some(len) = out[at..].iter().take(4096).position(|&b| b == b'>') {
-                        out[at + 1..at + len].fill(b'0');
-                        from = at + len;
-                    }
-                }
-                _ => {}
             }
         }
     }
@@ -349,6 +397,10 @@ fn office_replacement(name: &str) -> Option<&'static [u8]> {
         "meta.xml" => br#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2"><office:meta/></office:document-meta>"#,
         // OpenDocument view settings: they name the printer (often on the
         // office network) and the last place the cursor was.
+        // The small preview picture of the first page can show text that was
+        // deleted afterwards. A file of no bytes shows no preview.
+        "docProps/thumbnail.jpeg" | "docProps/thumbnail.jpg" | "docProps/thumbnail.png"
+        | "Thumbnails/thumbnail.png" => b"",
         "settings.xml" => br#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2"/>"#,
         _ => return None,
     })
@@ -532,6 +584,67 @@ fn blank_opf(bytes: &[u8]) -> Option<Vec<u8>> {
     (out != bytes).then_some(out)
 }
 
+/// Parts of an Office file that name the people who commented or changed text.
+fn is_author_part(name: &str) -> bool {
+    let word = name.strip_prefix("word/").is_some_and(|rest| {
+        !rest.contains('/') && rest.ends_with(".xml") && !rest.starts_with("theme")
+    });
+    word || (name.starts_with("xl/comments") && name.ends_with(".xml"))
+        || name.starts_with("xl/threadedComments/")
+        || name == "xl/persons/person.xml"
+        || name.starts_with("ppt/comments/")
+        || name == "ppt/commentAuthors.xml"
+}
+
+/// The values of the attributes in `keys` and the text of `<author>` elements
+/// are emptied. `None` when nothing needed it.
+fn blank_authors(name: &str, xml: &[u8]) -> Option<Vec<u8>> {
+    let mut keys: Vec<&[u8]> = vec![
+        b"w:author",
+        b"w:initials",
+        b"author",
+        b"initials",
+        b"displayName",
+        b"userId",
+    ];
+    if name == "ppt/commentAuthors.xml" {
+        keys.push(b"name");
+    }
+    let mut out = Vec::with_capacity(xml.len());
+    let mut at = 0;
+    while at < xml.len() {
+        let rest = &xml[at..];
+        let hit = if rest[0] == b' ' || rest[0] == b'\n' || rest[0] == b'\t' {
+            keys.iter().find_map(|key| {
+                let after = rest.get(1..)?.strip_prefix(*key)?.strip_prefix(b"=")?;
+                let quote = *after.first().filter(|q| **q == b'"' || **q == b'\'')?;
+                Some((1 + key.len() + 1, quote))
+            })
+        } else {
+            None
+        };
+        if let Some((head, quote)) = hit {
+            // Keep the name and the opening quote, drop the value.
+            let value = &rest[head + 1..];
+            if let Some(len) = value.iter().position(|&b| b == quote) {
+                out.extend_from_slice(&rest[..head + 1]);
+                at += head + 1 + len;
+                continue;
+            }
+        }
+        if rest.starts_with(b"<author>")
+            && let Some(len) = find(rest, b"</author>", 0)
+        {
+            out.extend_from_slice(b"<author>");
+            at += len;
+            continue;
+        }
+        out.push(rest[0]);
+        at += 1;
+    }
+    (out != xml).then_some(out)
+}
+
 /// The largest picture inside a document that is looked at (bigger ones are
 /// copied as they are).
 const MAX_PICTURE: u64 = 32 * 1024 * 1024;
@@ -555,7 +668,8 @@ fn picture_entry(
     let (n, e) = (le16(bytes, lho + 26)?, le16(bytes, lho + 28)?);
     let name = std::str::from_utf8(bytes.get(lho + 30..lho + 30 + n)?).ok()?;
     let opf = name.ends_with(".opf") || name.ends_with(".ncx");
-    if !(opf || name.contains("media/") || name.starts_with("Pictures/")) {
+    let authors = is_author_part(name);
+    if !(opf || authors || name.contains("media/") || name.starts_with("Pictures/")) {
         return None;
     }
     let data_at = lho + 30 + n + e;
@@ -580,6 +694,8 @@ fn picture_entry(
     };
     let new = if opf {
         blank_opf(&plain)?
+    } else if authors {
+        blank_authors(name, &plain)?
     } else {
         if plain.starts_with(b"PK") {
             return None;
@@ -1164,6 +1280,9 @@ fn strip_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
     if let Some(packed) = strip_tar_gz(bytes) {
         return Some(packed);
     }
+    if let Some(joined) = strip_gzip_members(bytes) {
+        return Some(joined);
+    }
     let flags = *bytes.get(3)?;
     if flags & 2 != 0 {
         // A header checksum would need to be written again.
@@ -1188,6 +1307,34 @@ fn strip_gzip(bytes: &[u8]) -> Option<Vec<u8>> {
     }
     out.extend_from_slice(bytes.get(at..)?);
     (out != bytes).then_some(out)
+}
+
+/// A gzip file of several members (made by `cat a.gz b.gz`) keeps a name in
+/// each one, and only the first can be cut out in place. Such a file is
+/// inflated (up to 64 MB) and packed again as one member without a name.
+fn strip_gzip_members(bytes: &[u8]) -> Option<Vec<u8>> {
+    use std::io::{Read, Write};
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let mut rest = bytes;
+    let mut first = Vec::new();
+    flate2::bufread::GzDecoder::new(&mut rest)
+        .take(LIMIT + 1)
+        .read_to_end(&mut first)
+        .ok()?;
+    if rest.is_empty() {
+        return None;
+    }
+    let mut all = Vec::new();
+    flate2::read::MultiGzDecoder::new(bytes)
+        .take(LIMIT + 1)
+        .read_to_end(&mut all)
+        .ok()?;
+    if all.len() as u64 > LIMIT {
+        return None;
+    }
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(&all).ok()?;
+    encoder.finish().ok()
 }
 
 /// A `.tar.gz`: when the stream inflates (up to 64 MB) to a tar archive, the
@@ -1444,6 +1591,9 @@ fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut out = bytes.to_vec();
     let mut at = 0;
     let mut pending: Option<bool> = None;
+    // Streams whose comment packet has no name of its own: Speex (the first
+    // packet after the header) and Ogg FLAC (a metadata block of type 4).
+    let (mut speex_next, mut ogg_flac) = (false, false);
     while at + 27 <= bytes.len() {
         if bytes.get(at..at + 4)? != b"OggS" {
             return None;
@@ -1467,6 +1617,12 @@ fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
         }
         let starts_here = bytes[at + 5] & 1 == 0;
         let packet = &bytes[body..body + first];
+        let beginning = bytes[at + 5] & 2 != 0;
+        if beginning && packet.starts_with(b"Speex   ") {
+            speex_next = true;
+        } else if beginning && packet.starts_with(b"\x7fFLAC") {
+            ogg_flac = true;
+        }
         if let Some(vorbis) = pending {
             // The rest of a comment packet that began on an earlier page.
             if starts_here {
@@ -1479,15 +1635,34 @@ fn strip_ogg(bytes: &[u8]) -> Option<Vec<u8>> {
             }
             let crc = ogg_crc(&out[at..end]).to_le_bytes();
             out[at + 22..at + 26].copy_from_slice(&crc);
+        } else if starts_here && ogg_flac && !beginning && first >= 4 && packet[0] & 0x7F == 4 {
+            // A FLAC comment block becomes a padding block of the same size.
+            out[body] = (packet[0] & 0x80) | 1;
+            out[body + 4..body + first].fill(0);
+            if !done {
+                pending = Some(false);
+            }
+            let crc = ogg_crc(&out[at..end]).to_le_bytes();
+            out[at + 22..at + 26].copy_from_slice(&crc);
         } else if starts_here {
+            let speex = speex_next && !beginning;
+            if !beginning {
+                speex_next = false;
+            }
             let (head, vorbis) = if packet.starts_with(b"\x03vorbis") {
                 (7, true)
+            } else if packet.starts_with(b"\x81theora") {
+                (7, false)
             } else if packet.starts_with(b"OpusTags") {
                 (8, false)
-            } else {
+            } else if speex {
                 (0, false)
+            } else {
+                (usize::MAX, false)
             };
-            if head > 0 {
+            let head = if head == usize::MAX { 0 } else { head };
+            let known = head > 0 || speex;
+            if known {
                 let vendor = le32(packet, head)?;
                 let count_at = head.checked_add(4)?.checked_add(vendor)?;
                 if done && count_at.checked_add(4)?.checked_add(1)? > packet.len() {
@@ -1640,6 +1815,17 @@ fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
     }
     let mut out = bytes[..12].to_vec();
     let mut at = 12;
+    // Find the turn first: the header flag for EXIF depends on it.
+    let mut turn = None;
+    let mut scan = 12;
+    while scan + 8 <= end {
+        let length = u32::from_le_bytes(bytes.get(scan + 4..scan + 8)?.try_into().ok()?) as usize;
+        let chunk_end = scan.checked_add(8)?.checked_add(length)?;
+        if bytes.get(scan..scan + 4)? == b"EXIF" {
+            turn = chunk_orientation(bytes.get(scan + 8..chunk_end)?);
+        }
+        scan = chunk_end.checked_add(length % 2)?;
+    }
     while at < end {
         let kind = bytes.get(at..at + 4)?;
         let length = u32::from_le_bytes(bytes.get(at + 4..at + 8)?.try_into().ok()?) as usize;
@@ -1649,10 +1835,18 @@ fn strip_webp(bytes: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
         match kind {
-            b"EXIF" | b"XMP " | b"C2PA" => {}
+            b"EXIF" => {
+                if let Some(turn) = turn {
+                    let tiff = exif_tiff_with_only_orientation(turn);
+                    out.extend_from_slice(b"EXIF");
+                    out.extend_from_slice(&(tiff.len() as u32).to_le_bytes());
+                    out.extend_from_slice(&tiff);
+                }
+            }
+            b"XMP " | b"C2PA" => {}
             b"VP8X" if length >= 10 => {
                 let mut chunk = bytes[at..padded].to_vec();
-                chunk[8] &= !0x0C;
+                chunk[8] &= if turn.is_some() { !0x04 } else { !0x0C };
                 out.extend_from_slice(&chunk);
             }
             _ => out.extend_from_slice(&bytes[at..padded]),
@@ -1800,6 +1994,59 @@ mod tests {
     }
 
     #[test]
+    fn a_png_and_a_webp_keep_only_the_turn_of_the_picture() {
+        // A big-endian EXIF block with the turn 6 and a long list of other notes.
+        let mut tiff = exif_tiff_with_only_orientation(6);
+        tiff.extend_from_slice(b"GPS 51.5N Canon");
+        let mut file = PNG_SIGNATURE.to_vec();
+        file.extend(chunk(b"IHDR", &[0; 13]));
+        file.extend(chunk(b"eXIf", &tiff));
+        file.extend(chunk(b"IDAT", b"pixels"));
+        file.extend(chunk(b"IEND", b""));
+        let after = strip(&file).unwrap();
+        assert!(!String::from_utf8_lossy(&after).contains("GPS"));
+        let at = find(&after, b"eXIf", 0).unwrap();
+        assert_eq!(
+            u32::from_be_bytes(after[at - 4..at].try_into().unwrap()),
+            26
+        );
+        assert_eq!(exif_orientation(&after[at + 4..at + 30]), Some(6));
+        let crc = u32::from_be_bytes(after[at + 30..at + 34].try_into().unwrap());
+        assert_eq!(crc, crc32(&after[at..at + 30]));
+        // Upright pictures need no record at all.
+        let mut upright = tiff.clone();
+        upright[18..20].copy_from_slice(&1u16.to_be_bytes());
+        let mut file = PNG_SIGNATURE.to_vec();
+        file.extend(chunk(b"IHDR", &[0; 13]));
+        file.extend(chunk(b"eXIf", &upright));
+        file.extend(chunk(b"IEND", b""));
+        assert!(find(&strip(&file).unwrap(), b"eXIf", 0).is_none());
+
+        // WebP: the EXIF chunk is rewritten (with the prefix some writers add)
+        // and the header keeps its EXIF flag.
+        let mut prefixed = b"Exif\0\0".to_vec();
+        prefixed.extend_from_slice(&tiff);
+        let mut vp8x = vec![0x08 | 0x04; 1];
+        vp8x.extend_from_slice(&[0; 9]);
+        let mut body = b"WEBP".to_vec();
+        body.extend(riff_chunk(b"VP8X", &vp8x));
+        body.extend(riff_chunk(b"VP8 ", b"pixels"));
+        body.extend(riff_chunk(b"EXIF", &prefixed));
+        let mut webp = b"RIFF".to_vec();
+        webp.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        webp.extend(body);
+        let after = strip(&webp).unwrap();
+        assert!(!String::from_utf8_lossy(&after).contains("GPS"));
+        let at = find(&after, b"EXIF", 0).unwrap();
+        assert_eq!(exif_orientation(&after[at + 8..at + 34]), Some(6));
+        assert_eq!(after[20], 0x08, "EXIF flag stays, XMP flag goes");
+        assert_eq!(
+            u32::from_le_bytes(after[4..8].try_into().unwrap()) as usize,
+            after.len() - 8
+        );
+    }
+
+    #[test]
     fn files_with_nothing_to_remove_other_types_and_damage_are_left_alone() {
         assert!(strip(&jpeg(false)).is_none());
         assert!(strip(&png(false)).is_none());
@@ -1894,6 +2141,16 @@ mod tests {
     }
 
     #[test]
+    fn a_pdf_author_kept_in_its_own_object_is_blanked_too() {
+        let pdf = b"%PDF-1.5\n1 0 obj\n<< /Author 7 0 R /Producer 8 1 R >>\nendobj\n7 0 obj\n(Jane Doe)\nendobj\n8 1 obj\n<4A616E65>\nendobj\n%%EOF\n".to_vec();
+        let after = strip(&pdf).unwrap();
+        assert_eq!(after.len(), pdf.len());
+        let text = String::from_utf8_lossy(&after);
+        assert!(!text.contains("Jane") && !text.contains("4A616E65"));
+        assert!(text.contains("7 0 obj\n(        )") && text.contains("endobj\n%%EOF"));
+    }
+
+    #[test]
     fn a_pdf_keeps_its_size_and_loses_author_program_dates_and_xmp() {
         let pdf = b"%PDF-1.4\n1 0 obj\n<< /Author (Jane \\(Doe\\) Smith) /Producer(Word 16) /Title (Chapter) /CreationDate (D:20240101120000Z) /Keywords <4142> >>\nendobj\n2 0 obj\n<</Type/Metadata>>\nstream\n<?xpacket begin?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><dc:creator>Jane</dc:creator></x:xmpmeta><?xpacket end?>\nendstream\nendobj\ntrailer << /Authority (kept) >>\n%%EOF\n".to_vec();
         let after = strip(&pdf).unwrap();
@@ -1910,6 +2167,87 @@ mod tests {
         assert!(text.contains("</x:xmpmeta>"));
         assert!(strip(&after).is_none(), "a second run finds nothing more");
         assert!(strip(b"%PDF-1.4\n1 0 obj\n<< >>\nendobj\n").is_none());
+    }
+
+    #[test]
+    fn office_comment_authors_and_thumbnails_are_removed() {
+        use std::io::{Read, Write};
+        use zip::write::SimpleFileOptions;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let deflated = SimpleFileOptions::default();
+        let stored =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let files: [(&str, &[u8], SimpleFileOptions); 6] = [
+            ("[Content_Types].xml", b"<Types/>", stored),
+            (
+                "word/document.xml",
+                b"<w:document><w:ins w:id=\"1\" w:author=\"Jane Doe\" w:date=\"2024\">new</w:ins></w:document>",
+                deflated,
+            ),
+            (
+                "word/comments.xml",
+                b"<w:comments><w:comment w:author='Jane Doe' w:initials=\"JD\">Note</w:comment></w:comments>",
+                stored,
+            ),
+            (
+                "xl/comments1.xml",
+                b"<comments><authors><author>Jane Doe</author></authors></comments>",
+                deflated,
+            ),
+            ("docProps/thumbnail.jpeg", b"\xFF\xD8 a picture of page one", stored),
+            ("docProps/core.xml", b"<cp:coreProperties/>", stored),
+        ];
+        for (name, data, options) in files {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        let after = strip(&zip.finish().unwrap().into_inner()).unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(after)).unwrap();
+        let mut read = |name: &str| {
+            let mut text = Vec::new();
+            archive
+                .by_name(name)
+                .unwrap()
+                .read_to_end(&mut text)
+                .unwrap();
+            String::from_utf8(text).unwrap()
+        };
+        let document = read("word/document.xml");
+        assert!(
+            !document.contains("Jane")
+                && document.contains("w:date=\"2024\"")
+                && document.contains(">new<")
+        );
+        let comments = read("word/comments.xml");
+        assert!(
+            !comments.contains("Jane") && !comments.contains("JD") && comments.contains("Note")
+        );
+        assert_eq!(
+            read("xl/comments1.xml"),
+            "<comments><authors><author></author></authors></comments>"
+        );
+        assert_eq!(read("docProps/thumbnail.jpeg"), "");
+    }
+
+    #[test]
+    fn a_gzip_with_several_members_loses_every_name() {
+        use std::io::{Read, Write};
+        let member = |name: &str, text: &[u8]| {
+            let mut encoder = flate2::GzBuilder::new()
+                .filename(name)
+                .write(Vec::new(), flate2::Compression::default());
+            encoder.write_all(text).unwrap();
+            encoder.finish().unwrap()
+        };
+        let mut file = member("first-secret.txt", b"one ");
+        file.extend(member("second-secret.txt", b"two"));
+        let after = strip(&file).unwrap();
+        assert!(find(&after, b"secret", 0).is_none());
+        let mut text = String::new();
+        flate2::read::MultiGzDecoder::new(&after[..])
+            .read_to_string(&mut text)
+            .unwrap();
+        assert_eq!(text, "one two");
     }
 
     #[test]

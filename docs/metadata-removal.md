@@ -12,19 +12,19 @@ is encrypted, or has nothing to remove is sent as it was.
 | --- | --- |
 | Pictures pasted into the message body | the same rules as attachments (they are sent as inline parts) |
 | JPEG | EXIF, XMP, IPTC, comments, maker notes, multi-picture data, data after the end marker |
-| PNG | text, time and EXIF chunks |
-| WebP, GIF | EXIF, XMP, comments |
+| PNG | text, time and EXIF chunks (the turn of the picture stays) |
+| WebP, GIF | EXIF (the turn of a WebP stays), XMP, comments |
 | HEIC, AVIF | the Exif and XMP items (zeroed and renamed) |
 | TIFF and camera raw with a TIFF header | make, model, program, dates, author, copyright, XMP, IPTC, every EXIF and GPS value |
-| PDF | author, creator, producer, subject, keywords, dates, XMP (title stays; object streams not read) |
-| Office and OpenDocument | property files; pictures in the media folder (stored or deflated) |
+| PDF | author, creator, producer, subject, keywords, dates (also when kept in their own object), XMP (title stays; object streams not read) |
+| Office and OpenDocument | property files; comment and tracked-change authors; the preview picture (it becomes empty); pictures in the media folder (stored or deflated) |
 | EPUB | creator, contributor, publisher, date and rights in the package file |
 | Any zip | entry times (set to 1980), timestamp and owner fields, comments |
-| tar, gzip | owners, names, times; gzip file name and time |
+| tar, gzip | owners, names, times; gzip file name and time (every member of a multi-member gzip) |
 | SVG | metadata element, editor file names |
 | MP4, MOV, M4A | user data, metadata and XMP boxes, creation times |
 | MP3 | ID3v1, ID3v2, APEv2 |
-| WAV, AVI, AIFF, FLAC, Ogg Vorbis and Opus | info, comment, picture and broadcast blocks |
+| WAV, AVI, AIFF, FLAC, Ogg Vorbis, Opus, Speex, Theora and Ogg FLAC | info, comment, picture and broadcast blocks |
 | Matroska, WebM | tags, title, date |
 | RTF | author, title and dates |
 
