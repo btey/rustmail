@@ -7,7 +7,7 @@ pub mod mail_search;
 pub mod progress;
 #[cfg(test)]
 #[path = "tests.rs"]
-mod protocol_tests;
+pub(crate) mod protocol_tests;
 pub mod service;
 #[cfg(test)]
 mod storage_tests;

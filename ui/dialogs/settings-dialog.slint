@@ -2,7 +2,7 @@ import { ReadDelayChoice } from "../components/read-delay.slint";
 import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
-import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi } from "../components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, ShareLinkUi } from "../components/receipt-policy.slint";
 import { MailActivityCard, MailStatsUi } from "../components/mail-activity.slint";
 import { TlsUi } from "../components/tls-policy.slint";
 import { QubesUi, QubesLinkChoice, QubesClipboardChoice, QubesReport } from "../components/qubes-features.slint";
@@ -2849,6 +2849,41 @@ export component SettingsDialog inherits Rectangle {
                                         spacing: 8px;
                                         alignment: start;
                                         Button { text: @tr("Export .newsrc"); width: max(130px, self.content-width + 28px); clicked => { root.export_newsrc(); } }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: max(root.compact ? 250px : 190px, self.preferred-height);
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 15px;
+                                    padding-right: 20px;
+                                    padding-bottom: 15px;
+                                    padding-left: 20px;
+                                    spacing: 8px;
+                                    Text { text: @tr("Large files as links"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    Text { text: @tr("The link button in the composer puts a file on your own Nextcloud or ownCloud server (connected under Files, with an address like https://host/remote.php/dav/files/you/) and writes a public link to it into the message. Nothing goes anywhere else."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Text { text: @tr("Link works for (days, 0 = for ever)"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; wrap: word-wrap; }
+                                        LineEdit {
+                                            width: 80px;
+                                            text: ShareLinkUi.expiry-days;
+                                            input-type: number;
+                                            input-label: @tr("Days a link works");
+                                            edited(value) => { ShareLinkUi.expiry-days = value; ShareLinkUi.save(value, ShareLinkUi.password); }
+                                        }
+                                    }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Switch { checked: ShareLinkUi.password; toggled => { ShareLinkUi.password = self.checked; ShareLinkUi.save(ShareLinkUi.expiry-days, self.checked); } }
+                                        Text { text: @tr("Protect each link with a password (written beside it in the message)"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; wrap: word-wrap; }
                                     }
                                 }
                             }

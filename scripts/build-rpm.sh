@@ -34,7 +34,12 @@ fi
 rm -rf "$build_dir"
 mkdir -p "$source_dir" "$top_dir/BUILD" "$top_dir/BUILDROOT" "$top_dir/RPMS" "$top_dir/SPECS" "$top_dir/SRPMS"
 install -Dm0755 "$project_dir/target/release/rustmail" "$package_root/usr/bin/rustmail"
-python3 "$project_dir/scripts/stage-pdfium.py" linux-x64 "$package_root$rpm_libdir/rustmail"
+case "$(uname -m)" in
+  x86_64) rpm_arch=x86_64; pdfium_target=linux-x64 ;;
+  aarch64|arm64) rpm_arch=aarch64; pdfium_target=linux-arm64 ;;
+  *) printf 'Unsupported architecture %s.\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+python3 "$project_dir/scripts/stage-pdfium.py" "$pdfium_target" "$package_root$rpm_libdir/rustmail"
 python3 "$project_dir/scripts/test-pdf-preview.py" "$package_root/usr/bin/rustmail"
 install -m0755 "$package_root/usr/bin/rustmail" "$source_dir/rustmail"
 install -m0755 "$package_root$rpm_libdir/rustmail/libpdfium.so" "$source_dir/libpdfium.so"
@@ -57,6 +62,7 @@ sed \
   -e "s/@RPM_VERSION@/$rpm_version/g" \
   -e "s/@RPM_RELEASE@/$rpm_release/g" \
   -e "s/@RPM_CHANGELOG_DATE@/$changelog_date/g" \
+  -e "s/^ExclusiveArch:  x86_64$/ExclusiveArch:  $rpm_arch/" \
   "$project_dir/resources/rpm/rustmail.spec.in" > "$top_dir/SPECS/rustmail.spec"
 
 rpmbuild -bb \

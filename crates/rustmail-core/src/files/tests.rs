@@ -4,7 +4,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Real HTTP framing exercises reqwest and serialization, not an alternate
 /// mock implementation of the protocol client.
-async fn server(
+pub(crate) async fn server(
     replies: Vec<(u16, String, String)>,
 ) -> (String, tokio::task::JoinHandle<Vec<String>>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -492,4 +492,85 @@ async fn streamed_upload_pins_length_and_reports_progress_across_tasks() {
     assert_eq!(observed.done, length);
     assert_eq!(observed.total, length);
     assert_eq!(observed.phase, 1);
+}
+
+#[test]
+fn an_ocs_answer_gives_its_link_only_when_it_says_it_worked() {
+    let good = r#"{"ocs":{"meta":{"status":"ok","statuscode":200,"message":"OK"},"data":{"url":"https://cloud.example.org/s/AbCdEf"}}}"#;
+    assert_eq!(
+        dav::link_from_answer(good).unwrap(),
+        "https://cloud.example.org/s/AbCdEf"
+    );
+    for bad in [
+        r#"{"ocs":{"meta":{"statuscode":403,"message":"Public upload disabled"},"data":[]}}"#,
+        r#"{"ocs":{"meta":{"statuscode":200},"data":{}}}"#,
+        r#"{"ocs":{"meta":{"statuscode":200},"data":{"url":"javascript:alert(1)"}}}"#,
+        r#"{"ocs":{"meta":{"statuscode":200},"data":{"url":"not a url"}}}"#,
+        "<xml/>",
+        "",
+    ] {
+        assert!(dav::link_from_answer(bad).is_err(), "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_public_link_is_asked_for_by_the_servers_share_api() {
+    let answer =
+        r#"{"ocs":{"meta":{"statuscode":200},"data":{"url":"https://cloud.example.org/s/xyz"}}}"#;
+    let (base, requests) = server(vec![
+        (200, "DAV: 1\r\n".into(), String::new()),
+        (
+            200,
+            "Content-Type: application/json\r\n".into(),
+            answer.into(),
+        ),
+    ])
+    .await;
+    let client = dav::DavClient::connect(
+        &format!("{base}/cloud/remote.php/dav/files/me/Docs/"),
+        "me",
+        "secret",
+    )
+    .await
+    .unwrap();
+    let node = client
+        .child_url(
+            &format!("{base}/cloud/remote.php/dav/files/me/Docs/Shares/"),
+            "a b.txt",
+            false,
+        )
+        .unwrap();
+    let link = client
+        .public_link(&node, Some("2026-12-31"), Some("pw123"))
+        .await
+        .unwrap();
+    assert_eq!(link, "https://cloud.example.org/s/xyz");
+    let requests = requests.await.unwrap();
+    let post = &requests[1];
+    assert!(
+        post.starts_with("POST /cloud/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json"),
+        "{post}"
+    );
+    assert!(post.contains("ocs-apirequest: true"), "{post}");
+    // The path is the user's own, with the connection's folder in front.
+    assert!(post.contains("path=%2FDocs%2FShares%2Fa+b.txt"), "{post}");
+    assert!(
+        post.contains("shareType=3") && post.contains("permissions=1"),
+        "{post}"
+    );
+    assert!(
+        post.contains("expireDate=2026-12-31") && post.contains("password=pw123"),
+        "{post}"
+    );
+    // An address that is not a Nextcloud one cannot share a link.
+    let (other, _) = server(vec![(200, "DAV: 1\r\n".into(), String::new())]).await;
+    let plain = dav::DavClient::connect(&format!("{other}/dav/file/me/"), "me", "secret")
+        .await
+        .unwrap();
+    assert!(
+        plain
+            .public_link(&format!("{other}/dav/file/me/x"), None, None)
+            .await
+            .is_err()
+    );
 }

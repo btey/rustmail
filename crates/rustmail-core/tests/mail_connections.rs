@@ -1663,3 +1663,64 @@ async fn marking_a_whole_folder_read_stores_seen_on_every_uid() {
     imap::logout(session).await;
     task.await.unwrap();
 }
+
+#[tokio::test]
+async fn a_server_search_sends_the_criteria_and_reads_the_uids_oldest_first() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let mut stream = BufReader::new(tls);
+        stream.write_all(b"* OK test IMAP ready\r\n").await.unwrap();
+        let login = line(&mut stream).await;
+        let tag = login.split_whitespace().next().unwrap();
+        stream
+            .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+            .await
+            .unwrap();
+        advertise_capabilities(&mut stream, "IMAP4rev1").await;
+        let select = line(&mut stream).await;
+        let tag = select.split_whitespace().next().unwrap();
+        stream
+            .write_all(
+                format!("* 3 EXISTS\r\n* OK [UIDVALIDITY 1] v\r\n* OK [UIDNEXT 40] n\r\n{tag} OK [READ-WRITE] selected\r\n")
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let search = line(&mut stream).await;
+        assert!(
+            search.contains(" UID SEARCH TEXT \"invoice\" FROM \"ann\" UNSEEN"),
+            "unexpected command: {search:?}"
+        );
+        let tag = search.split_whitespace().next().unwrap();
+        stream
+            .write_all(format!("* SEARCH 31 7 12\r\n{tag} OK done\r\n").as_bytes())
+            .await
+            .unwrap();
+        let logout = line(&mut stream).await;
+        let tag = logout.split_whitespace().next().unwrap();
+        stream
+            .write_all(format!("* BYE closing\r\n{tag} OK logout\r\n").as_bytes())
+            .await
+            .unwrap();
+    });
+    let mut session = imap::connect_with_settings(
+        "127.0.0.1",
+        port,
+        credentials(),
+        &settings(ConnectionSecurity::Tls),
+    )
+    .await
+    .unwrap();
+    imap::select(&mut session, "INBOX").await.unwrap();
+    let query = rustmail_core::search::parse("invoice from:ann is:unread");
+    let criteria = imap::criteria::search_criteria(&query).unwrap();
+    let uids = imap::uid_search_criteria(&mut session, &criteria)
+        .await
+        .unwrap();
+    assert_eq!(uids, vec![7, 12, 31]);
+    imap::logout(session).await;
+    task.await.unwrap();
+}

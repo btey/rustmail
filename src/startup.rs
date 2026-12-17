@@ -945,6 +945,9 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
         .set_hide(settings.hide_read_receipt_requests);
     app.global::<crate::MarkAllUi>()
         .set_skip(settings.skip_mark_all_read_question);
+    let share = app.global::<crate::ShareLinkUi>();
+    share.set_expiry_days(settings.share_link_expiry_days.to_string().into());
+    share.set_password(settings.share_link_password);
     app.set_group_mail_by_date(settings.group_mail_by_date);
     app.set_show_account_markers(settings.show_account_badges);
     app.set_workspace_layout(

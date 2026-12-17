@@ -190,10 +190,10 @@ export component MailListPane inherits Rectangle {
     // Progress of a Microsoft 365 server search (empty: none).
     in property <int> server_search_state: 0;
     in property <int> server_search_added: 0;
-    private property <string> server-search-text: root.server_search_state == 1 ? @tr("Searching Microsoft 365…")
-        : root.server_search_state == 2 ? @tr("{n} message added from Microsoft 365" | "{n} messages added from Microsoft 365" % root.server_search_added)
-        : root.server_search_state == 3 ? @tr("Microsoft 365 search found nothing new")
-        : root.server_search_state == 4 ? @tr("Microsoft 365 search failed")
+    private property <string> server-search-text: root.server_search_state == 1 ? @tr("Searching the server…")
+        : root.server_search_state == 2 ? @tr("{n} message added from the server" | "{n} messages added from the server" % root.server_search_added)
+        : root.server_search_state == 3 ? @tr("Server search found nothing new")
+        : root.server_search_state == 4 ? @tr("Server search failed")
         : "";
     // What the floating status pill says (empty: nothing to show), and whether
     // the person closed it; a new status shows it again.

@@ -85,6 +85,7 @@ mod clipboard_clear;
 mod qubes_preview;
 mod qubes_settings;
 mod claws_import;
+mod share_links;
 mod contact_import;
 mod mail_stats;
 mod default_mail_app;
@@ -8005,6 +8006,76 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         compose_controller::announce_added_files(&app, added, skipped);
     });
 
+    // The same with Shift held: a PNG, JPEG, GIF or WebP picture goes into the
+    // text at the caret (like "Insert picture…"); anything else, and every
+    // file when the message is plain text, is attached.
+    let app_weak = app.as_weak();
+    let files_for_pictures = Rc::clone(&compose_files);
+    let document_for_pictures = Rc::clone(&compose_document);
+    let editor_for_pictures = Rc::clone(&compose_editor);
+    app.on_drop_compose_pictures(move |paths| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        if !app.get_compose_open() {
+            return;
+        }
+        let plain = app.global::<ComposeMode>().get_plain();
+        let mut to_attach: Vec<(PathBuf, Option<Rc<documents::ImportedDocument>>)> = Vec::new();
+        let mut put_in = 0usize;
+        let mut notice: Option<UiMessage> = None;
+        for path in paths.split('\n').filter(|path| !path.is_empty()) {
+            let path = PathBuf::from(path);
+            if plain {
+                to_attach.push((path, None));
+                continue;
+            }
+            let bytes = {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                std::fs::File::open(&path)
+                    .and_then(|file| {
+                        file.take(rich_compose::MAX_INLINE_IMAGE_BYTES as u64 + 1)
+                            .read_to_end(&mut bytes)
+                    })
+                    .map(|_| bytes)
+            };
+            let name = path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("picture")
+                .to_owned();
+            let mut document = document_for_pictures.borrow_mut();
+            match bytes.map(|bytes| document.insert_image(&name, bytes)) {
+                Ok(Ok(selection)) => {
+                    apply_rich_compose(&app, &document, selection, &mut editor_for_pictures.borrow_mut());
+                    put_in += 1;
+                }
+                Ok(Err(rich_compose::InlineImageError::TooMany)) => {
+                    notice = Some(UiMessage::plain("A message can hold up to 10 pictures."));
+                    to_attach.push((path, None));
+                }
+                // Not a picture, or too large for the text: a file to attach.
+                _ => to_attach.push((path, None)),
+            }
+        }
+        if !to_attach.is_empty() {
+            let mut compose_files = files_for_pictures.borrow_mut();
+            let (added, skipped) = compose_controller::admit_compose_files(&mut compose_files, to_attach);
+            apply_compose_files(&app, &compose_files);
+            compose_controller::announce_added_files(&app, added, skipped);
+        }
+        if let Some(message) = notice {
+            app.set_compose_notice(message);
+            app.set_compose_notice_is_error(true);
+        } else if put_in > 0 {
+            app.set_compose_notice(UiMessage::EMPTY);
+            app.set_compose_notice_is_error(false);
+        }
+    });
+
+    share_links::register(&app, &state, &runtime, &compose_document, &compose_editor);
+
     let app_weak = app.as_weak();
     let files_for_remove = Rc::clone(&compose_files);
     app.on_remove_compose_attachment(move |index| {
@@ -9816,24 +9887,44 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         {
             app.set_render_status(UiMessage::detail("Mail refresh failed: {}", error));
         }
-        // Microsoft 365 mailboxes also hold mail that was never downloaded:
-        // once typing pauses, ask the server (only where the open view looks:
-        // its account and folder) and let the hits join the list.
+        // Mailboxes on a server (Microsoft 365, or plain IMAP) also hold mail
+        // that was never downloaded: once typing pauses, ask the server (only
+        // where the open view looks: its account and folder) and let the hits
+        // join the list.
         let generation = server_search_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         app.set_server_search_state(0);
         let (core, targets) = {
             let state = state_for_search.borrow();
-            let accounts: Vec<i64> = state
-                .account_configs
-                .iter()
-                .filter(|config| config.mail_protocol == rustmail_core::models::MailProtocol::Exchange)
-                .map(|config| config.id)
-                .collect();
-            let targets = if accounts.is_empty() {
-                Vec::new()
-            } else {
-                mail_scope::server_search_targets(state.scope, &accounts)
+            let accounts_of = |wanted: &dyn Fn(&AccountConfig) -> bool| -> Vec<i64> {
+                state
+                    .account_configs
+                    .iter()
+                    .filter(|config| wanted(config))
+                    .map(|config| config.id)
+                    .collect()
             };
+            let exchange =
+                accounts_of(&|config| config.mail_protocol == rustmail_core::models::MailProtocol::Exchange);
+            let imap = accounts_of(&|config| {
+                config.mail_protocol == rustmail_core::models::MailProtocol::Imap
+                    && config.provider != rustmail_core::models::Provider::Gmail
+                    && !config.settings.connection.is_local()
+            });
+            let mut targets: Vec<(mail_scope::ServerSearchTarget, bool)> = Vec::new();
+            if !exchange.is_empty() {
+                targets.extend(
+                    mail_scope::server_search_targets(state.scope, &exchange)
+                        .into_iter()
+                        .map(|target| (target, false)),
+                );
+            }
+            if !imap.is_empty() {
+                targets.extend(
+                    mail_scope::server_search_targets(state.scope, &imap)
+                        .into_iter()
+                        .map(|target| (target, true)),
+                );
+            }
             (state.core.clone(), targets)
         };
         let query = query.trim().to_owned();
@@ -9886,28 +9977,37 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 }
             };
             show(1, 0);
-            send(UiMessage::plain("Searching Microsoft 365…")).await;
+            send(UiMessage::plain("Searching the server…")).await;
             let mut added = 0;
-            for target in targets {
+            for (target, is_imap) in targets {
                 if !current() {
                     return;
                 }
-                let found = match target {
-                    mail_scope::ServerSearchTarget::Account(account_id) => {
+                let found = match (target, is_imap) {
+                    (mail_scope::ServerSearchTarget::Account(account_id), false) => {
                         core.exchange_search(account_id, &query).await
                     }
-                    mail_scope::ServerSearchTarget::Folder(folder_id) => {
+                    (mail_scope::ServerSearchTarget::Folder(folder_id), false) => {
                         core.exchange_search_folder(folder_id, &query).await
                     }
-                    mail_scope::ServerSearchTarget::Role(account_id, role) => {
+                    (mail_scope::ServerSearchTarget::Role(account_id, role), false) => {
                         core.exchange_search_role(account_id, role, &query).await
+                    }
+                    (mail_scope::ServerSearchTarget::Account(account_id), true) => {
+                        core.imap_search(account_id, &query).await
+                    }
+                    (mail_scope::ServerSearchTarget::Folder(folder_id), true) => {
+                        core.imap_search_folder(folder_id, &query).await
+                    }
+                    (mail_scope::ServerSearchTarget::Role(account_id, role), true) => {
+                        core.imap_search_role(account_id, role, &query).await
                     }
                 };
                 match found {
                     Ok(count) => added += count,
                     Err(error) => {
                         show(4, 0);
-                        send(UiMessage::detail("Microsoft 365 search failed: {}", error)).await;
+                        send(UiMessage::detail("Server search failed: {}", error)).await;
                         return;
                     }
                 }
@@ -9917,10 +10017,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 i32::try_from(added).unwrap_or(i32::MAX),
             );
             send(if added == 0 {
-                UiMessage::plain("Microsoft 365 search finished.")
+                UiMessage::plain("Server search finished.")
             } else {
                 UiMessage::detail(
-                    "Microsoft 365 search added {} messages to the list.",
+                    "Server search added {} messages to the list.",
                     added.to_string(),
                 )
             })

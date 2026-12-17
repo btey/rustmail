@@ -2204,6 +2204,7 @@ async fn fetch_body(ctx: &SyncCtx, config: &AccountConfig, message_id: i64) -> R
     let path_string = path.to_string_lossy().into_owned();
     let guarded_remote = remote_id.clone();
     let guarded_blob = expected_blob.clone();
+    let own_domains = crate::sender_trust::own_domains(config);
     let (persisted, thread_id) = ctx
         .db
         .write(move |conn| {
@@ -2231,7 +2232,7 @@ async fn fetch_body(ctx: &SyncCtx, config: &AccountConfig, message_id: i64) -> R
             repo::messages::set_sender_verification(
                 &tx,
                 message_id,
-                parsed.headers.sender_verification,
+                crate::sender_trust::checked(&parsed.headers, &own_domains),
             )?;
             repo::messages::set_importance(&tx, message_id, parsed.headers.importance)?;
             repo::messages::set_receipt_request(

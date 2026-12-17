@@ -166,6 +166,9 @@ fn register_desktop_events(app: &AppWindow) {
     // handed to the composer once, a moment after the last one.
     let dropped = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     let drop_timer = std::rc::Rc::new(slint::Timer::default());
+    // Shift was held when a file of this drop was let go: pictures go into
+    // the text instead of being attached.
+    let drop_pictures = std::rc::Rc::new(Cell::new(false));
     app.window().on_winit_window_event(move |_, event| {
         let Some(app) = weak.upgrade() else {
             return EventResult::Propagate;
@@ -219,7 +222,11 @@ fn register_desktop_events(app: &AppWindow) {
                 if let Some(path) = path.to_str().filter(|path| !path.contains(['\n', '\r'])) {
                     dropped.borrow_mut().push(path.to_owned());
                 }
-                let (weak, dropped) = (app.as_weak(), dropped.clone());
+                if modifiers.get().shift_key() {
+                    drop_pictures.set(true);
+                }
+                let (weak, dropped, drop_pictures) =
+                    (app.as_weak(), dropped.clone(), drop_pictures.clone());
                 drop_timer.start(
                     slint::TimerMode::SingleShot,
                     std::time::Duration::from_millis(80),
@@ -231,7 +238,11 @@ fn register_desktop_events(app: &AppWindow) {
                             if !app.get_compose_open() && accepts_dropped_files(&app) {
                                 app.invoke_open_compose();
                             }
-                            app.invoke_drop_compose_attachments(paths.into());
+                            if drop_pictures.replace(false) {
+                                app.invoke_drop_compose_pictures(paths.into());
+                            } else {
+                                app.invoke_drop_compose_attachments(paths.into());
+                            }
                         }
                     },
                 );

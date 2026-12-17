@@ -1508,6 +1508,116 @@ async fn connect(ctx: &SyncCtx, config: &AccountConfig) -> Result<Session> {
     }
 }
 
+/// Most messages one server search brings in, and most folders it looks in.
+const SERVER_SEARCH_MAX_HITS: usize = 25;
+const SERVER_SEARCH_MAX_FOLDERS: usize = 8;
+
+/// Asks an IMAP server to search `folders` for `criteria` (see
+/// [`imap::criteria::search_criteria`]) and brings the newest hits that are
+/// not stored yet into the local database. Returns the ids of the messages
+/// that were added; the caller asks for their bodies, so that the local search
+/// can find words inside them.
+///
+/// A hit whose UID is above what the folder's own sync has reached is left to
+/// that sync: storing it here would move the folder's "last seen" mark past
+/// mail the sync has not fetched yet.
+pub(crate) async fn search_on_server(
+    ctx: &SyncCtx,
+    config: &AccountConfig,
+    folders: Vec<Folder>,
+    criteria: &str,
+) -> Result<Vec<i64>> {
+    let mut session = connect(ctx, config).await?;
+    let mut stored: Vec<i64> = Vec::new();
+    let mut budget = SERVER_SEARCH_MAX_HITS;
+    let outcome: Result<()> = async {
+        for folder in folders.iter().take(SERVER_SEARCH_MAX_FOLDERS) {
+            if budget == 0 {
+                break;
+            }
+            if !folder.selectable {
+                continue;
+            }
+            select_folder_for_remote_read(ctx, &mut session, folder).await?;
+            let found = imap::uid_search_criteria(&mut session, criteria).await?;
+            // The newest first, only those the folder's sync has passed.
+            let ceiling = u32::try_from(folder.last_seen_uid).unwrap_or(0);
+            let candidates: Vec<u32> = found
+                .into_iter()
+                .rev()
+                .filter(|uid| *uid <= ceiling)
+                .take(budget * 4)
+                .collect();
+            if candidates.is_empty() {
+                continue;
+            }
+            let folder_id = folder.id;
+            let known: std::collections::HashSet<u32> = ctx
+                .db
+                .read({
+                    let candidates = candidates.clone();
+                    move |conn| {
+                        let mut stmt = conn.prepare_cached(
+                            "SELECT 1 FROM messages WHERE folder_id = ?1 AND uid = ?2",
+                        )?;
+                        let mut known = std::collections::HashSet::new();
+                        for uid in candidates {
+                            if stmt.exists(rusqlite::params![folder_id, uid])? {
+                                known.insert(uid);
+                            }
+                        }
+                        Ok(known)
+                    }
+                })
+                .await?;
+            let fresh: Vec<u32> = candidates
+                .into_iter()
+                .filter(|uid| !known.contains(uid))
+                .take(budget)
+                .collect();
+            if fresh.is_empty() {
+                continue;
+            }
+            let set = fresh
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let headers = imap::fetch_headers(&mut session, &set).await?;
+            let fetched = headers.len();
+            store_headers(ctx, config, folder, headers, None).await?;
+            let uids = fresh.clone();
+            let ids: Vec<i64> = ctx
+                .db
+                .read(move |conn| {
+                    let mut stmt = conn.prepare_cached(
+                        "SELECT id FROM messages WHERE folder_id = ?1 AND uid = ?2",
+                    )?;
+                    let mut ids = Vec::new();
+                    for uid in uids {
+                        if let Some(id) = stmt
+                            .query_row(rusqlite::params![folder_id, uid], |row| {
+                                row.get::<_, i64>(0)
+                            })
+                            .optional()?
+                        {
+                            ids.push(id);
+                        }
+                    }
+                    Ok(ids)
+                })
+                .await?;
+            budget = budget.saturating_sub(fetched.max(ids.len()));
+            stored.extend(ids);
+        }
+        Ok(())
+    }
+    .await;
+    let _ = session.logout().await;
+    outcome?;
+    Ok(stored)
+}
+
 /// One sync cycle: replay queued actions, then sync every folder's headers,
 /// flags, and expunges. Bulk bodies are NOT fetched here - the backfill pool
 /// downloads them concurrently on its own connections; this only nudges it.
@@ -2350,6 +2460,7 @@ async fn store_headers(
     let account_id = config.id;
     let folder_id = folder.id;
     let folder_role = folder.role.clone();
+    let own_domains = crate::sender_trust::own_domains(config);
 
     ctx.db
         .write(move |conn| {
@@ -2525,7 +2636,7 @@ async fn store_headers(
                     list_unsubscribe: parsed.list_unsubscribe.clone(),
                     list_unsubscribe_post: parsed.list_unsubscribe_post.clone(),
                     sender_addr: parsed.via.clone(),
-                    sender_verification: parsed.sender_verification,
+                    sender_verification: crate::sender_trust::checked(&parsed, &own_domains),
                 };
                 let msg_id = repo::messages::insert(&tx, &nm, thread_id)?;
                 if let Some(plan) = fh.mime_plan.as_ref() {
@@ -4318,6 +4429,7 @@ async fn persist_body(
         .flat_map(|ics| crate::calendar::parse_ics(ics))
         .collect();
     let config_id = config.id;
+    let own_domains = crate::sender_trust::own_domains(config);
     let (persisted, thread_id) = ctx
         .db
         .write(move |conn| {
@@ -4347,7 +4459,7 @@ async fn persist_body(
             repo::messages::set_sender_verification(
                 &tx,
                 message_id,
-                parsed.headers.sender_verification,
+                crate::sender_trust::checked(&parsed.headers, &own_domains),
             )?;
             repo::messages::set_importance(&tx, message_id, parsed.headers.importance)?;
             repo::messages::set_receipt_request(

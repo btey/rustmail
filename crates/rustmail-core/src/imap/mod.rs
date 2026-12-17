@@ -5,6 +5,7 @@
 //! sync is done with new-UID fetches, windowed flag polls, and UID-set
 //! reconciliation, which is correct on every server.
 
+pub mod criteria;
 mod sasl;
 
 use crate::error::{CoreError, Result};
@@ -1568,6 +1569,31 @@ pub async fn uid_search_undeleted(session: &mut Session) -> Result<Vec<u32>> {
             .map_err(|e| CoreError::Imap(e.to_string()))?;
         let mut uids: Vec<u32> = set.into_iter().collect();
         uids.sort_unstable();
+        Ok(uids)
+    })
+    .await
+}
+
+/// The UIDs in the selected mailbox that match `criteria` (see
+/// [`criteria::search_criteria`]), oldest first.
+pub async fn uid_search_criteria(session: &mut Session, criteria: &str) -> Result<Vec<u32>> {
+    if criteria.is_empty()
+        || criteria.len() > 4000
+        || criteria
+            .bytes()
+            .any(|byte| matches!(byte, b'\r' | b'\n' | 0))
+    {
+        return Err(CoreError::Imap("invalid search criteria".into()));
+    }
+    let query = criteria.to_owned();
+    with_deadline("UID SEARCH criteria", METADATA_TIMEOUT, async move {
+        let set = session
+            .uid_search(&query)
+            .await
+            .map_err(|error| CoreError::Imap(error.to_string()))?;
+        let mut uids: Vec<u32> = set.into_iter().collect();
+        uids.sort_unstable();
+        uids.dedup();
         Ok(uids)
     })
     .await

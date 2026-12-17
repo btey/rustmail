@@ -1,3 +1,4 @@
+import { ShareLinkUi } from "receipt-policy.slint";
 import { HorizontalBox, ScrollView } from "std-widgets.slint";
 import { ComposeAttachment, ComposeEditorTile } from "../models.slint";
 import { Button } from "button.slint";
@@ -135,6 +136,7 @@ export component ComposerToolbar inherits Rectangle {
             if !root.narrow && !ComposeMode.plain : Rectangle { width: 1px; height: 18px; background: root.subtle-border-color; }
 
             if !root.narrow : IconButton { icon: @image-url("../icons/lucide/outline/book.svg"); icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Email templates"); clicked => { root.open-templates(); } }
+            if !root.narrow : IconButton { icon: @image-url("../icons/lucide/outline/link.svg"); icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: ShareLinkUi.busy ? @tr("Uploading…") : @tr("Share a large file as a link…"); interactive: !ShareLinkUi.busy; clicked => { ShareLinkUi.share(); } }
             if !root.narrow && UserActions.editor-available : IconButton { icon: @image-url("../icons/lucide/outline/pencil.svg"); icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Edit in external editor"); clicked => { UserActions.edit-externally(); } }
 
             // On a narrow composer the less used tools move into one menu.

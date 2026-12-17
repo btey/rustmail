@@ -2344,6 +2344,13 @@ pub struct Settings {
     /// Mark a whole folder or list as read without asking first.
     #[serde(default)]
     pub skip_mark_all_read_question: bool,
+    /// Links to large files kept on the person's Nextcloud or ownCloud server
+    /// (the composer's "Share a large file as a link"): days until a link
+    /// stops working (0 = never), and whether it gets a password.
+    #[serde(default = "default_share_link_days")]
+    pub share_link_expiry_days: u32,
+    #[serde(default = "default_true")]
+    pub share_link_password: bool,
     /// Work offline: Microsoft 365 accounts make no network request; changes
     /// wait in the action queue and contact edits stay marked until the switch
     /// is turned off. Off by default.
@@ -2635,6 +2642,10 @@ fn default_clock_format() -> String {
     "system".into()
 }
 
+fn default_share_link_days() -> u32 {
+    14
+}
+
 fn default_true() -> bool {
     true
 }
@@ -2798,6 +2809,8 @@ impl Default for Settings {
             corner_style: 0,
             hide_read_receipt_requests: false,
             skip_mark_all_read_question: false,
+            share_link_expiry_days: default_share_link_days(),
+            share_link_password: true,
             work_offline: false,
             mcp_enabled: false,
             mcp_port: default_mcp_port(),

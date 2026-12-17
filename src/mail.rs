@@ -1258,6 +1258,33 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Asks a plain IMAP account's server to search (see `Core::imap_search`).
+    pub async fn imap_search(&self, account_id: i64, query: &str) -> Result<usize, String> {
+        self.core
+            .imap_search(account_id, None, query)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn imap_search_folder(&self, folder_id: i64, query: &str) -> Result<usize, String> {
+        self.core
+            .imap_search_folder(folder_id, query)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn imap_search_role(
+        &self,
+        account_id: i64,
+        role: &str,
+        query: &str,
+    ) -> Result<usize, String> {
+        self.core
+            .imap_search_role(account_id, role, query)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_account_mail_history(
         &self,
         account_id: i64,
@@ -1381,6 +1408,17 @@ impl CoreMailSource {
     pub async fn set_hide_read_receipt_requests(&self, hide: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.hide_read_receipt_requests = hide;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Days a shared link works (0 = for ever) and whether it has a password.
+    pub async fn set_share_link_options(&self, days: u32, password: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.share_link_expiry_days = days.min(3650);
+        settings.share_link_password = password;
         self.core
             .set_settings(settings)
             .await

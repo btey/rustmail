@@ -32,3 +32,15 @@ export global ClawsImportUi {
 export global UnsubscribeUi {
     callback unsubscribe();
 }
+
+// Large files shared as links on the person's Nextcloud or ownCloud server
+// (the composer's link button and its card in Settings > Data).
+export global ShareLinkUi {
+    in-out property <string> expiry-days: "14";
+    in-out property <bool> password: true;
+    in-out property <bool> busy: false;
+    // Pick a file, put it on the server and write its link into the message.
+    callback share();
+    // Days (text) and password choice changed.
+    callback save(string, bool);
+}

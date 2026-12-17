@@ -59,7 +59,12 @@ mkdir -p \
   "$app_dir/usr/share/icons/hicolor/scalable/apps" \
   "$app_dir/usr/share/metainfo"
 cp "$project_dir/target/release/rustmail" "$app_dir/usr/bin/rustmail"
-python3 "$project_dir/scripts/stage-pdfium.py" linux-x64 "$app_dir/usr/lib/rustmail"
+case "$(uname -m)" in
+  x86_64) tool_arch=x86_64; pdfium_target=linux-x64 ;;
+  aarch64|arm64) tool_arch=aarch64; pdfium_target=linux-arm64 ;;
+  *) printf 'Unsupported architecture %s.\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+python3 "$project_dir/scripts/stage-pdfium.py" "$pdfium_target" "$app_dir/usr/lib/rustmail"
 app_version="$(python3 "$project_dir/scripts/stage-linux-metadata.py" "$app_dir")"
 cp "$project_dir/resources/app-icon/rustmail-masked-512.png" "$app_dir/usr/share/icons/hicolor/512x512/apps/org.rustmail.mail.png"
 cp "$project_dir/resources/app-icon/rustmail-masked.svg" "$app_dir/usr/share/icons/hicolor/scalable/apps/org.rustmail.mail.svg"
@@ -74,13 +79,13 @@ cp "$project_dir/resources/fonts/google-sans-flex/README.md" \
 cp "$project_dir/resources/AppRun" "$app_dir/AppRun"
 chmod +x "$app_dir/AppRun" "$app_dir/usr/bin/rustmail"
 
-linuxdeploy="${LINUXDEPLOY:-$tools_dir/linuxdeploy-x86_64.AppImage}"
+linuxdeploy="${LINUXDEPLOY:-$tools_dir/linuxdeploy-$tool_arch.AppImage}"
 download_tool \
-  'https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage' \
+  "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-$tool_arch.AppImage" \
   "$linuxdeploy"
-appimagetool="${APPIMAGETOOL:-$tools_dir/appimagetool-x86_64.AppImage}"
+appimagetool="${APPIMAGETOOL:-$tools_dir/appimagetool-$tool_arch.AppImage}"
 download_tool \
-  'https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage' \
+  "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$tool_arch.AppImage" \
   "$appimagetool"
 
 # Winit opens libxkbcommon-x11 with dlopen(), so linuxdeploy cannot discover

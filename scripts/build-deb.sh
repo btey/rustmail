@@ -7,7 +7,14 @@ package_root="$build_dir/debian/rustmail"
 version="$(sed -n '/^\[package\]$/,/^\[/s/^version = "\([^"]*\)"/\1/p' "$project_dir/Cargo.toml" | head -n 1)"
 # Debian sorts ~beta before the final version. A hyphen means a Debian revision.
 version="${version/-/\~}"
-output_path="$build_dir/rustmail_${version}_amd64.deb"
+# The package is built for the machine it runs on: x86_64 gives amd64 (the
+# release), aarch64 gives arm64.
+case "$(uname -m)" in
+  x86_64) deb_arch=amd64; pdfium_target=linux-x64 ;;
+  aarch64|arm64) deb_arch=arm64; pdfium_target=linux-arm64 ;;
+  *) printf 'Unsupported architecture %s.\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+output_path="$build_dir/rustmail_${version}_${deb_arch}.deb"
 
 if [[ -z "$version" ]]; then
   printf 'Could not read the package version from Cargo.toml.\n' >&2
@@ -40,7 +47,7 @@ mkdir -p \
 
 install -m755 "$project_dir/target/release/rustmail" \
   "$package_root/usr/bin/rustmail"
-python3 "$project_dir/scripts/stage-pdfium.py" linux-x64 "$package_root/usr/lib/rustmail"
+python3 "$project_dir/scripts/stage-pdfium.py" "$pdfium_target" "$package_root/usr/lib/rustmail"
 python3 "$project_dir/scripts/test-pdf-preview.py" "$package_root/usr/bin/rustmail"
 python3 "$project_dir/scripts/stage-linux-metadata.py" "$package_root"
 install -m644 "$project_dir/resources/app-icon/rustmail-masked-512.png" \
@@ -63,7 +70,7 @@ install -m644 "$project_dir/resources/fonts/google-sans-flex/README.md" \
 # package tooling. Slint/winit discovers its display and font libraries with
 # dlopen, so those runtime packages remain explicit alongside the generated
 # shlibs substitution.
-cp "$project_dir/resources/debian/source-control.in" "$build_dir/debian/control"
+sed -e "s/^Architecture: amd64$/Architecture: $deb_arch/" "$project_dir/resources/debian/source-control.in" > "$build_dir/debian/control"
 shlib_substitution="$(
   cd "$build_dir"
   dpkg-shlibdeps -O -edebian/rustmail/usr/bin/rustmail -edebian/rustmail/usr/lib/rustmail/libpdfium.so
@@ -73,6 +80,7 @@ runtime_dependencies+=", libfontconfig1, libwayland-client0, libx11-6, libx11-xc
 sed \
   -e "s/@VERSION@/$version/g" \
   -e "s/@DEPENDS@/$runtime_dependencies/g" \
+  -e "s/^Architecture: amd64$/Architecture: $deb_arch/" \
   "$project_dir/resources/debian/control.in" \
   > "$package_root/DEBIAN/control"
 

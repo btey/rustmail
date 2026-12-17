@@ -6,6 +6,15 @@
   #error NativeVersion must be supplied
 #endif
 
+; The x64 installer is the default. Compile with /DArm64 for the Arm one.
+#ifdef Arm64
+  #define ArchName "arm64"
+  #define InstallArchitecture "arm64"
+#else
+  #define ArchName "x64"
+  #define InstallArchitecture "x64compatible"
+#endif
+
 [Setup]
 AppId={{B3F4C53F-77C7-4639-9938-C01A21F4A0B9}
 AppName=Rustmail
@@ -15,14 +24,14 @@ AppPublisher=Rustmail
 AppPublisherURL=https://rustmail.org
 DefaultDirName={localappdata}\Programs\Rustmail
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#InstallArchitecture}
+ArchitecturesInstallIn64BitMode={#InstallArchitecture}
 MinVersion=10.0
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\rustmail.exe
 SetupIconFile=..\..\resources\app-icon\rustmail.ico
 OutputDir=..\..\target
-OutputBaseFilename=rustmail-windows-x64-setup
+OutputBaseFilename=rustmail-windows-{#ArchName}-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

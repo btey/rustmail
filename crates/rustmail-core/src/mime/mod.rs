@@ -41,6 +41,10 @@ pub struct ParsedHeaders {
     pub via: Option<String>,
     /// Strongest authentication result reported by the receiving MTA.
     pub sender_verification: SenderVerification,
+    /// The `authserv-id` that first field names (the host that did the
+    /// checking), lower case; `None` when the field has none (some providers
+    /// leave it out) or there is no field.
+    pub authserv_id: Option<String>,
     /// Set when this message is a read receipt (RFC 8098) for mail sent
     /// earlier: which message, for whom, and what happened to it.
     pub returned_receipt: Option<ReturnedReceipt>,
@@ -2040,6 +2044,18 @@ fn without_comments(value: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(output)
 }
 
+/// The `authserv-id` at the start of an Authentication-Results field (RFC 8601:
+/// `authserv-id [ SP version ] ; method=result ...`), lower case. A field that
+/// starts with a method result (`spf=pass ...`) names none.
+fn authserv_id(field: &str) -> Option<String> {
+    let first = field.split(';').next()?.trim();
+    let id = first.split_whitespace().next()?;
+    if id.contains('=') || id.len() > 253 || !id.chars().all(|c| c.is_ascii_graphic()) {
+        return None;
+    }
+    Some(id.to_ascii_lowercase())
+}
+
 /// Tokenize an unfolded Authentication-Results field after removing comments.
 /// The caller selects the topmost field and keeps its storage alive so these
 /// method/property slices can remain borrowed through classification.
@@ -2203,6 +2219,7 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
     let authentication_header = without_comments(&authentication_header);
     let authentication_results = authentication_results(&authentication_header);
     let sender_verification = sender_verification(&authentication_results, from.as_ref());
+    let authserv_id = authserv_id(&authentication_header);
 
     // multipart/report is the DSN/MDN envelope: bounces and read receipts.
     let is_report = msg
@@ -2272,6 +2289,7 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
         list_unsubscribe_post: raw_header(msg, "List-Unsubscribe-Post"),
         via,
         sender_verification,
+        authserv_id,
         returned_receipt: if is_report {
             returned_receipt(msg)
         } else {

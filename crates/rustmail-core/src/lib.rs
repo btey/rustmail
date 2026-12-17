@@ -63,6 +63,8 @@ pub mod saved_searches;
 pub mod scheduler;
 pub mod search;
 pub mod sender_identities;
+pub mod sender_trust;
+pub mod share_links;
 pub(crate) mod sieve;
 pub mod signatures;
 pub mod smtp;
@@ -2888,6 +2890,95 @@ impl Core {
             query,
         )
         .await
+    }
+
+    /// Asks a plain IMAP account's server to search for what is in the search
+    /// box (words, sender, recipients, read and starred, dates, sizes) in its
+    /// folders and brings the newest mail it finds that is not stored yet into
+    /// the local database. The bodies of the new mail are fetched in the
+    /// background; once they are in, the normal search finds them. Returns how
+    /// many messages were added. `folders` limits the search (none: the Inbox,
+    /// Sent, Archive and the other synced folders, up to 8). A search with a
+    /// word that is not plain ASCII, or with nothing a server can answer,
+    /// adds nothing.
+    pub async fn imap_search(
+        &self,
+        account_id: i64,
+        folder_ids: Option<Vec<i64>>,
+        query: &str,
+    ) -> Result<usize> {
+        let config = self.folder_account_config(account_id).await?;
+        if config.mail_protocol != MailProtocol::Imap
+            || config.provider == Provider::Gmail
+            || config.settings.connection.is_local()
+        {
+            return Ok(0);
+        }
+        let mut parsed = search::parse(query);
+        parsed.account_id = Some(account_id);
+        let Some(criteria) = crate::imap::criteria::search_criteria(&parsed) else {
+            return Ok(0);
+        };
+        let wanted = folder_ids.clone();
+        let mut folders: Vec<repo::folders::Folder> = self
+            .db
+            .read(move |conn| {
+                Ok(repo::folders::list(conn, Some(account_id))?
+                    .into_iter()
+                    .filter(|f| {
+                        f.selectable
+                            && match &wanted {
+                                Some(ids) => ids.contains(&f.id),
+                                None => {
+                                    !matches!(f.role.as_deref(), Some("trash" | "spam" | "drafts"))
+                                }
+                            }
+                    })
+                    .collect())
+            })
+            .await?;
+        // The Inbox first, then Sent and Archive, then the rest.
+        folders.sort_by_key(|f| match f.role.as_deref() {
+            Some("inbox") => 0,
+            Some("sent") => 1,
+            Some("archive") => 2,
+            _ => 3,
+        });
+        let ids =
+            sync::engine::search_on_server(&self.sync_ctx(), &config, folders, &criteria).await?;
+        for id in &ids {
+            self.request_body(account_id, *id).await;
+        }
+        Ok(ids.len())
+    }
+
+    /// [`Core::imap_search`] in one folder (a folder of another kind of
+    /// account adds nothing).
+    pub async fn imap_search_folder(&self, folder_id: i64, query: &str) -> Result<usize> {
+        let folder = self
+            .db
+            .read(move |conn| repo::folders::get(conn, folder_id))
+            .await?
+            .ok_or_else(|| CoreError::NotFound(format!("folder {folder_id}")))?;
+        self.imap_search(folder.account_id, Some(vec![folder_id]), query)
+            .await
+    }
+
+    /// [`Core::imap_search`] in the account's folder with `role`; with none, in
+    /// the account as a whole.
+    pub async fn imap_search_role(
+        &self,
+        account_id: i64,
+        role: &str,
+        query: &str,
+    ) -> Result<usize> {
+        let role = role.to_owned();
+        let folder = self
+            .db
+            .read(move |conn| repo::folders::by_role(conn, account_id, &role))
+            .await?;
+        self.imap_search(account_id, folder.map(|folder| vec![folder.id]), query)
+            .await
     }
 
     /// How many local changes are waiting to reach their servers (queued mail

@@ -30,7 +30,7 @@ import { ReadDelayUi } from "components/read-delay.slint";
 import { AttachmentOpenUi } from "components/attachment-open.slint";
 import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
-import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi } from "components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, ShareLinkUi } from "components/receipt-policy.slint";
 import { MailStatsUi } from "components/mail-activity.slint";
 import { ContactImportDialog, ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 import { TlsUi } from "components/tls-policy.slint";
@@ -71,7 +71,7 @@ export { ReadDelayUi } from "components/read-delay.slint";
 export { AttachmentOpenUi } from "components/attachment-open.slint";
 export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
-export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi } from "components/receipt-policy.slint";
+export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, ShareLinkUi } from "components/receipt-policy.slint";
 export { MailStatsUi } from "components/mail-activity.slint";
 export { ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 export { TlsUi } from "components/tls-policy.slint";
@@ -346,6 +346,9 @@ export global I18n {
         if (key == "Opening the sender's unsubscribe page in your browser.") { return @tr("Opening the sender's unsubscribe page in your browser."); }
         if (key == "This message has no unsubscribe link.") { return @tr("This message has no unsubscribe link."); }
         if (key == "Could not unsubscribe: {}") { return @tr("Could not unsubscribe: {}", argument); }
+        if (key == "Choose the file to share as a link.") { return @tr("Choose the file to share as a link."); }
+        if (key == "The link was written into the message.") { return @tr("The link was written into the message."); }
+        if (key == "Could not share the file: {}") { return @tr("Could not share the file: {}", argument); }
         if (key == "Change discarded and undone on this device.") { return @tr("Change discarded and undone on this device."); }
         if (key == "Change discarded; the message still shows it.") { return @tr("Change discarded; the message still shows it."); }
         if (key == "Preparing the database restore…") { return @tr("Preparing the database restore…"); }
@@ -774,10 +777,10 @@ export global I18n {
         if (key == "Network proxy saved.") { return @tr("Network proxy saved."); }
         if (key == "Network proxy failed: {}") { return @tr("Network proxy failed: {}", argument); }
         if (key == "Mail refresh failed: {}") { return @tr("Mail refresh failed: {}", argument); }
-        if (key == "Searching Microsoft 365…") { return @tr("Searching Microsoft 365…"); }
-        if (key == "Microsoft 365 search finished.") { return @tr("Microsoft 365 search finished."); }
-        if (key == "Microsoft 365 search added {} messages to the list.") { return @tr("Microsoft 365 search added {} messages to the list.", argument); }
-        if (key == "Microsoft 365 search failed: {}") { return @tr("Microsoft 365 search failed: {}", argument); }
+        if (key == "Searching the server…") { return @tr("Searching the server…"); }
+        if (key == "Server search finished.") { return @tr("Server search finished."); }
+        if (key == "Server search added {} messages to the list.") { return @tr("Server search added {} messages to the list.", argument); }
+        if (key == "Server search failed: {}") { return @tr("Server search failed: {}", argument); }
         if (key == "Mail filter failed: {}") { return @tr("Mail filter failed: {}", argument); }
         if (key == "Mail pagination failed: {}") { return @tr("Mail pagination failed: {}", argument); }
         if (key == "Could not mark message as read: {}") { return @tr("Could not mark message as read: {}", argument); }
@@ -887,6 +890,8 @@ export component AppWindow inherits Window {
     callback pick_compose_attachments();
     // Files dropped on the window while the composer is open, one path per line.
     callback drop_compose_attachments(string);
+    // Files dropped with Shift held: pictures go into the text, the rest is attached.
+    callback drop_compose_pictures(string);
     callback remove_compose_attachment(int);
     callback format_compose(string, string, int, int);
     callback link_compose(string, string, int, int);
@@ -2466,7 +2471,7 @@ export component AppWindow inherits Window {
             border-color: root.accent;
             accessible-role: none;
             Text {
-                text: root.compose_open ? @tr("Drop files here to attach them") : @tr("Drop files here to start a message with them");
+                text: root.compose_open ? @tr("Drop files here to attach them (hold Shift to put pictures in the message)") : @tr("Drop files here to start a message with them");
                 color: root.accent;
                 font-size: 18px;
                 font-weight: 700;

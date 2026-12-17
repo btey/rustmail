@@ -60,6 +60,37 @@ impl Property {
         )
     }
 }
+/// The address in an OCS "create share" answer (`ocs.data.url`), when the
+/// answer says it worked and the address is a plain web address.
+pub(crate) fn link_from_answer(text: &str) -> Result<String> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| err("The server's answer was not understood."))?;
+    let meta = &value["ocs"]["meta"];
+    let code = meta["statuscode"].as_i64().unwrap_or(0);
+    if !(code == 100 || code == 200) {
+        let why = meta["message"].as_str().unwrap_or("the server refused");
+        return Err(err(format!("Could not create the link: {why}")));
+    }
+    let link = value["ocs"]["data"]["url"]
+        .as_str()
+        .ok_or_else(|| err("The server sent no link."))?;
+    let parsed = Url::parse(link).map_err(|_| err("The server's link is not an address."))?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || link.len() > 2048
+    {
+        return Err(err("The server's link is not a web address."));
+    }
+    Ok(link.to_owned())
+}
+
+/// `%20` and the like back to characters.
+fn percent_decode(text: &str) -> String {
+    percent_encoding::percent_decode_str(text)
+        .decode_utf8_lossy()
+        .into_owned()
+}
+
 pub struct Listing {
     pub nodes: Vec<FileNode>,
     pub current: FileNode,
@@ -577,6 +608,76 @@ impl DavClient {
             !node.is_directory(),
         )
         .await
+    }
+    /// The folder of a Nextcloud or ownCloud server that `root` points into:
+    /// the server's own address (`https://host/` or `https://host/cloud/`) and
+    /// what comes after the user's name in `root`'s path (empty at the top).
+    fn cloud_parts(&self) -> Result<(String, String)> {
+        let root = Url::parse(&self.root).map_err(|_| err("Invalid storage address."))?;
+        let path = root.path();
+        let Some(at) = path.find("/remote.php/dav/files/") else {
+            return Err(err(
+                "Sharing a link needs a Nextcloud or ownCloud address (…/remote.php/dav/files/<user>/).",
+            ));
+        };
+        let prefix = &path[..at];
+        let after_user = &path[at + "/remote.php/dav/files/".len()..];
+        let (_, inside) = after_user.split_once('/').unwrap_or((after_user, ""));
+        let mut base = root.clone();
+        base.set_path(&format!("{prefix}/"));
+        base.set_query(None);
+        base.set_fragment(None);
+        Ok((base.to_string(), inside.trim_end_matches('/').to_owned()))
+    }
+
+    /// A public read-only link to a file or folder of a Nextcloud or ownCloud
+    /// server (its OCS share API), with an optional last day (`YYYY-MM-DD`) and
+    /// password. `node_url` is the item's address under the storage root.
+    pub async fn public_link(
+        &self,
+        node_url: &str,
+        expire_date: Option<&str>,
+        password: Option<&str>,
+    ) -> Result<String> {
+        let (base, inside_root) = self.cloud_parts()?;
+        let node = self.href(&self.root, node_url)?;
+        let node = Url::parse(&node).map_err(|_| err("Invalid file address."))?;
+        let root = Url::parse(&self.root).map_err(|_| err("Invalid storage address."))?;
+        let below = node
+            .path()
+            .strip_prefix(root.path())
+            .ok_or_else(|| err("The file is outside the storage root."))?;
+        let below = percent_decode(below.trim_matches('/'));
+        let relative = if inside_root.is_empty() {
+            format!("/{below}")
+        } else {
+            format!("/{}/{below}", percent_decode(&inside_root))
+        };
+        // The form is finished before the first `await` (the encoder is not `Send`).
+        let body = {
+            let mut form = url::form_urlencoded::Serializer::new(String::new());
+            form.append_pair("path", &relative)
+                .append_pair("shareType", "3")
+                .append_pair("permissions", "1");
+            if let Some(day) = expire_date {
+                form.append_pair("expireDate", day);
+            }
+            if let Some(password) = password {
+                form.append_pair("password", password);
+            }
+            form.finish()
+        };
+        let address = format!("{base}ocs/v2.php/apps/files_sharing/api/v1/shares?format=json");
+        let request = self
+            .transport
+            .request("POST", &address)?
+            .header("OCS-APIRequest", "true")
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(body);
+        let response = self.transport.send(request).await?;
+        let text = crate::http_body::text(response, 64 * 1024, "share answer").await?;
+        link_from_answer(&text)
     }
     /// Preserve every unrelated ACE. Never silently discard existing shares.
     pub async fn share(

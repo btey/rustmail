@@ -558,6 +558,18 @@ fn import_account_backup_document(
             {
                 settings.hide_read_receipt_requests = hide;
             }
+            if let Some(days) = preferences
+                .get("shareLinkExpiryDays")
+                .and_then(|value| value.as_u64())
+            {
+                settings.share_link_expiry_days = u32::try_from(days.min(3650)).unwrap_or(14);
+            }
+            if let Some(on) = preferences
+                .get("shareLinkPassword")
+                .and_then(|value| value.as_bool())
+            {
+                settings.share_link_password = on;
+            }
             if let Some(skip) = preferences
                 .get("skipMarkAllReadQuestion")
                 .and_then(|value| value.as_bool())
@@ -851,6 +863,9 @@ fn import_account_backup_document(
                 .set_hide(settings.hide_read_receipt_requests);
             app.global::<crate::MarkAllUi>()
                 .set_skip(settings.skip_mark_all_read_question);
+            let share = app.global::<crate::ShareLinkUi>();
+            share.set_expiry_days(settings.share_link_expiry_days.to_string().into());
+            share.set_password(settings.share_link_password);
             app.global::<crate::SidebarWidthUi>().set_width(
                 crate::list_density::sidebar_width_px(settings.mail_sidebar_width),
             );
@@ -1141,6 +1156,8 @@ pub(super) fn register_data_management_callbacks(
                     "cornerStyle": settings.corner_style,
                     "hideReadReceiptRequests": settings.hide_read_receipt_requests,
                     "skipMarkAllReadQuestion": settings.skip_mark_all_read_question,
+                    "shareLinkExpiryDays": settings.share_link_expiry_days,
+                    "shareLinkPassword": settings.share_link_password,
                     "workOffline": settings.work_offline,
                     "collectOutgoingContacts": settings.collect_outgoing_contacts,
                     "collectIncomingContacts": settings.collect_incoming_contacts,
@@ -1834,6 +1851,8 @@ pub(super) fn register_data_management_callbacks(
                     app.global::<crate::CornerUi>().set_index(0);
                     app.global::<crate::ReceiptUi>().set_hide(false);
                     app.global::<crate::MarkAllUi>().set_skip(false);
+                    app.global::<crate::ShareLinkUi>().set_expiry_days("14".into());
+                    app.global::<crate::ShareLinkUi>().set_password(true);
                     app.global::<crate::SidebarWidthUi>().set_width(230.0);
                     app.set_show_account_markers(false);
                     app.set_workspace_layout("default".into());
