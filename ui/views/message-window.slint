@@ -1,0 +1,54 @@
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+import { TextEdit } from "../components/controls.slint";
+
+// A message in a window of its own: its header lines and its text, as plain
+// text (the main window keeps the rendered view). One window per message;
+// several can be open at once.
+export component MessageWindow inherits Window {
+    in property <string> subject;
+    in property <string> from;
+    in property <string> to;
+    in property <string> cc;
+    in property <string> date;
+    in property <string> attachments;
+    in property <string> body;
+    title: root.subject;
+    min-width: 360px;
+    min-height: 300px;
+    preferred-width: 720px;
+    preferred-height: 560px;
+    background: AppTheme.page-bg;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        header := Rectangle {
+            x: 16px;
+            y: 12px;
+            width: parent.width - 32px;
+            height: self.preferred-height;
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: root.subject; font-size: TypeScale.title; font-weight: 700; color: AppTheme.heading; wrap: word-wrap; }
+                Text { text: root.from; font-size: TypeScale.body; color: AppTheme.heading; wrap: word-wrap; }
+                Text { visible: root.to != ""; text: root.to; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; }
+                Text { visible: root.cc != ""; text: root.cc; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; }
+                Text { text: root.date; font-size: TypeScale.caption; color: AppTheme.muted; }
+                Text { visible: root.attachments != ""; text: root.attachments; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; }
+            }
+        }
+
+        TextEdit {
+            x: 16px;
+            y: header.y + header.height + 8px;
+            width: parent.width - 32px;
+            height: parent.height - self.y - 16px;
+            read-only: true;
+            text: root.body;
+        }
+    }
+}

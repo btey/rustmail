@@ -88,6 +88,7 @@ mod claws_import;
 mod share_links;
 mod contact_import;
 mod mail_stats;
+mod message_window;
 mod default_mail_app;
 mod list_density;
 mod read_delay;
@@ -8799,6 +8800,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     thunderbird_import::register(&app, &state, &runtime);
     claws_import::register(&app, &state, &runtime);
     mail_stats::register(&app, &state, &runtime);
+    message_window::register(&app, &state, &runtime);
     contact_import::register(&app, &state, &runtime);
     gpg_keys::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);

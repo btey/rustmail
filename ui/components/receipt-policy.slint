@@ -33,6 +33,12 @@ export global UnsubscribeUi {
     callback unsubscribe();
 }
 
+// "Open in a new window" in the message menu: shows the selected message,
+// as plain text, in a window of its own.
+export global OwnWindowUi {
+    callback open();
+}
+
 // Large files shared as links on the person's Nextcloud or ownCloud server
 // (the composer's link button and its card in Settings > Data).
 export global ShareLinkUi {

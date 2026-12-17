@@ -6,7 +6,7 @@ for this page; platform keys differ (Command on macOS where it says Ctrl).
 ## Mail list (with the list focused)
 - Up, Down, PageUp, PageDown, Home, End (and J for next, K for previous): move the cursor (the message shows in
   the reading pane when the layout has one).
-- Return: open the message. Space: tick or untick it.
+- Return: open the message. Space or X: tick or untick it.
 - Delete: move to the trash (in the Trash view it asks before deleting for good).
 - S: star or unstar. U: mark read or unread. E: archive. !: move to spam.
 - R: reply. A: reply all. F: forward. C: write a new message. N and P: the next and previous unread message. Z: undo the last move to trash, archive or spam (while the Undo bar shows). /: go to the search box.

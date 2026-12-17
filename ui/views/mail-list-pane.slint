@@ -915,6 +915,13 @@ export component MailListPane inherits Rectangle {
                                 // trash (in the Trash view it asks before deleting for good), s stars, u marks read or unread,
                                 // e archives, ! reports it as spam, r replies, a replies to all, f forwards.
                                 if event.text == "c" { root.open_compose(); return accept; }
+                                // X ticks or unticks the row, like Space.
+                                if event.text == "x" {
+                                    root.move-cursor("current", 1, false);
+                                    let target = MailListNavigation.target(root.list_entries, root.keyboard-email-id, "current", 1);
+                                    if target.id >= 0 { root.set_email_checked(target.id, !target.checked); }
+                                    return accept;
+                                }
                                 if event.text == "/" { root.search-focus += 1; return accept; }
                                 // Z takes back the move or the trash that "Undo" in the bar offers.
                                 if event.text == "z" && MoveUndoUi.active { MoveUndoUi.undo(); return accept; }

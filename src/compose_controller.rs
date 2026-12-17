@@ -324,7 +324,7 @@ pub(super) fn prepare_message_compose(
     let sent_at = chrono::Local
         .timestamp_millis_opt(source.date)
         .single()
-        .map(|date| date.format("%b %-d, %Y at %-I:%M %p").to_string())
+        .map(|date| crate::date_style::quote_date(&date))
         .unwrap_or_else(|| "an earlier time".to_owned());
 
     if action == "forward" {

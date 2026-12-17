@@ -188,6 +188,23 @@ fn full_date_in(order: DateOrder, language: u8, date: &DateTime<Local>) -> Strin
     }
 }
 
+/// The date and time in the line that heads a quoted reply ("On <this>, Ann
+/// wrote:"). The sentence is English whatever the interface language is, so the
+/// month is the English one; the order (month first, day first, year first)
+/// and the 12 or 24 hour clock follow the person's choice.
+pub(crate) fn quote_date(date: &DateTime<Local>) -> String {
+    let (order, clock_12) = current();
+    quote_date_with(order, clock_12, date)
+}
+
+fn quote_date_with(order: DateOrder, clock_12: bool, date: &DateTime<Local>) -> String {
+    format!(
+        "{} at {}",
+        full_date_in(order, 0, date),
+        time_with(clock_12, date)
+    )
+}
+
 /// A time of day without a date (a calendar event's start), in the chosen clock.
 pub(crate) fn clock(time: chrono::NaiveTime) -> String {
     clock_with(current().1, time)
@@ -237,6 +254,10 @@ mod tests {
         let date = at();
         assert_eq!(time_with(false, &date), "15:05");
         assert_eq!(time_with(true, &date), "3:05 PM");
+        // The reply header: English month names, the chosen order and clock.
+        assert_eq!(quote_date_with(DateOrder::MonthDay, true, &date), "Dec 7, 2026 at 3:05 PM");
+        assert_eq!(quote_date_with(DateOrder::DayMonth, false, &date), "7 Dec 2026 at 15:05");
+        assert_eq!(quote_date_with(DateOrder::Iso, false, &date), "2026-12-07 at 15:05");
         let afternoon = chrono::NaiveTime::from_hms_opt(15, 5, 0).unwrap();
         assert_eq!(clock_with(false, afternoon), "15:05");
         assert_eq!(clock_with(true, afternoon), "3:05 PM");

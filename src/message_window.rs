@@ -1,0 +1,103 @@
+//! "Open in a new window" in the message menu: the selected message, as plain
+//! text, in a window of its own. Several can be open at once.
+
+use super::*;
+use chrono::TimeZone;
+use std::cell::RefCell as Cell_;
+
+thread_local! {
+    /// Windows kept alive while they are open (a Slint window closes when its
+    /// last handle is dropped).
+    static OPEN: Cell_<Vec<MessageWindow>> = const { Cell_::new(Vec::new()) };
+}
+
+/// Most windows kept open; opening more closes the oldest.
+const MAX_WINDOWS: usize = 12;
+
+fn show(text: rustmail_core::message_window::MessageText) {
+    let Ok(window) = MessageWindow::new() else {
+        return;
+    };
+    let date = chrono::Local
+        .timestamp_millis_opt(text.date_ms)
+        .single()
+        .map(|date| crate::date_style::detail(&date))
+        .unwrap_or_default();
+    window.set_subject(text.subject.into());
+    window.set_from(text.from.into());
+    window.set_to(text.to.into());
+    window.set_cc(text.cc.into());
+    window.set_date(date.into());
+    window.set_attachments(text.attachments.join(", ").into());
+    window.set_body(text.body.into());
+    if window.show().is_err() {
+        return;
+    }
+    OPEN.with(|open| {
+        let mut open = open.borrow_mut();
+        // A window the person closed is no longer visible: let it go.
+        open.retain(|other| other.window().is_visible());
+        if open.len() >= MAX_WINDOWS {
+            let oldest = open.remove(0);
+            let _ = oldest.hide();
+        }
+        open.push(window);
+    });
+}
+
+pub(super) fn register(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &Rc<tokio::runtime::Runtime>,
+) {
+    let (weak, state, runtime) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    app.global::<OwnWindowUi>().on_open(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        let (core, row, conversation_message_id) = {
+            let state = state.borrow();
+            let row = state
+                .selected_id
+                .and_then(|id| state.messages.iter().find(|message| message.id == id))
+                .cloned();
+            let conversation_message_id = row.as_ref().and_then(|row| {
+                (state.conversation_owner_id == Some(row.id))
+                    .then(|| {
+                        state
+                            .conversation_messages
+                            .get(state.conversation_selected_index)
+                            .map(|message| i64::from(message.id))
+                    })
+                    .flatten()
+            });
+            (state.core.clone(), row, conversation_message_id)
+        };
+        let (Some(core), Some(row)) = (core, row) else {
+            app.set_render_status(UiMessage::plain("Choose a message first."));
+            return;
+        };
+        let engine = core.file_core();
+        let weak = weak.clone();
+        runtime.spawn(async move {
+            let text = async {
+                let source = core
+                    .load_compose_source(&row, conversation_message_id)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                engine
+                    .message_text(source.message_id)
+                    .await
+                    .map_err(|error| error.to_string())
+            }
+            .await;
+            let _ = weak.upgrade_in_event_loop(move |app| match text {
+                Ok(text) => show(text),
+                Err(error) => app.set_render_status(UiMessage::detail(
+                    "Could not open the message: {}",
+                    error,
+                )),
+            });
+        });
+    });
+}
