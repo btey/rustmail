@@ -107,3 +107,27 @@ async fn a_thunderbird_tag_rule_makes_its_label() {
     let rules = core.get_settings().await.unwrap().filter_rules;
     assert_eq!(rules[0].actions[0].kind, "add_label");
 }
+
+#[tokio::test]
+async fn claws_templates_are_added_once_and_those_that_do_not_fit_are_named() {
+    let temp = tempfile::tempdir().unwrap();
+    let core = start(temp.path()).await;
+    let folder = temp.path().join("templates");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("1"),
+        "Name: Thanks\nSubject: Thank you\n\nMany thanks!\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("2"), "Name: Reply\n\nOn %date you wrote:\n").unwrap();
+    std::fs::write(folder.join("3"), "Name: Boss\nTo: boss@example.org\n\nhi\n").unwrap();
+    let (added, left_out) = core.import_claws_templates(folder.clone()).await.unwrap();
+    assert_eq!((added, left_out.len()), (1, 2), "{left_out:?}");
+    assert!(left_out[0].starts_with("2: "), "{left_out:?}");
+    let (added, _) = core.import_claws_templates(folder).await.unwrap();
+    assert_eq!(added, 0);
+    let snippets = core.list_snippets().await.unwrap();
+    assert_eq!(snippets.len(), 1);
+    assert_eq!(snippets[0].name, "Thanks");
+    assert_eq!(snippets[0].subject.as_deref(), Some("Thank you"));
+}

@@ -2,7 +2,7 @@ import { ReadDelayChoice } from "../components/read-delay.slint";
 import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
-import { ReceiptUi, MarkAllUi, DefaultAppUi } from "../components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi } from "../components/receipt-policy.slint";
 import { TlsUi } from "../components/tls-policy.slint";
 import { QubesUi, QubesLinkChoice, QubesClipboardChoice, QubesReport } from "../components/qubes-features.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
@@ -2803,6 +2803,29 @@ export component SettingsDialog inherits Rectangle {
                                         Button { text: ProfileImportUi.busy ? @tr("Importing…") : @tr("Import Thunderbird profile"); enabled: !ProfileImportUi.busy; width: max(190px, self.content-width + 28px); clicked => { ProfileImportUi.start(ProfileImportUi.save-attachments); } }
                                         if ProfileImportUi.busy : Button { text: @tr("Stop"); width: max(90px, self.content-width + 28px); clicked => { ProfileImportUi.cancel(); } }
                                     }
+                                }
+                            }
+
+                            Rectangle {
+                                height: max(root.compact ? 220px : 160px, self.preferred-height);
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 15px;
+                                    padding-right: 20px;
+                                    padding-bottom: 15px;
+                                    padding-left: 20px;
+                                    spacing: 8px;
+                                    Text { text: @tr("Claws Mail"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    Text { text: @tr("Add the templates of a Claws Mail templates folder to your message templates. Templates that fill in recipients or use Claws variables are left out and named. Filters, accounts, contacts and actions are imported where they are managed."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Button { text: ClawsImportUi.busy ? @tr("Importing…") : @tr("Import Claws Mail templates…"); enabled: !ClawsImportUi.busy; width: max(190px, self.content-width + 28px); clicked => { ClawsImportUi.import-templates(); } }
+                                    }
+                                    if ClawsImportUi.status != "" : Text { text: ClawsImportUi.status; color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
                                 }
                             }
 

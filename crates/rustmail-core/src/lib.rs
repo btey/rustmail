@@ -17,6 +17,7 @@ pub mod carddav;
 pub mod claws_actions;
 pub mod claws_addressbook;
 pub mod claws_filters;
+pub mod claws_templates;
 pub mod config;
 pub mod contacts_io;
 pub mod db;
@@ -70,6 +71,7 @@ pub mod thunderbird;
 pub mod thunderbird_contacts;
 pub mod thunderbird_filters;
 pub mod thunderbird_profile;
+pub mod thunderbird_searches;
 pub mod tls;
 pub mod unsubscribe;
 

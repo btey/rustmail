@@ -48,6 +48,7 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
         || q.is_sent == Some(true)
         || q.is_automated == Some(true)
         || q.has_unsubscribe == Some(true)
+        || q.has_invite == Some(true)
         || q.filename.is_some()
         || q.label.is_some()
         || q.in_folder.is_some()
@@ -102,6 +103,12 @@ fn append_operator_clauses(
     }
     if q.is_automated == Some(true) {
         where_clauses.push("m.is_automated = 1".into());
+    }
+    if q.has_invite == Some(true) {
+        where_clauses.push(
+            "EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND (LOWER(COALESCE(a.mime_type,'')) LIKE 'text/calendar%' OR LOWER(COALESCE(a.filename,'')) LIKE '%.ics'))"
+                .into(),
+        );
     }
     if q.has_unsubscribe == Some(true) {
         where_clauses.push("COALESCE(m.list_unsubscribe, '') <> ''".into());
@@ -938,6 +945,13 @@ mod tests {
         assert_eq!(ids("bcc:dave"), vec![with]);
         assert_eq!(ids("is:automated"), vec![with]);
         assert_eq!(ids("has:unsubscribe"), vec![with]);
+        assert!(ids("has:invite").is_empty());
+        c.execute(
+            "INSERT INTO attachments (message_id, part_id, filename, mime_type, is_inline) VALUES (?1,'4','invite.ics','text/calendar',0)",
+            params![with_message],
+        )
+        .unwrap();
+        assert_eq!(ids("has:invite"), vec![with]);
         assert!(ids("is:draft").is_empty());
         assert!(ids("is:sent").is_empty());
         c.execute(

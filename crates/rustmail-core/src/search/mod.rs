@@ -37,6 +37,9 @@ pub struct ParsedQuery {
     pub is_sent: Option<bool>,
     pub is_automated: Option<bool>,
     pub has_unsubscribe: Option<bool>,
+    /// `has:invite`: a calendar invitation (a `text/calendar` part or an
+    /// `.ics` file) came with the message.
+    pub has_invite: Option<bool>,
     /// `filename:report`: an attachment's file name contains this.
     pub filename: Option<String>,
     /// `label:work`: the message carries a label of exactly this name.
@@ -200,6 +203,8 @@ pub fn parse(input: &str) -> ParsedQuery {
         match key.as_str() {
             // Address operators keep the value's original case (matched
             // case-insensitively downstream); a bare "from:" is a no-op.
+            // `from:me`: mail you wrote yourself, whichever address it went out from.
+            "from" if value.eq_ignore_ascii_case("me") => q.is_sent = Some(true),
             "from" => {
                 if !value.is_empty() {
                     q.from = Some(value.to_string());
@@ -258,6 +263,8 @@ pub fn parse(input: &str) -> ParsedQuery {
                     q.has_attachment = Some(true);
                 } else if value.eq_ignore_ascii_case("unsubscribe") {
                     q.has_unsubscribe = Some(true);
+                } else if value.eq_ignore_ascii_case("invite") {
+                    q.has_invite = Some(true);
                 }
             }
             "after" => {
@@ -432,6 +439,9 @@ mod tests {
 
     #[test]
     fn cc_filename_and_label_operators_are_read_and_stay_out_of_the_text() {
+        let q = parse("from:me has:invite");
+        assert_eq!((q.is_sent, q.has_invite), (Some(true), Some(true)));
+        assert!(q.from.is_none());
         let q = parse("bcc:dave is:draft is:sent is:automated has:unsubscribe");
         assert_eq!(q.bcc.as_deref(), Some("dave"));
         assert_eq!(

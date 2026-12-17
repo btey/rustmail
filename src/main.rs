@@ -84,6 +84,7 @@ mod attachment_open;
 mod clipboard_clear;
 mod qubes_preview;
 mod qubes_settings;
+mod claws_import;
 mod default_mail_app;
 mod list_density;
 mod read_delay;
@@ -8636,6 +8637,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     default_mail_app::register(&app);
     contact_directory::register(&app, &state, &runtime);
     thunderbird_import::register(&app, &state, &runtime);
+    claws_import::register(&app, &state, &runtime);
     gpg_keys::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());
@@ -8758,6 +8760,22 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     app.set_imap_host(account.host.clone().into());
                     app.set_imap_port(account.port.to_string().into());
                     app.set_imap_security(account.security.as_str().into());
+                    // Thunderbird's check interval and, for POP3, how long it
+                    // leaves mail on the server.
+                    {
+                        let mut advanced = app.get_advanced();
+                        if let Some(minutes) = account.check_minutes {
+                            advanced.sync_interval = minutes.to_string().into();
+                        }
+                        if account.protocol == rustmail_core::thunderbird::Protocol::Pop3 {
+                            advanced.pop3_leave_on_server = account.pop3_leave_days.is_some();
+                            advanced.pop3_delete_after_days = match account.pop3_leave_days {
+                                Some(days) if days > 0 => days.to_string().into(),
+                                _ => "".into(),
+                            };
+                        }
+                        app.set_advanced(advanced);
+                    }
                     if let Some(outgoing) = &account.outgoing {
                         app.set_smtp_host(outgoing.host.clone().into());
                         app.set_smtp_port(outgoing.port.to_string().into());

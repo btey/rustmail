@@ -18,3 +18,11 @@ export global DefaultAppUi {
     in-out property <string> state: "unsupported";
     callback make-default();
 }
+
+// "Import Claws Mail templates…" in Settings > Data: the person picks the
+// `templates` folder of Claws Mail; `status` is the line shown after.
+export global ClawsImportUi {
+    in-out property <bool> busy: false;
+    in-out property <string> status: "";
+    callback import-templates();
+}

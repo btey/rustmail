@@ -51,6 +51,12 @@ fn make_profile(root: &Path) {
         "From: Bob <bob@example.org>\r\nTo: me@example.org\r\nSubject: Old archive\r\nMessage-ID: <arc1@example.org>\r\nDate: Mon, 01 Jan 2024 10:00:00 +0000\r\n\r\nold\r\n",
     )
     .unwrap();
+    // A saved search ("smart folder") of the profile.
+    std::fs::write(
+        root.join("virtualFolders.dat"),
+        "version=1\nuri=mailbox://nobody@Smart%20Mailboxes/Big%20and%20old\nscope=*\nterms=AND (size,is greater than,500) (age in days,is greater than,90)\nsearchOnline=false\n",
+    )
+    .unwrap();
     // A message filter of the account.
     std::fs::write(
         local.join("msgFilterRules.dat"),
@@ -234,6 +240,14 @@ async fn a_profile_is_imported_with_its_folders_marks_and_attachments() {
     assert_eq!(report.expunged, 2, "{report:?}");
     assert_eq!(report.stores, 2, "{report:?}");
     assert_eq!(report.filters, 1, "{report:?}");
+    assert_eq!(report.searches, 1, "{report:?}");
+    let searches = core.list_saved_searches().await.unwrap();
+    assert_eq!(searches.len(), 1);
+    assert_eq!(searches[0].name, "Big and old");
+    // The saved text is a query our own search reads the same way.
+    let parsed = rustmail_core::search::parse(&searches[0].query);
+    assert_eq!(parsed.larger_bytes, Some(500 * 1024));
+    assert!(parsed.before_ms.is_some());
     let rules = core.get_settings().await.unwrap().filter_rules;
     assert_eq!(rules.len(), 1);
     assert_eq!(rules[0].name, "Invoices");

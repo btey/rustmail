@@ -46,6 +46,12 @@ pub struct ThunderbirdAccount {
     pub security: ConnectionSecurity,
     pub username: String,
     pub outgoing: Option<Outgoing>,
+    /// Minutes between checks for new mail, when Thunderbird checks on a timer
+    /// (`check_time` while `check_new_mail` is not false), 1 to 1440.
+    pub check_minutes: Option<u32>,
+    /// POP3: `Some(0)` leaves mail on the server for good, `Some(n)` deletes it
+    /// after `n` days, `None` takes it off the server (`leave_on_server` off).
+    pub pop3_leave_days: Option<u32>,
 }
 
 /// The value of a `user_pref("name", value);` line: a string, or a number or
@@ -268,6 +274,29 @@ pub fn parse_prefs(text: &str) -> Vec<ThunderbirdAccount> {
             security: socket_security(get(&format!("mail.server.{server}.socketType"))),
             username,
             outgoing,
+            check_minutes: get(&format!("mail.server.{server}.check_new_mail"))
+                .is_none_or(|v| v != "false")
+                .then(|| {
+                    get(&format!("mail.server.{server}.check_time"))
+                        .and_then(|v| v.parse::<u32>().ok())
+                })
+                .flatten()
+                .filter(|m| (1..=1440).contains(m)),
+            pop3_leave_days: (protocol == Protocol::Pop3
+                && get(&format!("mail.server.{server}.leave_on_server"))
+                    .is_some_and(|v| v == "true"))
+            .then(|| {
+                if get(&format!("mail.server.{server}.delete_by_age_from_server"))
+                    .is_some_and(|v| v == "true")
+                {
+                    get(&format!("mail.server.{server}.num_days_to_leave_on_server"))
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .filter(|d| (1..=3650).contains(d))
+                        .unwrap_or(0)
+                } else {
+                    0
+                }
+            }),
         });
         if accounts.len() >= MAX_ACCOUNTS {
             break;
@@ -379,6 +408,8 @@ pub fn parse_claws_accounts(text: &str) -> Vec<ThunderbirdAccount> {
             security: sec,
             username,
             outgoing,
+            check_minutes: None,
+            pop3_leave_days: None,
         });
         if accounts.len() >= MAX_ACCOUNTS {
             break;
@@ -556,6 +587,8 @@ pub fn parse_k9_settings(text: &str) -> Vec<ThunderbirdAccount> {
             port,
             security,
             outgoing,
+            check_minutes: None,
+            pop3_leave_days: None,
         })
     }
 }
@@ -683,6 +716,12 @@ user_pref("mail.server.server1.name", "Work \"main\" mail");
 user_pref("mail.server.server2.type", "pop3");
 user_pref("mail.server.server2.hostname", "pop.example.net");
 user_pref("mail.server.server2.socketType", 2);
+user_pref("mail.server.server1.check_time", 15);
+user_pref("mail.server.server2.check_new_mail", false);
+user_pref("mail.server.server2.check_time", 5);
+user_pref("mail.server.server2.leave_on_server", true);
+user_pref("mail.server.server2.delete_by_age_from_server", true);
+user_pref("mail.server.server2.num_days_to_leave_on_server", 14);
 user_pref("mail.server.server3.type", "none");
 user_pref("mail.server.server3.hostname", "Local Folders");
 user_pref("mail.server.server4.type", "imap");
@@ -693,6 +732,30 @@ user_pref("mail.smtpserver.smtp1.port", 587);
 user_pref("mail.smtpserver.smtp1.try_ssl", 2);
 user_pref("mail.smtpserver.smtp1.username", "me");
 "#;
+
+    #[test]
+    fn the_check_interval_and_pop3_leave_on_server_are_carried() {
+        let accounts = parse_prefs(PREFS);
+        // IMAP: a timer of 15 minutes, no POP3 setting.
+        assert_eq!(accounts[0].check_minutes, Some(15));
+        assert_eq!(accounts[0].pop3_leave_days, None);
+        // POP3: checking is off, mail stays 14 days.
+        assert_eq!(accounts[1].check_minutes, None);
+        assert_eq!(accounts[1].pop3_leave_days, Some(14));
+        // Leaving mail for ever, and an interval out of range.
+        let text = PREFS
+            .replace(
+                "\"mail.server.server2.delete_by_age_from_server\", true",
+                "\"mail.server.server2.delete_by_age_from_server\", false",
+            )
+            .replace(
+                "\"mail.server.server1.check_time\", 15",
+                "\"mail.server.server1.check_time\", 99999",
+            );
+        let accounts = parse_prefs(&text);
+        assert_eq!(accounts[1].pop3_leave_days, Some(0));
+        assert_eq!(accounts[0].check_minutes, None);
+    }
 
     #[test]
     fn imap_and_pop3_accounts_are_read_with_their_servers() {

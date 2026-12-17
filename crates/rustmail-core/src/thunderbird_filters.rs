@@ -26,7 +26,7 @@ pub struct ParsedFilters {
 
 /// `%20` and the like, back to characters; anything that is not valid
 /// percent-encoding stays as it is.
-fn unescape(value: &str) -> String {
+pub(crate) fn unescape(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -64,10 +64,10 @@ fn quoted(line: &str) -> Option<(&str, String)> {
 }
 
 /// One term of a condition string: attribute, operator and value.
-type Term = (String, String, String);
+pub(crate) type Term = (String, String, String);
 
 /// Whether all terms must match, and the terms of a condition string.
-fn terms(condition: &str) -> Option<(bool, Vec<Term>)> {
+pub(crate) fn terms(condition: &str) -> Option<(bool, Vec<Term>)> {
     let condition = condition.trim();
     let match_all = if condition.starts_with("OR") {
         false

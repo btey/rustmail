@@ -312,6 +312,8 @@ pub struct ProfileImportReport {
     pub contacts: usize,
     /// Filter rules added from the profile's `msgFilterRules.dat` files.
     pub filters: usize,
+    /// Saved searches added from the profile's `virtualFolders.dat`.
+    pub searches: usize,
     /// Messages that got Thunderbird tags as labels.
     pub tagged: usize,
     /// Tag keys waiting to become labels (filled per folder, then emptied).
@@ -380,6 +382,7 @@ impl Core {
         let prefs_path = profile.join("prefs.js");
         let book_profile = profile.clone();
         let filter_profile = profile.clone();
+        let search_profile = profile.clone();
         let stores = tokio::task::spawn_blocking(move || scan_profile(&profile))
             .await
             .map_err(|error| CoreError::Other(error.to_string()))?;
@@ -541,6 +544,16 @@ impl Core {
                     }
                 }
                 Err(error) => note(&mut report, format!("filters: {error}")),
+            }
+            // Its saved searches ("smart folders"), as far as they can be said here.
+            match self.import_thunderbird_searches(search_profile).await {
+                Ok((added, left_out)) => {
+                    report.searches = added;
+                    for why in left_out {
+                        note(&mut report, format!("saved search {why}"));
+                    }
+                }
+                Err(error) => note(&mut report, format!("saved searches: {error}")),
             }
         }
         Ok(report)
