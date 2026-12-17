@@ -4,10 +4,14 @@ import { TypeScale } from "../typography.slint";
 
 // "Moved to the local folder. Undo": shown for a short while after a move to
 // a folder of another account (menu path). `undo` puts the originals back and
-// sends the copies to the target account's Trash.
+// sends the copies to the target account's Trash. After trash, archive or spam
+// the same bar offers to put the last action back (`kind` is "last").
 export global MoveUndoUi {
     in-out property <bool> active: false;
     in-out property <string> text;
+    // "move": undo a move to another account's folder; "last": undo the last
+    // trash, archive or spam action.
+    in-out property <string> kind: "move";
     callback undo();
 }
 

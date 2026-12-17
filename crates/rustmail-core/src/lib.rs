@@ -12146,6 +12146,9 @@ fn revert_action(
     action: &repo::actions::PendingAction,
 ) -> Result<Option<i64>> {
     let was_pending = repo::actions::try_cancel(conn, action.id)?;
+    if !was_pending {
+        repo::actions::mark_undone(conn, action.id)?;
+    }
     let tx = conn.transaction()?;
     let thread_id = action.thread_id;
 

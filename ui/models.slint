@@ -271,6 +271,9 @@ export struct AccountRow {
     folders_synced: int,
     // How many messages of the account are stored here (0 until counted).
     messages_stored: int,
+    // Changes made here that have not reached the server yet (queued mail
+    // actions and edited contacts); 0 until counted.
+    pending_changes: int,
     // Local time of the last clean sync seen since the app started ("" until one).
     last_synced: string,
     next_check: string,

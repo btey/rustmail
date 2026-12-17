@@ -3,6 +3,7 @@ import { ListDensityUi } from "../components/list-density.slint";
 import { CornerUi } from "../components/corner-style.slint";
 import { AttachmentOpenChoice, AttachmentOpenUi } from "../components/attachment-open.slint";
 import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi } from "../components/receipt-policy.slint";
+import { MailActivityCard, MailStatsUi } from "../components/mail-activity.slint";
 import { TlsUi } from "../components/tls-policy.slint";
 import { QubesUi, QubesLinkChoice, QubesClipboardChoice, QubesReport } from "../components/qubes-features.slint";
 import { GpgKeysUi } from "../components/gpg-keys.slint";
@@ -2394,7 +2395,7 @@ export component SettingsDialog inherits Rectangle {
                                             spacing: 2px;
                                             account-name := Text { height: max(19px, self.preferred-height); text: account.name; color: root.heading; font-size: TypeScale.body-large; font-weight: 700; overflow: elide; }
                                             account-email := Text { height: max(16px, self.preferred-height); text: account.email; color: root.secondary-text; font-size: TypeScale.caption; overflow: elide; }
-                                            account-state := Text { height: max(16px, self.preferred-height); text: account.status == "offline" ? @tr("Offline · retrying automatically") : account.status == "needs_reauth" ? @tr("Sign-in required") : account.status == "syncing" ? @tr("Syncing…") : account.status == "idle" ? (account.mail_protocol == "jmap" ? @tr("Connected · JMAP") + root.next-check-text(account.next_check) : account.mail_protocol == "exchange" ? ((account.last_synced == "" ? @tr("Connected · Microsoft 365") : @tr("Connected · Microsoft 365 · synced {}", account.last_synced)) + root.next-check-text(account.next_check)) : account.mail_protocol == "activesync" ? @tr("Connected · ActiveSync") : account.mail_protocol == "pop3" ? @tr("Connected · POP3") + root.next-check-text(account.next_check) : account.mail_protocol == "local" ? @tr("Connected · Local folder") : account.mail_protocol == "news" ? @tr("Connected · News") + root.next-check-text(account.next_check) : (account.next_check == "" ? @tr("Connected · IMAP + SMTP") : @tr("Connected · IMAP + SMTP · next check {}", account.next_check))) : @tr("Account status: {}", account.status); color: account.status == "needs_reauth" ? #c0392b : root.faint-text; font-size: TypeScale.caption; overflow: elide; }
+                                            account-state := Text { height: max(16px, self.preferred-height); text: account.status == "offline" ? (account.pending_changes > 0 ? @tr("Offline · {n} change waiting to sync" | "Offline · {n} changes waiting to sync" % account.pending_changes) : @tr("Offline · retrying automatically")) : account.status == "needs_reauth" ? @tr("Sign-in required") : account.status == "syncing" ? @tr("Syncing…") : account.status == "idle" ? (account.mail_protocol == "jmap" ? @tr("Connected · JMAP") + root.next-check-text(account.next_check) : account.mail_protocol == "exchange" ? ((account.last_synced == "" ? @tr("Connected · Microsoft 365") : @tr("Connected · Microsoft 365 · synced {}", account.last_synced)) + root.next-check-text(account.next_check)) : account.mail_protocol == "activesync" ? @tr("Connected · ActiveSync") : account.mail_protocol == "pop3" ? @tr("Connected · POP3") + root.next-check-text(account.next_check) : account.mail_protocol == "local" ? @tr("Connected · Local folder") : account.mail_protocol == "news" ? @tr("Connected · News") + root.next-check-text(account.next_check) : (account.next_check == "" ? @tr("Connected · IMAP + SMTP") : @tr("Connected · IMAP + SMTP · next check {}", account.next_check))) : @tr("Account status: {}", account.status); color: account.status == "needs_reauth" ? #c0392b : root.faint-text; font-size: TypeScale.caption; overflow: elide; }
                                             account-sync-note := Text { visible: account.mail_protocol != "local"; height: account.mail_protocol != "local" ? max(16px, self.preferred-height) : 0px; text: (account.advanced.sync-interval != "" ? @tr("Checks every {} min", account.advanced.sync-interval) : @tr("Checks at the interval set in Settings")) + (account.folders-synced > 0 ? " · " + @tr("{} folders synced", account.folders-synced) : "") + (account.messages-stored > 0 ? " · " + @tr("{n} message stored" | "{n} messages stored" % account.messages-stored) : "") + (account.advanced.subscribed-only ? " · " + @tr("subscribed folders only") : "") + (account.advanced.skip-folders != "" ? " · " + @tr("some folders left out") : ""); color: root.faint-text; font-size: TypeScale.caption; overflow: elide; }
                                         }
                                         AccountActions {
@@ -2849,6 +2850,16 @@ export component SettingsDialog inherits Rectangle {
                                         Button { text: @tr("Export .newsrc"); width: max(130px, self.content-width + 28px); clicked => { root.export_newsrc(); } }
                                     }
                                 }
+                            }
+
+                            MailActivityCard {
+                                compact: root.compact;
+                                surface: root.surface;
+                                card-border-color: root.border-subtle;
+                                heading: root.heading;
+                                body-text: root.body-text;
+                                secondary-text: root.secondary-text;
+                                init => { MailStatsUi.refresh(); }
                             }
 
                             StorageUsageCard {

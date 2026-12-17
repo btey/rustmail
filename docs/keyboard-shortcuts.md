@@ -9,7 +9,7 @@ for this page; platform keys differ (Command on macOS where it says Ctrl).
 - Return: open the message. Space: tick or untick it.
 - Delete: move to the trash (in the Trash view it asks before deleting for good).
 - S: star or unstar. U: mark read or unread. E: archive. !: move to spam.
-- R: reply. A: reply all. F: forward. C: write a new message. N and P: the next and previous unread message.
+- R: reply. A: reply all. F: forward. C: write a new message. N and P: the next and previous unread message. Z: undo the last move to trash, archive or spam (while the Undo bar shows).
 
 ## Tabs
 - Ctrl+T new tab, Ctrl+W close tab, Ctrl+1 to Ctrl+8 select a tab, Ctrl+9 the

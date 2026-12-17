@@ -461,6 +461,11 @@ pub(super) fn apply_connected_accounts(
         .filter(|row| row.messages_stored > 0)
         .map(|row| (row.id, row.messages_stored))
         .collect();
+    let pending_changes: HashMap<i32, i32> = connected_account_rows(app)
+        .into_iter()
+        .filter(|row| row.pending_changes > 0)
+        .map(|row| (row.id, row.pending_changes))
+        .collect();
     let configs: HashMap<i64, &AccountConfig> =
         configs.iter().map(|config| (config.id, config)).collect();
     let calendar_connections: HashMap<i64, &CalendarConnection> = calendar_connections
@@ -509,6 +514,10 @@ pub(super) fn apply_connected_accounts(
                 messages_stored: i32::try_from(account.id)
                     .ok()
                     .and_then(|id| messages_stored.get(&id).copied())
+                    .unwrap_or_default(),
+                pending_changes: i32::try_from(account.id)
+                    .ok()
+                    .and_then(|id| pending_changes.get(&id).copied())
                     .unwrap_or_default(),
                 sync_error: account.sync_error.clone().unwrap_or_default().into(),
                 initials: avatar_initials(&name).into(),
@@ -681,6 +690,7 @@ pub(super) fn update_connected_accounts(
     refresh_sidebar(state);
     schedule_profile_avatar_fetches(app, state, runtime);
     schedule_folder_counts(app, state, runtime);
+    schedule_pending_counts(app, state, runtime);
 }
 
 /// Counts each account's synced folders in the background and shows them in
@@ -712,6 +722,39 @@ pub(super) fn schedule_folder_counts(
                         row.messages_stored = total;
                         model.set_row_data(index, row);
                     }
+                }
+            }
+        });
+    });
+}
+
+/// Counts the changes each account has waiting to reach its server (so that
+/// "Offline · 3 changes waiting" can say so) and shows them in the account rows.
+pub(super) fn schedule_pending_counts(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &tokio::runtime::Runtime,
+) {
+    let Some(core) = state.borrow().core.as_ref().map(|c| c.file_core()) else {
+        return;
+    };
+    let ids: Vec<i32> = connected_account_rows(app).iter().map(|row| row.id).collect();
+    let weak = app.as_weak();
+    runtime.spawn(async move {
+        let mut counts = Vec::with_capacity(ids.len());
+        for id in ids {
+            let waiting = core.pending_changes(Some(i64::from(id))).await.unwrap_or(0);
+            counts.push((id, i32::try_from(waiting).unwrap_or(i32::MAX)));
+        }
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let model = app.get_connected_accounts();
+            for index in 0..model.row_count() {
+                if let Some(mut row) = model.row_data(index)
+                    && let Some((_, waiting)) = counts.iter().find(|(id, _)| *id == row.id)
+                    && row.pending_changes != *waiting
+                {
+                    row.pending_changes = *waiting;
+                    model.set_row_data(index, row);
                 }
             }
         });

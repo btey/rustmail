@@ -1,0 +1,91 @@
+import { Button } from "button.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+// How much mail came in and went out, from the messages kept on this computer
+// (drafts are not counted). The numbers arrive as text from the app.
+export global MailStatsUi {
+    in-out property <bool> busy: false;
+    in-out property <bool> loaded: false;
+    in-out property <string> today-received;
+    in-out property <string> today-sent;
+    in-out property <string> week-received;
+    in-out property <string> week-sent;
+    in-out property <string> month-received;
+    in-out property <string> month-sent;
+    in-out property <string> total-received;
+    in-out property <string> total-sent;
+    // The last 30 days, oldest first.
+    in-out property <[int]> received-days: [];
+    in-out property <[int]> sent-days: [];
+    in-out property <int> busiest-day: 1;
+    callback refresh();
+}
+
+export component MailActivityCard inherits Rectangle {
+    in property <bool> compact: false;
+    in property <color> surface;
+    in property <color> card-border-color;
+    in property <color> heading;
+    in property <color> body-text;
+    in property <color> secondary-text;
+    in property <color> received-color: #3b82f6;
+    in property <color> sent-color: #10b981;
+
+    height: layout.preferred-height + 30px;
+    background: root.surface;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.card-border-color;
+    accessible-role: groupbox;
+    accessible-label: @tr("Mail activity");
+
+    layout := VerticalLayout {
+        x: 20px;
+        y: 15px;
+        width: parent.width - 40px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { horizontal-stretch: 1; text: @tr("Mail activity"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; vertical-alignment: center; }
+            Button {
+                text: MailStatsUi.busy ? @tr("Calculating…") : @tr("Refresh");
+                enabled: !MailStatsUi.busy;
+                width: max(100px, self.content-width + 28px);
+                clicked => { MailStatsUi.refresh(); }
+            }
+        }
+        Text { text: @tr("Counted from the messages kept on this computer; drafts are left out. The bars are the last 30 days: received, then sent."); color: root.secondary-text; font-size: TypeScale.caption; wrap: word-wrap; }
+        if MailStatsUi.loaded : VerticalLayout {
+            spacing: 2px;
+            Text { text: @tr("Today: {} received, {} sent", MailStatsUi.today-received, MailStatsUi.today-sent); color: root.body-text; font-size: TypeScale.body; wrap: word-wrap; }
+            Text { text: @tr("Last 7 days: {} received, {} sent", MailStatsUi.week-received, MailStatsUi.week-sent); color: root.body-text; font-size: TypeScale.body; wrap: word-wrap; }
+            Text { text: @tr("Last 30 days: {} received, {} sent", MailStatsUi.month-received, MailStatsUi.month-sent); color: root.body-text; font-size: TypeScale.body; wrap: word-wrap; }
+            Text { text: @tr("All stored mail: {} received, {} sent", MailStatsUi.total-received, MailStatsUi.total-sent); color: root.body-text; font-size: TypeScale.body; wrap: word-wrap; }
+            chart := Rectangle {
+                height: 64px;
+                for count[index] in MailStatsUi.received-days : Rectangle {
+                    private property <length> slot: chart.width / 30;
+                    x: index * self.slot;
+                    width: self.slot;
+                    height: chart.height;
+                    Rectangle {
+                        x: self.width * 0.05;
+                        width: parent.width * 0.42;
+                        height: max(count > 0 ? 2px : 0px, parent.height * count / max(1, MailStatsUi.busiest-day));
+                        y: parent.height - self.height;
+                        background: root.received-color;
+                    }
+                    Rectangle {
+                        x: parent.width * 0.5;
+                        width: parent.width * 0.42;
+                        private property <int> sent: MailStatsUi.sent-days[index];
+                        height: max(self.sent > 0 ? 2px : 0px, parent.height * self.sent / max(1, MailStatsUi.busiest-day));
+                        y: parent.height - self.height;
+                        background: root.sent-color;
+                    }
+                }
+            }
+        }
+    }
+}

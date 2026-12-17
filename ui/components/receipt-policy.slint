@@ -26,3 +26,9 @@ export global ClawsImportUi {
     in-out property <string> status: "";
     callback import-templates();
 }
+
+// "Unsubscribe…" in the message menu: asks the sender's list to stop writing
+// (RFC 8058 one-click, the list's mailto, or its web page).
+export global UnsubscribeUi {
+    callback unsubscribe();
+}

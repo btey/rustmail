@@ -1835,6 +1835,15 @@ impl CoreMailSource {
     }
 
     /// Put a move across accounts back.
+    /// Puts back the last trash, archive, spam, read, star or label action
+    /// (within 30 seconds); `false` when there is none.
+    pub async fn undo_last_action(&self) -> Result<bool, String> {
+        self.core
+            .undo_last()
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn undo_move(&self, undo: rustmail_core::MoveUndo) -> Result<(), String> {
         self.core
             .undo_move(undo)
@@ -2254,6 +2263,18 @@ impl CoreMailSource {
     }
 
     /// Block the sender of a message: their mail goes to Spam from now on.
+    /// Asks the sender's list to stop writing (RFC 8058 one-click, the list's
+    /// mailto, or the page to finish in a browser).
+    pub async fn unsubscribe_message(
+        &self,
+        message_id: i64,
+    ) -> Result<rustmail_core::models::UnsubscribeOutcome, String> {
+        self.core
+            .unsubscribe_message(message_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn block_sender(&self, message_id: i64) -> Result<String, String> {
         self.core
             .block_sender(message_id)

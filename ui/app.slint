@@ -30,7 +30,8 @@ import { ReadDelayUi } from "components/read-delay.slint";
 import { AttachmentOpenUi } from "components/attachment-open.slint";
 import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
-import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi } from "components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi } from "components/receipt-policy.slint";
+import { MailStatsUi } from "components/mail-activity.slint";
 import { TlsUi } from "components/tls-policy.slint";
 import { QubesUi } from "components/qubes-features.slint";
 import { ContactDirectoryUi } from "components/contact-directory.slint";
@@ -69,7 +70,8 @@ export { ReadDelayUi } from "components/read-delay.slint";
 export { AttachmentOpenUi } from "components/attachment-open.slint";
 export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
-export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi } from "components/receipt-policy.slint";
+export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi } from "components/receipt-policy.slint";
+export { MailStatsUi } from "components/mail-activity.slint";
 export { TlsUi } from "components/tls-policy.slint";
 export { QubesUi } from "components/qubes-features.slint";
 export { GroupFindUi } from "components/account-setup-form.slint";
@@ -331,6 +333,17 @@ export global I18n {
         if (key == "Could not restore database snapshot: {}") { return @tr("Could not restore database snapshot: {}", argument); }
         if (key == "Move undone. The originals are back and the copies are in Trash.") { return @tr("Move undone. The originals are back and the copies are in Trash."); }
         if (key == "Could not undo the move: {}") { return @tr("Could not undo the move: {}", argument); }
+        if (key == "Moved to Trash.") { return @tr("Moved to Trash."); }
+        if (key == "Archived.") { return @tr("Archived."); }
+        if (key == "Moved to Spam.") { return @tr("Moved to Spam."); }
+        if (key == "Action undone.") { return @tr("Action undone."); }
+        if (key == "There was nothing left to undo.") { return @tr("There was nothing left to undo."); }
+        if (key == "Could not undo: {}") { return @tr("Could not undo: {}", argument); }
+        if (key == "Unsubscribed: the sender accepted the request.") { return @tr("Unsubscribed: the sender accepted the request."); }
+        if (key == "Unsubscribe request sent by email to the sender.") { return @tr("Unsubscribe request sent by email to the sender."); }
+        if (key == "Opening the sender's unsubscribe page in your browser.") { return @tr("Opening the sender's unsubscribe page in your browser."); }
+        if (key == "This message has no unsubscribe link.") { return @tr("This message has no unsubscribe link."); }
+        if (key == "Could not unsubscribe: {}") { return @tr("Could not unsubscribe: {}", argument); }
         if (key == "Change discarded and undone on this device.") { return @tr("Change discarded and undone on this device."); }
         if (key == "Change discarded; the message still shows it.") { return @tr("Change discarded; the message still shows it."); }
         if (key == "Preparing the database restore…") { return @tr("Preparing the database restore…"); }

@@ -314,6 +314,17 @@ pub fn try_cancel(conn: &Connection, id: i64) -> Result<bool> {
     Ok(n > 0)
 }
 
+/// An action that was already carried out and has now been undone is not
+/// offered to "undo" again.
+pub fn mark_undone(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE pending_actions SET state = 'cancelled', finished_at = ?2
+         WHERE id = ?1 AND state IN ('done', 'inflight')",
+        params![id, now_ms()],
+    )?;
+    Ok(())
+}
+
 pub fn bump_attempt(conn: &Connection, id: i64, retry_at: i64, error: &str) -> Result<()> {
     conn.execute(
         "UPDATE pending_actions SET attempts = attempts + 1, state = 'pending',

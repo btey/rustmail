@@ -85,6 +85,7 @@ mod clipboard_clear;
 mod qubes_preview;
 mod qubes_settings;
 mod claws_import;
+mod mail_stats;
 mod default_mail_app;
 mod list_density;
 mod read_delay;
@@ -4335,6 +4336,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             && let Some(app) = mail_update_app.upgrade()
         {
             apply_account_states(&app, &mail_update_state, &pending.account_states);
+            account_controller::schedule_pending_counts(
+                &app,
+                &mail_update_state,
+                &mail_update_runtime,
+            );
         }
         if let Some(error) = pending.action_error
             && let Some(app) = mail_update_app.upgrade()
@@ -6075,11 +6081,30 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     return;
                 };
                 app.global::<MoveUndoUi>().set_active(false);
-                let Some(undo) = slot_for_undo.lock().ok().and_then(|mut slot| slot.take())
-                else {
+                let last_action = app.global::<MoveUndoUi>().get_kind() == "last";
+                let undo = slot_for_undo.lock().ok().and_then(|mut slot| slot.take());
+                let Some(core) = state_for_undo.borrow().core.clone() else {
                     return;
                 };
-                let Some(core) = state_for_undo.borrow().core.clone() else {
+                if last_action {
+                    // The last trash, archive or spam: put it back.
+                    let weak = app.as_weak();
+                    runtime_for_undo.spawn(async move {
+                        let result = core.undo_last_action().await;
+                        let _ = slint::invoke_from_event_loop(move || {
+                            let Some(app) = weak.upgrade() else {
+                                return;
+                            };
+                            app.set_sync_status(match result {
+                                Ok(true) => UiMessage::plain("Action undone."),
+                                Ok(false) => UiMessage::plain("There was nothing left to undo."),
+                                Err(error) => UiMessage::detail("Could not undo: {}", error),
+                            });
+                        });
+                    });
+                    return;
+                }
+                let Some(undo) = undo else {
                     return;
                 };
                 let weak = app.as_weak();
@@ -6496,6 +6521,70 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             )),
         }
     });
+
+    // "Unsubscribe…" in the message menu.
+    {
+        let app_weak = app.as_weak();
+        let state_for_unsubscribe = Rc::clone(&state);
+        let runtime_for_unsubscribe = Rc::clone(&runtime);
+        let opener = platform.external_urls.clone();
+        app.global::<UnsubscribeUi>().on_unsubscribe(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let (core, row, conversation_message_id) = {
+                let state = state_for_unsubscribe.borrow();
+                let row = state
+                    .selected_id
+                    .and_then(|id| state.messages.iter().find(|message| message.id == id))
+                    .cloned();
+                let conversation_message_id = row.as_ref().and_then(|row| {
+                    (state.conversation_owner_id == Some(row.id))
+                        .then(|| {
+                            state
+                                .conversation_messages
+                                .get(state.conversation_selected_index)
+                                .map(|message| i64::from(message.id))
+                        })
+                        .flatten()
+                });
+                (state.core.clone(), row, conversation_message_id)
+            };
+            let (Some(core), Some(row)) = (core, row) else {
+                app.set_render_status(UiMessage::plain("Choose a message first."));
+                return;
+            };
+            let result = runtime_for_unsubscribe.block_on(async {
+                let source = core.load_compose_source(&row, conversation_message_id).await?;
+                core.unsubscribe_message(source.message_id).await
+            });
+            match result {
+                Ok(rustmail_core::models::UnsubscribeOutcome::OneClick) => app.set_sync_status(
+                    UiMessage::plain("Unsubscribed: the sender accepted the request."),
+                ),
+                Ok(rustmail_core::models::UnsubscribeOutcome::MailtoSent) => app.set_sync_status(
+                    UiMessage::plain("Unsubscribe request sent by email to the sender."),
+                ),
+                Ok(rustmail_core::models::UnsubscribeOutcome::NeedsBrowser { url }) => {
+                    match opener.open_external(&url) {
+                        Ok(()) => app.set_sync_status(UiMessage::plain(
+                            "Opening the sender's unsubscribe page in your browser.",
+                        )),
+                        Err(error) => app.set_render_status(UiMessage::detail(
+                            "Could not unsubscribe: {}",
+                            error,
+                        )),
+                    }
+                }
+                Err(error) if error.contains("no List-Unsubscribe") => app.set_render_status(
+                    UiMessage::plain("This message has no unsubscribe link."),
+                ),
+                Err(error) => {
+                    app.set_render_status(UiMessage::detail("Could not unsubscribe: {}", error))
+                }
+            }
+        });
+    }
 
     let app_weak = app.as_weak();
     let state_for_mark_read = Rc::clone(&state);
@@ -8640,6 +8729,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     contact_directory::register(&app, &state, &runtime);
     thunderbird_import::register(&app, &state, &runtime);
     claws_import::register(&app, &state, &runtime);
+    mail_stats::register(&app, &state, &runtime);
     gpg_keys::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());

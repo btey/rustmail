@@ -1682,3 +1682,37 @@ async fn an_apple_mail_mailbox_folder_is_read_through_its_mbox_file() {
     assert_eq!(found(&s.core, s.target, "Package one").await.len(), 1);
     assert_eq!(found(&s.core, s.target, "Package two").await.len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_trash_can_be_put_back_with_undo() {
+    use rustmail_core::models::{ActionKind, PerformActionArgs};
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let file = temp.path().join("undo.eml");
+    std::fs::write(&file, plain("Put me back", "undo1", "hello")).unwrap();
+    s.core.import_mail_files(inbox, vec![file]).await.unwrap();
+    settle(&s.core, s.target).await;
+    let thread = thread_of(&s.core, s.target, "Put me back").await;
+    assert_eq!(found(&s.core, s.target, "Put me back").await[0].0, "INBOX");
+
+    s.core
+        .perform_action(PerformActionArgs {
+            kind: ActionKind::Trash,
+            thread_ids: vec![thread],
+            params: None,
+        })
+        .await
+        .unwrap();
+    settle(&s.core, s.target).await;
+    let after_trash = found(&s.core, s.target, "Put me back").await;
+    assert_ne!(after_trash[0].0, "INBOX", "{after_trash:?}");
+
+    assert!(s.core.undo_last().await.unwrap());
+    settle(&s.core, s.target).await;
+    let back = found(&s.core, s.target, "Put me back").await;
+    assert_eq!(back[0].0, "INBOX", "{back:?}");
+    // The trash itself is not offered again; what the core would undo next is
+    // the move back it queued (an undo of the undo), which the app never asks
+    // for because its bar is closed by the press.
+}

@@ -99,6 +99,9 @@ struct ActionResult {
     deletion_queued: bool,
     /// The undo of a drop that moved mail to another account's folder.
     undo: Option<rustmail_core::MoveUndo>,
+    /// "trash", "archive" or "spam" after such an action went through: the
+    /// core can put it back (`Core::undo_last`) for a short while.
+    undo_note: Option<&'static str>,
 }
 
 pub(super) fn register(
@@ -285,8 +288,30 @@ pub(super) fn register(
                 }
                 let message = UiMessage::plain("Moved to the local folder.");
                 let undo_ui = app.global::<MoveUndoUi>();
+                undo_ui.set_kind("move".into());
                 undo_ui.set_text(translated(&app, &message));
                 undo_ui.set_active(true);
+            } else if let (Some(note), None) = (result.undo_note, &result.error) {
+                // Trash, archive or spam: "Undo" puts the last action back.
+                let slot = action_state.borrow().move_undo.clone();
+                if let Ok(mut slot) = slot.lock() {
+                    *slot = None;
+                }
+                let message = match note {
+                    "trash" => UiMessage::plain("Moved to Trash."),
+                    "archive" => UiMessage::plain("Archived."),
+                    _ => UiMessage::plain("Moved to Spam."),
+                };
+                let undo_ui = app.global::<MoveUndoUi>();
+                undo_ui.set_kind("last".into());
+                undo_ui.set_text(translated(&app, &message));
+                undo_ui.set_active(true);
+            } else if !result.completed.is_empty()
+                && app.global::<MoveUndoUi>().get_kind() == "last"
+            {
+                // Another action went through: "Undo" would no longer be the
+                // trash, archive or spam the bar speaks of.
+                app.global::<MoveUndoUi>().set_active(false);
             }
             match result.error {
                 Some(error) => {
@@ -410,9 +435,19 @@ where
         error: None,
         deletion_queued: false,
         undo: None,
+        undo_note: None,
     };
     for (id, thread, operation) in operations {
         let deletion = operation.queues_permanent_deletion();
+        let note = match &operation {
+            Operation::Action(action) => match action.as_str() {
+                "trash" => Some("trash"),
+                "archive" => Some("archive"),
+                "spam" => Some("spam"),
+                _ => None,
+            },
+            _ => None,
+        };
         result.ids.push(id);
         let moves = operation.moves();
         match perform(thread, operation).await {
@@ -421,6 +456,9 @@ where
                     merge_undo(&mut result.undo, undo);
                 }
                 result.deletion_queued |= deletion;
+                if note.is_some() {
+                    result.undo_note = note;
+                }
                 result.completed.push(id);
                 if moves {
                     result.moved.push(id);
