@@ -227,6 +227,33 @@ pub fn normalize_base_url(value: &str, email: &str) -> Result<String> {
     Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
+/// The server a domain's `_jmap._tcp` SRV record names (`https://host` or
+/// `https://host:port`), when the name is a plain host name. `resolvers`
+/// empty means the system's.
+pub(crate) async fn srv_base(domain: &str, resolvers: &[std::net::SocketAddr]) -> Option<String> {
+    if domain.is_empty() || domain.contains(['/', ':', ' ']) {
+        return None;
+    }
+    let record = crate::dns_srv::lookup_srv(&format!("_jmap._tcp.{domain}"), resolvers)
+        .await
+        .into_iter()
+        .find(|record| {
+            record.port > 0
+                && !record.target.is_empty()
+                && record.target.len() <= 253
+                && record.target.contains('.')
+                && record
+                    .target
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        })?;
+    Some(if record.port == 443 {
+        format!("https://{}", record.target)
+    } else {
+        format!("https://{}:{}", record.target, record.port)
+    })
+}
+
 pub async fn connect(config: &AccountConfig, secret: &str) -> Result<ConnectedClient> {
     let proxy = crate::proxy_url::for_connection(&config.settings.connection)?;
     connect_with_proxy(
@@ -264,7 +291,23 @@ pub async fn connect_with_proxy(
     let base_url = normalize_base_url(server, email)?;
     let url = Url::parse(&base_url)
         .map_err(|error| CoreError::Auth(format!("invalid JMAP server address: {error}")))?;
-    let (connect_base, session_url) = discover_connection_base(&url, proxy).await?;
+    let (connect_base, session_url) = match discover_connection_base(&url, proxy).await {
+        Ok(found) => found,
+        // No server address was given and the domain's own well-known address
+        // gave nothing: its `_jmap._tcp` SRV record may name the server. Not
+        // with a proxy (the DNS question would not go through it).
+        Err(error) if server.trim().is_empty() && proxy.is_none() => {
+            let domain = email
+                .rsplit_once('@')
+                .map(|(_, d)| d.trim().to_ascii_lowercase());
+            let Some(base) = srv_base(domain.as_deref().unwrap_or(""), &[]).await else {
+                return Err(error);
+            };
+            let url = Url::parse(&base).map_err(|_| error)?;
+            discover_connection_base(&url, proxy).await?
+        }
+        Err(error) => return Err(error),
+    };
     let host = connect_base.host_str().unwrap_or_default().to_owned();
     let username = if username.trim().is_empty() {
         email.trim()
@@ -656,6 +699,31 @@ pub fn supports_mail(client: &Client) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[tokio::test]
+    async fn a_jmap_srv_record_names_the_server_when_it_is_a_plain_host() {
+        let server = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let address = server.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut buffer = [0u8; 512];
+            loop {
+                let Ok((size, from)) = server.recv_from(&mut buffer).await else {
+                    return;
+                };
+                let packet = crate::dns_srv::answer_for_tests(
+                    &buffer[..size],
+                    &[(8443, "jmap.example.org")],
+                );
+                let _ = server.send_to(&packet, from).await;
+            }
+        });
+        assert_eq!(
+            srv_base("example.org", &[address]).await.as_deref(),
+            Some("https://jmap.example.org:8443")
+        );
+        assert_eq!(srv_base("", &[address]).await, None);
+        assert_eq!(srv_base("a/b", &[address]).await, None);
+    }
+
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

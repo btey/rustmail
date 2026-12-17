@@ -527,6 +527,13 @@ mod tests {
         // Compared with `dig +short TXT _caldavs._tcp.posteo.de` ("path=/").
         let path = lookup_txt_path("_caldavs._tcp.posteo.de", &[]).await;
         assert_eq!(path.as_deref(), Some("/"));
+        // `dig +short SRV _jmap._tcp.fastmail.com` ("0 1 443 api.fastmail.com.").
+        assert_eq!(
+            crate::jmap::client::srv_base("fastmail.com", &[])
+                .await
+                .as_deref(),
+            Some("https://api.fastmail.com")
+        );
         // And `dig +short MX fastmail.com`.
         let mx = lookup_mx("fastmail.com", &[]).await;
         assert_eq!(

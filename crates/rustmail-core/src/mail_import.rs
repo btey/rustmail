@@ -206,6 +206,50 @@ pub(crate) fn maildir_name_marks(name: &str) -> Option<MozillaMarks> {
     })
 }
 
+/// An Apple Mail `.emlx` file: the first line is the length of the message in
+/// bytes, then the message itself, then an XML property list. The marks are
+/// the `flags` integer of that list, from the lowest bit up: read, deleted,
+/// answered, encrypted, flagged, recent, draft, initial, forwarded,
+/// redirected (the order the `emlx` package decodes it in; I did not see
+/// Apple's own description). Only read, deleted and flagged are used.
+pub(crate) fn parse_emlx(bytes: &[u8]) -> std::result::Result<(Vec<u8>, MozillaMarks), String> {
+    let newline = bytes
+        .iter()
+        .take(32)
+        .position(|b| *b == b'\n')
+        .ok_or("not an Apple Mail file: no length on the first line")?;
+    let length: usize = std::str::from_utf8(&bytes[..newline])
+        .ok()
+        .and_then(|line| line.trim().parse().ok())
+        .ok_or("not an Apple Mail file: the first line is not a length")?;
+    let start = newline + 1;
+    let end = start
+        .checked_add(length)
+        .filter(|end| *end <= bytes.len())
+        .ok_or("the length on the first line is longer than the file")?;
+    let message = bytes[start..end].to_vec();
+    // The list after the message; a file without one has no marks to read.
+    let plist = String::from_utf8_lossy(&bytes[end..]);
+    let flags = plist
+        .split_once("<key>flags</key>")
+        .and_then(|(_, rest)| rest.split_once("<integer>"))
+        .and_then(|(_, rest)| rest.split_once("</integer>"))
+        .and_then(|(number, _)| number.trim().parse::<u64>().ok());
+    let marks = match flags {
+        Some(flags) => MozillaMarks {
+            seen: flags & 1 != 0,
+            deleted: flags & (1 << 1) != 0,
+            flagged: flags & (1 << 4) != 0,
+        },
+        None => MozillaMarks {
+            seen: true,
+            deleted: false,
+            flagged: false,
+        },
+    };
+    Ok((message, marks))
+}
+
 /// Google Takeout lists a message's Gmail labels in `X-Gmail-Labels`:
 /// "Unread" means not read, "Starred" means starred.
 pub(crate) fn gmail_label_marks(raw: &[u8]) -> Option<MozillaMarks> {
@@ -459,7 +503,11 @@ struct ZipGroup {
 /// Maildir (inside a `cur` or `new` folder).
 fn is_mail_entry(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".eml") || lower.ends_with(".mbox") || lower.ends_with(".mbx") {
+    if lower.ends_with(".eml")
+        || lower.ends_with(".emlx")
+        || lower.ends_with(".mbox")
+        || lower.ends_with(".mbx")
+    {
         return true;
     }
     let mut parts = lower.rsplit('/');
@@ -919,6 +967,29 @@ impl Core {
     async fn read_import_path(&self, run: &mut Run<'_>, path: &Path) -> Result<()> {
         use tokio::io::{AsyncBufReadExt, AsyncReadExt};
         let file = name_of(path);
+        // Apple Mail's "Export Mailbox…" writes a folder named `Name.mbox`
+        // with the mailbox in a file called `mbox` inside it (a Mac shows it as
+        // one file, so it can be picked as one). Only that file is read, and
+        // never through a link.
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mbox"))
+            && tokio::fs::symlink_metadata(path)
+                .await
+                .is_ok_and(|meta| meta.is_dir())
+        {
+            let inner = path.join("mbox");
+            let is_file = tokio::fs::symlink_metadata(&inner)
+                .await
+                .is_ok_and(|meta| meta.is_file());
+            if !is_file {
+                run.report
+                    .skipped
+                    .push(format!("{file}: a folder without an `mbox` file inside"));
+                return Ok(());
+            }
+            return Box::pin(self.read_import_path(run, &inner)).await;
+        }
         let extension = path
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -992,6 +1063,29 @@ impl Core {
         bytes: Vec<u8>,
     ) -> Result<()> {
         let base = name.rsplit('/').next().unwrap_or(name);
+        // An Apple Mail file: the message is inside it, with its marks.
+        if base.to_ascii_lowercase().ends_with(".emlx") {
+            if base.to_ascii_lowercase().ends_with(".partial.emlx") {
+                run.report.skipped.push(format!(
+                    "{file}: Apple Mail kept only the headers of this message in this file"
+                ));
+                return Ok(());
+            }
+            return match parse_emlx(&bytes) {
+                Ok((message, marks)) => {
+                    if marks.deleted {
+                        run.report.expunged += 1;
+                        return Ok(());
+                    }
+                    self.take_piece(run, file, message, marks.seen, marks.flagged)
+                        .await
+                }
+                Err(why) => {
+                    run.report.skipped.push(format!("{file}: {why}"));
+                    Ok(())
+                }
+            };
+        }
         let marks = maildir_name_marks(base);
         if marks.as_ref().is_some_and(|m| m.deleted) {
             run.report.expunged += 1;
@@ -1512,5 +1606,51 @@ mod tests {
         // A message without them is returned as it is.
         let plain = b"Subject: a\n\nbody\n";
         assert_eq!(without_mozilla_headers(plain), plain);
+    }
+}
+
+#[cfg(test)]
+mod emlx_tests {
+    use super::*;
+
+    fn file(message: &str, flags: Option<u64>) -> Vec<u8> {
+        let mut out = format!("{}\n{message}", message.len()).into_bytes();
+        if let Some(flags) = flags {
+            out.extend_from_slice(
+                format!("<?xml version=\"1.0\"?>\n<plist><dict><key>flags</key><integer>{flags}</integer></dict></plist>\n").as_bytes(),
+            );
+        }
+        out
+    }
+
+    #[test]
+    fn the_message_and_its_marks_come_out_of_an_emlx_file() {
+        let (message, marks) =
+            parse_emlx(&file("Subject: hi\r\n\r\nbody\r\n", Some(1 | 16))).unwrap();
+        assert_eq!(message, b"Subject: hi\r\n\r\nbody\r\n");
+        assert!(marks.seen && marks.flagged && !marks.deleted);
+        let (_, marks) = parse_emlx(&file("Subject: x\r\n\r\n", Some(2))).unwrap();
+        assert!(marks.deleted && !marks.seen);
+        // Unread: no read bit. No list at all: read, as an .eml is.
+        assert!(!parse_emlx(&file("a: b\r\n\r\n", Some(0))).unwrap().1.seen);
+        assert!(parse_emlx(&file("a: b\r\n\r\n", None)).unwrap().1.seen);
+    }
+
+    #[test]
+    fn a_bad_length_or_a_foreign_file_is_refused_and_never_panics() {
+        for bytes in [
+            &b""[..],
+            b"hello",
+            b"12\nshort",
+            b"99999999999999999999\nx",
+            b"-1\nx",
+            b"\n",
+            b"3\nabc",
+        ] {
+            let _ = parse_emlx(bytes);
+        }
+        assert!(parse_emlx(b"hello").is_err());
+        assert!(parse_emlx(b"12\nshort").is_err());
+        assert_eq!(parse_emlx(b"3\nabc").unwrap().0, b"abc");
     }
 }

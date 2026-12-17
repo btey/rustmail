@@ -6581,7 +6581,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let title = ui_message::translated(&app, &UiMessage::plain("Import mail files"));
         let mut dialog = rfd::FileDialog::new()
             .set_title(title.to_string())
-            .add_filter("Mail files", &["eml", "mbox", "mbx", "zip", "tar", "tgz", "gz"]);
+            .add_filter("Mail files", &["eml", "emlx", "mbox", "mbx", "zip", "tar", "tgz", "gz"]);
         if let Some(dir) = rustmail_core::qubes::incoming_dir() {
             dialog = dialog.set_directory(dir);
         }

@@ -40,6 +40,17 @@ pub struct ParsedQuery {
     /// `has:invite`: a calendar invitation (a `text/calendar` part or an
     /// `.ics` file) came with the message.
     pub has_invite: Option<bool>,
+    /// Negated operators: `-from:x`, `-to:x`, `-cc:x`, `-label:x` leave out mail
+    /// that matches; `-is:starred`, `-is:important` and `-has:attachment` leave
+    /// out mail that is starred, important or has a file. (`-is:read` is
+    /// `is:unread` and `-is:unread` is `is:read`.)
+    pub not_from: Option<String>,
+    pub not_to: Option<String>,
+    pub not_cc: Option<String>,
+    pub not_label: Option<String>,
+    pub not_starred: bool,
+    pub not_important: bool,
+    pub no_attachment: bool,
     /// `to:me` and `cc:me`: one of the account's own addresses (or one of its
     /// sender identities) is among the To or the Cc addresses.
     pub to_me: Option<bool>,
@@ -188,6 +199,62 @@ pub fn parse(input: &str) -> ParsedQuery {
         // it (e.g. "-draft"). A bare "-" or "-:" cleans to nothing and is
         // dropped. Handled before operator parsing so "-from" is a text
         // exclusion, not a malformed operator.
+        if let Some(rest) = token.strip_prefix('-')
+            && let Some((key, value)) = rest.split_once(':')
+            && !value.is_empty()
+            && matches!(
+                key.to_ascii_lowercase().as_str(),
+                "from" | "to" | "cc" | "label" | "is" | "has"
+            )
+        {
+            let value = value.trim_matches([',', ';']);
+            let handled = match (
+                key.to_ascii_lowercase().as_str(),
+                value.to_ascii_lowercase().as_str(),
+            ) {
+                ("from", _) => {
+                    q.not_from = Some(value.to_owned());
+                    true
+                }
+                ("to", _) => {
+                    q.not_to = Some(value.to_owned());
+                    true
+                }
+                ("cc", _) => {
+                    q.not_cc = Some(value.to_owned());
+                    true
+                }
+                ("label", _) => {
+                    q.not_label = Some(value.to_owned());
+                    true
+                }
+                ("is", "read") => {
+                    q.is_unread = Some(true);
+                    true
+                }
+                ("is", "unread") => {
+                    q.is_read = Some(true);
+                    true
+                }
+                ("is", "starred" | "flagged") => {
+                    q.not_starred = true;
+                    true
+                }
+                ("is", "important") => {
+                    q.not_important = true;
+                    true
+                }
+                ("has", "attachment") => {
+                    q.no_attachment = true;
+                    true
+                }
+                _ => false,
+            };
+            // A value we do not know is no operator: the word is excluded.
+            if handled {
+                continue;
+            }
+        }
         if let Some(rest) = token.strip_prefix('-') {
             let clean = clean_token(rest.trim_start_matches('-'));
             if !clean.is_empty() {
@@ -441,6 +508,29 @@ mod tests {
         assert_eq!(q.is_unread, Some(true));
         assert_eq!(q.has_attachment, Some(true));
         assert_eq!(q.fts, "\"quarterly\"* AND \"report\"*");
+    }
+
+    #[test]
+    fn a_minus_before_an_operator_leaves_that_mail_out() {
+        let q = parse(
+            "-from:ann -to:bob -cc:cy -label:work -is:starred -is:important -has:attachment budget",
+        );
+        assert_eq!(q.not_from.as_deref(), Some("ann"));
+        assert_eq!(q.not_to.as_deref(), Some("bob"));
+        assert_eq!(q.not_cc.as_deref(), Some("cy"));
+        assert_eq!(q.not_label.as_deref(), Some("work"));
+        assert!(q.not_starred && q.not_important && q.no_attachment);
+        assert_eq!(q.fts, "\"budget\"*");
+        assert!(q.from.is_none() && q.is_starred.is_none());
+        // Read and unread swap; a word is still excluded as before.
+        let q = parse("-is:read -draft");
+        assert_eq!(q.is_unread, Some(true));
+        assert!(!q.fts_not.is_empty());
+        let q = parse("-is:unread");
+        assert_eq!(q.is_read, Some(true));
+        // An unknown value is a plain excluded word.
+        let q = parse("-is:nonsense");
+        assert!(q.is_read.is_none() && !q.fts_not.is_empty());
     }
 
     #[test]

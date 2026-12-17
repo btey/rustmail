@@ -49,6 +49,13 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
         || q.is_automated == Some(true)
         || q.has_unsubscribe == Some(true)
         || q.has_invite == Some(true)
+        || q.not_from.is_some()
+        || q.not_to.is_some()
+        || q.not_cc.is_some()
+        || q.not_label.is_some()
+        || q.not_starred
+        || q.not_important
+        || q.no_attachment
         || q.to_me == Some(true)
         || q.cc_me == Some(true)
         || q.filename.is_some()
@@ -88,6 +95,37 @@ fn append_operator_clauses(
     if let Some(to) = &q.to {
         bind.push(Box::new(format!("%{}%", to.to_lowercase())));
         where_clauses.push(format!("LOWER(m.to_json) LIKE ?{}", bind.len()));
+    }
+    if let Some(from) = &q.not_from {
+        bind.push(Box::new(format!("%{}%", from.to_lowercase())));
+        where_clauses.push(format!(
+            "NOT (LOWER(COALESCE(m.from_addr,'')) LIKE ?{n} OR LOWER(COALESCE(m.from_name,'')) LIKE ?{n})",
+            n = bind.len()
+        ));
+    }
+    if let Some(to) = &q.not_to {
+        bind.push(Box::new(format!("%{}%", to.to_lowercase())));
+        where_clauses.push(format!("LOWER(m.to_json) NOT LIKE ?{}", bind.len()));
+    }
+    if let Some(cc) = &q.not_cc {
+        bind.push(Box::new(format!("%{}%", cc.to_lowercase())));
+        where_clauses.push(format!("LOWER(m.cc_json) NOT LIKE ?{}", bind.len()));
+    }
+    if let Some(label) = &q.not_label {
+        bind.push(Box::new(label.to_lowercase()));
+        where_clauses.push(format!(
+            "NOT EXISTS (SELECT 1 FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = m.id AND LOWER(l.name) = ?{})",
+            bind.len()
+        ));
+    }
+    if q.not_starred {
+        where_clauses.push("m.is_starred = 0".into());
+    }
+    if q.not_important {
+        where_clauses.push("COALESCE(m.importance, 0) <> 1".into());
+    }
+    if q.no_attachment {
+        where_clauses.push("m.has_attachments = 0".into());
     }
     if let Some(cc) = &q.cc {
         bind.push(Box::new(format!("%{}%", cc.to_lowercase())));
@@ -988,6 +1026,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ids("is:sent"), vec![with]);
+        // A minus in front leaves that mail out.
+        assert!(ids("-label:work").is_empty() || !ids("-label:work").contains(&with));
+        assert!(!ids("-label:work from:a").contains(&with));
+        assert!(ids("-label:other from:a").contains(&with));
+        assert!(!ids("-cc:xme from:a").contains(&with));
+        assert!(ids("-cc:nobody from:a").contains(&with));
+        assert!(!ids("-from:a lunch").contains(&with));
+        c.execute(
+            "UPDATE messages SET has_attachments = 1 WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        assert!(ids("-has:attachment from:b").contains(&without));
+        assert!(!ids("-has:attachment from:a").contains(&with));
         // `in:` with a folder's own name, whole or its last part.
         c.execute(
             "INSERT INTO folders (id, account_id, imap_name, role) VALUES (9,1,'Work/Projects_1','')",

@@ -1613,3 +1613,72 @@ async fn tar_archives_written_by_python_are_read() {
         "{report:?}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apple_mail_emlx_files_are_imported_with_their_marks() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let emlx = |subject: &str, id: &str, flags: u64| {
+        let message = plain(subject, id, "from Apple Mail");
+        let mut bytes = format!("{}\n{message}", message.len()).into_bytes();
+        bytes.extend_from_slice(
+            format!("<?xml version=\"1.0\"?>\n<plist version=\"1.0\"><dict><key>flags</key><integer>{flags}</integer></dict></plist>\n").as_bytes(),
+        );
+        bytes
+    };
+    let read = temp.path().join("1.emlx");
+    let unread = temp.path().join("2.emlx");
+    let deleted = temp.path().join("3.emlx");
+    let partial = temp.path().join("4.partial.emlx");
+    std::fs::write(&read, emlx("Apple read", "ap1", 1 | 16)).unwrap();
+    std::fs::write(&unread, emlx("Apple unread", "ap2", 0)).unwrap();
+    std::fs::write(&deleted, emlx("Apple deleted", "ap3", 2)).unwrap();
+    std::fs::write(&partial, "5\nhello").unwrap();
+    let report = s
+        .core
+        .import_mail_files(inbox, vec![read, unread, deleted, partial])
+        .await
+        .unwrap();
+    assert_eq!(report.imported, 2, "{report:?}");
+    assert_eq!(report.expunged, 1, "{report:?}");
+    assert_eq!(report.skipped.len(), 1, "{report:?}");
+    settle(&s.core, s.target).await;
+    let read_rows = found(&s.core, s.target, "Apple read").await;
+    assert_eq!(read_rows.len(), 1);
+    // Read and flagged (bits 0 and 4); the other has neither.
+    assert_eq!((read_rows[0].2, read_rows[0].3), (true, true));
+    let unread_rows = found(&s.core, s.target, "Apple unread").await;
+    assert_eq!(unread_rows.len(), 1);
+    assert_eq!((unread_rows[0].2, unread_rows[0].3), (false, false));
+    assert!(found(&s.core, s.target, "Apple deleted").await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_apple_mail_mailbox_folder_is_read_through_its_mbox_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let s = setup(temp.path(), LocalFormat::Maildir).await;
+    let inbox = folder_id(&s.core, s.target, "INBOX").await;
+    let package = temp.path().join("Exported.mbox");
+    std::fs::create_dir_all(&package).unwrap();
+    let mut text = String::new();
+    for (subject, id) in [("Package one", "pk1"), ("Package two", "pk2")] {
+        text.push_str("From alice@example.org Mon Jan  1 10:00:00 2024\n");
+        text.push_str(&plain(subject, id, "inside").replace("\r\n", "\n"));
+        text.push('\n');
+    }
+    std::fs::write(package.join("mbox"), text).unwrap();
+    // A folder with the same kind of name but nothing in it is named, not read.
+    let empty = temp.path().join("Empty.mbox");
+    std::fs::create_dir_all(&empty).unwrap();
+    let report = s
+        .core
+        .import_mail_files(inbox, vec![package, empty])
+        .await
+        .unwrap();
+    assert_eq!(report.imported, 2, "{report:?}");
+    assert_eq!(report.skipped.len(), 1, "{report:?}");
+    settle(&s.core, s.target).await;
+    assert_eq!(found(&s.core, s.target, "Package one").await.len(), 1);
+    assert_eq!(found(&s.core, s.target, "Package two").await.len(), 1);
+}
