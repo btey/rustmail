@@ -141,3 +141,50 @@ pub(super) fn on_open_url(callback: impl Fn(String) + 'static) {
         }
     });
 }
+
+/// The text on the Dock icon for `count` unread messages: nothing for none,
+/// the number up to 999, `999+` above that.
+pub(super) fn dock_badge_text(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1..=999 => Some(count.to_string()),
+        _ => Some("999+".to_owned()),
+    }
+}
+
+/// Shows the unread count as the Dock icon's red badge (or clears it). Must
+/// run on the main thread, as the rest of the UI does.
+pub(super) fn set_dock_badge(count: usize) {
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let label = dock_badge_text(count).map(|text| NSString::from_str(&text));
+    // SAFETY: `NSApplication` has `sharedApplication`, whose `dockTile` has
+    // `setBadgeLabel:` taking an optional NSString; all three run on the main
+    // thread, checked above.
+    unsafe {
+        let application: Option<Retained<AnyObject>> =
+            msg_send![objc2::class!(NSApplication), sharedApplication];
+        let Some(application) = application else {
+            return;
+        };
+        let tile: Option<Retained<AnyObject>> = msg_send![&application, dockTile];
+        let Some(tile) = tile else {
+            return;
+        };
+        let _: () = msg_send![&tile, setBadgeLabel: label.as_deref()];
+    }
+}
+
+#[cfg(test)]
+mod dock_tests {
+    use super::*;
+
+    #[test]
+    fn the_dock_badge_text_is_the_number_with_a_cap() {
+        assert_eq!(dock_badge_text(0), None);
+        assert_eq!(dock_badge_text(7).as_deref(), Some("7"));
+        assert_eq!(dock_badge_text(999).as_deref(), Some("999"));
+        assert_eq!(dock_badge_text(1000).as_deref(), Some("999+"));
+    }
+}

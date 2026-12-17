@@ -1,0 +1,140 @@
+import { CheckBox, ListView } from "std-widgets.slint";
+import { Button } from "../components/button.slint";
+import { TypeScale } from "../typography.slint";
+
+export struct ContactImportRow {
+    name: string,
+    email: string,
+    // Already in the address book: it would be left as it is.
+    saved: bool,
+    selected: bool,
+}
+
+// What "Import contacts" found in a file, shown before anything is saved so
+// that the person can choose which contacts to bring in.
+export global ContactImportUi {
+    in-out property <bool> open: false;
+    in-out property <[ContactImportRow]> rows;
+    // Entries that could not be used (no usable address), and entries left
+    // unread after the limit.
+    in-out property <string> unusable;
+    in-out property <string> left-unread;
+    in-out property <int> selected-count: 0;
+    callback toggle(int);
+    callback select-all(bool);
+    callback confirm();
+    callback cancel();
+}
+
+export component ContactImportDialog inherits Rectangle {
+    in property <color> surface;
+    in property <color> dialog-border-color;
+    in property <color> title-color;
+    in property <color> body-color;
+    in property <color> muted-color;
+
+    visible: ContactImportUi.open;
+    background: #00000088;
+    z: 1000;
+    accessible-role: groupbox;
+    accessible-label: @tr("Choose the contacts to import");
+
+    // The scrim does not close the dialog: the choice ends with a button.
+    TouchArea { enabled: ContactImportUi.open; }
+
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(560px, parent.width - 32px);
+        height: min(560px, parent.height - 48px);
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: root.dialog-border-color;
+        background: root.surface;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000055;
+
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    ContactImportUi.cancel();
+                    return accept;
+                }
+                reject
+            }
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                Text {
+                    text: @tr("Choose the contacts to import");
+                    color: root.title-color;
+                    font-size: TypeScale.heading;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("{} of {} selected", ContactImportUi.selected-count, ContactImportUi.rows.length);
+                    color: root.body-color;
+                    font-size: TypeScale.secondary;
+                }
+                if ContactImportUi.unusable != "0" || ContactImportUi.left-unread != "0" : Text {
+                    text: @tr("{} entries could not be used and {} were left unread (too many).", ContactImportUi.unusable, ContactImportUi.left-unread);
+                    color: root.muted-color;
+                    font-size: TypeScale.caption;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    height: 32px;
+                    Button { text: @tr("Select all"); width: max(110px, self.content-width + 28px); clicked => { ContactImportUi.select-all(true); } }
+                    Button { text: @tr("Select none"); width: max(110px, self.content-width + 28px); clicked => { ContactImportUi.select-all(false); } }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for row[index] in ContactImportUi.rows : Rectangle {
+                        height: 36px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            CheckBox {
+                                width: 28px;
+                                checked: row.selected;
+                                accessible-label: row.name != "" ? row.name : row.email;
+                                toggled => { ContactImportUi.toggle(index); }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: row.name != "" ? row.name + "  ·  " + row.email : row.email;
+                                color: row.saved ? root.muted-color : root.body-color;
+                                font-size: TypeScale.secondary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if row.saved : Text {
+                                text: @tr("already saved");
+                                color: root.muted-color;
+                                font-size: TypeScale.caption;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    height: 34px;
+                    Button { text: @tr("Cancel"); width: max(100px, self.content-width + 28px); clicked => { ContactImportUi.cancel(); } }
+                    Button {
+                        text: @tr("Import selected");
+                        primary: true;
+                        enabled: ContactImportUi.selected-count > 0;
+                        width: max(140px, self.content-width + 28px);
+                        clicked => { ContactImportUi.confirm(); }
+                    }
+                }
+            }
+        }
+    }
+}

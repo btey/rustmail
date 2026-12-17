@@ -8,13 +8,16 @@
 use crate::{AppWindow, DefaultAppUi};
 use slint::ComponentHandle;
 
+#[cfg_attr(windows, allow(dead_code))]
 const DESKTOP_ID: &str = "org.rustmail.mail.desktop";
 
 /// `xdg-mime query default x-scheme-handler/mailto` prints the desktop file id.
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn is_ours(output: &str) -> bool {
     output.trim() == DESKTOP_ID
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn xdg_mime(args: &[&str]) -> Option<String> {
     let out = std::process::Command::new("xdg-mime")
         .args(args)
@@ -27,8 +30,24 @@ fn xdg_mime(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// "yes", "no" or "unsupported".
+/// Windows keeps the choice of the program for `mailto:` links to the person:
+/// its "Default apps" page opens, where Rustmail is listed after installing.
+#[cfg(windows)]
+fn open_windows_settings() {
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", "ms-settings:defaultapps"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+/// "yes", "no", "windows" (the person chooses in Windows' own settings) or
+/// "unsupported".
 pub(crate) fn current() -> &'static str {
+    if cfg!(windows) {
+        return "windows";
+    }
     if !cfg!(target_os = "linux") {
         return "unsupported";
     }
@@ -41,6 +60,17 @@ pub(crate) fn current() -> &'static str {
 
 /// Sets this app as the handler, then asks again. "failed" when it did not take.
 pub(crate) fn make_default() -> &'static str {
+    #[cfg(windows)]
+    {
+        open_windows_settings();
+        return "windows";
+    }
+    #[cfg(not(windows))]
+    make_default_with_xdg()
+}
+
+#[cfg(not(windows))]
+fn make_default_with_xdg() -> &'static str {
     let _ = xdg_mime(&["default", DESKTOP_ID, "x-scheme-handler/mailto"]);
     match current() {
         "yes" => "yes",

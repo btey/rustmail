@@ -85,6 +85,7 @@ mod clipboard_clear;
 mod qubes_preview;
 mod qubes_settings;
 mod claws_import;
+mod contact_import;
 mod mail_stats;
 mod default_mail_app;
 mod list_density;
@@ -2711,17 +2712,14 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             let format = ContactFormat::guess(&name, &text).ok_or_else(|| {
                 "choose a .vcf, .csv, Claws Mail .xml, mutt aliases or Alpine .addressbook file".to_owned()
             })?;
-            runtime_for_import.block_on(core.import_contacts(text, format))
+            // Nothing is saved yet: the contacts are listed, and the person
+            // chooses which to bring in.
+            runtime_for_import
+                .block_on(core.file_core().preview_contacts(text, format))
+                .map_err(|error| error.to_string())
         })();
         match result {
-            Ok(summary) => {
-                app.set_contact_save_status(UiMessage::three_arguments(
-                    "Imported {} contacts; {} were already saved and {} could not be used.",
-                    summary.added,
-                    summary.skipped,
-                    summary.invalid + summary.over_limit,
-                ));
-            }
+            Ok(preview) => contact_import::open(&app, preview),
             Err(error) => app.set_contact_save_status(UiMessage::detail(
                 "Could not import contacts: {}",
                 error,
@@ -8730,6 +8728,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     thunderbird_import::register(&app, &state, &runtime);
     claws_import::register(&app, &state, &runtime);
     mail_stats::register(&app, &state, &runtime);
+    contact_import::register(&app, &state, &runtime);
     gpg_keys::register(&app, &state, &runtime);
     dav_detect::register(&app, &state, &runtime);
     auto_replies::register(&app, &state, &runtime, platform.external_urls.clone());

@@ -202,6 +202,8 @@ export component MailListPane inherits Rectangle {
         : QubesUi.available && QubesUi.enabled && QubesUi.no-network ? @tr("No network in this qube")
         : root.mail_fetching ? @tr("Fetching mail…") : "";
     private property <bool> status-dismissed: false;
+    // Counts up when "/" asks for the search field.
+    private property <int> search-focus: 0;
     changed status-text => { root.status-dismissed = false; }
     in property <int> offline_waiting: 0;
     // Mail changes the server refused ("N changes could not be sent").
@@ -508,6 +510,7 @@ export component MailListPane inherits Rectangle {
                         // list body, which is declared later in this layout.
                         z: 1;
                         WorkspaceSearchToolbar {
+                            focus-request: root.search-focus;
                             x: root.compact ? LayoutMetrics.compact-inset : LayoutMetrics.content-inset;
                             y: (parent.height - self.height) / 2;
                             width: parent.width - 2 * self.x;
@@ -912,6 +915,7 @@ export component MailListPane inherits Rectangle {
                                 // trash (in the Trash view it asks before deleting for good), s stars, u marks read or unread,
                                 // e archives, ! reports it as spam, r replies, a replies to all, f forwards.
                                 if event.text == "c" { root.open_compose(); return accept; }
+                                if event.text == "/" { root.search-focus += 1; return accept; }
                                 // Z takes back the move or the trash that "Undo" in the bar offers.
                                 if event.text == "z" && MoveUndoUi.active { MoveUndoUi.undo(); return accept; }
                                 if event.text == "r" || event.text == "a" || event.text == "f" {
@@ -954,7 +958,7 @@ export component MailListPane inherits Rectangle {
                             horizontal-scrollbar-policy: always-off;
                             mouse-drag-pan-enabled: root.compact;
                             accessible-label: root.scope_title;
-                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it, ! moves it to spam, R replies, A replies to all, F forwards it, C writes a new message, N and P go to the next and previous unread message, Z undoes the last move to trash, archive or spam.");
+                            accessible-description: @tr("Keys: Delete moves the message to the trash, S stars it, U marks it read or unread, E archives it, ! moves it to spam, R replies, A replies to all, F forwards it, C writes a new message, N and P go to the next and previous unread message, Z undoes the last move to trash, archive or spam, / searches.");
                             accessible-item-count: root.emails.length;
                             accessible-delegate-focus: list-keyboard.has-focus ? root.keyboard-entry-index : -1;
                             scrolled => {

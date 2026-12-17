@@ -286,6 +286,8 @@ export component WorkspaceSearchToolbar inherits Rectangle {
     in property <bool> refresh-enabled: true;
     in property <string> refresh-tooltip;
     in property <string> refresh-accessible-id;
+    // Moves the keyboard focus into the search field whenever the number changes.
+    in property <int> focus-request: 0;
     callback edited(string);
     callback submitted(string);
     callback filter-selected(string);
@@ -335,6 +337,7 @@ export component WorkspaceSearchToolbar inherits Rectangle {
             search-edit := LineEdit {
                 width: parent.width;
                 height: parent.height;
+                focus-request: root.focus-request;
                 text: root.text;
                 placeholder-text: root.placeholder-text;
                 show-leading-icon: true;

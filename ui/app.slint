@@ -32,6 +32,7 @@ import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
 import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi } from "components/receipt-policy.slint";
 import { MailStatsUi } from "components/mail-activity.slint";
+import { ContactImportDialog, ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 import { TlsUi } from "components/tls-policy.slint";
 import { QubesUi } from "components/qubes-features.slint";
 import { ContactDirectoryUi } from "components/contact-directory.slint";
@@ -72,6 +73,7 @@ export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
 export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi } from "components/receipt-policy.slint";
 export { MailStatsUi } from "components/mail-activity.slint";
+export { ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 export { TlsUi } from "components/tls-policy.slint";
 export { QubesUi } from "components/qubes-features.slint";
 export { GroupFindUi } from "components/account-setup-form.slint";
@@ -2573,6 +2575,19 @@ export component AppWindow inherits Window {
             if root.mark-read-scope != "" { root.mark_scope_read(root.mark-read-scope); }
             else { root.mark_folder_read(root.mark-read-folder-id); }
         }
+    }
+
+    ContactImportDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 16002;
+        surface: root.surface;
+        dialog-border-color: root.border;
+        title-color: root.title-color;
+        body-color: root.body-text;
+        muted-color: root.muted-text;
     }
 
     if root.import_dialog_open : ConfirmationDialog {

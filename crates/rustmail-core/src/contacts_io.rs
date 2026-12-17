@@ -75,6 +75,33 @@ impl ContactFormat {
     }
 }
 
+/// The contacts of a file before anything is saved.
+#[derive(Debug, Clone)]
+pub struct ContactPreview {
+    pub records: Vec<ContactRecord>,
+    /// For each record: its address is already in the address book.
+    pub saved: Vec<bool>,
+    /// Entries without a usable address, or that could not be read.
+    pub invalid: usize,
+    /// Entries left unread after the limit of [`MAX_IMPORT`].
+    pub over_limit: usize,
+}
+
+/// The records of a contact file in `format`, how many entries were not usable
+/// and how many were left unread after the limit.
+fn parse_contacts(text: &str, format: ContactFormat) -> Result<(Vec<ContactRecord>, usize, usize)> {
+    if text.len() > MAX_IMPORT_BYTES {
+        return Err(CoreError::Other("The file is larger than 10 MB".into()));
+    }
+    Ok(match format {
+        ContactFormat::VCard => from_vcards(text),
+        ContactFormat::Csv => from_csv(text)?,
+        ContactFormat::ClawsXml => crate::claws_addressbook::parse(text, MAX_IMPORT),
+        ContactFormat::Mutt => crate::mutt_aliases::parse(text, MAX_IMPORT),
+        ContactFormat::Pine => crate::pine_addressbook::parse(text, MAX_IMPORT),
+    })
+}
+
 /// What an import did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ImportSummary {
@@ -355,6 +382,11 @@ fn clean_cell(cell: &str) -> String {
         .to_owned()
 }
 
+/// An empty contact, for callers that fill one in.
+pub fn blank_record_for_import() -> ContactRecord {
+    blank_record()
+}
+
 pub(crate) fn blank_record() -> ContactRecord {
     ContactRecord {
         id: 0,
@@ -502,16 +534,46 @@ impl Core {
         text: String,
         format: ContactFormat,
     ) -> Result<ImportSummary> {
-        if text.len() > MAX_IMPORT_BYTES {
-            return Err(CoreError::Other("The file is larger than 10 MB".into()));
-        }
-        let (records, invalid, over_limit) = match format {
-            ContactFormat::VCard => from_vcards(&text),
-            ContactFormat::Csv => from_csv(&text)?,
-            ContactFormat::ClawsXml => crate::claws_addressbook::parse(&text, MAX_IMPORT),
-            ContactFormat::Mutt => crate::mutt_aliases::parse(&text, MAX_IMPORT),
-            ContactFormat::Pine => crate::pine_addressbook::parse(&text, MAX_IMPORT),
-        };
+        let (records, invalid, over_limit) = parse_contacts(&text, format)?;
+        self.import_records(records, invalid, over_limit).await
+    }
+
+    /// Read the contacts of a file without saving any, so that the person can
+    /// choose which to bring in. `saved[i]` says whether `records[i]` has an
+    /// e-mail address that is already in the address book (it would be left as
+    /// it is).
+    pub async fn preview_contacts(
+        &self,
+        text: String,
+        format: ContactFormat,
+    ) -> Result<ContactPreview> {
+        let (records, invalid, over_limit) = parse_contacts(&text, format)?;
+        let emails: Vec<String> = records.iter().map(|r| r.email.clone()).collect();
+        let saved = self
+            .db
+            .read(move |conn| {
+                emails
+                    .iter()
+                    .map(|email| repo::contacts::is_saved_email(conn, email))
+                    .collect::<Result<Vec<bool>>>()
+            })
+            .await?;
+        Ok(ContactPreview {
+            records,
+            saved,
+            invalid,
+            over_limit,
+        })
+    }
+
+    /// Add the contacts the person chose from a [`ContactPreview`]; `invalid`
+    /// and `over_limit` are carried into the summary.
+    pub async fn import_selected_contacts(
+        &self,
+        records: Vec<ContactRecord>,
+        invalid: usize,
+        over_limit: usize,
+    ) -> Result<ImportSummary> {
         self.import_records(records, invalid, over_limit).await
     }
 

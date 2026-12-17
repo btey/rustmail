@@ -151,3 +151,45 @@ async fn mutt_aliases_become_contacts_once() {
     assert_eq!((again.added, again.skipped), (0, 1));
     assert!(core.export_contacts(ContactFormat::Mutt).await.is_err());
 }
+
+#[tokio::test]
+async fn a_contact_preview_saves_nothing_and_only_the_chosen_ones_are_imported() {
+    use rustmail_core::contacts_io::ContactFormat;
+    let temp = tempfile::tempdir().unwrap();
+    let core = start(temp.path()).await;
+    let csv = "Name,Email\nAnn,ann@example.org\nBob,bob@example.org\nCy,cy@example.org\nBad,not-an-address\n";
+    // One of them is already saved.
+    core.import_contacts(
+        "Name,Email\nAnn,ann@example.org\n".to_owned(),
+        ContactFormat::Csv,
+    )
+    .await
+    .unwrap();
+    let preview = core
+        .preview_contacts(csv.to_owned(), ContactFormat::Csv)
+        .await
+        .unwrap();
+    assert_eq!(preview.records.len(), 3);
+    assert_eq!(preview.saved, [true, false, false]);
+    assert_eq!(preview.invalid, 1);
+    // The preview itself saved nothing.
+    let page = core
+        .list_contact_record_page(String::new(), None, false, false, None, 50)
+        .await
+        .unwrap();
+    assert_eq!(page.records.len(), 1);
+    // Bring in Bob only.
+    let chosen = vec![preview.records[1].clone()];
+    let summary = core
+        .import_selected_contacts(chosen, preview.invalid, preview.over_limit)
+        .await
+        .unwrap();
+    assert_eq!((summary.added, summary.skipped, summary.invalid), (1, 0, 1));
+    let page = core
+        .list_contact_record_page(String::new(), None, false, false, None, 50)
+        .await
+        .unwrap();
+    let mut emails: Vec<_> = page.records.iter().map(|r| r.email.as_str()).collect();
+    emails.sort_unstable();
+    assert_eq!(emails, ["ann@example.org", "bob@example.org"]);
+}

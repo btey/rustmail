@@ -1366,12 +1366,13 @@ export component SettingsDialog inherits Rectangle {
                                             Text {
                                                 text: DefaultAppUi.state == "yes" ? @tr("Rustmail opens mailto: links.")
                                                     : (DefaultAppUi.state == "failed" ? @tr("It could not be changed here. Choose Rustmail in the desktop's settings.")
-                                                    : @tr("Another app opens mailto: links."));
+                                                    : (DefaultAppUi.state == "windows" ? @tr("Windows lets you choose: open Default apps and pick Rustmail for the MAILTO link type.")
+                                                    : @tr("Another app opens mailto: links.")));
                                                 color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap;
                                             }
                                         }
                                         Button {
-                                            text: @tr("Make Rustmail the default");
+                                            text: DefaultAppUi.state == "windows" ? @tr("Open Windows default apps") : @tr("Make Rustmail the default");
                                             enabled: DefaultAppUi.state != "yes";
                                             width: max(190px, self.content-width + 28px);
                                             clicked => { DefaultAppUi.make-default(); }

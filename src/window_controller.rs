@@ -78,6 +78,108 @@ pub(crate) fn badged_icon_pixels(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     Some((width, height, pixels))
 }
 
+/// 3x5 pixel shapes of the digits and of `+`, one row per entry (bit 2 is the
+/// left column).
+const GLYPHS: [[u8; 5]; 11] = [
+    [0b111, 0b101, 0b101, 0b101, 0b111],
+    [0b010, 0b110, 0b010, 0b010, 0b111],
+    [0b111, 0b001, 0b111, 0b100, 0b111],
+    [0b111, 0b001, 0b111, 0b001, 0b111],
+    [0b101, 0b101, 0b111, 0b001, 0b001],
+    [0b111, 0b100, 0b111, 0b001, 0b111],
+    [0b111, 0b100, 0b111, 0b101, 0b111],
+    [0b111, 0b001, 0b001, 0b001, 0b001],
+    [0b111, 0b101, 0b111, 0b101, 0b111],
+    [0b111, 0b101, 0b111, 0b001, 0b111],
+    [0b000, 0b010, 0b111, 0b010, 0b000],
+];
+
+/// The tray icon with the unread count in a red badge (a white ring around it)
+/// in the top-right corner, as RGBA pixels: `1` to `99`, `99+` above that. The
+/// digits are 3x5 pixel shapes scaled to the icon (a quarter of the icon's
+/// width per four pixels of its height), so they stay crisp; at the 22 to 24
+/// pixels most trays show they are small but readable. `None` when the PNG
+/// cannot be decoded or is too small, or when `count` is 0 (no badge).
+pub(crate) fn counted_icon_pixels(png: &[u8], count: usize) -> Option<(u32, u32, Vec<u8>)> {
+    if count == 0 {
+        return None;
+    }
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .ok()?
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    if width < 32 || height < 32 {
+        return None;
+    }
+    let mut pixels = image.into_raw();
+    let text: Vec<usize> = if count > 99 {
+        vec![9, 9, 10]
+    } else {
+        count
+            .to_string()
+            .bytes()
+            .map(|digit| usize::from(digit - b'0'))
+            .collect()
+    };
+    let scale = f64::from(width.min(height) / 16).max(1.0);
+    let text_width = (text.len() as f64) * 3.0 * scale + (text.len() as f64 - 1.0) * scale;
+    let text_height = 5.0 * scale;
+    let padding = scale;
+    let radius = text_height / 2.0 + padding;
+    // A capsule: its two end centres are `span` apart (a circle for one digit).
+    let span = (text_width + 2.0 * padding - 2.0 * radius).max(0.0);
+    let right = f64::from(width) - 1.0;
+    let (cx_right, cy) = (right - radius, radius + 1.0);
+    let cx_left = cx_right - span;
+    let ring = (scale / 2.0).max(1.0);
+    for y in 0..height {
+        for x in 0..width {
+            let (px, py) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let nearest = px.clamp(cx_left, cx_right);
+            let distance = ((px - nearest).powi(2) + (py - cy).powi(2)).sqrt();
+            let colour = if distance <= radius {
+                [0xE5, 0x39, 0x35, 0xFF]
+            } else if distance <= radius + ring {
+                [0xFF, 0xFF, 0xFF, 0xFF]
+            } else {
+                continue;
+            };
+            let at = ((y * width + x) * 4) as usize;
+            pixels[at..at + 4].copy_from_slice(&colour);
+        }
+    }
+    // The text, centred in the capsule.
+    let left = (cx_left + cx_right) / 2.0 - text_width / 2.0;
+    let top = cy - text_height / 2.0;
+    for (index, glyph) in text.iter().enumerate() {
+        for (row, bits) in GLYPHS[*glyph].iter().enumerate() {
+            for column in 0..3 {
+                if bits & (0b100 >> column) == 0 {
+                    continue;
+                }
+                let x0 = left + (index as f64 * 4.0 + f64::from(column)) * scale;
+                let y0 = top + (row as f64) * scale;
+                for dy in 0..(scale as u32) {
+                    for dx in 0..(scale as u32) {
+                        let (x, y) = ((x0 + f64::from(dx)).round() as u32, (y0 + f64::from(dy)).round() as u32);
+                        if x < width && y < height {
+                            let at = ((y * width + x) * 4) as usize;
+                            pixels[at..at + 4].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Some((width, height, pixels))
+}
+
+fn counted_tray_icon(count: usize) -> Option<slint::Image> {
+    let (width, height, pixels) = counted_icon_pixels(TRAY_ICON_PNG, count)?;
+    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&pixels, width, height);
+    Some(slint::Image::from_rgba8(buffer))
+}
+
 fn badged_tray_icon() -> Option<slint::Image> {
     let (width, height, pixels) = badged_icon_pixels(TRAY_ICON_PNG)?;
     let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&pixels, width, height);
@@ -87,9 +189,17 @@ fn badged_tray_icon() -> Option<slint::Image> {
 /// Show the unread count of the inboxes in the tray icon's tooltip. A no-op
 /// when there is no tray (the Flatpak build, or before it exists).
 pub(super) fn set_tray_unread(count: usize) {
+    // The Dock icon's badge shows the same number on macOS.
+    #[cfg(target_os = "macos")]
+    macos::set_dock_badge(count);
     TRAY.with(|tray| {
         if let Some(tray) = tray.borrow().as_ref().and_then(|tray| tray.upgrade()) {
             let text = if count > 0 { count.to_string() } else { String::new() };
+            // The badge shows the number; without one (the icon could not be
+            // drawn) the dot made at start stays.
+            if let Some(icon) = counted_tray_icon(count) {
+                tray.set_badged_icon(icon);
+            }
             tray.set_unread_text(text.into());
         }
     });
@@ -618,6 +728,43 @@ impl LaunchAtLogin {
 #[cfg(test)]
 mod tray_icon_tests {
     use super::*;
+
+    #[test]
+    fn the_unread_number_is_drawn_in_a_badge_in_the_top_right_corner_only() {
+        let plain = image::load_from_memory(TRAY_ICON_PNG).unwrap().into_rgba8().into_raw();
+        let red = |pixels: &[u8], width: u32| -> Vec<(u32, u32)> {
+            pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p[..3] == [0xE5, 0x39, 0x35])
+                .map(|(i, _)| (i as u32 % width, i as u32 / width))
+                .collect()
+        };
+        let (width, height, five) = counted_icon_pixels(TRAY_ICON_PNG, 5).expect("icon decodes");
+        let (_, _, twenty_five) = counted_icon_pixels(TRAY_ICON_PNG, 25).unwrap();
+        let (_, _, many) = counted_icon_pixels(TRAY_ICON_PNG, 4_000).unwrap();
+        let span = |points: &[(u32, u32)]| {
+            let xs: Vec<u32> = points.iter().map(|(x, _)| *x).collect();
+            xs.iter().max().unwrap() - xs.iter().min().unwrap()
+        };
+        let (one_digit, two_digits, plus) = (red(&five, width), red(&twenty_five, width), red(&many, width));
+        // The badge sits in the top right, and a longer number makes it wider.
+        assert!(one_digit.iter().all(|(x, y)| *x > width / 2 && *y < height / 2));
+        assert!(span(&two_digits) > span(&one_digit));
+        assert!(span(&plus) > span(&two_digits));
+        // The digit is white inside the red; the rest of the icon is the plain one.
+        assert!(five.as_chunks::<4>().0.iter().zip(plain.as_chunks::<4>().0.iter()).any(|(a, b)| a[..3] == [0xFF; 3] && a != b));
+        let at = |x: u32, y: u32| ((y * width + x) * 4) as usize;
+        for (x, y) in [(0, height - 1), (width / 4, height / 2)] {
+            assert_eq!(&five[at(x, y)..at(x, y) + 4], &plain[at(x, y)..at(x, y) + 4]);
+        }
+        // Different numbers look different, and nothing is drawn for 0 or a bad PNG.
+        assert_ne!(five, twenty_five);
+        assert!(counted_icon_pixels(TRAY_ICON_PNG, 0).is_none());
+        assert!(counted_icon_pixels(b"not a png", 3).is_none());
+    }
 
     #[test]
     fn the_unread_dot_is_drawn_in_the_top_right_corner_only() {
