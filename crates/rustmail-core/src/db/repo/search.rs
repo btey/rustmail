@@ -49,6 +49,8 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
         || q.is_automated == Some(true)
         || q.has_unsubscribe == Some(true)
         || q.has_invite == Some(true)
+        || q.to_me == Some(true)
+        || q.cc_me == Some(true)
         || q.filename.is_some()
         || q.label.is_some()
         || q.in_folder.is_some()
@@ -103,6 +105,16 @@ fn append_operator_clauses(
     }
     if q.is_automated == Some(true) {
         where_clauses.push("m.is_automated = 1".into());
+    }
+    // One of the account's addresses, or of its sender identities, among the
+    // addresses of the header (matched whole, between the JSON quotes).
+    for (wanted, column) in [(q.to_me, "to_json"), (q.cc_me, "cc_json")] {
+        if wanted == Some(true) {
+            where_clauses.push(format!(
+                "(EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND instr(LOWER(m.{column}), '\"' || LOWER(a.email) || '\"') > 0)
+                  OR EXISTS (SELECT 1 FROM sender_identities i WHERE i.account_id = m.account_id AND instr(LOWER(m.{column}), '\"' || LOWER(i.email) || '\"') > 0))"
+            ));
+        }
     }
     if q.has_invite == Some(true) {
         where_clauses.push(
@@ -945,6 +957,22 @@ mod tests {
         assert_eq!(ids("bcc:dave"), vec![with]);
         assert_eq!(ids("is:automated"), vec![with]);
         assert_eq!(ids("has:unsubscribe"), vec![with]);
+        // The account is me@test.dev: the message is to me only when its
+        // To names that address exactly.
+        assert!(ids("to:me").is_empty());
+        c.execute(
+            "UPDATE messages SET to_json = '[{\"name\":\"Me\",\"email\":\"Me@Test.dev\"}]', cc_json = '[{\"email\":\"someone@test.dev\"}]' WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        assert_eq!(ids("to:me"), vec![with]);
+        assert!(ids("cc:me").is_empty());
+        c.execute(
+            "UPDATE messages SET cc_json = '[{\"email\":\"xme@test.dev\"}]' WHERE id = ?1",
+            params![with_message],
+        )
+        .unwrap();
+        assert!(ids("cc:me").is_empty(), "a longer address is not mine");
         assert!(ids("has:invite").is_empty());
         c.execute(
             "INSERT INTO attachments (message_id, part_id, filename, mime_type, is_inline) VALUES (?1,'4','invite.ics','text/calendar',0)",

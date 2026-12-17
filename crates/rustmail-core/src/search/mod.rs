@@ -40,6 +40,10 @@ pub struct ParsedQuery {
     /// `has:invite`: a calendar invitation (a `text/calendar` part or an
     /// `.ics` file) came with the message.
     pub has_invite: Option<bool>,
+    /// `to:me` and `cc:me`: one of the account's own addresses (or one of its
+    /// sender identities) is among the To or the Cc addresses.
+    pub to_me: Option<bool>,
+    pub cc_me: Option<bool>,
     /// `filename:report`: an attachment's file name contains this.
     pub filename: Option<String>,
     /// `label:work`: the message carries a label of exactly this name.
@@ -210,11 +214,13 @@ pub fn parse(input: &str) -> ParsedQuery {
                     q.from = Some(value.to_string());
                 }
             }
+            "to" if value.eq_ignore_ascii_case("me") => q.to_me = Some(true),
             "to" => {
                 if !value.is_empty() {
                     q.to = Some(value.to_string());
                 }
             }
+            "cc" if value.eq_ignore_ascii_case("me") => q.cc_me = Some(true),
             "cc" => {
                 if !value.is_empty() {
                     q.cc = Some(value.to_string());
@@ -439,6 +445,9 @@ mod tests {
 
     #[test]
     fn cc_filename_and_label_operators_are_read_and_stay_out_of_the_text() {
+        let q = parse("to:me cc:Me");
+        assert_eq!((q.to_me, q.cc_me), (Some(true), Some(true)));
+        assert!(q.to.is_none() && q.cc.is_none());
         let q = parse("from:me has:invite");
         assert_eq!((q.is_sent, q.has_invite), (Some(true), Some(true)));
         assert!(q.from.is_none());

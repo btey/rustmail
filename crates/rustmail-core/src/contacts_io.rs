@@ -20,6 +20,8 @@ use crate::{
 pub const MAX_IMPORT: usize = 5_000;
 /// Largest file an import reads.
 pub const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+/// The most picture data one vCard export carries (later pictures are left out).
+const MAX_EXPORT_PHOTO_BYTES: usize = 64 * 1024 * 1024;
 /// Longest value kept for one CSV field.
 const MAX_FIELD: usize = 4_000;
 
@@ -432,9 +434,27 @@ pub fn from_csv(text: &str) -> Result<(Vec<ContactRecord>, usize, usize)> {
 impl Core {
     /// The saved address book as one file.
     pub async fn export_contacts(&self, format: ContactFormat) -> Result<String> {
+        let with_photos = format == ContactFormat::VCard;
         let records = self
             .db
-            .read(|conn| repo::contacts::list_records_unbounded(conn))
+            .read(move |conn| {
+                let mut records = repo::contacts::list_records_unbounded(conn)?;
+                // A vCard carries the picture; the list holds only whether
+                // there is one. The photos together stay under a bound.
+                if with_photos {
+                    let mut total = 0usize;
+                    for record in records.iter_mut().filter(|r| r.has_photo) {
+                        if let Some(photo) = repo::contacts::photo(conn, record.id)? {
+                            total += photo.len();
+                            if total > MAX_EXPORT_PHOTO_BYTES {
+                                break;
+                            }
+                            record.extras.photo = Some(photo);
+                        }
+                    }
+                }
+                Ok(records)
+            })
             .await?;
         Ok(match format {
             ContactFormat::VCard => to_vcards(&records),

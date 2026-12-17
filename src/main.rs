@@ -8764,6 +8764,12 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     // leaves mail on the server.
                     {
                         let mut advanced = app.get_advanced();
+                        if let Some(method) = account.imap_auth {
+                            advanced.imap_auth = method.as_str().into();
+                        }
+                        if let Some(method) = account.smtp_auth {
+                            advanced.smtp_auth = method.as_str().into();
+                        }
                         if let Some(minutes) = account.check_minutes {
                             advanced.sync_interval = minutes.to_string().into();
                         }
@@ -8773,6 +8779,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                                 Some(days) if days > 0 => days.to_string().into(),
                                 _ => "".into(),
                             };
+                            if let Some(kb) = account.pop3_max_size_kb {
+                                advanced.pop3_max_size_kb = kb.to_string().into();
+                            }
                         }
                         app.set_advanced(advanced);
                     }

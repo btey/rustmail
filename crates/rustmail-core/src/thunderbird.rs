@@ -52,6 +52,12 @@ pub struct ThunderbirdAccount {
     /// POP3: `Some(0)` leaves mail on the server for good, `Some(n)` deletes it
     /// after `n` days, `None` takes it off the server (`leave_on_server` off).
     pub pop3_leave_days: Option<u32>,
+    /// POP3: skip messages larger than this many KiB (Claws Mail's size limit).
+    pub pop3_max_size_kb: Option<u32>,
+    /// The sign-in methods an account names (Claws Mail's `imap_auth_method`
+    /// and `smtp_auth_method`); `None` leaves the form's choice (Automatic).
+    pub imap_auth: Option<crate::models::ImapAuthMethod>,
+    pub smtp_auth: Option<crate::models::SmtpAuthMethod>,
 }
 
 /// The value of a `user_pref("name", value);` line: a string, or a number or
@@ -297,6 +303,13 @@ pub fn parse_prefs(text: &str) -> Vec<ThunderbirdAccount> {
                     0
                 }
             }),
+            pop3_max_size_kb: None,
+            // `authMethod` 4 is Thunderbird's "encrypted password" (an
+            // nsMsgAuthMethod value); for IMAP that is CRAM-MD5.
+            imap_auth: (protocol == Protocol::Imap
+                && get(&format!("mail.server.{server}.authMethod")).is_some_and(|v| v == "4"))
+            .then_some(crate::models::ImapAuthMethod::CramMd5),
+            smtp_auth: None,
         });
         if accounts.len() >= MAX_ACCOUNTS {
             break;
@@ -408,8 +421,53 @@ pub fn parse_claws_accounts(text: &str) -> Vec<ThunderbirdAccount> {
             security: sec,
             username,
             outgoing,
-            check_minutes: None,
-            pop3_leave_days: None,
+            // Only a custom interval is the account's own; it is kept in seconds.
+            check_minutes: (section
+                .get("autochk_use_custom")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true")))
+            .then(|| {
+                section
+                    .get("autochk_interval")
+                    .and_then(|v| v.parse::<u32>().ok())
+            })
+            .flatten()
+            .map(|seconds| seconds / 60)
+            .filter(|m| (1..=1440).contains(m)),
+            // `remove_mail=FALSE` leaves mail on the server for good. (What
+            // `message_leave_time` means beside `remove_mail=TRUE` was not
+            // confirmed in the source, so it is not read.)
+            pop3_leave_days: (protocol == Protocol::Pop3
+                && section
+                    .get("remove_mail")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("false")))
+            .then_some(0),
+            pop3_max_size_kb: (protocol == Protocol::Pop3
+                && section
+                    .get("enable_size_limit")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("true")))
+            .then(|| {
+                section
+                    .get("size_limit")
+                    .and_then(|v| v.parse::<u32>().ok())
+            })
+            .flatten()
+            .filter(|kb| *kb > 0),
+            // The numbers are the bits of Claws Mail's `IMAPAuthType` and
+            // `SMTPAuthType`; 0 is automatic. Methods we cannot do are left.
+            imap_auth: (protocol == Protocol::Imap)
+                .then(|| match section.get("imap_auth_method").copied() {
+                    Some("128") => Some(crate::models::ImapAuthMethod::Login),
+                    Some("64") => Some(crate::models::ImapAuthMethod::Plain),
+                    Some("2") => Some(crate::models::ImapAuthMethod::CramMd5),
+                    Some("16") => Some(crate::models::ImapAuthMethod::DigestMd5),
+                    _ => None,
+                })
+                .flatten(),
+            smtp_auth: match section.get("smtp_auth_method").copied() {
+                Some("1") => Some(crate::models::SmtpAuthMethod::Login),
+                Some("16") => Some(crate::models::SmtpAuthMethod::Plain),
+                _ => None,
+            },
         });
         if accounts.len() >= MAX_ACCOUNTS {
             break;
@@ -589,6 +647,9 @@ pub fn parse_k9_settings(text: &str) -> Vec<ThunderbirdAccount> {
             outgoing,
             check_minutes: None,
             pop3_leave_days: None,
+            pop3_max_size_kb: None,
+            imap_auth: None,
+            smtp_auth: None,
         })
     }
 }
@@ -717,6 +778,8 @@ user_pref("mail.server.server2.type", "pop3");
 user_pref("mail.server.server2.hostname", "pop.example.net");
 user_pref("mail.server.server2.socketType", 2);
 user_pref("mail.server.server1.check_time", 15);
+user_pref("mail.server.server1.authMethod", 4);
+user_pref("mail.server.server2.authMethod", 4);
 user_pref("mail.server.server2.check_new_mail", false);
 user_pref("mail.server.server2.check_time", 5);
 user_pref("mail.server.server2.leave_on_server", true);
@@ -739,6 +802,12 @@ user_pref("mail.smtpserver.smtp1.username", "me");
         // IMAP: a timer of 15 minutes, no POP3 setting.
         assert_eq!(accounts[0].check_minutes, Some(15));
         assert_eq!(accounts[0].pop3_leave_days, None);
+        // "Encrypted password" is CRAM-MD5 for IMAP and nothing for POP3.
+        assert_eq!(
+            accounts[0].imap_auth,
+            Some(crate::models::ImapAuthMethod::CramMd5)
+        );
+        assert_eq!(accounts[1].imap_auth, None);
         // POP3: checking is off, mail stays 14 days.
         assert_eq!(accounts[1].check_minutes, None);
         assert_eq!(accounts[1].pop3_leave_days, Some(14));
@@ -838,6 +907,28 @@ user_pref("mail.smtpserver.smtp1.username", "me");
         assert_eq!(old.username, "old@example.org");
         assert!(old.outgoing.is_none());
         assert!(parse_claws_accounts("").is_empty());
+        // Receive settings: a custom interval in seconds, mail left on the
+        // server for good, and a size limit in KiB.
+        let pop = "[Account: 1]\naddress=a@example.org\nprotocol=0\nreceive_server=pop.example.org\nssl_pop=1\nautochk_use_custom=TRUE\nautochk_interval=900\nremove_mail=FALSE\nenable_size_limit=TRUE\nsize_limit=2048\n\n[Account: 2]\naddress=b@example.org\nprotocol=0\nreceive_server=pop.example.org\nautochk_use_custom=FALSE\nautochk_interval=900\nremove_mail=TRUE\nenable_size_limit=FALSE\nsize_limit=2048\n";
+        let found = parse_claws_accounts(pop);
+        assert_eq!(found[0].check_minutes, Some(15));
+        assert_eq!(found[0].pop3_leave_days, Some(0));
+        assert_eq!(found[0].pop3_max_size_kb, Some(2048));
+        assert_eq!(found[1].check_minutes, None);
+        assert_eq!(found[1].pop3_leave_days, None);
+        assert_eq!(found[1].pop3_max_size_kb, None);
+        // Sign-in methods by the bits of Claws's enums; the rest stay automatic.
+        let auth = "[Account: 1]\nprotocol=1\nreceive_server=imap.example.org\nimap_auth_method=2\nsmtp_server=smtp.example.org\nsmtp_auth_method=16\n\n[Account: 2]\nprotocol=1\nreceive_server=imap.example.org\nimap_auth_method=0\nsmtp_server=smtp.example.org\nsmtp_auth_method=4\n";
+        let found = parse_claws_accounts(auth);
+        assert_eq!(
+            found[0].imap_auth,
+            Some(crate::models::ImapAuthMethod::CramMd5)
+        );
+        assert_eq!(
+            found[0].smtp_auth,
+            Some(crate::models::SmtpAuthMethod::Plain)
+        );
+        assert_eq!((found[1].imap_auth, found[1].smtp_auth), (None, None));
         assert!(parse_claws_accounts("[Account: 1]\nprotocol=1\n=\n\0\n").is_empty());
     }
 }

@@ -558,7 +558,7 @@ export component MailListPane inherits Rectangle {
                             x: root.compact ? LayoutMetrics.compact-inset : LayoutMetrics.content-inset;
                             y: parent.height;
                             width: max(260px, min(460px, root.width - 16px));
-                            height: 578px;
+                            height: 604px;
                             close-policy: close-on-click-outside;
                             Rectangle {
                                 background: root.surface;
@@ -582,6 +582,7 @@ export component MailListPane inherits Rectangle {
                                     for tip in [
                                         { operator: "from:alice", meaning: @tr("Sender contains") },
                                         { operator: "from:me", meaning: @tr("Mail you sent") },
+                                        { operator: "to:me", meaning: @tr("Mail addressed to you (also cc:me)") },
                                         { operator: "to:bob", meaning: @tr("Recipient contains") },
                                         { operator: "cc:carol", meaning: @tr("Copy recipient contains") },
                                         { operator: "bcc:dave", meaning: @tr("Hidden recipient contains") },
