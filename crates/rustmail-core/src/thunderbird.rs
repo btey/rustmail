@@ -476,6 +476,177 @@ pub fn parse_claws_accounts(text: &str) -> Vec<ThunderbirdAccount> {
     accounts
 }
 
+/// One key file of Evolution (`~/.config/evolution/sources/<uid>.source`):
+/// groups in brackets, `Key=value` lines.
+type EvolutionFile = HashMap<String, HashMap<String, String>>;
+
+fn evolution_file(text: &str) -> EvolutionFile {
+    let mut file = EvolutionFile::new();
+    let mut group = None::<String>;
+    for line in text.lines().take(5_000) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            group = Some(name.to_owned());
+            file.entry(name.to_owned()).or_default();
+        } else if let (Some(group), Some((key, value))) = (group.as_ref(), line.split_once('=')) {
+            file.entry(group.clone())
+                .or_default()
+                .insert(key.trim().to_owned(), value.trim().to_owned());
+        }
+    }
+    file
+}
+
+/// Camel's `CamelNetworkSecurityMethod` names.
+fn evolution_security(value: Option<&String>) -> ConnectionSecurity {
+    match value.map(String::as_str) {
+        Some("ssl-on-alternate-port") => ConnectionSecurity::Tls,
+        Some("starttls-on-standard-port") => ConnectionSecurity::Starttls,
+        _ => ConnectionSecurity::None,
+    }
+}
+
+/// The IMAP and POP3 accounts of an Evolution `sources` folder. `files` maps a
+/// file's uid (its name without `.source`) to its text. The layout is from the
+/// GNOME wiki page "ESourceFileFormat": an account file (`[Mail Account]`
+/// with `BackendName` and `IdentityUid`, `[Authentication]` with `Host`,
+/// `Port`, `User`; `[Security]` `Method`; `[Refresh]`), its identity file
+/// (`[Mail Identity]` `Name`, `Address`; `[Mail Submission]` `TransportUid`) and
+/// the transport file (`[Mail Transport]` `BackendName=smtp`, the same
+/// `[Authentication]` and `[Security]`). No password is read.
+pub fn parse_evolution_accounts(files: &HashMap<String, String>) -> Vec<ThunderbirdAccount> {
+    let parsed: HashMap<&str, EvolutionFile> = files
+        .iter()
+        .map(|(uid, text)| (uid.as_str(), evolution_file(text)))
+        .collect();
+    let mut uids: Vec<&str> = parsed.keys().copied().collect();
+    uids.sort_unstable();
+    let get = |file: &EvolutionFile, group: &str, key: &str| -> Option<String> {
+        file.get(group)?.get(key).cloned().filter(|v| !v.is_empty())
+    };
+    let mut accounts = Vec::new();
+    for uid in uids {
+        let file = &parsed[uid];
+        let Some(backend) = get(file, "Mail Account", "BackendName") else {
+            continue;
+        };
+        let protocol = match backend.as_str() {
+            "imapx" | "imap" => Protocol::Imap,
+            "pop3" => Protocol::Pop3,
+            _ => continue,
+        };
+        if get(file, "Data Source", "Enabled").is_some_and(|v| v == "false") {
+            continue;
+        }
+        let Some(host) = get(file, "Authentication", "Host").filter(|h| host_ok(h)) else {
+            continue;
+        };
+        let security = evolution_security(file.get("Security").and_then(|g| g.get("Method")));
+        let port = get(file, "Authentication", "Port")
+            .and_then(|p| p.parse::<u16>().ok())
+            .filter(|p| *p > 0)
+            .unwrap_or(match (protocol, security == ConnectionSecurity::Tls) {
+                (Protocol::Imap, true) => 993,
+                (Protocol::Imap, false) => 143,
+                (Protocol::Pop3, true) => 995,
+                (Protocol::Pop3, false) => 110,
+            });
+        let identity =
+            get(file, "Mail Account", "IdentityUid").and_then(|id| parsed.get(id.as_str()));
+        let email = identity
+            .and_then(|i| get(i, "Mail Identity", "Address"))
+            .unwrap_or_default();
+        let username = get(file, "Authentication", "User").unwrap_or_else(|| email.clone());
+        let outgoing = identity
+            .and_then(|i| get(i, "Mail Submission", "TransportUid"))
+            .and_then(|id| parsed.get(id.as_str()))
+            .filter(|t| get(t, "Mail Transport", "BackendName").is_some_and(|b| b == "smtp"))
+            .and_then(|t| {
+                let host = get(t, "Authentication", "Host").filter(|h| host_ok(h))?;
+                let security = evolution_security(t.get("Security").and_then(|g| g.get("Method")));
+                let port = get(t, "Authentication", "Port")
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .filter(|p| *p > 0)
+                    .unwrap_or(match security {
+                        ConnectionSecurity::Tls => 465,
+                        ConnectionSecurity::Starttls => 587,
+                        _ => 25,
+                    });
+                Some(Outgoing {
+                    host,
+                    port,
+                    security,
+                    username: get(t, "Authentication", "User").unwrap_or_default(),
+                })
+            });
+        accounts.push(ThunderbirdAccount {
+            name: get(file, "Data Source", "DisplayName").unwrap_or_else(|| email.clone()),
+            email,
+            protocol,
+            host,
+            port,
+            security,
+            username,
+            outgoing,
+            // Only when Evolution checks on a timer.
+            check_minutes: get(file, "Refresh", "Enabled")
+                .is_some_and(|v| v == "true")
+                .then(|| {
+                    get(file, "Refresh", "IntervalMinutes").and_then(|v| v.parse::<u32>().ok())
+                })
+                .flatten()
+                .filter(|m| (1..=1440).contains(m)),
+            pop3_leave_days: None,
+            pop3_max_size_kb: None,
+            imap_auth: None,
+            smtp_auth: None,
+        });
+        if accounts.len() >= MAX_ACCOUNTS {
+            break;
+        }
+    }
+    accounts
+}
+
+/// The `.source` files next to one the person picked, as Evolution keeps its
+/// accounts: at most 300 files of up to 64 KiB, regular files only (never a
+/// link), keyed by their name without `.source`.
+pub fn read_evolution_sources(picked: &std::path::Path) -> HashMap<String, String> {
+    let mut files = HashMap::new();
+    let Some(dir) = picked.parent() else {
+        return files;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return files;
+    };
+    for entry in entries.flatten().take(1_000) {
+        let path = entry.path();
+        let Some(uid) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".source"))
+        else {
+            continue;
+        };
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > 64 * 1024 {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(&path) {
+            files.insert(uid.to_owned(), String::from_utf8_lossy(&bytes).into_owned());
+        }
+        if files.len() >= 300 {
+            break;
+        }
+    }
+    files
+}
+
 fn k9_security(value: &str) -> ConnectionSecurity {
     match value.trim().to_ascii_uppercase().as_str() {
         "SSL_TLS_REQUIRED" => ConnectionSecurity::Tls,
@@ -930,5 +1101,56 @@ user_pref("mail.smtpserver.smtp1.username", "me");
         );
         assert_eq!((found[1].imap_auth, found[1].smtp_auth), (None, None));
         assert!(parse_claws_accounts("[Account: 1]\nprotocol=1\n=\n\0\n").is_empty());
+    }
+
+    #[test]
+    fn evolution_accounts_are_joined_from_their_three_files() {
+        let mut files = HashMap::new();
+        files.insert("acct1".to_owned(), "[Data Source]\nDisplayName=Work\nEnabled=true\nParent=\n\n[Mail Account]\nIdentityUid=ident1\nBackendName=imapx\n\n[Authentication]\nHost=imap.example.org\nPort=993\nUser=ann\nMethod=none\n\n[Security]\nMethod=ssl-on-alternate-port\n\n[Refresh]\nEnabled=true\nIntervalMinutes=15\n".to_owned());
+        files.insert("ident1".to_owned(), "[Data Source]\nParent=acct1\n\n[Mail Identity]\nName=Ann\nAddress=ann@example.org\n\n[Mail Submission]\nTransportUid=trans1\n".to_owned());
+        files.insert("trans1".to_owned(), "[Mail Transport]\nBackendName=smtp\n\n[Authentication]\nHost=smtp.example.org\nPort=587\nUser=ann@example.org\n\n[Security]\nMethod=starttls-on-standard-port\n".to_owned());
+        // A POP3 account, a disabled one, a bad host, a local one and junk.
+        files.insert("acct2".to_owned(), "[Data Source]\nDisplayName=Old\n\n[Mail Account]\nBackendName=pop3\n\n[Authentication]\nHost=pop.example.org\nUser=bob\n\n[Security]\nMethod=none\n".to_owned());
+        files.insert("acct3".to_owned(), "[Data Source]\nEnabled=false\n\n[Mail Account]\nBackendName=imapx\n\n[Authentication]\nHost=imap.example.org\n".to_owned());
+        files.insert(
+            "acct4".to_owned(),
+            "[Mail Account]\nBackendName=imapx\n\n[Authentication]\nHost=bad host;x\n".to_owned(),
+        );
+        files.insert(
+            "local".to_owned(),
+            "[Mail Account]\nBackendName=maildir\n".to_owned(),
+        );
+        files.insert("junk".to_owned(), "\0\0 = [ ]".to_owned());
+        let found = parse_evolution_accounts(&files);
+        assert_eq!(found.len(), 2, "{found:?}");
+        let work = &found[0];
+        assert_eq!(
+            (work.name.as_str(), work.email.as_str()),
+            ("Work", "ann@example.org")
+        );
+        assert_eq!(
+            (work.protocol, work.host.as_str(), work.port, work.security),
+            (
+                Protocol::Imap,
+                "imap.example.org",
+                993,
+                ConnectionSecurity::Tls
+            )
+        );
+        assert_eq!(work.username, "ann");
+        assert_eq!(work.check_minutes, Some(15));
+        let out = work.outgoing.as_ref().unwrap();
+        assert_eq!(
+            (out.host.as_str(), out.port, out.security),
+            ("smtp.example.org", 587, ConnectionSecurity::Starttls)
+        );
+        assert_eq!(out.username, "ann@example.org");
+        let old = &found[1];
+        assert_eq!(
+            (old.protocol, old.port, old.security),
+            (Protocol::Pop3, 110, ConnectionSecurity::None)
+        );
+        assert!(old.outgoing.is_none() && old.check_minutes.is_none());
+        assert!(parse_evolution_accounts(&HashMap::new()).is_empty());
     }
 }

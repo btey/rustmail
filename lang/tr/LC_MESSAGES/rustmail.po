@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-17 01:27+0000\n"
+"POT-Creation-Date: 2026-12-17 01:57+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -3057,10 +3057,11 @@ msgstr "Önce kullanıcı adı olarak tam e-posta adresinizi girin."
 
 #: ui/components/account-setup-form.slint:43
 msgid ""
-"Choose a Thunderbird prefs.js, a K-9 Mail export or a Claws Mail accountrc"
+"Choose a Thunderbird prefs.js, a K-9 Mail export, a Claws Mail accountrc or "
+"an Evolution .source file"
 msgstr ""
-"Bir Thunderbird prefs.js, bir K-9 Mail dışa aktarımı veya Claws Mail "
-"accountrc dosyası seçin"
+"Bir Thunderbird prefs.js, bir K-9 Mail dışa aktarımı, Claws Mail accountrc "
+"veya bir Evolution .source dosyası seçin"
 
 #: ui/components/account-setup-form.slint:44
 msgid "Filled in from the account:"
@@ -9754,8 +9755,9 @@ msgid "Leave out a word"
 msgstr "Bir sözcüğü hariç tut"
 
 #: ui/views/mail-list-pane.slint:604
-msgid "Leave out a sender (also -to:, -cc:, -label:, -is:, -has:)"
-msgstr "Bir göndericiyi dışarıda bırak (-to:, -cc:, -label:, -is:, -has: de)"
+msgid "Leave out a sender (also -to:, -cc:, -label:, -in:, -is:, -has:)"
+msgstr ""
+"Bir göndericiyi dışarıda bırak (-to:, -cc:, -label:, -in:, -is:, -has: de)"
 
 #: ui/views/mail-list-pane.slint:641
 msgid "{n} change could not be sent"

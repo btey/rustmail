@@ -53,6 +53,8 @@ fn has_positive_selector(q: &ParsedQuery) -> bool {
         || q.not_to.is_some()
         || q.not_cc.is_some()
         || q.not_label.is_some()
+        || q.not_in_role.is_some()
+        || q.not_in_name.is_some()
         || q.not_starred
         || q.not_important
         || q.no_attachment
@@ -116,6 +118,28 @@ fn append_operator_clauses(
         where_clauses.push(format!(
             "NOT EXISTS (SELECT 1 FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = m.id AND LOWER(l.name) = ?{})",
             bind.len()
+        ));
+    }
+    if let Some(role) = &q.not_in_role {
+        bind.push(Box::new(role.clone()));
+        where_clauses.push(format!(
+            "NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND f.role = ?{})",
+            bind.len()
+        ));
+    }
+    if let Some(name) = &q.not_in_name {
+        let escaped = name
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        bind.push(Box::new(name.clone()));
+        let exact = bind.len();
+        bind.push(Box::new(format!("%/{escaped}")));
+        let slash = bind.len();
+        bind.push(Box::new(format!("%.{escaped}")));
+        let dot = bind.len();
+        where_clauses.push(format!(
+            "NOT EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND (LOWER(f.imap_name) = ?{exact} OR LOWER(f.imap_name) LIKE ?{slash} ESCAPE '\\' OR LOWER(f.imap_name) LIKE ?{dot} ESCAPE '\\'))"
         ));
     }
     if q.not_starred {
@@ -1052,6 +1076,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ids("in:projects_1"), vec![with]);
+        // And left out with a minus.
+        assert!(!ids("-in:projects_1 from:a").contains(&with));
+        assert!(ids("-in:projects from:a").contains(&with));
+        assert!(!ids("-in:work/projects_1 from:a").contains(&with));
         assert_eq!(ids("in:work/projects_1"), vec![with]);
         assert!(ids("in:projects").is_empty());
         assert!(ids("in:projectsx1").is_empty(), "_ is not a wildcard");

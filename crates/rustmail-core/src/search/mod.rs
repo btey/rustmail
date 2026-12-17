@@ -48,6 +48,10 @@ pub struct ParsedQuery {
     pub not_to: Option<String>,
     pub not_cc: Option<String>,
     pub not_label: Option<String>,
+    /// `-in:spam` or `-in:Projects`: leave out mail in that place (a standard
+    /// place by its role, anything else by a folder's name).
+    pub not_in_role: Option<String>,
+    pub not_in_name: Option<String>,
     pub not_starred: bool,
     pub not_important: bool,
     pub no_attachment: bool,
@@ -204,7 +208,7 @@ pub fn parse(input: &str) -> ParsedQuery {
             && !value.is_empty()
             && matches!(
                 key.to_ascii_lowercase().as_str(),
-                "from" | "to" | "cc" | "label" | "is" | "has"
+                "from" | "to" | "cc" | "label" | "is" | "has" | "in"
             )
         {
             let value = value.trim_matches([',', ';']);
@@ -226,6 +230,18 @@ pub fn parse(input: &str) -> ParsedQuery {
                 }
                 ("label", _) => {
                     q.not_label = Some(value.to_owned());
+                    true
+                }
+                ("in", "inbox" | "sent" | "drafts" | "trash" | "spam") => {
+                    q.not_in_role = Some(value.to_ascii_lowercase());
+                    true
+                }
+                ("in", "archive" | "done") => {
+                    q.not_in_role = Some("archive".into());
+                    true
+                }
+                ("in", name) => {
+                    q.not_in_name = Some(name.to_owned());
                     true
                 }
                 ("is", "read") => {
@@ -520,6 +536,9 @@ mod tests {
         assert_eq!(q.not_cc.as_deref(), Some("cy"));
         assert_eq!(q.not_label.as_deref(), Some("work"));
         assert!(q.not_starred && q.not_important && q.no_attachment);
+        let places = parse("-in:spam -in:Projects -in:done");
+        assert_eq!(places.not_in_name.as_deref(), Some("projects"));
+        assert_eq!(places.not_in_role.as_deref(), Some("archive"));
         assert_eq!(q.fts, "\"budget\"*");
         assert!(q.from.is_none() && q.is_starred.is_none());
         // Read and unread swap; a word is still excluded as before.

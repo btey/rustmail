@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-17 01:27+0000\n"
+"POT-Creation-Date: 2026-12-17 01:57+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3017,7 +3017,8 @@ msgstr ""
 
 #: ui/components/account-setup-form.slint:43
 msgid ""
-"Choose a Thunderbird prefs.js, a K-9 Mail export or a Claws Mail accountrc"
+"Choose a Thunderbird prefs.js, a K-9 Mail export, a Claws Mail accountrc or "
+"an Evolution .source file"
 msgstr ""
 
 #: ui/components/account-setup-form.slint:44
@@ -9562,7 +9563,7 @@ msgid "Leave out a word"
 msgstr ""
 
 #: ui/views/mail-list-pane.slint:604
-msgid "Leave out a sender (also -to:, -cc:, -label:, -is:, -has:)"
+msgid "Leave out a sender (also -to:, -cc:, -label:, -in:, -is:, -has:)"
 msgstr ""
 
 #: ui/views/mail-list-pane.slint:641

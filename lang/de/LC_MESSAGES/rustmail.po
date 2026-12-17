@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-17 01:27+0000\n"
+"POT-Creation-Date: 2026-12-17 01:57+0000\n"
 "PO-Revision-Date: 2026-09-24 11:59+0000\n"
 "Last-Translator: Christoph Seibel <christoph_seibel@t-online.de>\n"
 "Language-Team: German <https://translate.rustmail.org/projects/rustmail/mail/"
@@ -3109,10 +3109,11 @@ msgstr ""
 
 #: ui/components/account-setup-form.slint:43
 msgid ""
-"Choose a Thunderbird prefs.js, a K-9 Mail export or a Claws Mail accountrc"
+"Choose a Thunderbird prefs.js, a K-9 Mail export, a Claws Mail accountrc or "
+"an Evolution .source file"
 msgstr ""
-"Wählen Sie eine Thunderbird-prefs.js, einen K-9-Mail-Export oder die "
-"accountrc von Claws Mail"
+"Wählen Sie eine Thunderbird-prefs.js, einen K-9-Mail-Export, die accountrc "
+"von Claws Mail oder eine Evolution-.source-Datei"
 
 #: ui/components/account-setup-form.slint:44
 msgid "Filled in from the account:"
@@ -9859,8 +9860,9 @@ msgid "Leave out a word"
 msgstr "Ein Wort ausschließen"
 
 #: ui/views/mail-list-pane.slint:604
-msgid "Leave out a sender (also -to:, -cc:, -label:, -is:, -has:)"
-msgstr "Einen Absender ausschließen (auch -to:, -cc:, -label:, -is:, -has:)"
+msgid "Leave out a sender (also -to:, -cc:, -label:, -in:, -is:, -has:)"
+msgstr ""
+"Einen Absender ausschließen (auch -to:, -cc:, -label:, -in:, -is:, -has:)"
 
 #: ui/views/mail-list-pane.slint:641
 msgid "{n} change could not be sent"

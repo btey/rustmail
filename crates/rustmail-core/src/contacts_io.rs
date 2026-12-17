@@ -31,19 +31,47 @@ pub enum ContactFormat {
     Csv,
     /// A Claws Mail address book (`addrbook-NNNNNN.xml`); read only.
     ClawsXml,
+    /// mutt or NeoMutt aliases (`alias key Name <address>` lines); read only.
+    Mutt,
+    /// A Pine or Alpine address book (`.addressbook`); read only.
+    Pine,
 }
 
 impl ContactFormat {
     /// From a file name: `.vcf` and `.vcard` are vCard, `.csv` is CSV and `.xml`
     /// is a Claws Mail address book.
     pub fn from_file_name(name: &str) -> Option<Self> {
+        // mutt's alias file is usually just called `aliases`.
+        if name.eq_ignore_ascii_case("aliases") {
+            return Some(Self::Mutt);
+        }
+        // Pine and Alpine keep theirs in `.addressbook`.
+        if name.eq_ignore_ascii_case(".addressbook") || name.eq_ignore_ascii_case("addressbook") {
+            return Some(Self::Pine);
+        }
         let extension = name.rsplit_once('.')?.1.to_ascii_lowercase();
         match extension.as_str() {
             "vcf" | "vcard" => Some(Self::VCard),
             "csv" => Some(Self::Csv),
             "xml" => Some(Self::ClawsXml),
+            "aliases" => Some(Self::Mutt),
             _ => None,
         }
+    }
+
+    /// The format of a file from its name, or, for a name that says nothing
+    /// (`aliases`, `.muttrc` have no extension), from what it holds.
+    pub fn guess(name: &str, text: &str) -> Option<Self> {
+        Self::from_file_name(name).or_else(|| {
+            text.lines()
+                .take(2_000)
+                .any(|line| {
+                    line.trim_start()
+                        .strip_prefix("alias")
+                        .is_some_and(|rest| rest.starts_with([' ', '\t']))
+                })
+                .then_some(Self::Mutt)
+        })
     }
 }
 
@@ -459,7 +487,7 @@ impl Core {
         Ok(match format {
             ContactFormat::VCard => to_vcards(&records),
             ContactFormat::Csv => to_csv(&records),
-            ContactFormat::ClawsXml => {
+            ContactFormat::ClawsXml | ContactFormat::Mutt | ContactFormat::Pine => {
                 return Err(CoreError::Other(
                     "Contacts can be exported as .vcf or .csv".into(),
                 ));
@@ -481,6 +509,8 @@ impl Core {
             ContactFormat::VCard => from_vcards(&text),
             ContactFormat::Csv => from_csv(&text)?,
             ContactFormat::ClawsXml => crate::claws_addressbook::parse(&text, MAX_IMPORT),
+            ContactFormat::Mutt => crate::mutt_aliases::parse(&text, MAX_IMPORT),
+            ContactFormat::Pine => crate::pine_addressbook::parse(&text, MAX_IMPORT),
         };
         self.import_records(records, invalid, over_limit).await
     }
@@ -532,6 +562,28 @@ mod tests {
             email: email.into(),
             ..blank_record()
         }
+    }
+
+    #[test]
+    fn a_file_without_an_extension_is_known_by_what_it_holds() {
+        assert_eq!(
+            ContactFormat::guess("aliases", ""),
+            Some(ContactFormat::Mutt)
+        );
+        assert_eq!(
+            ContactFormat::guess("a.vcf", ""),
+            Some(ContactFormat::VCard)
+        );
+        assert_eq!(
+            ContactFormat::guess(".muttrc", "set x=y\nalias bob Bob <b@example.org>\n"),
+            Some(ContactFormat::Mutt)
+        );
+        assert_eq!(
+            ContactFormat::guess(".addressbook", ""),
+            Some(ContactFormat::Pine)
+        );
+        assert_eq!(ContactFormat::guess("notes", "aliasing is fun\n"), None);
+        assert_eq!(ContactFormat::guess("notes", ""), None);
     }
 
     #[test]

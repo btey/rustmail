@@ -40,7 +40,7 @@ export global DavDetectUi {
 export global ThunderbirdImportUi {
     in-out property <bool> busy: false;
     callback import();
-    out property <string> title-text: @tr("Choose a Thunderbird prefs.js, a K-9 Mail export or a Claws Mail accountrc");
+    out property <string> title-text: @tr("Choose a Thunderbird prefs.js, a K-9 Mail export, a Claws Mail accountrc or an Evolution .source file");
     out property <string> filled-text: @tr("Filled in from the account:");
     out property <string> none-text: @tr("No IMAP or POP3 account was found in that file.");
     out property <string> large-text: @tr("That file is too large to be a settings file.");

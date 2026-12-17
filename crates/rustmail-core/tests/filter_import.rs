@@ -131,3 +131,23 @@ async fn claws_templates_are_added_once_and_those_that_do_not_fit_are_named() {
     assert_eq!(snippets[0].name, "Thanks");
     assert_eq!(snippets[0].subject.as_deref(), Some("Thank you"));
 }
+
+#[tokio::test]
+async fn mutt_aliases_become_contacts_once() {
+    use rustmail_core::contacts_io::ContactFormat;
+    let temp = tempfile::tempdir().unwrap();
+    let core = start(temp.path()).await;
+    let text =
+        "alias alan Alan Jones <alan@example.com> # Al tags:friends\nalias friends alan, briony\n";
+    let first = core
+        .import_contacts(text.to_owned(), ContactFormat::Mutt)
+        .await
+        .unwrap();
+    assert_eq!((first.added, first.invalid), (1, 1));
+    let again = core
+        .import_contacts(text.to_owned(), ContactFormat::Mutt)
+        .await
+        .unwrap();
+    assert_eq!((again.added, again.skipped), (0, 1));
+    assert!(core.export_contacts(ContactFormat::Mutt).await.is_err());
+}

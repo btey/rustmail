@@ -2683,9 +2683,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             return;
         };
         let title = ui_message::translated(&app, &UiMessage::plain("Import contacts"));
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(title.to_string())
-            .add_filter("Contacts", &["vcf", "vcard", "csv", "xml"]);
+        // No filter: mutt's `aliases` file has no extension.
+        let mut dialog = rfd::FileDialog::new().set_title(title.to_string());
         if let Some(dir) = rustmail_core::qubes::incoming_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -2694,11 +2693,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             return;
         };
         let result = (|| {
-            let format = path
+            let name = path
                 .file_name()
                 .and_then(|name| name.to_str())
-                .and_then(ContactFormat::from_file_name)
-                .ok_or_else(|| "choose a .vcf, .csv or Claws Mail .xml file".to_owned())?;
+                .unwrap_or_default()
+                .to_owned();
             let size = std::fs::metadata(&path)
                 .map_err(|error| error.to_string())?
                 .len();
@@ -2708,6 +2707,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
             let text = String::from_utf8(bytes)
                 .map_err(|_| "the file is not UTF-8 text".to_owned())?;
+            let format = ContactFormat::guess(&name, &text).ok_or_else(|| {
+                "choose a .vcf, .csv, Claws Mail .xml, mutt aliases or Alpine .addressbook file".to_owned()
+            })?;
             runtime_for_import.block_on(core.import_contacts(text, format))
         })();
         match result {
@@ -8862,6 +8864,12 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                             // A K-9 Mail export is XML; Thunderbird's file is not.
                             let accounts = if text.trim_start().starts_with('<') {
                                 rustmail_core::thunderbird::parse_k9_settings(&text)
+                            } else if text.contains("[Mail Account]") {
+                                // An Evolution account file: its identity and
+                                // transport are in the files beside it.
+                                rustmail_core::thunderbird::parse_evolution_accounts(
+                                    &rustmail_core::thunderbird::read_evolution_sources(picked.path()),
+                                )
                             } else if text.contains("[Account:") {
                                 // Claws Mail's accountrc.
                                 rustmail_core::thunderbird::parse_claws_accounts(&text)
