@@ -321,6 +321,7 @@ pub(crate) fn qubes_available() -> bool {
 }
 
 fn start(program: &str, args: &[std::ffi::OsString]) -> std::io::Result<std::process::Child> {
+    #[cfg(not(linux_desktop))]
     use std::process::Stdio;
     #[cfg(linux_desktop)]
     let mut command = crate::browser::host_command(program);
