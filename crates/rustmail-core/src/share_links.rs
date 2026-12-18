@@ -207,9 +207,17 @@ mod tests {
         ])
         .await;
         let temp = tempfile::tempdir().unwrap();
-        let core = Core::start_mail_ui(Paths::for_tests(&temp.path().join("profile")))
-            .await
-            .unwrap();
+        // A file store in the temporary folder: the test never touches the
+        // computer's keyring (a build machine may have none).
+        let store: secrets::CredentialStoreHandle = std::sync::Arc::new(
+            secrets::DevelopmentFileCredentialStore::new(temp.path().join("credentials.json")),
+        );
+        let core = Core::start_mail_ui_with_credentials(
+            Paths::for_tests(&temp.path().join("profile")),
+            store,
+        )
+        .await
+        .unwrap();
         core.db
             .write(|c| {
                 crate::db::testutil::seed_account(c);
