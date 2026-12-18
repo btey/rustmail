@@ -362,6 +362,7 @@ async fn only_this_computer_with_the_token_gets_in() {
     );
 }
 
+#[cfg(unix)]
 fn walk(dir: &Path, name: &str) -> Option<PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let path = entry.path();
