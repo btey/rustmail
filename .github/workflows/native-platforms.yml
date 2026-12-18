@@ -439,12 +439,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Apple silicon is built on the Intel runner for its own target:
+          # GitHub's arm64 macOS runners often give no machine at all (the job
+          # is cancelled after 15 minutes in the queue). The package is made
+          # the same way; only the check that starts the program cannot run.
           - name: Apple silicon
-            runner: macos-15
+            runner: macos-15-intel
             architecture: arm64
+            target: aarch64-apple-darwin
           - name: Intel
             runner: macos-15-intel
             architecture: x64
+            target: ""
     runs-on: ${{ matrix.runner }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -453,6 +459,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
         with:
           toolchain: stable
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           cache-on-failure: true
@@ -463,13 +470,26 @@ jobs:
           RUSTMAIL_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.RUSTMAIL_GOOGLE_DESKTOP_CLIENT_ID }}
           RUSTMAIL_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.RUSTMAIL_GOOGLE_DESKTOP_CLIENT_SECRET }}
           RUSTMAIL_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.RUSTMAIL_MICROSOFT_DESKTOP_CLIENT_ID }}
-        run: cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail
+        run: |
+          if [[ -n "${{ matrix.target }}" ]]; then
+            cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail --target "${{ matrix.target }}"
+          else
+            cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail
+          fi
 
       - name: Create ad-hoc signed app bundle
+        env:
+          # A program built for Apple silicon cannot be started on the Intel
+          # runner, so the packaging script skips its PDF preview run.
+          RUSTMAIL_PACKAGE_CROSS: ${{ matrix.target != '' && '1' || '' }}
         run: |
           mkdir -p target/macos
+          binary=target/release/rustmail
+          if [[ -n "${{ matrix.target }}" ]]; then
+            binary="target/${{ matrix.target }}/release/rustmail"
+          fi
           if ./scripts/package-macos.sh \
-            target/release/rustmail target/macos \
+            "$binary" target/macos \
             "${{ matrix.architecture }}" 2>&1 | tee target/macos/package.log; then
             exit 0
           fi

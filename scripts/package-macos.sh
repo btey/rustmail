@@ -90,7 +90,13 @@ sed \
 # notarization replace these ad-hoc identities when Apple credentials exist.
 codesign --force --sign - "$app_dir/Contents/Frameworks/libpdfium.dylib"
 codesign --force --sign - "$app_dir"
-python3 "$project_dir/scripts/test-pdf-preview.py" "$app_dir/Contents/MacOS/rustmail"
+if [[ "${RUSTMAIL_PACKAGE_CROSS:-}" == 1 ]]; then
+  # The program was built for another architecture than this machine's and
+  # cannot be started here.
+  printf 'Skipping the PDF preview run: the program is built for %s.\n' "$asset_architecture"
+else
+  python3 "$project_dir/scripts/test-pdf-preview.py" "$app_dir/Contents/MacOS/rustmail"
+fi
 
 mkdir -p "$output_dir"
 ditto -c -k --sequesterRsrc --keepParent "$app_dir" "$archive_path.zip"
