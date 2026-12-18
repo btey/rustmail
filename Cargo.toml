@@ -213,6 +213,14 @@ codegen-units = 1
 panic = "unwind"
 strip = "symbols"
 
+# The application crate holds Slint's very large generated UI. Compiled as a
+# single code-generation unit it needed about 20 GB of memory (measured on
+# macOS with one compiler job), more than a 16 GB build machine has; with 16
+# units the peak was about 16 GB and the build 10 minutes shorter. Every other
+# crate keeps the single unit.
+[profile.release.package.rustmail]
+codegen-units = 16
+
 # Full DWARF for this renderer/protocol dependency graph consumes many GiB and
 # makes every integration-test binary expensive to link. Line tables preserve
 # useful file/line backtraces while keeping development builds substantially
