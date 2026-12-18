@@ -567,6 +567,8 @@ impl Core {
         // needs a token refresh.
         let settings = core.db.read(|conn| repo::settings::get(conn)).await?;
         apply_oauth_settings(&settings);
+        core.load_network_proxy_login(&settings.network_proxy_username)
+            .await;
 
         // Recover any actions orphaned mid-flight by a previous crash/kill, so a
         // send that was executing when the app died retries instead of sticking
@@ -10899,6 +10901,51 @@ impl Core {
             .await?;
         network_proxy::set(&settings.network_proxy);
         Ok(settings)
+    }
+
+    /// Save the login of the profile proxy. `password` is `Some` to replace the
+    /// stored password and `None` to keep it; an empty `username` removes the
+    /// login and its password. The password lives in the credential store,
+    /// never in the settings.
+    pub async fn set_network_proxy_login(
+        &self,
+        username: &str,
+        password: Option<String>,
+    ) -> Result<Settings> {
+        let username = username.trim().to_owned();
+        network_proxy::validate_login(&username, password.as_deref().unwrap_or_default())?;
+        if username.is_empty() {
+            let _ = secrets::delete_async(self.credentials.clone(), 0, Slot::ProxyPassword).await;
+        } else if let Some(password) = password {
+            secrets::store_async(self.credentials.clone(), 0, Slot::ProxyPassword, password)
+                .await?;
+        }
+        let saved = username.clone();
+        let settings = self
+            .db
+            .write(move |conn| {
+                let mut settings = repo::settings::get(conn)?;
+                settings.network_proxy_username = saved;
+                repo::settings::set(conn, &settings)?;
+                Ok(settings)
+            })
+            .await?;
+        self.load_network_proxy_login(&settings.network_proxy_username)
+            .await;
+        Ok(settings)
+    }
+
+    /// Hand the saved proxy login to the network code (at start and after a
+    /// change). A missing password counts as an empty one.
+    async fn load_network_proxy_login(&self, username: &str) {
+        if username.is_empty() {
+            network_proxy::set_login("", "");
+            return;
+        }
+        let password = secrets::load_async(self.credentials.clone(), 0, Slot::ProxyPassword)
+            .await
+            .unwrap_or_default();
+        network_proxy::set_login(username, &password);
     }
 
     /// Persist one or both OAuth registrations in a single settings write.

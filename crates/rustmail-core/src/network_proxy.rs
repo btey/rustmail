@@ -26,6 +26,52 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 static NETWORK_PROXY: RwLock<Option<String>> = RwLock::new(None);
+/// The login for the typed proxy (not for the computer's own, `system`).
+static LOGIN: RwLock<Option<(String, String)>> = RwLock::new(None);
+
+/// Set or clear the proxy login. An empty name clears it. The name may not
+/// hold `:` (HTTP basic) or control characters and is at most 255 bytes; the
+/// password at most 255 bytes.
+pub fn validate_login(username: &str, password: &str) -> Result<()> {
+    let bad = |text: &str| text.len() > 255 || text.chars().any(char::is_control);
+    if username.contains(':') || bad(username) || bad(password) {
+        return Err(CoreError::Other(
+            "The proxy login is not valid (no colon or control characters in the name, at most 255 characters).".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Use `username` and `password` for the typed proxy (`""` clears the login).
+pub fn set_login(username: &str, password: &str) {
+    let login = (!username.is_empty() && validate_login(username, password).is_ok())
+        .then(|| (username.to_owned(), password.to_owned()));
+    if let Ok(mut slot) = LOGIN.write() {
+        *slot = login;
+    }
+}
+
+/// The typed proxy URL with its login in the user info (percent-encoded), the
+/// form the HTTP clients take. Without a login it is the plain URL.
+fn with_login(url: String) -> String {
+    let login = LOGIN.read().ok().and_then(|slot| slot.clone());
+    login_url(url, login.as_ref())
+}
+
+/// `url` with `login` in its user info; unchanged without one.
+fn login_url(url: String, login: Option<&(String, String)>) -> String {
+    let Some((user, password)) = login else {
+        return url;
+    };
+    let Ok(mut parsed) = url::Url::parse(&url) else {
+        return url;
+    };
+    if parsed.set_username(user).is_ok() && parsed.set_password(Some(password)).is_ok() {
+        parsed.to_string()
+    } else {
+        url
+    }
+}
 
 /// The setting that means "use the proxy the environment names".
 pub const SYSTEM: &str = "system";
@@ -132,7 +178,11 @@ pub fn url() -> Option<String> {
     if SYSTEM_MODE.load(std::sync::atomic::Ordering::Relaxed) {
         return system_found().url;
     }
-    NETWORK_PROXY.read().ok().and_then(|slot| slot.clone())
+    NETWORK_PROXY
+        .read()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .map(with_login)
 }
 
 /// Where the computer's proxy is, for an account that uses "System": the kind
@@ -298,6 +348,8 @@ struct Upstream {
     socks: bool,
     host: String,
     port: u16,
+    /// The proxy login, when it has one.
+    login: Option<(String, String)>,
 }
 
 impl Upstream {
@@ -317,7 +369,26 @@ impl Upstream {
         let port = url
             .port_or_known_default()
             .ok_or_else(|| CoreError::Network("The proxy setting is not valid.".into()))?;
-        Ok(Self { socks, host, port })
+        let decode = |text: &str| {
+            percent_encoding::percent_decode_str(text)
+                .decode_utf8()
+                .map(|text| text.into_owned())
+                .map_err(|_| CoreError::Network("The proxy setting is not valid.".into()))
+        };
+        let login = if url.username().is_empty() {
+            None
+        } else {
+            Some((
+                decode(url.username())?,
+                decode(url.password().unwrap_or_default())?,
+            ))
+        };
+        Ok(Self {
+            socks,
+            host,
+            port,
+            login,
+        })
     }
 }
 
@@ -471,11 +542,30 @@ async fn dial(upstream: &Upstream, target: SocketAddr) -> std::io::Result<TcpStr
     stream.set_nodelay(true).ok();
     let refused = |what: &str| std::io::Error::other(format!("proxy {what}"));
     if upstream.socks {
-        stream.write_all(&[5, 1, 0]).await?;
+        // Offer the password method (RFC 1929) only when there is a login.
+        let method: u8 = if upstream.login.is_some() { 2 } else { 0 };
+        stream.write_all(&[5, 1, method]).await?;
         let mut reply = [0u8; 2];
         stream.read_exact(&mut reply).await?;
-        if reply != [5, 0] {
+        if reply != [5, method] {
             return Err(refused("needs a login method this setting cannot give"));
+        }
+        if let Some((user, password)) = &upstream.login {
+            let (Ok(user_len), Ok(password_len)) =
+                (u8::try_from(user.len()), u8::try_from(password.len()))
+            else {
+                return Err(refused("login is too long"));
+            };
+            let mut auth = vec![1, user_len];
+            auth.extend_from_slice(user.as_bytes());
+            auth.push(password_len);
+            auth.extend_from_slice(password.as_bytes());
+            stream.write_all(&auth).await?;
+            let mut verdict = [0u8; 2];
+            stream.read_exact(&mut verdict).await?;
+            if verdict != [1, 0] {
+                return Err(refused("did not accept the login"));
+            }
         }
         let mut request = vec![5, 1, 0];
         match target.ip() {
@@ -512,7 +602,19 @@ async fn dial(upstream: &Upstream, target: SocketAddr) -> std::io::Result<TcpStr
             IpAddr::V4(address) => format!("{address}:{}", target.port()),
             IpAddr::V6(address) => format!("[{address}]:{}", target.port()),
         };
-        let request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n");
+        let authorization = upstream
+            .login
+            .as_ref()
+            .map(|(user, password)| {
+                use base64::Engine;
+                format!(
+                    "Proxy-Authorization: Basic {}\r\n",
+                    base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))
+                )
+            })
+            .unwrap_or_default();
+        let request =
+            format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n{authorization}\r\n");
         stream.write_all(request.as_bytes()).await?;
         let mut answer = Vec::new();
         let mut byte = [0u8; 1];
@@ -776,6 +878,95 @@ mod tests {
         let answer = connect_through(&relay, "93.184.216.34:443", &token_of(&relay)).await;
         assert!(answer.ends_with("tunnel-open"), "{answer}");
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_proxy_login_reaches_an_http_and_a_socks5_proxy_through_the_relay() {
+        // HTTP: the CONNECT carries Proxy-Authorization with the login.
+        let (port, seen, upstream) =
+            recording_http_upstream("HTTP/1.1 200 Connection Established\r\n\r\n").await;
+        let relay = start_relay(&format!("http://ann:p%40ss%3Aword@127.0.0.1:{port}"))
+            .await
+            .unwrap()
+            .url;
+        let answer = connect_through(&relay, "93.184.216.34:443", &token_of(&relay)).await;
+        assert!(answer.ends_with("tunnel-open"), "{answer}");
+        let head = seen.lock().unwrap()[0].clone();
+        use base64::Engine;
+        let expected = base64::engine::general_purpose::STANDARD.encode("ann:p@ss:word");
+        assert!(
+            head.contains(&format!("Proxy-Authorization: Basic {expected}")),
+            "{head}"
+        );
+        upstream.abort();
+
+        // SOCKS5: the password method (RFC 1929) with the same login.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let socks_port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut greeting = [0u8; 3];
+            s.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(greeting, [5, 1, 2], "the password method is offered");
+            s.write_all(&[5, 2]).await.unwrap();
+            let mut auth = vec![0u8; 2 + 3 + 1 + 4];
+            s.read_exact(&mut auth).await.unwrap();
+            assert_eq!(auth, [&[1u8, 3][..], b"ann", &[4], b"s3-x"].concat());
+            s.write_all(&[1, 0]).await.unwrap();
+            let mut request = [0u8; 10];
+            s.read_exact(&mut request).await.unwrap();
+            s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+            s.write_all(b"tunnel-open").await.unwrap();
+        });
+        let relay = start_relay(&format!("socks5h://ann:s3-x@127.0.0.1:{socks_port}"))
+            .await
+            .unwrap()
+            .url;
+        let answer = connect_through(&relay, "93.184.216.34:443", &token_of(&relay)).await;
+        assert!(answer.ends_with("tunnel-open"), "{answer}");
+        server.await.unwrap();
+
+        // A SOCKS5 proxy that refuses the login gives a failed tunnel, not a hang.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let refusing_port = listener.local_addr().unwrap().port();
+        let refusing = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut greeting = [0u8; 3];
+            s.read_exact(&mut greeting).await.unwrap();
+            s.write_all(&[5, 2]).await.unwrap();
+            let mut auth = [0u8; 64];
+            let _ = s.read(&mut auth).await;
+            s.write_all(&[1, 1]).await.unwrap();
+        });
+        let relay = start_relay(&format!("socks5h://ann:wrong@127.0.0.1:{refusing_port}"))
+            .await
+            .unwrap()
+            .url;
+        let answer = connect_through(&relay, "93.184.216.34:443", &token_of(&relay)).await;
+        assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
+        refusing.await.unwrap();
+    }
+
+    #[test]
+    fn the_login_goes_into_the_url_the_clients_take_and_never_into_the_setting() {
+        let plain = "http://proxy.example:3128".to_owned();
+        assert_eq!(login_url(plain.clone(), None), plain);
+        let with = login_url(plain.clone(), Some(&("ann".into(), "p@ss:w/rd".into())));
+        let parsed = url::Url::parse(&with).unwrap();
+        assert_eq!(parsed.username(), "ann");
+        assert_eq!(
+            percent_encoding::percent_decode_str(parsed.password().unwrap())
+                .decode_utf8()
+                .unwrap(),
+            "p@ss:w/rd"
+        );
+        // The typed setting itself still refuses a login in the URL.
+        assert!(validate("http://ann:x@proxy.example:3128").is_err());
+        // Bad logins are refused.
+        assert!(validate_login("a:b", "x").is_err());
+        assert!(validate_login("a\nb", "x").is_err());
+        assert!(validate_login("ann", &"x".repeat(256)).is_err());
+        assert!(validate_login("ann", "ok").is_ok());
     }
 
     #[tokio::test]

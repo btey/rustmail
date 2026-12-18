@@ -78,6 +78,7 @@ mod ai_controller;
 mod dav_detect;
 mod mcp_controller;
 mod vault_service;
+mod refresh_cooldown;
 mod contact_directory;
 mod gpg_keys;
 mod thunderbird_import;
@@ -5917,15 +5918,18 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         UiWake::new(app.as_weak(), |app| app.invoke_drain_sync_updates()),
     );
     let sync_in_progress = Rc::new(Cell::new(false));
+    let sync_cooldown = Rc::new(refresh_cooldown::Cooldown::default());
     let sync_rx = Rc::new(RefCell::new(sync_rx));
     let sync_state = Rc::clone(&state);
     let sync_runtime = Rc::clone(&runtime);
     let sync_progress = Rc::clone(&sync_in_progress);
+    let sync_cooldown_done = Rc::clone(&sync_cooldown);
     let sync_app = app.as_weak();
     let sync_tx_for_all = sync_tx.clone();
     app.on_drain_sync_updates(move || {
         while let Ok(update) = sync_rx.borrow_mut().try_recv() {
             sync_progress.set(false);
+            sync_cooldown_done.finished();
             let Some(app) = sync_app.upgrade() else {
                 return;
             };
@@ -5965,6 +5969,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let state_for_sync = Rc::clone(&state);
     let runtime_for_sync = Rc::clone(&runtime);
     let sync_progress_for_click = Rc::clone(&sync_in_progress);
+    let sync_cooldown_for_click = Rc::clone(&sync_cooldown);
+    let sync_cooldown_for_account_click = Rc::clone(&sync_cooldown);
     // Retry or discard the mail changes the server refused.
     for retry in [true, false] {
         let app_weak = app.as_weak();
@@ -6247,6 +6253,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
+        if sync_cooldown_for_click.active() {
+            app.set_sync_status(UiMessage::plain("Mail was fetched a moment ago."));
+            return;
+        }
         if sync_progress_for_click.replace(true) {
             return;
         }
@@ -6283,6 +6293,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
+        if sync_cooldown_for_account_click.active() {
+            app.set_sync_status(UiMessage::plain("Mail was fetched a moment ago."));
+            return;
+        }
         if sync_progress_for_account_click.replace(true) {
             return;
         }

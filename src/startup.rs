@@ -880,6 +880,7 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     app.set_ms_client_id(settings.ms_client_id.clone().into());
     app.set_sign_in_proxy(settings.sign_in_proxy.clone().into());
     app.set_network_proxy(settings.network_proxy.clone().into());
+    app.set_network_proxy_username(settings.network_proxy_username.clone().into());
     app.set_notifications_enabled(settings.notifications_enabled);
     app.set_notification_sound_enabled(settings.sound_enabled);
     app.set_notification_scope(settings.notification_scope.clone().into());

@@ -2422,6 +2422,9 @@ pub struct Settings {
     /// `sign_in_proxy`, empty = direct. Loopback always stays direct.
     #[serde(default)]
     pub network_proxy: String,
+    /// Login name for that proxy (the password is in the credential store).
+    #[serde(default)]
+    pub network_proxy_username: String,
     /// Semantic-search embedding backend: "local" | "off". Local runs a small
     /// model on-device; off disables vector indexing (keyword search only).
     #[serde(default = "default_embedding_backend")]
@@ -2850,6 +2853,7 @@ impl Default for Settings {
             ms_client_secret: String::new(),
             sign_in_proxy: String::new(),
             network_proxy: String::new(),
+            network_proxy_username: String::new(),
             embedding_backend: default_embedding_backend(),
             embedding_model: default_embedding_model(),
             voice_drafting: false,

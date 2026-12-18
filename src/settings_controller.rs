@@ -1278,6 +1278,16 @@ pub(super) fn register_oauth_settings_callbacks(
                 None,
             ),
             "microsoft" => (None, Some(client_id.to_string())),
+            "network-proxy-login" => {
+                save_network_proxy_login(
+                    &app,
+                    &single_state,
+                    &single_runtime,
+                    client_id.to_string(),
+                    client_secret.to_string(),
+                );
+                return;
+            }
             "network-proxy" => {
                 save_network_proxy(&app, &single_state, &single_runtime, client_id.to_string());
                 return;
@@ -1348,6 +1358,46 @@ fn save_network_proxy(
                 Ok(settings) => {
                     app.set_network_proxy(settings.network_proxy.clone().into());
                     app.set_sync_status(UiMessage::plain("Network proxy saved."));
+                }
+                Err(error) => {
+                    app.set_sync_status(UiMessage::detail("Network proxy failed: {}", error));
+                }
+            }
+        });
+    });
+}
+
+/// Save the login of the proxy for traffic that belongs to no account. An
+/// empty name removes it; an empty password keeps the saved one.
+fn save_network_proxy_login(
+    app: &AppWindow,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &tokio::runtime::Runtime,
+    username: String,
+    password: String,
+) {
+    if app.get_oauth_settings_saving() {
+        return;
+    }
+    let Some(core) = state.borrow().core.clone() else {
+        app.set_sync_status(UiMessage::plain("Local mail data is unavailable. Retry startup."));
+        return;
+    };
+    app.set_oauth_settings_saving(true);
+    let weak = app.as_weak();
+    runtime.spawn(async move {
+        let password = (!password.is_empty()).then_some(password);
+        let result = core
+            .file_core()
+            .set_network_proxy_login(&username, password)
+            .await
+            .map_err(|error| error.to_string());
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            app.set_oauth_settings_saving(false);
+            match result {
+                Ok(settings) => {
+                    app.set_network_proxy_username(settings.network_proxy_username.clone().into());
+                    app.set_sync_status(UiMessage::plain("Network proxy login saved."));
                 }
                 Err(error) => {
                     app.set_sync_status(UiMessage::detail("Network proxy failed: {}", error));
