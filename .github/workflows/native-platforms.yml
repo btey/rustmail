@@ -134,12 +134,15 @@ jobs:
           # broken URLs. Flathub performs its own online validation on submit.
           appstreamcli validate --no-net resources/org.rustmail.mail.metainfo.xml
 
+      - name: Add swap for the large compile
+        run: bash scripts/ci-add-swap.sh 16
+
       - name: Build release executable
         env:
           RUSTMAIL_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.RUSTMAIL_GOOGLE_DESKTOP_CLIENT_ID }}
           RUSTMAIL_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.RUSTMAIL_GOOGLE_DESKTOP_CLIENT_SECRET }}
           RUSTMAIL_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.RUSTMAIL_MICROSOFT_DESKTOP_CLIENT_ID }}
-        run: cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail
+        run: bash scripts/ci-with-memory-log.sh cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail
 
       - name: Build AppImage
         env:
@@ -216,7 +219,7 @@ jobs:
           RUSTMAIL_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.RUSTMAIL_GOOGLE_DESKTOP_CLIENT_ID }}
           RUSTMAIL_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.RUSTMAIL_GOOGLE_DESKTOP_CLIENT_SECRET }}
           RUSTMAIL_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.RUSTMAIL_MICROSOFT_DESKTOP_CLIENT_ID }}
-        run: cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail
+        run: bash scripts/ci-with-memory-log.sh cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin rustmail
       - name: Build and inspect RPM
         env:
           RUSTMAIL_SKIP_BUILD: "1"
@@ -282,8 +285,10 @@ jobs:
             org.freedesktop.Platform//25.08 \
             org.freedesktop.Sdk//25.08 \
             org.freedesktop.Sdk.Extension.rust-stable//25.08
+      - name: Add swap for the large compile
+        run: bash scripts/ci-add-swap.sh 16
       - name: Build Flatpak bundle from locked sources
-        run: ./scripts/build-flatpak.sh
+        run: bash scripts/ci-with-memory-log.sh ./scripts/build-flatpak.sh
       - name: Test Flatpak installation and packaged runtime
         env:
           EXPECTED_VERSION: ${{ needs.metadata.outputs.version }}

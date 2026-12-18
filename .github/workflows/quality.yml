@@ -110,8 +110,10 @@ jobs:
         run: |
           command -v slint-tr-extractor >/dev/null || cargo install slint-tr-extractor --version 1.18.1 --locked
           bash scripts/check-translations.sh
+      - name: Add swap for the large compile
+        run: bash scripts/ci-add-swap.sh 16
       - name: Run the default test suite
-        run: cargo test --workspace --all-targets --locked
+        run: bash scripts/ci-with-memory-log.sh cargo test --workspace --all-targets --locked
       - name: Test the vendored Blitz patches
         run: cargo test -p blitz-dom --lib --locked
       - name: Exercise the mobile PDF renderer with bundled PDFium on the host
