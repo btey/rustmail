@@ -48,7 +48,7 @@ pub(crate) fn current() -> &'static str {
     if cfg!(windows) {
         return "windows";
     }
-    if !cfg!(target_os = "linux") {
+    if !cfg!(linux_desktop) {
         return "unsupported";
     }
     match xdg_mime(&["query", "default", "x-scheme-handler/mailto"]) {
@@ -58,14 +58,16 @@ pub(crate) fn current() -> &'static str {
     }
 }
 
-/// Sets this app as the handler, then asks again. "failed" when it did not take.
+/// Windows: opens its "Default apps" page; the person chooses there.
+#[cfg(windows)]
 pub(crate) fn make_default() -> &'static str {
-    #[cfg(windows)]
-    {
-        open_windows_settings();
-        return "windows";
-    }
-    #[cfg(not(windows))]
+    open_windows_settings();
+    "windows"
+}
+
+/// Sets this app as the handler, then asks again. "failed" when it did not take.
+#[cfg(not(windows))]
+pub(crate) fn make_default() -> &'static str {
     make_default_with_xdg()
 }
 

@@ -35,7 +35,7 @@ pub(crate) fn reduces_motion() -> bool {
         if cfg!(target_os = "macos") {
             ask("defaults", &["read", "com.apple.universalaccess", "reduceMotion"])
                 .is_some_and(|text| parse_defaults(&text))
-        } else if cfg!(target_os = "linux") {
+        } else if cfg!(linux_desktop) {
             ask(
                 "gsettings",
                 &["get", "org.gnome.desktop.interface", "enable-animations"],
