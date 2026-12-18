@@ -704,6 +704,7 @@ mod tests {
         panic!("importing the test keys failed five times: {last}");
     }
 
+    #[cfg(unix)]
     async fn try_fixture() -> std::result::Result<Option<Fixture>, String> {
         use std::os::unix::fs::PermissionsExt;
         if Command::new("gpgsm").arg("--version").output().is_err() {
