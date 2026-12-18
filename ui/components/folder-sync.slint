@@ -1,0 +1,133 @@
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+import { Button } from "button.slint";
+import { Switch } from "controls.slint";
+
+export struct FolderSyncRow {
+    folder-id: int,
+    name: string,
+    synced: bool,
+    // The Inbox, Sent and Drafts: always synced, no switch.
+    always: bool,
+}
+
+// "Folders to sync" for one IMAP account in Settings > Accounts: every folder
+// with its switch (on = synced), both states in one list.
+export global FolderSyncUi {
+    // The account whose list is open (0 when none is).
+    in-out property <int> account-id: 0;
+    in property <[FolderSyncRow]> rows;
+    in property <bool> busy: false;
+    in property <string> error: "";
+    callback open(int);
+    callback toggle(int, bool);
+    callback close();
+}
+
+// The card on the account's page: a button, and below it the list once open.
+export component FolderSyncCard inherits Rectangle {
+    in property <int> account-id;
+    in property <color> surface-color;
+    in property <color> line-color;
+    in property <color> heading;
+    in property <color> body-text;
+    in property <color> faint-text;
+
+    // False hides the card (another account's tab, or not a plain IMAP one).
+    in property <bool> available: true;
+    private property <bool> shown: FolderSyncUi.account-id == root.account-id;
+    visible: root.available;
+    height: !root.available ? 0px : head.height + (root.shown ? list.height + 12px : 0px) + 16px;
+    background: root.surface-color;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.line-color;
+
+    head := Rectangle {
+        x: 20px;
+        y: 14px;
+        width: parent.width - 40px;
+        height: max(36px, hint.preferred-height + title.preferred-height + 6px);
+        title := Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width - 200px;
+            height: self.preferred-height;
+            text: @tr("Folders to sync");
+            color: root.heading;
+            font-size: TypeScale.subtitle;
+            font-weight: 600;
+        }
+        hint := Text {
+            x: 0px;
+            y: title.height + 3px;
+            width: parent.width - 200px;
+            height: self.preferred-height;
+            text: @tr("Switch off the folders this app should not download. Mail already downloaded stays.");
+            color: root.faint-text;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        Button {
+            x: parent.width - self.width;
+            y: 0px;
+            width: max(120px, self.content-width + 28px);
+            height: 32px;
+            text: root.shown ? @tr("Hide folders") : @tr("Choose folders…");
+            clicked => {
+                if root.shown { FolderSyncUi.close(); } else { FolderSyncUi.open(root.account-id); }
+            }
+        }
+    }
+
+    list := Rectangle {
+        visible: root.shown;
+        x: 20px;
+        y: head.y + head.height + 8px;
+        width: parent.width - 40px;
+        height: !root.shown ? 0px
+            : FolderSyncUi.error != "" ? 28px
+            : FolderSyncUi.rows.length == 0 ? 28px
+            : FolderSyncUi.rows.length * 34px;
+        if FolderSyncUi.error != "" : Text {
+            width: parent.width;
+            height: 28px;
+            text: FolderSyncUi.error;
+            color: AppTheme.destructive;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+        }
+        if FolderSyncUi.error == "" && FolderSyncUi.rows.length == 0 : Text {
+            width: parent.width;
+            height: 28px;
+            text: FolderSyncUi.busy ? @tr("Loading folders…") : @tr("No folders yet. They appear after the first sync.");
+            color: root.faint-text;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+        }
+        for row[index] in FolderSyncUi.rows : Rectangle {
+            x: 0px;
+            y: index * 34px;
+            width: parent.width;
+            height: 34px;
+            Text {
+                x: 0px;
+                width: parent.width - 60px;
+                height: parent.height;
+                text: row.always ? row.name + " · " + @tr("always synced") : row.name;
+                color: root.body-text;
+                font-size: TypeScale.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Switch {
+                x: parent.width - self.width;
+                y: (parent.height - self.height) / 2;
+                checked: row.synced;
+                enabled: !row.always && !FolderSyncUi.busy;
+                control-label: row.name;
+                toggled => { FolderSyncUi.toggle(row.folder-id, self.checked); }
+            }
+        }
+    }
+}

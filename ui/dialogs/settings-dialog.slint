@@ -23,6 +23,7 @@ import { ExchangeSetupUi } from "../components/exchange-setup.slint";
 import { AccountRow, AdvancedOptions, MailProfileRow, StorageUsageRow } from "../models.slint";
 import { Avatar } from "../components/avatar.slint";
 import { Button } from "../components/button.slint";
+import { FolderSyncCard } from "../components/folder-sync.slint";
 import { SendUndoUi } from "../components/send-undo.slint";
 import { TaskSettingsUi } from "../components/task-compose.slint";
 import { ConfirmationDialog } from "../components/confirmation-dialog.slint";
@@ -394,6 +395,11 @@ export component SettingsDialog inherits Rectangle {
     in property <color> title-color;
     in-out property <bool> settings_open: false;
     in-out property <string> settings_tab: "General";
+    // The account whose settings the Accounts page shows (0 shows all of them).
+    // Adding or removing an account goes back to all of them.
+    in-out property <int> account_tab: 0;
+    private property <int> account-count: root.connected_accounts.length;
+    changed account-count => { root.account_tab = 0; }
     in-out property <string> theme_mode: "system";
     in-out property <bool> show_avatars: true;
     in-out property <bool> group_mail_by_date: true;
@@ -2327,7 +2333,42 @@ export component SettingsDialog inherits Rectangle {
                                 copy-link => { root.copy_oauth_link(); }
                                 submit-redirect(address) => { root.submit_oauth_redirect(address); }
                             }
+                            // One tab per account: pick one to see only its settings.
+                            if root.connected_accounts.length > 1 : Flickable {
+                                height: 40px;
+                                content-width: account-tabs.preferred-width;
+                                account-tabs := HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    Button {
+                                        height: 34px;
+                                        width: max(96px, self.content-width + 28px);
+                                        text: @tr("All accounts");
+                                        primary: root.account_tab == 0;
+                                        clicked => { root.account_tab = 0; }
+                                    }
+                                    for tab-account in root.connected_accounts : Button {
+                                        height: 34px;
+                                        width: max(96px, min(220px, self.content-width + 28px));
+                                        text: tab-account.name != "" ? tab-account.name : tab-account.email;
+                                        primary: root.account_tab == tab-account.id;
+                                        clicked => { root.account_tab = tab-account.id; }
+                                    }
+                                }
+                            }
+                            // Which folders an IMAP account downloads.
+                            for chosen in root.connected_accounts : FolderSyncCard {
+                                available: root.account_tab == chosen.id && chosen.provider == "imap" && chosen.mail_protocol == "imap";
+                                account-id: chosen.id;
+                                surface-color: root.surface;
+                                line-color: root.border-subtle;
+                                heading: root.heading;
+                                body-text: root.body-text;
+                                faint-text: root.faint-text;
+                            }
                             for account in root.connected_accounts : drop-target := DropArea {
+                                private property <bool> shown: root.account_tab == 0 || root.account_tab == account.id;
+                                visible: self.shown;
                                 private property <bool> has-note: account.sync_error != "" || (account.calendar_connected && account.calendar_status != "");
                                 private property <string> mail-note: account.sync_error == "" ? "" : @tr("Mail synchronization error: {}", account.sync_error);
                                 private property <string> calendar-note: (account.calendar_connected && account.calendar_status != "") ? @tr("Calendar synchronization error: {}", account.calendar_status == "needs_reauth" ? @tr("Sign-in required") : account.calendar_status) : "";
@@ -2337,7 +2378,7 @@ export component SettingsDialog inherits Rectangle {
                                 private property <length> profile-y: self.has-sent-copy
                                     ? sent-copy-row.y + sent-copy-row.height + (root.compact ? 10px : 8px)
                                     : history-row.y + history-row.height + (root.compact ? 9px : 1px);
-                                height: profile-row.y + profile-row.height + (root.compact ? (account.provider == "imap" ? 61px : 7px) : 13px);
+                                height: !self.shown ? 0px : profile-row.y + profile-row.height + (root.compact ? (account.provider == "imap" ? 61px : 7px) : 13px);
                                 can-drop(event) => root.read_account_transfer(event.data) != "" ? DragAction.move : DragAction.none;
                                 dropped(event) => {
                                     let source = root.read_account_transfer(event.data);

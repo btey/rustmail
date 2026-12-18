@@ -40,6 +40,39 @@ pub(crate) enum Location {
     },
     Contacts,
     Files,
+    /// Settings, at one of its sections ("General", "Accounts", ...).
+    Settings {
+        #[serde(deserialize_with = "saved_section")]
+        section: String,
+    },
+}
+
+/// The sections of Settings a tab can come back to.
+const SETTINGS_SECTIONS: [&str; 9] = [
+    "General",
+    "Accounts",
+    "Contacts",
+    "Notifications",
+    "Shortcuts",
+    "Filters",
+    "Actions",
+    "Data",
+    "About",
+];
+
+/// A saved section the app does not have (an edited or newer file) opens
+/// General instead of a blank page.
+fn saved_section<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = <String as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(known_section(&name))
+}
+
+fn known_section(name: &str) -> String {
+    SETTINGS_SECTIONS
+        .iter()
+        .find(|section| **section == name)
+        .unwrap_or(&"General")
+        .to_string()
 }
 
 fn default_filter() -> String {
@@ -70,6 +103,7 @@ impl Location {
             Self::Tasks | Self::Task { .. } => "tasks",
             Self::Contacts => "contacts",
             Self::Files => "files",
+            Self::Settings { .. } => "settings",
         }
     }
 }
@@ -569,6 +603,13 @@ impl Tabs {
         };
         let view = app.get_active_view();
         let (location, title, rows) = match view.as_str() {
+            _ if app.get_settings_open() => (
+                Location::Settings {
+                    section: known_section(app.get_settings_tab().as_str()),
+                },
+                String::new(),
+                None,
+            ),
             "calendar" => {
                 let calendar = self.context.calendar.borrow();
                 (
@@ -683,6 +724,10 @@ impl Tabs {
                     // Entering the calendar loads the visible month.
                     app.set_active_view("calendar".into());
                 }
+            }
+            Location::Settings { section } => {
+                app.set_settings_tab(known_section(&section).into());
+                app.set_settings_open(true);
             }
             Location::Task { task_id } => {
                 app.set_active_view("tasks".into());
@@ -1002,6 +1047,30 @@ mod tests {
         assert_eq!(scopes(&legacy), [Scope::UNIFIED_INBOX, Scope::Folder(7)]);
         assert_eq!(legacy.tabs[0].title, "Sent");
         assert_eq!(legacy.active, 1);
+    }
+
+    #[test]
+    fn a_settings_tab_keeps_its_section_and_an_unknown_one_opens_general() {
+        let saved: SavedTabs = serde_json::from_str(
+            r#"{"tabs":[
+                {"location":{"workspace":"settings","section":"Accounts"}},
+                {"location":{"workspace":"settings","section":"Nope"}}
+            ]}"#,
+        )
+        .unwrap();
+        let strip = TabStrip::restore(saved);
+        let sections: Vec<_> = strip
+            .tabs
+            .iter()
+            .map(|tab| match &tab.location {
+                Location::Settings { section } => section.clone(),
+                other => panic!("not settings: {other:?}"),
+            })
+            .collect();
+        assert_eq!(sections, ["Accounts", "General"]);
+        assert_eq!(strip.tabs[0].location.workspace(), "settings");
+        let again = serde_json::to_string(&strip.saved()).unwrap();
+        assert!(again.contains(r#""workspace":"settings""#), "{again}");
     }
 
     #[test]

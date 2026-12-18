@@ -106,3 +106,35 @@ async fn one_folder_can_be_left_out_of_the_sync_and_put_back() {
     // The Inbox always syncs.
     assert!(core.set_folder_synced(11, false).await.is_err());
 }
+
+#[tokio::test]
+async fn the_folder_list_shows_both_states_and_marks_the_folders_that_always_sync() {
+    let (_tmp, core) = setup().await;
+    core.db
+        .write(|conn| {
+            conn.execute(
+                "INSERT INTO folders (id,account_id,imap_name,delimiter,selectable) VALUES (13,1,'Lists/News','/',1)",
+                [],
+            )?;
+            // A container that cannot hold mail has nothing to choose.
+            conn.execute(
+                "INSERT INTO folders (id,account_id,imap_name,delimiter,selectable) VALUES (14,1,'Lists','/',0)",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let before = core.folder_sync_choices(1).await.unwrap();
+    assert!(before.iter().all(|c| c.folder_id != 14));
+    let news = before.iter().find(|c| c.folder_id == 13).unwrap();
+    assert!(news.synced && !news.always);
+    assert!(before.iter().any(|c| c.folder_id == 11 && c.always));
+    // The ones that always sync come first.
+    assert!(before[0].always);
+    core.set_folder_synced(13, false).await.unwrap();
+    let after = core.folder_sync_choices(1).await.unwrap();
+    assert!(!after.iter().find(|c| c.folder_id == 13).unwrap().synced);
+    // An account that is not plain IMAP has no list.
+    assert!(core.folder_sync_choices(999).await.is_err());
+}

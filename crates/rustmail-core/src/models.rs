@@ -1760,6 +1760,17 @@ pub struct FolderInfo {
     pub can_delete: bool,
 }
 
+/// One folder in the list where the person chooses what to sync.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSyncChoice {
+    pub folder_id: i64,
+    pub name: String,
+    pub synced: bool,
+    /// The Inbox, Sent and Drafts: always synced, no switch.
+    pub always: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncBackgroundProgress {

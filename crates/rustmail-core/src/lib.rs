@@ -8,6 +8,7 @@ pub mod activesync;
 pub mod ai;
 mod auto_reply;
 pub use auto_reply::ServerRulesOutcome;
+pub mod abook_addressbook;
 pub mod auto_reply_gmail;
 pub mod autoconfig;
 pub mod autolabel;
@@ -5996,6 +5997,59 @@ impl Core {
         .await;
         imap::logout(session).await;
         result
+    }
+
+    /// The folders of a plain IMAP account with whether each one syncs, for
+    /// one list that shows both states (see [`Core::set_folder_synced`]).
+    /// Containers that hold no mail are left out. `always` marks the Inbox,
+    /// Sent and Drafts, which cannot be switched off. Other kinds of account
+    /// answer with an error: they sync all their folders together.
+    pub async fn folder_sync_choices(&self, account_id: i64) -> Result<Vec<FolderSyncChoice>> {
+        self.db
+            .read(move |conn| {
+                let config = repo::accounts::get_config(conn, account_id)?
+                    .ok_or_else(|| CoreError::NotFound("account".into()))?;
+                if config.mail_protocol != MailProtocol::Imap
+                    || config.settings.connection.is_local()
+                {
+                    return Err(CoreError::Other(format!(
+                        "{} syncs all its folders together",
+                        config.email
+                    )));
+                }
+                let skip = &config.settings.connection.imap_skip_folders;
+                let mut choices = Vec::new();
+                for folder in repo::folders::list_info(conn, Some(account_id))? {
+                    if folder.is_jmap {
+                        continue;
+                    }
+                    let remote = crate::imap::RemoteFolder {
+                        name: folder.imap_name.clone(),
+                        delimiter: folder.delimiter.clone(),
+                        attributes: Vec::new(),
+                    };
+                    let left_out = crate::sync::folder_map::is_skipped(&remote, skip);
+                    // A container that cannot hold mail has nothing to choose.
+                    if !folder.selectable && !left_out {
+                        continue;
+                    }
+                    let always = folder.imap_name.eq_ignore_ascii_case("INBOX")
+                        || matches!(folder.role.as_deref(), Some("inbox" | "sent" | "drafts"));
+                    choices.push(FolderSyncChoice {
+                        folder_id: folder.id,
+                        name: folder.display_name,
+                        synced: !left_out,
+                        always,
+                    });
+                }
+                choices.sort_by(|a, b| {
+                    b.always
+                        .cmp(&a.always)
+                        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                });
+                Ok(choices)
+            })
+            .await
     }
 
     /// Choose whether the app syncs one folder of a plain IMAP account in the

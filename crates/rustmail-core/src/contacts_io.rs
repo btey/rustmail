@@ -35,6 +35,8 @@ pub enum ContactFormat {
     Mutt,
     /// A Pine or Alpine address book (`.addressbook`); read only.
     Pine,
+    /// An abook address book (`~/.abook/addressbook`); read only.
+    Abook,
 }
 
 impl ContactFormat {
@@ -46,7 +48,8 @@ impl ContactFormat {
             return Some(Self::Mutt);
         }
         // Pine and Alpine keep theirs in `.addressbook`.
-        if name.eq_ignore_ascii_case(".addressbook") || name.eq_ignore_ascii_case("addressbook") {
+        // (A bare `addressbook` is abook's or Pine's; `guess` looks inside.)
+        if name.eq_ignore_ascii_case(".addressbook") {
             return Some(Self::Pine);
         }
         let extension = name.rsplit_once('.')?.1.to_ascii_lowercase();
@@ -62,16 +65,25 @@ impl ContactFormat {
     /// The format of a file from its name, or, for a name that says nothing
     /// (`aliases`, `.muttrc` have no extension), from what it holds.
     pub fn guess(name: &str, text: &str) -> Option<Self> {
-        Self::from_file_name(name).or_else(|| {
-            text.lines()
-                .take(2_000)
-                .any(|line| {
-                    line.trim_start()
-                        .strip_prefix("alias")
-                        .is_some_and(|rest| rest.starts_with([' ', '\t']))
-                })
-                .then_some(Self::Mutt)
-        })
+        if name.eq_ignore_ascii_case("addressbook") {
+            return Some(if crate::abook_addressbook::looks_like(text) {
+                Self::Abook
+            } else {
+                Self::Pine
+            });
+        }
+        Self::from_file_name(name)
+            .or_else(|| crate::abook_addressbook::looks_like(text).then_some(Self::Abook))
+            .or_else(|| {
+                text.lines()
+                    .take(2_000)
+                    .any(|line| {
+                        line.trim_start()
+                            .strip_prefix("alias")
+                            .is_some_and(|rest| rest.starts_with([' ', '\t']))
+                    })
+                    .then_some(Self::Mutt)
+            })
     }
 }
 
@@ -99,6 +111,7 @@ fn parse_contacts(text: &str, format: ContactFormat) -> Result<(Vec<ContactRecor
         ContactFormat::ClawsXml => crate::claws_addressbook::parse(text, MAX_IMPORT),
         ContactFormat::Mutt => crate::mutt_aliases::parse(text, MAX_IMPORT),
         ContactFormat::Pine => crate::pine_addressbook::parse(text, MAX_IMPORT),
+        ContactFormat::Abook => crate::abook_addressbook::parse(text, MAX_IMPORT),
     })
 }
 
@@ -519,7 +532,10 @@ impl Core {
         Ok(match format {
             ContactFormat::VCard => to_vcards(&records),
             ContactFormat::Csv => to_csv(&records),
-            ContactFormat::ClawsXml | ContactFormat::Mutt | ContactFormat::Pine => {
+            ContactFormat::ClawsXml
+            | ContactFormat::Mutt
+            | ContactFormat::Pine
+            | ContactFormat::Abook => {
                 return Err(CoreError::Other(
                     "Contacts can be exported as .vcf or .csv".into(),
                 ));
@@ -643,6 +659,20 @@ mod tests {
         assert_eq!(
             ContactFormat::guess(".addressbook", ""),
             Some(ContactFormat::Pine)
+        );
+        let abook =
+            "# abook addressbook file\n\n[format]\nprogram=abook\n\n[0]\nname=A\nemail=a@b.c\n";
+        assert_eq!(
+            ContactFormat::guess("addressbook", abook),
+            Some(ContactFormat::Abook)
+        );
+        assert_eq!(
+            ContactFormat::guess("addressbook", "nick\tFull Name\ta@b.c\n"),
+            Some(ContactFormat::Pine)
+        );
+        assert_eq!(
+            ContactFormat::guess("my-contacts", abook),
+            Some(ContactFormat::Abook)
         );
         assert_eq!(ContactFormat::guess("notes", "aliasing is fun\n"), None);
         assert_eq!(ContactFormat::guess("notes", ""), None);

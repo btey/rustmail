@@ -397,6 +397,7 @@ component WorkspaceIcon inherits Image {
             ? (root.filled ? @image-url("../icons/lucide/filled/tasks.svg") : @image-url("../icons/lucide/outline/tasks.svg"))
         : root.workspace == "files"
             ? (root.filled ? @image-url("../icons/lucide/filled/files.svg") : @image-url("../icons/lucide/outline/files.svg"))
+        : root.workspace == "settings" ? @image-url("../icons/lucide/filled/sliders.svg")
         : root.workspace == "contacts"
             ? (root.filled ? @image-url("../icons/lucide/filled/contacts.svg") : @image-url("../icons/lucide/outline/contacts.svg"))
         : (root.filled ? @image-url("../icons/lucide/filled/mail.svg") : @image-url("../icons/lucide/outline/mail.svg"));
@@ -467,6 +468,7 @@ component TabItem inherits Rectangle {
         : root.entry.workspace == "tasks" ? @tr("Tasks")
         : root.entry.workspace == "files" ? @tr("Files")
         : root.entry.workspace == "contacts" ? @tr("Contacts")
+        : root.entry.workspace == "settings" ? @tr("Settings")
         : @tr("Mail");
     private property <string> title: root.entry.active && root.live-title != "" ? root.live-title
         : root.entry.title != "" ? root.entry.title : root.workspace-name;
