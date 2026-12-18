@@ -993,7 +993,11 @@ fn event_row(
                 if event.end.date() == event.date {
                     crate::date_style::clock(event.end.time())
                 } else {
-                    event.end.format("%Y-%m-%d %H:%M").to_string()
+                    Local
+                        .from_local_datetime(&event.end)
+                        .earliest()
+                        .map(|end| crate::date_style::detail(&end))
+                        .unwrap_or_else(|| event.end.format("%Y-%m-%d %H:%M").to_string())
                 }
             )
             .into()
@@ -1152,7 +1156,7 @@ pub(crate) fn apply_calendar(app: &AppWindow, state: &LocalCalendarState, today:
                 last_synced: source
                     .last_synced_at
                     .and_then(|millis| Local.timestamp_millis_opt(millis).single())
-                    .map(|value| value.format("%Y-%m-%d %H:%M").to_string())
+                    .map(|value| crate::date_style::detail(&value))
                     .unwrap_or_default()
                     .into(),
             }

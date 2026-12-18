@@ -5,6 +5,7 @@ import { MailSecurityFields } from "mail-security-fields.slint";
 import { ExchangeSetupFields } from "exchange-setup.slint";
 import { AdvancedOptions, NewsGroupChoice } from "../models.slint";
 import { AppTheme } from "../design-system.slint";
+import { ClipboardClearUi } from "receipt-policy.slint";
 import { TypeScale } from "../typography.slint";
 
 // "Detect settings" in the account form: the host asks the email's own domain
@@ -278,6 +279,7 @@ export component AccountSetupForm inherits Rectangle {
                                 copy-source.text = text;
                                 copy-source.select-all();
                                 copy-source.copy();
+                                ClipboardClearUi.copied(text);
                             }
                         }
                         if root.local : HorizontalBox {

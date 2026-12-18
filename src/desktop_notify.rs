@@ -2,10 +2,11 @@
 //! owns the on/off setting and passes only what should be shown.
 
 /// One button on a notification. The id `"default"` is the notification
-/// itself being clicked. `run` is called on the notification thread. Only
-/// Linux notification servers report actions back, so elsewhere the fields
-/// are never read.
-#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+/// itself being clicked. `run` is called on the notification thread. Linux
+/// notification servers, macOS (as a menu of actions on the banner) and
+/// Windows toasts report the choice back; not every setup does (a sandbox, a
+/// notification server without actions), so an action is never the only way
+/// to do something.
 pub(crate) struct NotificationAction {
     pub(crate) id: String,
     pub(crate) label: String,
@@ -17,7 +18,7 @@ pub(crate) struct NotificationAction {
 /// reach the user: the in-app card is the primary announcement.
 ///
 /// `on_click` runs on the notification thread when the user clicks the
-/// notification (Linux notification servers only; elsewhere it is dropped).
+/// notification (where the system reports clicks back).
 /// The thread stays alive until the server closes the notification.
 pub(crate) fn show(
     summary: String,
@@ -59,7 +60,6 @@ pub(crate) fn show_with_actions(
             }
             #[cfg(not(all(unix, not(target_os = "macos"))))]
             let _ = sound;
-            #[cfg(all(unix, not(target_os = "macos")))]
             for action in &actions {
                 notification.action(&action.id, &action.label);
             }
@@ -70,7 +70,6 @@ pub(crate) fn show_with_actions(
                     return;
                 }
             };
-            #[cfg(all(unix, not(target_os = "macos")))]
             if !actions.is_empty() {
                 let mut actions = actions;
                 handle.wait_for_action(|chosen| {
@@ -79,7 +78,7 @@ pub(crate) fn show_with_actions(
                     }
                 });
             }
-            #[cfg(not(all(unix, not(target_os = "macos"))))]
+            #[cfg(not(any(unix, windows)))]
             let _ = (handle, actions);
         });
     if let Err(error) = spawned {

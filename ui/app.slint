@@ -30,7 +30,7 @@ import { ReadDelayUi } from "components/read-delay.slint";
 import { AttachmentOpenUi } from "components/attachment-open.slint";
 import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
-import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ShareLinkUi } from "components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ClipboardClearUi, ShareLinkUi } from "components/receipt-policy.slint";
 import { MailStatsUi } from "components/mail-activity.slint";
 import { ContactImportDialog, ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 import { TlsUi } from "components/tls-policy.slint";
@@ -71,7 +71,7 @@ export { ReadDelayUi } from "components/read-delay.slint";
 export { AttachmentOpenUi } from "components/attachment-open.slint";
 export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
-export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ShareLinkUi } from "components/receipt-policy.slint";
+export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ClipboardClearUi, ShareLinkUi } from "components/receipt-policy.slint";
 export { MailStatsUi } from "components/mail-activity.slint";
 export { ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 export { TlsUi } from "components/tls-policy.slint";
@@ -350,6 +350,16 @@ export global I18n {
         if (key == "Could not unsubscribe: {}") { return @tr("Could not unsubscribe: {}", argument); }
         if (key == "Could not open the message: {}") { return @tr("Could not open the message: {}", argument); }
         if (key == "Could not change the folder: {}") { return @tr("Could not change the folder: {}", argument); }
+        if (key == "The vault qube did not answer: {}") { return @tr("The vault qube did not answer: {}", argument); }
+        if (key == "Could not copy to the vault: {}") { return @tr("Could not copy to the vault: {}", argument); }
+        if (key == "Copied {} saved secrets to the vault. They also stay in this qube's keychain; remove them there yourself once you have checked that everything works.") { return @tr("Copied {} saved secrets to the vault. They also stay in this qube's keychain; remove them there yourself once you have checked that everything works.", argument); }
+        if (key == "The vault qube answered.") { return @tr("The vault qube answered."); }
+        if (key == "Remote content stays off while the Tor-friendly mode is on (Settings, Qubes OS features).") { return @tr("Remote content stays off while the Tor-friendly mode is on (Settings, Qubes OS features)."); }
+        if (key == "Save a vault qube first (with the Qubes OS features switch on).") { return @tr("Save a vault qube first (with the Qubes OS features switch on)."); }
+        if (key == "Asking the vault qube; approve the request in dom0 if it asks.") { return @tr("Asking the vault qube; approve the request in dom0 if it asks."); }
+        if (key == "Copying saved passwords to the vault; approve the requests in dom0 if it asks.") { return @tr("Copying saved passwords to the vault; approve the requests in dom0 if it asks."); }
+        if (key == "The vault qube must be the name of a qube, not a disposable.") { return @tr("The vault qube must be the name of a qube, not a disposable."); }
+        if (key == "Could not import events: {}") { return @tr("Could not import events: {}", argument); }
         if (key == "Choose the file to share as a link.") { return @tr("Choose the file to share as a link."); }
         if (key == "The link was written into the message.") { return @tr("The link was written into the message."); }
         if (key == "Could not share the file: {}") { return @tr("Could not share the file: {}", argument); }
@@ -489,7 +499,11 @@ export global I18n {
         if (key == "Could not delete contact: {}") { return @tr("Could not delete contact: {}", argument); }
         if (key == "Contact deleted.") { return @tr("Contact deleted."); }
         if (key == "Imported {} contacts; {} were already saved and {} could not be used.") { return @tr("Imported {} contacts; {} were already saved and {} could not be used.", argument, second-argument, third-argument); }
+        if (key == "Imported {} events; {} were already in the calendar and {} could not be used.") { return @tr("Imported {} events; {} were already in the calendar and {} could not be used.", argument, second-argument, third-argument); }
         if (key == "No contact files (.vcf) were found in QubesIncoming.") { return @tr("No contact files (.vcf) were found in QubesIncoming."); }
+        if (key == "No calendar files (.ics) were found in QubesIncoming.") { return @tr("No calendar files (.ics) were found in QubesIncoming."); }
+        if (key == "Add an account first.") { return @tr("Add an account first."); }
+        if (key == "No mail files (.eml, .mbox) were found in QubesIncoming.") { return @tr("No mail files (.eml, .mbox) were found in QubesIncoming."); }
         if (key == "Contacts exported.") { return @tr("Contacts exported."); }
         if (key == "Could not import contacts: {}") { return @tr("Could not import contacts: {}", argument); }
         if (key == "Could not export contacts: {}") { return @tr("Could not export contacts: {}", argument); }

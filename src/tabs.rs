@@ -289,6 +289,8 @@ pub(crate) enum Command {
     /// Zero-based tab index.
     Select(usize),
     Last,
+    /// Open Settings in a tab (the one that has it, or a new one).
+    Settings,
 }
 
 impl Command {
@@ -299,6 +301,7 @@ impl Command {
             "next" => Self::Next,
             "previous" => Self::Previous,
             "last" => Self::Last,
+            "settings" => Self::Settings,
             index => Self::Select(index.parse::<usize>().ok()?),
         })
     }
@@ -311,6 +314,7 @@ impl Command {
             Self::Next => "next".into(),
             Self::Previous => "previous".into(),
             Self::Last => "last".into(),
+            Self::Settings => "settings".into(),
             Self::Select(index) => index.to_string(),
         }
     }
@@ -359,6 +363,40 @@ pub(crate) fn shortcut(
                 _ => None,
             }
         }
+        _ => None,
+    }
+}
+
+/// What an app-wide key press asks for (not a tab command).
+#[cfg(desktop)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AppShortcut {
+    NewMessage,
+    Settings,
+}
+
+/// Ctrl+N (Command+N on macOS) writes a new message and Ctrl+, (Command+,)
+/// opens Settings, wherever focus is.
+#[cfg(desktop)]
+pub(crate) fn app_shortcut(
+    key: &slint::winit_030::winit::keyboard::Key,
+    modifiers: slint::winit_030::winit::keyboard::ModifiersState,
+) -> Option<AppShortcut> {
+    use slint::winit_030::winit::keyboard::Key;
+    let primary = if cfg!(target_os = "macos") {
+        modifiers.super_key()
+    } else {
+        modifiers.control_key()
+    };
+    if !primary || modifiers.alt_key() || modifiers.shift_key() {
+        return None;
+    }
+    match key {
+        Key::Character(text) => match text.to_lowercase().as_str() {
+            "n" => Some(AppShortcut::NewMessage),
+            "," => Some(AppShortcut::Settings),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -481,6 +519,26 @@ impl Tabs {
                 self.activate(index);
             }
             Command::Last => self.activate(count - 1),
+            Command::Settings => {
+                let existing = self
+                    .strip
+                    .borrow()
+                    .tabs
+                    .iter()
+                    .position(|tab| matches!(tab.location, Location::Settings { .. }));
+                let index = existing.or_else(|| {
+                    self.strip.borrow_mut().open(
+                        Location::Settings {
+                            section: "General".into(),
+                        },
+                        String::new(),
+                        None,
+                    )
+                });
+                if let Some(index) = index {
+                    self.activate(index);
+                }
+            }
             Command::Select(index) if index < count => self.activate(index),
             Command::Select(_) => {}
         }
@@ -1172,6 +1230,24 @@ mod tests {
         ui.invoke_reset();
         assert_eq!(ui.get_rows().row_count(), 1, "reset leaves one Inbox tab");
         assert_eq!(ui.get_rows().row_data(0).unwrap().title, "");
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn new_message_and_settings_have_their_own_keys() {
+        use slint::winit_030::winit::keyboard::{Key, ModifiersState};
+        let primary = if cfg!(target_os = "macos") {
+            ModifiersState::SUPER
+        } else {
+            ModifiersState::CONTROL
+        };
+        let character = |text: &str| Key::Character(text.into());
+        assert_eq!(app_shortcut(&character("n"), primary), Some(AppShortcut::NewMessage));
+        assert_eq!(app_shortcut(&character("N"), primary), Some(AppShortcut::NewMessage));
+        assert_eq!(app_shortcut(&character(","), primary), Some(AppShortcut::Settings));
+        assert_eq!(app_shortcut(&character("n"), ModifiersState::empty()), None);
+        assert_eq!(app_shortcut(&character("n"), primary | ModifiersState::SHIFT), None);
+        assert_eq!(app_shortcut(&character("t"), primary), None);
     }
 
     #[cfg(desktop)]

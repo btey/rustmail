@@ -11,6 +11,14 @@ export global QubesUi {
     // 0 this qube's browser, 1 another qube (empty name: a new disposable).
     in-out property <int> link-mode: 0;
     in-out property <string> link-qube;
+    // The qube that keeps passwords and tokens (empty: this qube's keychain).
+    in-out property <string> vault-qube;
+    // Tor-friendly mode: remote content in messages stays off.
+    in-out property <bool> tor-mode: false;
+    // Ask the vault whether it answers (one prompt in dom0, nothing stored).
+    callback test-vault();
+    // Copy the secrets saved in this qube's keychain to the vault (nothing is deleted here).
+    callback copy-to-vault();
     // Attachments are previewed only after a disposable converted them.
     in-out property <bool> preview-disposable: false;
     // Hidden details (EXIF and the like) are removed from pictures that are sent.
@@ -47,6 +55,10 @@ export global QubesUi {
     callback check();
     // Add the contacts (.vcf) other qubes copied to ~/QubesIncoming.
     callback import-incoming();
+    // Add the events of the calendar files (.ics) other qubes copied there.
+    callback import-incoming-calendar();
+    // File the messages (.eml, .mbox) other qubes copied there into a Local folders account.
+    callback import-incoming-mail();
     // Send the whole message (its original .eml) to another qube with qvm-copy.
     callback send-message(int);
 }

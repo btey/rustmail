@@ -19,6 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(code) = rustmail::pdf_preview::run_worker_if_requested() {
         std::process::exit(code);
     }
+    // `rustmail vault-service`: the vault side of the Qubes credential service.
+    #[cfg(desktop)]
+    if let Some(code) = rustmail::run_vault_service_if_requested() {
+        std::process::exit(code);
+    }
     // `rustmail mcp`: the stdio connection an agent's app starts (agent access).
     #[cfg(desktop)]
     if let Some(code) = rustmail::run_mcp_bridge_if_requested() {

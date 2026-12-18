@@ -568,7 +568,7 @@ fn iso_date_time(ms: i64) -> String {
     Local
         .timestamp_millis_opt(ms)
         .single()
-        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+        .map(|t| crate::date_style::detail(&t))
         .unwrap_or_default()
 }
 
@@ -856,7 +856,7 @@ async fn load_detail(
                 let at = Local
                     .timestamp_millis_opt(a.at)
                     .single()
-                    .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+                    .map(|t| crate::date_style::detail(&t))
                     .unwrap_or_default();
                 (a.kind, a.text, at)
             })

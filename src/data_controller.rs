@@ -635,6 +635,22 @@ fn import_account_backup_document(
             {
                 settings.qubes_link_qube = qube.to_owned();
             }
+            if let Some(on) = preferences
+                .get("qubesTorMode")
+                .and_then(|value| value.as_bool())
+            {
+                settings.qubes_tor_mode = on;
+            }
+            if let Some(qube) = preferences
+                .get("qubesVaultQube")
+                .and_then(|value| value.as_str())
+                .filter(|name| {
+                    name.is_empty()
+                        || (rustmail_core::qubes::valid_qube(name) && !name.starts_with('@'))
+                })
+            {
+                settings.qubes_vault_qube = qube.to_owned();
+            }
             if let Some(oldest) = preferences
                 .get("mailOldestFirst")
                 .and_then(|value| value.as_bool())
@@ -896,7 +912,9 @@ fn import_account_backup_document(
             app.set_suggest_learned_contacts(settings.suggest_learned_contacts);
             state.borrow_mut().mark_read_on_open = settings.mark_read_on_open;
             app.set_remote_images_enabled(
-                settings.load_remote_images && cfg!(feature = "remote-content"),
+                settings.load_remote_images
+                    && cfg!(feature = "remote-content")
+                    && !rustmail_core::qubes::blocks_remote_content(&settings),
             );
             #[cfg(not(feature = "flatpak"))]
             app.set_close_to_tray(settings.close_to_tray);
@@ -964,14 +982,10 @@ fn pick_database_snapshot_path(title: String) -> Option<PathBuf> {
         })
 }
 
-/// A snapshot's creation time (RFC 3339) as local `YYYY-MM-DD HH:MM`.
+/// A snapshot's creation time (RFC 3339) as local date and time in the chosen style.
 pub(super) fn snapshot_time(created_at: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(created_at)
-        .map(|time| {
-            time.with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        })
+        .map(|time| crate::date_style::detail(&time.with_timezone(&Local)))
         .unwrap_or_else(|_| created_at.to_owned())
 }
 
@@ -1119,6 +1133,8 @@ pub(super) fn register_data_management_callbacks(
                     "qubesNeutralHello": settings.qubes_neutral_hello,
                     "qubesLinkMode": settings.qubes_link_mode,
                     "qubesLinkQube": settings.qubes_link_qube,
+                    "qubesVaultQube": settings.qubes_vault_qube,
+                    "qubesTorMode": settings.qubes_tor_mode,
                     "qubesPreviewDisposable": settings.qubes_preview_disposable,
                     "qubesStripMetadata": settings.qubes_strip_metadata,
                     "qubesClearClipboard": settings.qubes_clear_clipboard,

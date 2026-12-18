@@ -2324,6 +2324,14 @@ pub struct Settings {
     /// Per-site choices for web links: `bank.example=banking; news.example=here`.
     #[serde(default)]
     pub qubes_link_rules: String,
+    /// The vault qube that keeps passwords and tokens (empty: this qube's own
+    /// keychain). Used only while the master switch is on.
+    #[serde(default)]
+    pub qubes_vault_qube: String,
+    /// Tor-friendly mode (for a Whonix workstation or any Tor setup): remote
+    /// content in messages stays off whatever the other choices say.
+    #[serde(default)]
+    pub qubes_tor_mode: bool,
     /// Preview attachments only after converting them in a disposable.
     #[serde(default)]
     pub qubes_preview_disposable: bool,
@@ -2808,6 +2816,8 @@ impl Default for Settings {
             qubes_neutral_hello: false,
             qubes_link_mode: 0,
             qubes_link_qube: String::new(),
+            qubes_vault_qube: String::new(),
+            qubes_tor_mode: false,
             qubes_preview_disposable: false,
             qubes_strip_metadata: false,
             qubes_clear_clipboard: false,

@@ -7,6 +7,9 @@
 use crate::error::{CoreError, Result};
 use std::sync::Arc;
 
+#[path = "vault.rs"]
+pub mod vault;
+
 #[cfg(desktop)]
 #[path = "system.rs"]
 mod system;

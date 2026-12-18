@@ -197,6 +197,31 @@ fn register_desktop_events(app: &AppWindow) {
                     });
                 return EventResult::PreventDefault;
             }
+            // New message and Settings keys work wherever focus is, unless a
+            // message is being written.
+            winit::event::WindowEvent::KeyboardInput { event, .. }
+                if event.state.is_pressed()
+                    && !app.get_compose_open()
+                    && crate::tabs::app_shortcut(&event.logical_key, modifiers.get()).is_some() =>
+            {
+                match crate::tabs::app_shortcut(&event.logical_key, modifiers.get()) {
+                    Some(crate::tabs::AppShortcut::NewMessage) => {
+                        if !app.get_settings_open() {
+                            app.invoke_open_compose();
+                        }
+                    }
+                    Some(crate::tabs::AppShortcut::Settings) => {
+                        // With tabs, Settings gets a tab of its own.
+                        if app.global::<crate::TabsUi>().get_enabled() {
+                            app.global::<crate::TabsUi>().invoke_command("settings".into());
+                        } else {
+                            app.set_settings_open(true);
+                        }
+                    }
+                    None => {}
+                }
+                return EventResult::PreventDefault;
+            }
             // Tab shortcuts work wherever focus is, as in a browser.
             winit::event::WindowEvent::KeyboardInput { event, .. }
                 if event.state.is_pressed()

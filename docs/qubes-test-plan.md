@@ -100,3 +100,15 @@ public keys with "Save public keys for client qubes" and the QubesIncoming impor
 For each numbered step: works, works with a difference (say which), or fails
 (text on screen, `journalctl`/dom0 log lines). Then update the Q-items in
 ROADMAP.md: move what works from "unverified" to "verified on Qubes R4.x".
+
+## Added in round 132
+- Preview a PNG, JPEG and GIF attachment with "Preview attachments in a disposable" on: a disposable starts (`qvm-convert-img`), a picture appears, and nothing else was decoded here. A broken picture shows "nothing is shown".
+- Copy a sign-in code from the Exchange form with "Clear what I copy from the app" on: after the chosen time the clipboard is empty again, unless you copied something else meanwhile.
+- Put an `.ics` file, an `.eml` file and an `.mbox` file in `~/QubesIncoming/<qube>/`: "Import calendar files from other qubes" adds the events once (a second click adds none), "Import mail files from other qubes" files the messages into the Local folders Inbox.
+
+## Added in round 133
+- Vault: follow `docs/qubes-vault.md`. In the mail qube choose the vault qube, Save, press "Test the vault": dom0 asks once, then the status line says the vault answered. Add an account with a password: the keychain of the mail qube gets nothing (`secret-tool search service rustmail` finds none), `~/.local/share/rustmail-vault/vault.json` in the vault has a `mail/<id>/password` entry and mode 600.
+- Restart the app: the account signs in again (dom0 may ask again). Shut the vault qube down and restart: mail already downloaded is readable, and the account shows that the vault did not answer.
+- "Copy saved passwords to the vault" on a profile that already had accounts: the count shown matches the number of passwords; the old keychain entries are still there.
+- Tor-friendly mode on a Whonix workstation: open a message with remote images; they do not load, and the "load images" choices say they are off.
+- `scripts/qubes-open-account.sh ann@example.org` in dom0 starts Rustmail in the qube listed for it.

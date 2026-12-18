@@ -33,6 +33,13 @@ export global UnsubscribeUi {
     callback unsubscribe();
 }
 
+// What the app copies for the person (a sign-in code, a summary) is reported
+// here so that, in Qubes OS with "Clear what I copy from the app" on, it is
+// taken off the clipboard again after a short time.
+export global ClipboardClearUi {
+    callback copied(string);
+}
+
 // "Open in a new window" in the message menu: shows the selected message,
 // as plain text, in a window of its own.
 export global OwnWindowUi {

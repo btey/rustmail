@@ -1502,7 +1502,7 @@ export component SettingsDialog inherits Rectangle {
                                     if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Preview attachments in a disposable");
-                                        description: @tr("A PDF is converted in a disposable qube first and only the converted pages are shown. Other types are not previewed here.");
+                                        description: @tr("A PDF or a picture is converted in a disposable qube first and only the converted file is shown. Other types are not previewed here.");
                                         checked: QubesUi.preview-disposable;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
@@ -1526,6 +1526,18 @@ export component SettingsDialog inherits Rectangle {
                                         description-color: root.faint-text;
                                         toggled(checked) => {
                                             QubesUi.strip-metadata = checked;
+                                            QubesUi.save();
+                                        }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Tor-friendly mode");
+                                        description: @tr("For a Whonix workstation or any setup that sends everything through Tor: remote content in messages stays off, whatever the remote-images choice says.");
+                                        checked: QubesUi.tor-mode;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            QubesUi.tor-mode = checked;
                                             QubesUi.save();
                                         }
                                     }
@@ -1557,6 +1569,23 @@ export component SettingsDialog inherits Rectangle {
                                         }
                                         Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
+                                    if QubesUi.available && QubesUi.enabled : HorizontalBox {
+                                        spacing: 8px;
+                                        LineEdit {
+                                            text: QubesUi.vault-qube;
+                                            input-label: @tr("Vault qube for passwords");
+                                            placeholder-text: @tr("Vault qube name (empty: this qube's keychain)");
+                                            edited(text) => { QubesUi.vault-qube = text; }
+                                            accepted(text) => { QubesUi.vault-qube = text; QubesUi.save(); }
+                                        }
+                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
+                                    }
+                                    if QubesUi.available && QubesUi.enabled && QubesUi.vault-qube != "" : HorizontalBox {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Button { text: @tr("Test the vault"); width: max(130px, self.content-width + 28px); clicked => { QubesUi.test-vault(); } }
+                                        Button { text: @tr("Copy saved passwords to the vault"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.copy-to-vault(); } }
+                                    }
                                     if QubesUi.available && QubesUi.enabled && QubesUi.link-mode == 1 : HorizontalBox {
                                         spacing: 8px;
                                         LineEdit {
@@ -1575,6 +1604,8 @@ export component SettingsDialog inherits Rectangle {
                                         alignment: start;
                                         Button { text: @tr("Check Qubes setup"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.check(); } }
                                         if QubesUi.enabled : Button { text: @tr("Import contacts from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming(); } }
+                                        if QubesUi.enabled : Button { text: @tr("Import calendar files from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming-calendar(); } }
+                                        if QubesUi.enabled : Button { text: @tr("Import mail files from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming-mail(); } }
                                     }
                                     if QubesUi.available && QubesUi.report != "" : QubesReport { height: 260px; }
                                     Rectangle { height: 1px; background: root.border-subtle; }

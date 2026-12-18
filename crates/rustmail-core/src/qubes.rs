@@ -28,10 +28,16 @@ pub const DEFAULT_QUBE: &str = "@dispvm";
 
 static NEUTRAL_HELLO: AtomicBool = AtomicBool::new(false);
 static LINK_QUBE: Mutex<Option<String>> = Mutex::new(None);
+/// The vault qube for passwords and tokens (Q2), when one is in use.
+static VAULT_QUBE: Mutex<Option<String>> = Mutex::new(None);
+/// A small file next to the data that remembers the vault qube, so the vault
+/// is used from the first secret read at start, before Settings are loaded.
+static VAULT_HINT: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 static STRIP_METADATA: AtomicBool = AtomicBool::new(false);
 static CLEAR_CLIPBOARD: AtomicBool = AtomicBool::new(false);
 static CLIPBOARD_SECS: AtomicU64 = AtomicU64::new(CLIPBOARD_SECONDS);
 static FEATURES_ON: AtomicBool = AtomicBool::new(false);
+static TOR_MODE: AtomicBool = AtomicBool::new(false);
 static LINK_RULES: Mutex<Vec<(String, LinkTarget)>> = Mutex::new(Vec::new());
 
 /// Where one site's links go, when a rule names it.
@@ -139,6 +145,10 @@ pub fn apply(settings: &Settings) {
         }
     });
     *LINK_QUBE.lock().unwrap_or_else(|e| e.into_inner()) = link;
+    let vault = (on && is_qubes())
+        .then(|| settings.qubes_vault_qube.trim().to_owned())
+        .filter(|name| valid_qube(name) && !name.starts_with('@'));
+    set_vault(vault);
     STRIP_METADATA.store(on && settings.qubes_strip_metadata, Ordering::Relaxed);
     CLEAR_CLIPBOARD.store(on && settings.qubes_clear_clipboard, Ordering::Relaxed);
     CLIPBOARD_SECS.store(
@@ -146,11 +156,63 @@ pub fn apply(settings: &Settings) {
         Ordering::Relaxed,
     );
     FEATURES_ON.store(on, Ordering::Relaxed);
+    TOR_MODE.store(on && settings.qubes_tor_mode, Ordering::Relaxed);
     *LINK_RULES.lock().unwrap_or_else(|e| e.into_inner()) = if on {
         parse_link_rules(&settings.qubes_link_rules)
     } else {
         Vec::new()
     };
+}
+
+/// True while the Tor-friendly mode is on: remote content stays off.
+pub fn tor_mode() -> bool {
+    TOR_MODE.load(Ordering::Relaxed)
+}
+
+/// Whether these settings keep remote content off for the Tor-friendly mode.
+pub fn blocks_remote_content(settings: &Settings) -> bool {
+    settings.qubes_features && settings.qubes_tor_mode
+}
+
+/// The vault qube secrets go to, when one is chosen and the Qubes switch is on.
+pub fn vault_qube() -> Option<String> {
+    VAULT_QUBE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn set_vault(vault: Option<String>) {
+    let changed = {
+        let mut current = VAULT_QUBE.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != vault;
+        *current = vault.clone();
+        changed
+    };
+    if !changed {
+        return;
+    }
+    if let Some(path) = VAULT_HINT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        match vault {
+            Some(name) => {
+                let _ = std::fs::write(&path, name);
+            }
+            None => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+}
+
+/// Reads the remembered vault qube from `path` (written by a past run) and
+/// keeps writing changes there. Call once at start, before secrets are read.
+/// A name that is not valid is ignored.
+pub fn use_vault_hint(path: std::path::PathBuf) {
+    if is_qubes() {
+        let remembered = std::fs::read_to_string(&path)
+            .ok()
+            .map(|text| text.trim().to_owned())
+            .filter(|name| valid_qube(name) && !name.starts_with('@'));
+        *VAULT_QUBE.lock().unwrap_or_else(|e| e.into_inner()) = remembered;
+    }
+    *VAULT_HINT.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
 }
 
 /// True when pictures that are sent lose their hidden details.
@@ -485,6 +547,10 @@ pub struct SetupFacts<'a> {
     pub split_gpg: &'a str,
     /// The qubes the app sends links, files and previews to (valid names).
     pub targets: &'a [String],
+    /// The vault qube for passwords (empty: none chosen).
+    pub vault: &'a str,
+    /// `qrexec-client-vm` is in this qube.
+    pub qrexec_client: bool,
 }
 
 /// A readable report: which Qubes programs this qube has, and the dom0 policy
@@ -538,6 +604,23 @@ pub fn setup_report(facts: &SetupFacts<'_>) -> String {
     if facts.split_gpg == "client" {
         out.push_str(&format!(
             "  qubes.Gpg2 + {me} @default allow target=<backend-qube>   (from the Split GPG 2 guide; the backend asks you on each use)\n"
+        ));
+    }
+    if !facts.vault.is_empty() {
+        let vault = facts.vault;
+        out.push_str(&format!(
+            "\nVault qube \"{vault}\" for passwords and tokens (qrexec-client-vm: {}). One line per operation, so each can be allowed or asked on its own (`+get` reads a secret):\n",
+            mark(facts.qrexec_client)
+        ));
+        for operation in crate::accounts::secrets::vault::OPERATIONS {
+            out.push_str(&format!(
+                "  {} +{operation} {me} {vault} ask\n",
+                crate::accounts::secrets::vault::SERVICE
+            ));
+        }
+        out.push_str(&format!(
+            "In the qube \"{vault}\" (it needs Rustmail installed), create the executable file /etc/qubes-rpc/{} holding exactly these two lines:\n  #!/bin/sh\n  exec rustmail vault-service\nThe vault keeps what it is given in ~/.local/share/rustmail-vault/vault.json (mode 600), separately for each calling qube. It does not need network access.\n",
+            crate::accounts::secrets::vault::SERVICE
         ));
     }
     out.push_str("\nNothing was changed. Never use qubes.VMShell for any of this.\n");
@@ -623,6 +706,29 @@ mod tests {
     }
 
     #[test]
+    fn the_tor_friendly_mode_blocks_remote_content_only_with_the_master_switch_on() {
+        let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = Settings {
+            qubes_tor_mode: true,
+            ..Settings::default()
+        };
+        assert!(
+            !blocks_remote_content(&settings),
+            "master switch off: nothing changes"
+        );
+        apply(&settings);
+        assert!(!tor_mode());
+        settings.qubes_features = true;
+        assert!(blocks_remote_content(&settings));
+        apply(&settings);
+        assert!(tor_mode());
+        settings.qubes_tor_mode = false;
+        apply(&settings);
+        assert!(!tor_mode());
+        apply(&Settings::default());
+    }
+
+    #[test]
     fn the_incoming_folder_is_offered_only_with_the_switch_on() {
         let _turn = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         apply(&Settings::default());
@@ -655,6 +761,8 @@ mod tests {
             list: false,
             split_gpg: "client",
             targets: &targets,
+            vault: "",
+            qrexec_client: false,
         });
         assert!(report.contains("qvm-open-in-vm: found"));
         assert!(report.contains("qvm-copy: missing"));
@@ -664,6 +772,26 @@ mod tests {
         assert!(report.contains("qubes.Gpg2 + mail @default allow target=<backend-qube>"));
         assert!(!report.contains("qubes.Filecopy"));
         assert!(report.contains("Nothing was changed"));
+        assert!(
+            !report.contains("rustmail.Credential"),
+            "no vault, no vault lines"
+        );
+        let with_vault = setup_report(&SetupFacts {
+            this_qube: "mail",
+            kind: Kind::App,
+            open_in_vm: false,
+            copy: false,
+            convert_pdf: false,
+            list: false,
+            split_gpg: "none",
+            targets: &[],
+            vault: "vault",
+            qrexec_client: true,
+        });
+        assert!(with_vault.contains("rustmail.Credential +get mail vault ask"));
+        assert!(with_vault.contains("rustmail.Credential +delete_all mail vault ask"));
+        assert!(with_vault.contains("exec rustmail vault-service"));
+        assert!(with_vault.contains("qrexec-client-vm: found"));
         // A template qube is warned about first.
         let template = setup_report(&SetupFacts {
             this_qube: "fedora",
@@ -674,6 +802,8 @@ mod tests {
             list: false,
             split_gpg: "none",
             targets: &[],
+            vault: "",
+            qrexec_client: false,
         });
         assert!(template.contains("template qube"));
         assert!(!template.contains("qubes.OpenInVM"));

@@ -2,6 +2,7 @@ import { ComboBox, ScrollView, VerticalBox, HorizontalBox } from "std-widgets.sl
 import { Button } from "button.slint";
 import { LineEdit } from "controls.slint";
 import { AppTheme } from "../design-system.slint";
+import { ClipboardClearUi } from "receipt-policy.slint";
 import { TypeScale } from "../typography.slint";
 
 // The user's own AI endpoint (nothing is sent until they ask for an action
@@ -207,6 +208,7 @@ export component TranslateDialog inherits Rectangle {
                         clicked => {
                             clipboard-buffer.select-all();
                             clipboard-buffer.copy();
+                            ClipboardClearUi.copied(AiUi.translation);
                         }
                     }
                 }

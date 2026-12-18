@@ -14,6 +14,7 @@ pub mod autoconfig;
 pub mod autolabel;
 pub mod caldav;
 pub mod calendar;
+pub mod calendar_file;
 pub mod carddav;
 pub mod claws_actions;
 pub mod claws_addressbook;

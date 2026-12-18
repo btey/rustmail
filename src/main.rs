@@ -77,6 +77,7 @@ mod single_instance;
 mod ai_controller;
 mod dav_detect;
 mod mcp_controller;
+mod vault_service;
 mod contact_directory;
 mod gpg_keys;
 mod thunderbird_import;
@@ -94,6 +95,7 @@ mod default_mail_app;
 mod list_density;
 mod read_delay;
 pub use mcp_controller::run_mcp_bridge_if_requested;
+pub use vault_service::run_vault_service_if_requested;
 mod auto_replies;
 mod composer_quote;
 mod spelling;
@@ -1425,8 +1427,32 @@ impl PlatformContext {
     }
 }
 
+/// The vault-aware store of this run, when the app runs in Qubes OS (the
+/// Settings buttons "Test the vault" and "Copy saved passwords" use it).
+#[cfg(desktop)]
+static VAULT_STORE: std::sync::OnceLock<Arc<rustmail_core::accounts::secrets::vault::SwitchStore>> =
+    std::sync::OnceLock::new();
+
 #[cfg(desktop)]
 fn desktop_credential_store(
+    paths: &Paths,
+) -> rustmail_core::accounts::secrets::CredentialStoreHandle {
+    let system = desktop_system_store(paths);
+    // Outside Qubes OS nothing changes: the keychain is used as before.
+    if !rustmail_core::qubes::is_qubes() {
+        return system;
+    }
+    // A vault chosen in Settings is used from the first secret read.
+    rustmail_core::qubes::use_vault_hint(paths.data_dir.join("qubes-vault.txt"));
+    let store = Arc::new(rustmail_core::accounts::secrets::vault::SwitchStore::for_qubes(
+        system,
+    ));
+    let _ = VAULT_STORE.set(Arc::clone(&store));
+    store
+}
+
+#[cfg(desktop)]
+fn desktop_system_store(
     paths: &Paths,
 ) -> rustmail_core::accounts::secrets::CredentialStoreHandle {
     #[cfg(all(linux_desktop, debug_assertions))]
@@ -5752,6 +5778,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             return;
         }
 
+        if enabled && rustmail_core::qubes::tor_mode() {
+            app.set_sync_status(UiMessage::plain(
+                "Remote content stays off while the Tor-friendly mode is on (Settings, Qubes OS features).",
+            ));
+            app.set_remote_images_enabled(false);
+            return;
+        }
         let core = state_for_remote_images.borrow().core.clone();
         if let Some(core) = core.as_ref()
             && let Err(error) =
@@ -5848,6 +5881,12 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         };
         if !cfg!(feature = "remote-content") {
             app.set_render_status(UiMessage::plain("Remote-image loading is disabled."));
+            return;
+        }
+        if rustmail_core::qubes::tor_mode() {
+            app.set_render_status(UiMessage::plain(
+                "Remote content stays off while the Tor-friendly mode is on (Settings, Qubes OS features).",
+            ));
             return;
         }
         {

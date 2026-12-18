@@ -621,7 +621,10 @@ pub(crate) async fn load_startup_snapshot(
         page,
         remote_images_enabled: settings
             .as_ref()
-            .is_some_and(|settings| settings.load_remote_images),
+            .is_some_and(|settings| {
+                settings.load_remote_images
+                    && !rustmail_core::qubes::blocks_remote_content(settings)
+            }),
         accounts,
         account_configs: configs.unwrap_or_default(),
         settings,

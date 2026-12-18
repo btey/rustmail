@@ -20,6 +20,8 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
     ui.set_neutral_hello(settings.qubes_neutral_hello);
     ui.set_link_mode(i32::from(settings.qubes_link_mode.min(1)));
     ui.set_link_qube(settings.qubes_link_qube.clone().into());
+    ui.set_vault_qube(settings.qubes_vault_qube.clone().into());
+    ui.set_tor_mode(settings.qubes_tor_mode);
     ui.set_preview_disposable(settings.qubes_preview_disposable);
     ui.set_strip_metadata(settings.qubes_strip_metadata);
     ui.set_clear_clipboard(settings.qubes_clear_clipboard);
@@ -119,11 +121,90 @@ fn import_incoming_contacts(
     Ok(Some(total))
 }
 
+/// Imports the `.ics` files in `~/QubesIncoming/<qube>/` into the calendar of
+/// `account`; `None` when there are none. The files stay where they are.
+fn import_incoming_calendar(
+    core: &rustmail_core::Core,
+    runtime: &tokio::runtime::Runtime,
+    account: i64,
+) -> Result<Option<rustmail_core::calendar_file::CalendarImportSummary>, String> {
+    use rustmail_core::calendar_file::{CalendarImportSummary, MAX_CALENDAR_FILE_BYTES};
+    let home = std::env::var_os("HOME").ok_or_else(|| "there is no home folder".to_owned())?;
+    let root = std::path::Path::new(&home).join("QubesIncoming");
+    let files =
+        rustmail_core::qubes::incoming_files(&root, &["ics"], MAX_CALENDAR_FILE_BYTES as u64);
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let mut total = CalendarImportSummary::default();
+    for file in files {
+        let Ok(text) = std::fs::read(&file.path)
+            .map_err(|_| ())
+            .and_then(|bytes| String::from_utf8(bytes).map_err(|_| ()))
+        else {
+            total.invalid += 1;
+            continue;
+        };
+        let summary = runtime
+            .block_on(core.import_calendar_file(account, &text))
+            .map_err(|error| error.to_string())?;
+        total.added += summary.added;
+        total.skipped += summary.skipped;
+        total.invalid += summary.invalid;
+        total.over_limit += summary.over_limit;
+    }
+    Ok(Some(total))
+}
+
+/// Files the `.eml` and mbox files in `~/QubesIncoming/<qube>/` into the Inbox
+/// of the first Local folders account; `None` when there are none. The files
+/// stay where they are. Without a Local folders account there is nowhere to
+/// put them, and that is said.
+fn import_incoming_mail(
+    core: &rustmail_core::Core,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<Option<rustmail_core::mail_import::ImportReport>, String> {
+    let home = std::env::var_os("HOME").ok_or_else(|| "there is no home folder".to_owned())?;
+    let root = std::path::Path::new(&home).join("QubesIncoming");
+    let files = rustmail_core::qubes::incoming_files(&root, &["eml", "mbox", "mbx"], 1 << 30);
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let paths: Vec<_> = files.into_iter().map(|file| file.path).collect();
+    runtime.block_on(async {
+        let account = core
+            .list_accounts()
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|account| account.mail_protocol == rustmail_core::models::MailProtocol::Local)
+            .ok_or_else(|| {
+                "add a Local folders account first; it is where these messages are filed"
+                    .to_owned()
+            })?;
+        let inbox = core
+            .list_folders(Some(account.id))
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|folder| folder.role.as_deref() == Some("inbox"))
+            .ok_or_else(|| "the Local folders account has no Inbox".to_owned())?;
+        core.import_mail_files(inbox.id, paths)
+            .await
+            .map(Some)
+            .map_err(|error| error.to_string())
+    })
+}
+
 pub(super) fn register(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
     runtime: &Rc<tokio::runtime::Runtime>,
 ) {
+    // Texts the app copies (a sign-in code, a summary) leave the clipboard
+    // again when the Qubes option is on.
+    app.global::<ClipboardClearUi>()
+        .on_copied(|text| crate::clipboard_clear::after_copy(text.as_str()));
     let ui = app.global::<QubesUi>();
     ui.set_available(rustmail_core::qubes::is_qubes());
     let check_weak = app.as_weak();
@@ -146,6 +227,12 @@ pub(super) fn register(
             ui.get_link_rules().as_str(),
         );
         use rustmail_core::mail_security::split_gpg::{self, Role};
+        let vault = ui.get_vault_qube().trim().to_owned();
+        let vault = if rustmail_core::qubes::valid_qube(&vault) && !vault.starts_with('@') {
+            vault
+        } else {
+            String::new()
+        };
         let report = rustmail_core::qubes::setup_report(&rustmail_core::qubes::SetupFacts {
             this_qube: &rustmail_core::qubes::this_qube(),
             kind: rustmail_core::qubes::kind(),
@@ -159,6 +246,8 @@ pub(super) fn register(
                 Role::Backend => "backend",
             },
             targets: &targets,
+            vault: &vault,
+            qrexec_client: rustmail_core::qubes::tool_found("qrexec-client-vm"),
         });
         let report = match rustmail_core::qubes::whonix_notice(rustmail_core::qubes::whonix()) {
             Some(text) => format!("{text}\n\n{report}"),
@@ -192,6 +281,149 @@ pub(super) fn register(
                 summary.invalid + summary.over_limit,
             ),
             Err(error) => UiMessage::detail("Could not import contacts: {}", error),
+        });
+    });
+    let weak = app.as_weak();
+    let runtime_test = Rc::clone(runtime);
+    ui.on_test_vault(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        let Some(store) = crate::VAULT_STORE.get().cloned() else {
+            return;
+        };
+        if rustmail_core::qubes::vault_qube().is_none() {
+            app.set_sync_status(UiMessage::plain(
+                "Save a vault qube first (with the Qubes OS features switch on).",
+            ));
+            return;
+        }
+        app.set_sync_status(UiMessage::plain(
+            "Asking the vault qube; approve the request in dom0 if it asks.",
+        ));
+        let weak = weak.clone();
+        runtime_test.spawn(async move {
+            use rustmail_core::accounts::secrets::CredentialStore;
+            let result = tokio::task::spawn_blocking(move || store.check_available())
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|result| result.map_err(|error| error.to_string()));
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.set_sync_status(match result {
+                    Ok(()) => UiMessage::plain("The vault qube answered."),
+                    Err(error) => UiMessage::detail("The vault qube did not answer: {}", error),
+                });
+            });
+        });
+    });
+    let (weak, state_vault, runtime_vault) =
+        (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    ui.on_copy_to_vault(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        let (Some(store), Some(core)) = (
+            crate::VAULT_STORE.get().cloned(),
+            state_vault.borrow().core.as_ref().map(|core| core.file_core()),
+        ) else {
+            return;
+        };
+        if rustmail_core::qubes::vault_qube().is_none() {
+            app.set_sync_status(UiMessage::plain(
+                "Save a vault qube first (with the Qubes OS features switch on).",
+            ));
+            return;
+        }
+        app.set_sync_status(UiMessage::plain(
+            "Copying saved passwords to the vault; approve the requests in dom0 if it asks.",
+        ));
+        let weak = weak.clone();
+        runtime_vault.spawn(async move {
+            let accounts = core
+                .list_accounts()
+                .await
+                .map(|accounts| accounts.into_iter().map(|account| account.id).collect::<Vec<_>>())
+                .map_err(|error| error.to_string());
+            let result = match accounts {
+                Ok(ids) => tokio::task::spawn_blocking(move || store.copy_to_vault(&ids))
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|result| result.map_err(|error| error.to_string())),
+                Err(error) => Err(error),
+            };
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.set_sync_status(match result {
+                    Ok(count) => UiMessage::detail(
+                        "Copied {} saved secrets to the vault. They also stay in this qube's keychain; remove them there yourself once you have checked that everything works.",
+                        count,
+                    ),
+                    Err(error) => UiMessage::detail("Could not copy to the vault: {}", error),
+                });
+            });
+        });
+    });
+    let (weak, state_cal, runtime_cal) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    ui.on_import_incoming_calendar(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        if !rustmail_core::qubes::features_on() {
+            return;
+        }
+        let (core, account) = {
+            let state = state_cal.borrow();
+            (
+                state.core.as_ref().map(|core| core.file_core()),
+                state.connected_accounts.first().map(|account| account.id),
+            )
+        };
+        let (Some(core), Some(account)) = (core, account) else {
+            app.set_sync_status(UiMessage::plain("Add an account first."));
+            return;
+        };
+        let result = import_incoming_calendar(&core, &runtime_cal, account);
+        app.set_sync_status(match result {
+            Ok(None) => UiMessage::plain("No calendar files (.ics) were found in QubesIncoming."),
+            Ok(Some(summary)) => UiMessage::three_arguments(
+                "Imported {} events; {} were already in the calendar and {} could not be used.",
+                summary.added,
+                summary.skipped,
+                summary.invalid + summary.over_limit,
+            ),
+            Err(error) => UiMessage::detail("Could not import events: {}", error),
+        });
+    });
+    let (weak, state_mail, runtime_mail) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
+    ui.on_import_incoming_mail(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        if !rustmail_core::qubes::features_on() {
+            return;
+        }
+        let core = state_mail
+            .borrow()
+            .core
+            .as_ref()
+            .map(|core| core.file_core());
+        let Some(core) = core else {
+            return;
+        };
+        let result = import_incoming_mail(&core, &runtime_mail);
+        app.set_sync_status(match result {
+            Ok(None) => UiMessage::plain(
+                "No mail files (.eml, .mbox) were found in QubesIncoming.",
+            ),
+            Ok(Some(report)) if report.waiting > 0 => UiMessage::plain(
+                "The messages are still being filed; they will appear shortly.",
+            ),
+            Ok(Some(report)) => UiMessage::three_arguments(
+                "Imported {} messages; {} were already in the folder and {} could not be used.",
+                report.imported,
+                report.already_there,
+                report.skipped.len(),
+            ),
+            Err(error) => UiMessage::detail("Could not import mail: {}", error),
         });
     });
     let (weak, state_msg, runtime_msg) = (app.as_weak(), Rc::clone(state), Rc::clone(runtime));
@@ -235,6 +467,15 @@ pub(super) fn register(
                 return;
             }
         };
+        let vault = match checked_qube(ui.get_vault_qube().as_str()) {
+            Ok(name) if !name.starts_with('@') => name,
+            _ => {
+                app.set_sync_status(UiMessage::plain(
+                    "The vault qube must be the name of a qube, not a disposable.",
+                ));
+                return;
+            }
+        };
         let choices = crate::mail::QubesChoices {
             enabled: ui.get_enabled(),
             neutral_hello: ui.get_neutral_hello(),
@@ -248,6 +489,8 @@ pub(super) fn register(
                 .and_then(|i| rustmail_core::qubes::CLIPBOARD_CHOICES.get(i).copied())
                 .unwrap_or(30),
             link_rules: ui.get_link_rules().to_string(),
+            vault_qube: vault,
+            tor_mode: ui.get_tor_mode(),
         };
         // Saved before the next link or preview, so the choice applies at once.
         if let Err(error) = runtime.block_on(core.set_qubes_features(choices))

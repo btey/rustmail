@@ -244,30 +244,32 @@ impl Core {
     /// is, by the well-known address of RFC 6764. `Ok(None)` when it names
     /// none. Only the domain is asked, over HTTPS to a public address, with no
     /// redirect followed (the answer is the address, not a visit to it); the
-    /// address itself is not sent. DNS SRV records are not used.
+    /// address itself is not sent. Then the domain's SRV records, then, for a
+    /// domain hosted by a provider, the provider's well-known address and SRV
+    /// records (found through the domain's MX records).
     pub async fn detect_dav_address(&self, email: &str, kind: DavKind) -> Result<Option<String>> {
         let domain = mail_domain(email)
             .ok_or_else(|| CoreError::Other("enter a full email address first".into()))?;
-        let asked = crate::unsubscribe::validated_public_https_url(&format!(
-            "https://{domain}/.well-known/{}",
-            kind.well_known()
-        ))?;
-        let client = crate::unsubscribe::guarded_https_client(&asked).await?;
-        if let Ok(response) = client.get(asked.clone()).send().await {
-            let location = response
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned);
-            if let Some(found) =
-                dav_address(response.status().as_u16(), location.as_deref(), &asked)
-            {
-                return Ok(Some(found));
-            }
+        if let Some(found) = well_known_dav(&domain, kind).await {
+            return Ok(Some(found));
         }
         // Nothing at the well-known address: the domain's SRV record names the
         // server (RFC 6764 section 3).
-        Ok(srv_dav_address(&domain, kind, &[]).await)
+        if let Some(found) = srv_dav_address(&domain, kind, &[]).await {
+            return Ok(Some(found));
+        }
+        // A domain hosted by a provider: the provider's own server, found
+        // through the domain's mail exchanger, as for mail settings. Only the
+        // provider's domain is asked, never the address.
+        for provider in mx_provider_domains(&domain, &[]).await {
+            if let Some(found) = well_known_dav(&provider, kind).await {
+                return Ok(Some(found));
+            }
+            if let Some(found) = srv_dav_address(&provider, kind, &[]).await {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
     }
 
     /// Ask the address's own mail domain for its server settings. `Ok(None)`
@@ -302,6 +304,26 @@ impl Core {
         }
         Ok(None)
     }
+}
+
+/// What `https://<domain>/.well-known/caldav` (or carddav) says, by the rules
+/// of [`dav_address`]; no redirect is followed.
+async fn well_known_dav(domain: &str, kind: DavKind) -> Option<String> {
+    let asked = crate::unsubscribe::validated_public_https_url(&format!(
+        "https://{domain}/.well-known/{}",
+        kind.well_known()
+    ))
+    .ok()?;
+    let client = crate::unsubscribe::guarded_https_client(&asked)
+        .await
+        .ok()?;
+    let response = client.get(asked.clone()).send().await.ok()?;
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    dav_address(response.status().as_u16(), location.as_deref(), &asked)
 }
 
 /// The settings file a domain publishes in the two usual places, if any.
