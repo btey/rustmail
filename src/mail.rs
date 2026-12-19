@@ -44,6 +44,8 @@ pub struct EmailFixture {
     pub has_replied: bool,
     #[serde(default)]
     pub is_important: bool,
+    #[serde(default)]
+    pub server_missing: bool,
     #[serde(skip)]
     pub html: String,
 }
@@ -132,6 +134,8 @@ pub struct MailMessage {
     pub has_replied: bool,
     /// The sender marked it high importance.
     pub is_important: bool,
+    /// Only kept on this computer: the server no longer has the message.
+    pub server_missing: bool,
     /// Address the sender asked a read receipt for, when it may be sent.
     pub receipt_to: String,
     /// For a message the user sent: the people whose read receipts came back,
@@ -219,6 +223,7 @@ impl MailMessage {
             attachments: Vec::new(),
             has_replied: email.has_replied,
             is_important: email.is_important,
+            server_missing: email.server_missing,
             receipt_to: String::new(),
             receipts_back: String::new(),
             invitation: None,
@@ -1302,6 +1307,14 @@ impl CoreMailSource {
         let policy = rustmail_core::models::SentCopyPolicy::from_storage(value)
             .ok_or_else(|| format!("unsupported Sent copy policy: {value}"))?;
         self.core.set_account_sent_copy_policy(account_id, policy).await.map_err(|e| e.to_string())
+    }
+
+    pub async fn set_account_keep_missing(&self, account_id: i64, keep: bool) -> Result<(), String> {
+        self.core.set_account_keep_missing(account_id, keep).await.map_err(|e| e.to_string())
+    }
+
+    pub async fn set_account_search_server(&self, account_id: i64, search: bool) -> Result<(), String> {
+        self.core.set_account_search_server(account_id, search).await.map_err(|e| e.to_string())
     }
 
     pub async fn set_task_settings(
@@ -3492,6 +3505,7 @@ fn summary_to_message(
         attachments: Vec::new(),
         has_replied: thread.has_replied,
         is_important: thread.is_important,
+        server_missing: thread.server_missing,
         receipt_to: String::new(),
         receipts_back: String::new(),
             invitation: None,
@@ -3573,6 +3587,7 @@ fn message_summary_to_message(
         attachments: Vec::new(),
         has_replied: message.has_replied,
         is_important: message.is_important,
+        server_missing: message.server_missing,
         receipt_to: String::new(),
         receipts_back: String::new(),
             invitation: None,
@@ -3677,6 +3692,7 @@ fn detail_to_message(row: &MailMessage, message: &MessageDetail, body_loaded: bo
         },
         has_replied: row.has_replied,
         is_important: message.importance == 1,
+        server_missing: message.server_missing,
         receipt_to: message.receipt_to.clone().unwrap_or_default(),
         receipts_back: message.returned_receipts.join(", "),
         invitation: None,
@@ -4231,6 +4247,7 @@ mod tests {
                 is_important: false,
                 snoozed_until: None,
                 labels: Vec::new(),
+                server_missing: false,
             },
             &[test_account()],
             "Inbox",

@@ -560,6 +560,11 @@ pub(super) fn apply_connected_accounts(
                 smtp_port: config.smtp_port.to_string().into(),
                 mail_history: config.settings.mail_history.as_str().into(),
                 sent_copy_policy: config.settings.sent_copy_policy.as_str().into(),
+                local_copy_options: !config.settings.connection.is_local()
+                    && !config.settings.connection.news
+                    && !config.settings.connection.pop3,
+                keep_missing: config.settings.keep_missing,
+                search_server: config.settings.search_server,
                 calendar_connected: calendar.is_some(),
                 calendar_enabled: calendar.is_some_and(|connection| connection.enabled),
                 calendar_status: calendar

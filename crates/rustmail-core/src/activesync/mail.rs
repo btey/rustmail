@@ -677,7 +677,7 @@ async fn remove_unlisted(
                 let mut stmt = tx.prepare(
                     "SELECT am.server_id, am.message_id, m.date FROM activesync_messages am
                      JOIN messages m ON m.id = am.message_id
-                     WHERE am.account_id = ?1 AND am.folder_id = ?2",
+                     WHERE am.account_id = ?1 AND am.folder_id = ?2 AND m.server_missing = 0",
                 )?;
                 stmt.query_map(params![account_id, folder_id], |row| {
                     Ok((
@@ -697,7 +697,9 @@ async fn remove_unlisted(
                     continue;
                 }
                 if let Some(row) = repo::messages::get_row(&tx, message_id)? {
-                    repo::messages::delete(&tx, message_id)?;
+                    // Gone from the server: removed, or kept with a note.
+                    let keep = repo::accounts::keeps_missing(&tx, account_id)?;
+                    repo::messages::server_removed(&tx, message_id, keep)?;
                     if let Some(thread_id) = row.thread_id {
                         repo::threads::recompute(&tx, thread_id)?;
                         threads.insert(thread_id);
@@ -977,7 +979,9 @@ async fn apply(
                             continue;
                         }
                         if let Some(row) = repo::messages::get_row(&tx, message_id)? {
-                            repo::messages::delete(&tx, message_id)?;
+                            // Gone from the server: removed, or kept with a note.
+                            let keep = repo::accounts::keeps_missing(&tx, account_id)?;
+                            repo::messages::server_removed(&tx, message_id, keep)?;
                             if let Some(thread_id) = row.thread_id {
                                 repo::threads::recompute(&tx, thread_id)?;
                                 threads.insert(thread_id);

@@ -203,6 +203,7 @@ mod tests {
             returned_receipts: Vec::new(),
             send_state: None,
             send_error: None,
+            server_missing: false,
         }
     }
 

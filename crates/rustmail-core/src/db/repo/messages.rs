@@ -800,6 +800,93 @@ pub fn upsert_planned_attachments(
     Ok(ids)
 }
 
+/// The server no longer has this message. With `keep` (the account option
+/// "Keep messages the server no longer has") it stays in its folder, marked, and
+/// is never sent to the server again; without it, it is removed like any message
+/// expunged remotely. Returns whether it was kept.
+pub fn server_removed(conn: &Connection, id: i64, keep: bool) -> Result<bool> {
+    // The same message (by Message-ID) still lives elsewhere on the server in
+    // this account (another program moved it): there is nothing to keep, the
+    // other copy is the message.
+    let lives_elsewhere: bool = conn.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM messages gone
+             JOIN messages other ON other.account_id = gone.account_id
+                               AND other.message_id = gone.message_id
+                               AND other.id != gone.id
+                               AND other.server_missing = 0
+             WHERE gone.id = ?1 AND gone.message_id IS NOT NULL AND gone.message_id != '')",
+        params![id],
+        |row| row.get(0),
+    )?;
+    if keep && !lives_elsewhere {
+        // No server position any more: `uid` goes, so the same number can be
+        // used again by the server without clashing with this copy.
+        conn.execute(
+            "UPDATE messages SET server_missing = 1, uid = NULL WHERE id = ?1",
+            params![id],
+        )?;
+        Ok(true)
+    } else {
+        delete(conn, id)?;
+        Ok(false)
+    }
+}
+
+/// The server has the message again (it came back with an update): the note
+/// goes away.
+pub fn server_present(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE messages SET server_missing = 0 WHERE id = ?1 AND server_missing = 1",
+        params![id],
+    )?;
+    Ok(())
+}
+
+/// Whether the message is only kept here.
+pub fn is_server_missing(conn: &Connection, id: i64) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT server_missing FROM messages WHERE id = ?1",
+            params![id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?
+        .unwrap_or(0)
+        != 0)
+}
+
+/// A message with this Message-ID just arrived from the server (a move made by
+/// another program, or a restore): the kept copies of it in the account go, so
+/// the message is not listed twice. Returns how many were removed.
+pub fn drop_kept_copies_of(
+    conn: &Connection,
+    account_id: i64,
+    message_id_header: &str,
+    except: i64,
+) -> Result<usize> {
+    if message_id_header.is_empty() {
+        return Ok(0);
+    }
+    let rows: Vec<(i64, Option<i64>)> = {
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, thread_id FROM messages
+             WHERE account_id = ?1 AND message_id = ?2 AND server_missing = 1 AND id != ?3",
+        )?;
+        stmt.query_map(params![account_id, message_id_header, except], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?
+    };
+    for (id, thread_id) in &rows {
+        delete(conn, *id)?;
+        if let Some(thread_id) = thread_id {
+            super::threads::recompute(conn, *thread_id)?;
+        }
+    }
+    Ok(rows.len())
+}
+
 /// Remove a message that was expunged remotely.
 pub fn delete(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM messages_fts WHERE rowid = ?1", params![id])
@@ -958,6 +1045,7 @@ fn detail_from_row(row: &rusqlite::Row) -> rusqlite::Result<MessageDetail> {
         returned_receipts: Vec::new(),
         send_state: row.get("send_state")?,
         send_error: row.get("send_error")?,
+        server_missing: row.get::<_, i64>("server_missing")? != 0,
     })
 }
 
@@ -994,6 +1082,7 @@ const DETAIL_MESSAGE_COLS: &str = "
     m.list_unsubscribe_post AS list_unsubscribe_post, m.sender_addr AS sender_addr,
     m.sender_verification AS sender_verification, m.importance AS importance,
     m.receipt_to AS receipt_to, m.receipt_state AS receipt_state,
+    m.server_missing AS server_missing,
     (SELECT COALESCE(json_group_array(x.email), '[]') FROM (
         SELECT a.email AS email FROM accounts a WHERE a.id = m.account_id
         UNION
@@ -1707,6 +1796,143 @@ mod tests {
             d.list_unsubscribe_post.as_deref(),
             Some("List-Unsubscribe=One-Click")
         );
+    }
+
+    #[test]
+    fn a_message_the_server_no_longer_has_is_removed_or_kept_by_the_account_option() {
+        let c = testutil::conn();
+        testutil::seed_account(&c);
+        let (_, removed) = testutil::seed_message(&c, "a@test.dev", "Removed", false);
+        let (_, kept) = testutil::seed_message(&c, "b@test.dev", "Kept", false);
+        // Without the option the message goes, as before.
+        assert!(!server_removed(&c, removed, false).unwrap());
+        assert!(get_row(&c, removed).unwrap().is_none());
+        // With it the message stays, marked, and loses its server position.
+        assert!(server_removed(&c, kept, true).unwrap());
+        let row = get_row(&c, kept).unwrap().expect("kept");
+        assert!(is_server_missing(&c, kept).unwrap());
+        assert_eq!(row.uid, None);
+        assert!(
+            uids_in_folder(&c, 1)
+                .unwrap()
+                .iter()
+                .all(|(id, _)| *id != kept)
+        );
+        // A message that came back from the server is no longer "missing".
+        server_present(&c, kept).unwrap();
+        assert!(!is_server_missing(&c, kept).unwrap());
+    }
+
+    #[test]
+    fn a_message_another_program_moved_is_not_kept_twice() {
+        let c = testutil::conn();
+        testutil::seed_account(&c);
+        let (_, old) = testutil::seed_message(&c, "a@test.dev", "Moved", false);
+        // The same message, by Message-ID, now lives in another folder.
+        c.execute(
+            "INSERT INTO folders (id, account_id, imap_name) VALUES (5, 1, 'Archive')",
+            [],
+        )
+        .unwrap();
+        let old_mid: String = c
+            .query_row(
+                "SELECT message_id FROM messages WHERE id=?1",
+                params![old],
+                |r| r.get(0),
+            )
+            .unwrap();
+        c.execute(
+            "INSERT INTO messages (account_id, folder_id, uid, message_id, subject, date)
+             VALUES (1, 5, 77, ?1, 'Moved', 1000)",
+            params![old_mid],
+        )
+        .unwrap();
+        let new = c.last_insert_rowid();
+        // The old position vanished: with "keep" it is still removed, because
+        // the message is on the server in its new place.
+        assert!(!server_removed(&c, old, true).unwrap());
+        assert!(get_row(&c, old).unwrap().is_none());
+        assert!(get_row(&c, new).unwrap().is_some());
+
+        // The other order: the copy was kept first, then the message showed up.
+        let (_, kept) = testutil::seed_message(&c, "c@test.dev", "Back", false);
+        assert!(server_removed(&c, kept, true).unwrap());
+        let kept_mid: String = c
+            .query_row(
+                "SELECT message_id FROM messages WHERE id=?1",
+                params![kept],
+                |r| r.get(0),
+            )
+            .unwrap();
+        c.execute(
+            "INSERT INTO messages (account_id, folder_id, uid, message_id, subject, date)
+             VALUES (1, 5, 78, ?1, 'Back', 1000)",
+            params![kept_mid],
+        )
+        .unwrap();
+        let again = c.last_insert_rowid();
+        assert_eq!(drop_kept_copies_of(&c, 1, &kept_mid, again).unwrap(), 1);
+        assert!(get_row(&c, kept).unwrap().is_none());
+        assert!(get_row(&c, again).unwrap().is_some());
+        assert_eq!(drop_kept_copies_of(&c, 1, "", again).unwrap(), 0);
+    }
+
+    #[test]
+    fn actions_on_a_kept_message_queue_nothing_and_a_permanent_delete_removes_it() {
+        let c = testutil::conn();
+        testutil::seed_account(&c);
+        let (thread, kept) = testutil::seed_message(&c, "a@test.dev", "Kept", false);
+        let (_, normal) = testutil::seed_message(&c, "b@test.dev", "Normal", false);
+        server_removed(&c, kept, true).unwrap();
+        let payload = serde_json::json!({});
+        // A normal message queues its action; the kept one does not.
+        let queued = crate::db::repo::actions::enqueue(
+            &c,
+            1,
+            "mark_read",
+            Some(normal),
+            None,
+            &payload,
+            None,
+        )
+        .unwrap();
+        assert!(queued > 0);
+        assert_eq!(
+            crate::db::repo::actions::enqueue(
+                &c,
+                1,
+                "mark_read",
+                Some(kept),
+                Some(thread),
+                &payload,
+                None
+            )
+            .unwrap(),
+            0
+        );
+        let pending: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM pending_actions WHERE message_id=?1",
+                params![kept],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending, 0);
+        // A permanent delete takes the local copy away at once.
+        assert_eq!(
+            crate::db::repo::actions::enqueue(
+                &c,
+                1,
+                "delete_permanently",
+                Some(kept),
+                Some(thread),
+                &payload,
+                None
+            )
+            .unwrap(),
+            0
+        );
+        assert!(get_row(&c, kept).unwrap().is_none());
     }
 
     #[test]

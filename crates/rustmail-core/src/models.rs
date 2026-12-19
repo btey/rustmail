@@ -660,6 +660,14 @@ pub struct AccountSettings {
     pub default_sender_email: Option<String>,
     #[serde(default)]
     pub sent_copy_policy: SentCopyPolicy,
+    /// When the server no longer has a message, keep this computer's copy
+    /// (shown with a note) instead of removing it.
+    #[serde(default)]
+    pub keep_missing: bool,
+    /// Searches ask the account's server as well as the stored copy. Off: they
+    /// use only what is stored here.
+    #[serde(default = "default_true")]
+    pub search_server: bool,
 }
 
 impl Default for AccountSettings {
@@ -670,6 +678,8 @@ impl Default for AccountSettings {
             connection: MailConnectionSettings::default(),
             default_sender_email: None,
             sent_copy_policy: SentCopyPolicy::Auto,
+            keep_missing: false,
+            search_server: true,
         }
     }
 }
@@ -1286,6 +1296,8 @@ pub struct ThreadSummary {
     pub snoozed_until: Option<i64>,
     /// Ids of labels present on any message in the thread.
     pub labels: Vec<i64>,
+    /// A message of the thread is only kept here: the server no longer has it.
+    pub server_missing: bool,
 }
 
 /// Whether mail lists show conversations or each message on its own, like
@@ -1327,6 +1339,8 @@ pub struct MessageSummary {
     /// When the message's conversation is snoozed until.
     pub snoozed_until: Option<i64>,
     pub labels: Vec<i64>,
+    /// Only kept here: the server no longer has this message.
+    pub server_missing: bool,
 }
 
 /// Stable keyset cursor for the message timeline (newest first); the message
@@ -1436,6 +1450,8 @@ pub struct MessageDetail {
     pub send_state: Option<String>,
     /// The last delivery error when `send_state` is `"failed"`.
     pub send_error: Option<String>,
+    /// Only kept here: the server no longer has this message.
+    pub server_missing: bool,
 }
 
 /// What actually happened when the user asked to unsubscribe - the UI's toast

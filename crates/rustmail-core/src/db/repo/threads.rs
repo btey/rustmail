@@ -25,6 +25,7 @@ fn summary_from_row(row: &Row) -> rusqlite::Result<ThreadSummary> {
             &row.get::<_, Option<String>>("label_ids")?
                 .unwrap_or_default(),
         ),
+        server_missing: row.get::<_, i64>("server_missing")? > 0,
     })
 }
 
@@ -57,6 +58,10 @@ const SUMMARY_SELECT: &str = "
                SELECT 1 FROM messages imp
                WHERE imp.thread_id = t.id AND imp.importance = 1 AND imp.is_draft = 0
            ) AS is_important,
+           EXISTS (
+               SELECT 1 FROM messages gone
+               WHERE gone.thread_id = t.id AND gone.server_missing = 1
+           ) AS server_missing,
            s.wake_at AS snoozed_until,
            (SELECT group_concat(DISTINCT ml.label_id) FROM message_labels ml
               JOIN messages ml_m ON ml_m.id = ml.message_id
@@ -594,6 +599,7 @@ fn message_summary_from_row(row: &Row) -> rusqlite::Result<MessageSummary> {
             &row.get::<_, Option<String>>("label_ids")?
                 .unwrap_or_default(),
         ),
+        server_missing: row.get::<_, i64>("server_missing")? != 0,
     })
 }
 
@@ -608,7 +614,7 @@ const MESSAGE_SUMMARY_SELECT: &str = "
              AS account_addresses,
            COALESCE(m.local_subject_prefix, '') || m.subject AS subject,
            m.snippet, m.from_name, m.from_addr, m.to_json, m.date,
-           m.is_read, m.is_starred, m.is_draft, m.is_outgoing, m.has_attachments, m.importance,
+           m.is_read, m.is_starred, m.is_draft, m.is_outgoing, m.has_attachments, m.importance, m.server_missing,
            (m.message_id IS NOT NULL AND EXISTS (
                SELECT 1 FROM message_refs mr
                JOIN messages reply ON reply.id = mr.message_id

@@ -1511,6 +1511,148 @@ async fn later_syncs_use_the_delta_link_for_adds_flags_removals_and_moves() {
     assert!(log_has(&shared, "$deltatoken=T"));
 }
 
+/// (subject, folder role, kept-only-here flag) of every message, by subject.
+async fn kept_rows(core: &Core) -> Vec<(String, i64)> {
+    core.db
+        .read(|conn| {
+            let mut stmt =
+                conn.prepare("SELECT subject, server_missing FROM messages ORDER BY subject")?;
+            Ok(stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_message_deleted_on_the_server_is_kept_here_with_a_note_when_the_account_says_so() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.set_account_keep_missing(account.id, true)
+        .await
+        .unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert_eq!(
+        kept_rows(&core).await,
+        [
+            ("One".to_owned(), 0),
+            ("Three".to_owned(), 0),
+            ("Two".to_owned(), 0)
+        ]
+    );
+
+    // Two is deleted on the server.
+    {
+        let mut state = shared.lock().unwrap();
+        state.messages.retain(|m| m.id != "M2");
+        state.pending.push((
+            "inbox",
+            r#"{"id":"M2","@removed":{"reason":"deleted"}}"#.into(),
+        ));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert_eq!(
+        kept_rows(&core).await,
+        [
+            ("One".to_owned(), 0),
+            ("Three".to_owned(), 0),
+            ("Two".to_owned(), 1)
+        ],
+        "Two stays, marked as no longer on the server"
+    );
+
+    // The list says so, and a search over the stored copy still finds it.
+    let thread_id: i64 = core
+        .db
+        .read(|conn| {
+            Ok(conn.query_row(
+                "SELECT thread_id FROM messages WHERE subject='Two'",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    let summary = core
+        .db
+        .read(move |conn| rustmail_core::db::repo::threads::get_summary(conn, thread_id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(summary.server_missing);
+
+    // An action on it stays here: nothing is queued for the server.
+    core.perform_action(rustmail_core::models::PerformActionArgs {
+        kind: rustmail_core::models::ActionKind::MarkRead,
+        thread_ids: vec![thread_id],
+        params: None,
+    })
+    .await
+    .unwrap();
+    let queued: i64 = core
+        .db
+        .read(|conn| {
+            Ok(conn.query_row(
+                "SELECT COUNT(*) FROM pending_actions pa JOIN messages m ON m.id = pa.message_id WHERE m.subject='Two'",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
+
+    // The server has it again (restored): the note goes away.
+    {
+        let mut state = shared.lock().unwrap();
+        let again = Msg {
+            id: "M2".into(),
+            folder: "inbox",
+            read: true,
+            flagged: false,
+            categories: "",
+            raw: mail("Two", "b@example.org"),
+        };
+        state.messages.push(again.clone());
+        state.pending.push(("inbox", message_json(&again)));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    let after = kept_rows(&core).await;
+    assert!(after.iter().all(|(_, flag)| *flag == 0), "{after:?}");
+    assert_eq!(
+        after.iter().filter(|(subject, _)| subject == "Two").count(),
+        1,
+        "{after:?}"
+    );
+}
+
+#[tokio::test]
+async fn without_the_option_a_message_deleted_on_the_server_is_removed_here_too() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    {
+        let mut state = shared.lock().unwrap();
+        state.messages.retain(|m| m.id != "M2");
+        state.pending.push((
+            "inbox",
+            r#"{"id":"M2","@removed":{"reason":"deleted"}}"#.into(),
+        ));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert_eq!(
+        kept_rows(&core).await,
+        [("One".to_owned(), 0), ("Three".to_owned(), 0)]
+    );
+}
+
 #[tokio::test]
 async fn categories_become_labels_and_follow_the_server() {
     let temp = tempfile::tempdir().unwrap();

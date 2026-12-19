@@ -528,6 +528,8 @@ export component SettingsDialog inherits Rectangle {
     callback reorder_account(string, int, bool);
     callback save_account_mail_history(int, string);
     callback save_account_sent_copy_policy(int, string);
+    callback save_account_keep_missing(int, bool);
+    callback save_account_search_server(int, bool);
     callback connect_account_calendar(int);
     callback connect_google_contacts(int);
     callback sync_account_calendar(int);
@@ -2409,7 +2411,13 @@ export component SettingsDialog inherits Rectangle {
                                 private property <length> divider-y: self.has-note ? sync-error.y + sync-error.height + 4px : account-header.height;
                                 private property <bool> has-sent-copy: account.provider != "gmail" && account.mail_protocol == "imap";
                                 // Preference rows keep their designed gaps below the last select row.
-                                private property <length> profile-y: self.has-sent-copy
+                                // Where the last of the history and sent-copy rows ends.
+                                private property <length> prefs-end-y: self.has-sent-copy
+                                    ? sent-copy-row.y + sent-copy-row.height
+                                    : history-row.y + history-row.height;
+                                private property <length> profile-y: account.local_copy_options
+                                    ? keep-missing-row.y + keep-missing-row.height + (root.compact ? 10px : 8px)
+                                    : self.has-sent-copy
                                     ? sent-copy-row.y + sent-copy-row.height + (root.compact ? 10px : 8px)
                                     : history-row.y + history-row.height + (root.compact ? 9px : 1px);
                                 height: !self.shown ? 0px : profile-row.y + profile-row.height + (root.compact ? (account.provider == "imap" ? 61px : 7px) : 13px);
@@ -2589,6 +2597,41 @@ export component SettingsDialog inherits Rectangle {
                                         selected(index, value) => {
                                             root.save_account_sent_copy_policy(account.id, index == 1 ? "server" : index == 2 ? "client" : "auto");
                                         }
+                                    }
+                                    // What stays on this computer, and what searches use.
+                                    local-search-row := SettingsSelectRow {
+                                        visible: account.local_copy_options;
+                                        x: root.compact ? 24px : 32px;
+                                        y: drop-target.prefs-end-y + (root.compact ? 7px : 5px);
+                                        width: parent.width - (root.compact ? 48px : 64px);
+                                        compact: root.compact;
+                                        title: @tr("Search");
+                                        compact-description-height: 51px;
+                                        description: account.search_server
+                                            ? @tr("Searches use the mail stored on this computer and also ask the server, which can take a moment.")
+                                            : @tr("Searches use only the mail stored on this computer: fast, and they work offline. Mail older than the history above is not searched.");
+                                        choices: [@tr("This computer and the server"), @tr("This computer only")];
+                                        selected-index: account.search_server ? 0 : 1;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { root.save_account_search_server(account.id, index == 0); }
+                                    }
+                                    keep-missing-row := SettingsSelectRow {
+                                        visible: account.local_copy_options;
+                                        x: root.compact ? 24px : 32px;
+                                        y: local-search-row.y + local-search-row.height + (root.compact ? 7px : 5px);
+                                        width: parent.width - (root.compact ? 48px : 64px);
+                                        compact: root.compact;
+                                        title: @tr("Mail the server no longer has");
+                                        compact-description-height: 51px;
+                                        description: account.keep_missing
+                                            ? @tr("A message that disappears from the server stays on this computer, marked \"Not found on the server\".")
+                                            : @tr("A message that disappears from the server is removed here too.");
+                                        choices: [@tr("Remove it here too"), @tr("Keep it on this computer")];
+                                        selected-index: account.keep_missing ? 1 : 0;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { root.save_account_keep_missing(account.id, index == 1); }
                                     }
                                     profile-row := Rectangle {
                                         x: root.compact ? 24px : 32px;

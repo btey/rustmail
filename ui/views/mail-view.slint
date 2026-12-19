@@ -83,6 +83,7 @@ export component MailView inherits FocusScope {
     in property <bool> selected_starred: false;
     in property <bool> selected_unread: false;
     in property <bool> selected_important: false;
+    in property <bool> selected_server_missing: false;
     in property <bool> selected_is_draft: false;
     in property <string> selected_sender_verification: "";
     in property <bool> remote-images-blocked: false;
@@ -449,6 +450,7 @@ export component MailView inherits FocusScope {
                 selected_starred: root.selected_starred;
                 selected_unread: root.selected_unread;
                 selected_important: root.selected_important;
+                selected_server_missing: root.selected_server_missing;
                 selected_is_draft: root.selected_is_draft;
                 trash_view: root.trash_view;
                 request_empty_trash => { root.request_empty_trash(-1); }
@@ -694,6 +696,7 @@ export component MailView inherits FocusScope {
                 selected_starred: root.selected_starred;
                 selected_unread: root.selected_unread;
                 selected_important: root.selected_important;
+                selected_server_missing: root.selected_server_missing;
                 selected_is_draft: root.selected_is_draft;
                 trash_view: root.trash_view;
                 request_empty_trash => { root.request_empty_trash(-1); }

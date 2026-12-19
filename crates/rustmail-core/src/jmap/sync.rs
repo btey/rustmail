@@ -962,6 +962,7 @@ async fn finish_email_sync(
             let tx = conn.transaction()?;
             let mut changed_threads = HashSet::new();
             let mut stale_paths = Vec::new();
+            let keep = repo::accounts::keeps_missing(&tx, account_id)?;
             for remote_id in destroyed {
                 if let Some(row) = repo::messages::by_jmap_id(&tx, account_id, &remote_id)?
                     && !repo::actions::has_pending_remote_creation(&tx, row.id)?
@@ -969,16 +970,19 @@ async fn finish_email_sync(
                     if let Some(thread_id) = row.thread_id {
                         changed_threads.insert(thread_id);
                     }
-                    if let Some(path) = row.raw_path {
+                    // Kept here (with a note) when the account says so; its
+                    // stored copy stays too.
+                    if !repo::messages::server_removed(&tx, row.id, keep)?
+                        && let Some(path) = row.raw_path
+                    {
                         stale_paths.push(path);
                     }
-                    repo::messages::delete(&tx, row.id)?;
                 }
             }
             if full {
                 let mut stmt = tx.prepare(
                     "SELECT id,thread_id,raw_path,jmap_id,date FROM messages
-                     WHERE account_id=?1 AND jmap_id IS NOT NULL",
+                     WHERE account_id=?1 AND jmap_id IS NOT NULL AND server_missing=0",
                 )?;
                 let rows = stmt
                     .query_map(params![account_id], |row| {
@@ -1000,10 +1004,11 @@ async fn finish_email_sync(
                         if let Some(thread_id) = thread_id {
                             changed_threads.insert(thread_id);
                         }
-                        if let Some(path) = path {
+                        if !repo::messages::server_removed(&tx, id, keep)?
+                            && let Some(path) = path
+                        {
                             stale_paths.push(path);
                         }
-                        repo::messages::delete(&tx, id)?;
                     }
                 }
             }

@@ -13,6 +13,7 @@ import { EmailLinkContextArea } from "../components/email-link-context-area.slin
 import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { LoadingSkeletonBlock } from "../components/loading-skeleton.slint";
 import { LinkedTaskBanner } from "../components/linked-task-banner.slint";
+import { ServerMissingBanner } from "../components/server-missing.slint";
 import { RenderingInfoDialog } from "../dialogs/rendering-info-dialog.slint";
 import { AiUi, TranslateDialog } from "../components/ai-ui.slint";
 import { NewsCancelUi } from "../components/confirmation-dialog.slint";
@@ -531,6 +532,7 @@ export component MailReadingPane inherits Rectangle {
     in property <bool> selected_starred: false;
     in property <bool> selected_unread: false;
     in property <bool> selected_important: false;
+    in property <bool> selected_server_missing: false;
     in property <bool> selected_is_draft: false;
     in property <bool> trash_view: false;
     callback request_empty_trash();
@@ -1352,6 +1354,8 @@ export component MailReadingPane inherits Rectangle {
 
                         if root.selected-label-count > 0 : Rectangle { height: 8px; }
 
+                        ServerMissingBanner { shown: root.selected_server_missing; narrow: root.compact; }
+                        if root.selected_server_missing : Rectangle { height: 8px; }
                         LinkedTaskBanner { narrow: root.compact; }
                         Rectangle { height: 12px; }
                         email-surface := Rectangle {

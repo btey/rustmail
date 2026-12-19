@@ -5763,6 +5763,57 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         });
     });
 
+    // The two choices of an account about the copy kept on this computer.
+    for keep_missing in [true, false] {
+        let app_weak = app.as_weak();
+        let state_for_choice = Rc::clone(&state);
+        let runtime_for_choice = Rc::clone(&runtime);
+        let updates_for_choice = ui_task_tx.clone();
+        let save = move |account_id: i32, value: bool| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let Some(core) = state_for_choice.borrow().core.clone() else {
+                app.set_sync_status(UiMessage::plain("This setting needs local mail data."));
+                return;
+            };
+            let account_id = i64::from(account_id);
+            let updates = updates_for_choice.clone();
+            runtime_for_choice.spawn(async move {
+                let result = if keep_missing {
+                    core.set_account_keep_missing(account_id, value).await
+                } else {
+                    core.set_account_search_server(account_id, value).await
+                };
+                let message = match result {
+                    Ok(()) => UiMessage::plain("Account setting saved."),
+                    Err(error) => UiMessage::detail("Could not save the account setting: {}", error),
+                };
+                // Reload either way so the selector shows what is stored.
+                let accounts = core.load_account_snapshot().await.ok();
+                let _ = updates
+                    .send(UiTaskUpdate {
+                        message,
+                        accounts,
+                        calendar_connections: None,
+                        carddav_connections: None,
+                        calendar_error: None,
+                        account_removal: None,
+                        clear_account_form: false,
+                        finishes_account_setup: false,
+                        finishes_oauth: false,
+                        close_to_tray: None,
+                    })
+                    .await;
+            });
+        };
+        if keep_missing {
+            app.on_save_account_keep_missing(save);
+        } else {
+            app.on_save_account_search_server(save);
+        }
+    }
+
     let app_weak = app.as_weak();
     let state_for_remote_images = Rc::clone(&state);
     let runtime_for_remote_images = Rc::clone(&runtime);
@@ -9960,12 +10011,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     .map(|config| config.id)
                     .collect()
             };
-            let exchange =
-                accounts_of(&|config| config.mail_protocol == rustmail_core::models::MailProtocol::Exchange);
+            // An account set to "this computer only" is not asked.
+            let exchange = accounts_of(&|config| {
+                config.mail_protocol == rustmail_core::models::MailProtocol::Exchange
+                    && config.settings.search_server
+            });
             let imap = accounts_of(&|config| {
                 config.mail_protocol == rustmail_core::models::MailProtocol::Imap
                     && config.provider != rustmail_core::models::Provider::Gmail
                     && !config.settings.connection.is_local()
+                    && config.settings.search_server
             });
             let mut targets: Vec<(mail_scope::ServerSearchTarget, bool)> = Vec::new();
             if !exchange.is_empty() {

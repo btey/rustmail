@@ -169,6 +169,7 @@ pub(super) fn apply_email(
     app.set_selected_starred(email.starred);
     app.set_selected_unread(email.unread);
     app.set_selected_important(email.is_important);
+    app.set_selected_server_missing(email.server_missing);
     app.set_selected_sender_verification(email.sender_verification.clone().into());
     let reader = app.global::<EmailReader>();
     reader.set_body_pending(email.body_pending);

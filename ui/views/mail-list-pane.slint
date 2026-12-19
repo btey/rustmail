@@ -1101,6 +1101,7 @@ export component MailListPane inherits Rectangle {
                                     }
                                     sender-indicators := HorizontalBox {
                                         property <int> indicator-count: (mail-data.is_important ? 1 : 0)
+                                            + (mail-data.server_missing ? 1 : 0)
                                             + (mail-data.has_attachments ? 1 : 0)
                                             + (mail-data.has_replied && mail-data.message_count <= 1 ? 1 : 0);
                                         x: mail-data.message_count > 1
@@ -1119,6 +1120,17 @@ export component MailListPane inherits Rectangle {
                                             colorize: root.accent;
                                             image-fit: contain;
                                             accessible-role: none;
+                                        }
+                                        // Only kept on this computer: the server no
+                                        // longer has the message.
+                                        if mail-data.server_missing : Image {
+                                            width: 14px;
+                                            height: 14px;
+                                            source: @image-url("../icons/lucide/outline/database.svg");
+                                            colorize: root.accent;
+                                            image-fit: contain;
+                                            accessible-role: text;
+                                            accessible-label: @tr("Not found on the server");
                                         }
                                         if mail-data.has_attachments : Image {
                                             width: 14px;

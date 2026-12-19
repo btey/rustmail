@@ -1,0 +1,41 @@
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+// The note above a message that the server no longer has: the copy on this
+// computer is all there is (the account option "Keep messages the server no
+// longer has" keeps it).
+export component ServerMissingBanner inherits Rectangle {
+    in property <bool> shown: false;
+    // On a narrow pane the text may need a second line.
+    in property <bool> narrow: false;
+    height: root.shown ? (root.narrow ? 64px : 40px) : 0px;
+    visible: root.shown;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: AppTheme.border;
+    background: AppTheme.sidebar-bg;
+    accessible-role: groupbox;
+    accessible-label: @tr("Not found on the server");
+
+    Image {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        source: @image-url("../icons/lucide/outline/database.svg");
+        colorize: AppTheme.muted;
+        image-fit: contain;
+        accessible-role: none;
+    }
+    Text {
+        x: 38px;
+        y: 0px;
+        width: parent.width - 50px;
+        height: parent.height;
+        text: @tr("Not found on the server. This copy is kept on this computer.");
+        color: AppTheme.heading;
+        font-size: TypeScale.secondary;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+}

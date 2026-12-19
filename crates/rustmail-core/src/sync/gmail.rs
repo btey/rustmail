@@ -1890,7 +1890,7 @@ async fn store_resources(
                         let mut stmt = tx.prepare(
                             "SELECT id, gm_msgid FROM messages
                              WHERE account_id = ?1 AND thread_id = ?2
-                               AND gm_msgid IS NOT NULL",
+                               AND gm_msgid IS NOT NULL AND server_missing = 0",
                         )?;
                         stmt.query_map(params![account_id, local_thread], |row| {
                             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
@@ -1900,8 +1900,9 @@ async fn store_resources(
                         .filter_map(|(id, gm)| (!ids.contains(&gm)).then_some(id))
                         .collect::<Vec<_>>()
                     };
+                    let keep = repo::accounts::keeps_missing(&tx, account_id)?;
                     for id in stale {
-                        repo::messages::delete(&tx, id)?;
+                        repo::messages::server_removed(&tx, id, keep)?;
                     }
                 }
             }
@@ -1947,13 +1948,15 @@ async fn remove_provider_thread(
             let ids = {
                 let mut stmt = tx.prepare(
                     "SELECT id FROM messages
-                     WHERE account_id = ?1 AND thread_id = ?2 AND gm_msgid IS NOT NULL",
+                     WHERE account_id = ?1 AND thread_id = ?2 AND gm_msgid IS NOT NULL
+                       AND server_missing = 0",
                 )?;
                 stmt.query_map(params![account_id, thread_id], |row| row.get(0))?
                     .collect::<rusqlite::Result<Vec<i64>>>()?
             };
+            let keep = repo::accounts::keeps_missing(&tx, account_id)?;
             for id in ids {
-                repo::messages::delete(&tx, id)?;
+                repo::messages::server_removed(&tx, id, keep)?;
             }
             repo::threads::recompute(&tx, thread_id)?;
             tx.commit()?;
@@ -1975,7 +1978,7 @@ async fn cleanup_full_generation(
             let stale = {
                 let mut stmt = tx.prepare(
                     "SELECT id, thread_id FROM messages
-                     WHERE account_id = ?1 AND gm_msgid IS NOT NULL
+                     WHERE account_id = ?1 AND gm_msgid IS NOT NULL AND server_missing = 0
                        AND COALESCE(gmail_sync_generation, 0) <> ?2
                        AND COALESCE(internal_date, date) < ?3
                        AND (?4 IS NULL OR COALESCE(internal_date, date) >= ?4)
@@ -1991,8 +1994,9 @@ async fn cleanup_full_generation(
                 .collect::<rusqlite::Result<Vec<_>>>()?
             };
             let mut threads = Vec::new();
+            let keep = repo::accounts::keeps_missing(&tx, account_id)?;
             for (id, thread_id) in stale {
-                repo::messages::delete(&tx, id)?;
+                repo::messages::server_removed(&tx, id, keep)?;
                 if let Some(thread_id) = thread_id {
                     threads.push(thread_id);
                 }

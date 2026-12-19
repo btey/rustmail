@@ -2639,6 +2639,11 @@ async fn store_headers(
                     sender_verification: crate::sender_trust::checked(&parsed, &own_domains),
                 };
                 let msg_id = repo::messages::insert(&tx, &nm, thread_id)?;
+                // The same message came back (moved by another program, or
+                // restored): a copy kept here for it is no longer needed.
+                if let Some(mid) = nm.message_id.as_deref() {
+                    repo::messages::drop_kept_copies_of(&tx, account_id, mid, msg_id)?;
+                }
                 if let Some(plan) = fh.mime_plan.as_ref() {
                     repo::messages::set_mime_plan(&tx, msg_id, Some(plan))?;
                     repo::messages::upsert_planned_attachments(&tx, msg_id, &plan.attachments)?;
@@ -2819,6 +2824,7 @@ async fn reconcile_mailbox(
     let folder_id = folder.id;
     let cursor = folder.backfill_cursor.unwrap_or(i64::MAX);
     let last_seen = folder.last_seen_uid;
+    let keep_missing = config.settings.keep_missing;
 
     let (changed, missing) = ctx
         .db
@@ -2850,7 +2856,9 @@ async fn reconcile_mailbox(
                     if repo::actions::has_pending_for_message(&tx, id)? {
                         continue;
                     }
-                    repo::messages::delete(&tx, id)?;
+                    // Gone from the server: removed here too, or kept with a
+                    // note when the account says so.
+                    repo::messages::server_removed(&tx, id, keep_missing)?;
                     if let Some(tid) = row.thread_id {
                         repo::threads::recompute(&tx, tid)?;
                         if !changed_threads.contains(&tid) {

@@ -128,6 +128,21 @@ pub fn get_config(conn: &Connection, id: i64) -> Result<Option<AccountConfig>> {
     Ok(stmt.query_row(params![id], config_from_row).optional()?)
 }
 
+/// Whether the account keeps messages the server no longer has (its option
+/// "Keep messages the server no longer has").
+pub fn keeps_missing(conn: &Connection, id: i64) -> Result<bool> {
+    let settings_json: Option<String> = conn
+        .query_row(
+            "SELECT settings_json FROM accounts WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(settings_json
+        .and_then(|json| serde_json::from_str::<crate::models::AccountSettings>(&json).ok())
+        .is_some_and(|settings| settings.keep_missing))
+}
+
 pub fn get(conn: &Connection, id: i64) -> Result<Option<Account>> {
     let mut stmt = conn.prepare(
         "SELECT id, email, display_name, avatar_url, provider, auth_kind,

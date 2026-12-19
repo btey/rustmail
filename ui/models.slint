@@ -116,6 +116,8 @@ export struct EmailRow {
     has_attachments: bool,
     has_replied: bool,
     is_important: bool,
+    // Only kept on this computer: the server no longer has the message.
+    server_missing: bool,
     message_count: int,
     label_summary: string,
     labels: [MailLabelRow],
@@ -298,6 +300,13 @@ export struct AccountRow {
     smtp_port: string,
     mail_history: string,
     sent_copy_policy: string,
+    // The account has a server (not local folders, POP3 or news), so the two
+    // choices below apply to it.
+    local_copy_options: bool,
+    // Keep messages the server no longer has (shown with a note).
+    keep_missing: bool,
+    // Searches also ask the server (off: only the copy on this computer).
+    search_server: bool,
     calendar_connected: bool,
     calendar_enabled: bool,
     calendar_status: string,

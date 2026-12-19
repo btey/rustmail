@@ -1396,6 +1396,7 @@ async fn apply(
     let cache_dir = ctx.paths.mail_dir(account_id);
     let remind = config.settings.connection.exchange.flag_reminders;
     let clear_completes = config.settings.connection.exchange.flag_clear_completes;
+    let keep_missing = config.settings.keep_missing;
     let (threads, reminders, settled, fresh) = ctx
         .db
         .write(move |conn| {
@@ -1430,7 +1431,9 @@ async fn apply(
                             continue;
                         }
                         if let Some(row) = repo::messages::get_row(&tx, message_id)? {
-                            repo::messages::delete(&tx, message_id)?;
+                            // Gone from the server: removed here too, or kept
+                            // with a note when the account says so.
+                            repo::messages::server_removed(&tx, message_id, keep_missing)?;
                             if let Some(thread_id) = row.thread_id {
                                 repo::threads::recompute(&tx, thread_id)?;
                                 threads.insert(thread_id);
@@ -1470,6 +1473,8 @@ async fn apply(
                         let was_flagged = repo::messages::get_row(&tx, *local_id)?
                             .is_some_and(|row| row.is_starred);
                         repo::messages::set_flags(&tx, *local_id, message.is_read, message.flagged)?;
+                        // The server has it again.
+                        repo::messages::server_present(&tx, *local_id)?;
                         sync_categories(&tx, account_id, *local_id, &message.categories)?;
                         if *local_folder != folder_id {
                             repo::messages::set_uid_and_folder(&tx, *local_id, folder_id, None)?;
@@ -1549,6 +1554,11 @@ async fn apply(
                             params![account_id, message.id, local_id, folder_id],
                         )?;
                         sync_categories(&tx, account_id, local_id, &message.categories)?;
+                        // The same message came back (moved or restored): a
+                        // copy kept here for it is no longer needed.
+                        if let Some(mid) = parsed.headers.message_id.as_deref() {
+                            repo::messages::drop_kept_copies_of(&tx, account_id, mid, local_id)?;
+                        }
                         if thread_id != 0 {
                             repo::threads::recompute(&tx, thread_id)?;
                             threads.insert(thread_id);

@@ -44,6 +44,18 @@ pub fn enqueue(
     payload: &serde_json::Value,
     not_before: Option<i64>,
 ) -> Result<i64> {
+    // A message only kept here (the server no longer has it) has nothing to
+    // act on at the server: the change stays local, and a permanent delete
+    // removes the copy at once. `0` stands for "no action was queued".
+    if let Some(id) = message_id
+        && kind != "send"
+        && super::messages::is_server_missing(conn, id)?
+    {
+        if kind == "delete_permanently" {
+            super::messages::delete(conn, id)?;
+        }
+        return Ok(0);
+    }
     conn.execute(
         "INSERT INTO pending_actions (account_id, kind, message_id, thread_id, payload, not_before, created_at)
          VALUES (?1,?2,?3,?4,?5,?6,?7)",

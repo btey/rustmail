@@ -130,6 +130,7 @@ mod tests {
             returned_receipts: vec![],
             send_state: None,
             send_error: None,
+            server_missing: false,
         }
     }
 

@@ -578,6 +578,7 @@ pub(super) fn render_current(
         app.set_selected_starred(false);
         app.set_selected_unread(false);
         app.set_selected_important(false);
+        app.set_selected_server_missing(false);
         app.set_selected_sender_verification("".into());
         apply_selected_favicon(app, None);
         app.set_email_tiles(ModelRc::new(VecModel::default()));
@@ -879,6 +880,7 @@ pub(super) fn same_email_row(a: &EmailRow, b: &EmailRow) -> bool {
         && a.has_attachments == b.has_attachments
         && a.has_replied == b.has_replied
         && a.is_important == b.is_important
+        && a.server_missing == b.server_missing
         && a.message_count == b.message_count
         && a.label_summary == b.label_summary
         && a.selected == b.selected
@@ -931,6 +933,7 @@ pub(super) fn make_rows<M: std::borrow::Borrow<MailMessage>>(
                 has_attachments: email.has_attachments,
                 has_replied: email.has_replied,
                 is_important: email.is_important,
+                server_missing: email.server_missing,
                 message_count: i32::try_from(email.message_count)
                     .unwrap_or(i32::MAX)
                     .max(1),
@@ -1683,6 +1686,7 @@ mod tests {
             message_count: 1,
             has_replied: false,
             is_important: false,
+            server_missing: false,
             receipt_to: String::new(),
             receipts_back: String::new(),
             invitation: None,

@@ -69,6 +69,8 @@ pub(crate) struct WarmStartMessage {
     #[serde(default)]
     pub(crate) is_important: bool,
     #[serde(default)]
+    pub(crate) server_missing: bool,
+    #[serde(default)]
     pub(crate) labels: Vec<i64>,
     pub(crate) sender_verification: String,
 }
@@ -96,6 +98,7 @@ impl From<&mail::MailMessage> for WarmStartMessage {
             message_count: message.message_count,
             has_replied: message.has_replied,
             is_important: message.is_important,
+            server_missing: message.server_missing,
             labels: message.labels.clone(),
             sender_verification: message.sender_verification.clone(),
         }
@@ -127,6 +130,7 @@ impl From<WarmStartMessage> for mail::MailMessage {
             message_count: message.message_count.max(1),
             has_replied: message.has_replied,
             is_important: message.is_important,
+            server_missing: message.server_missing,
             receipt_to: String::new(),
             receipts_back: String::new(),
             invitation: None,
@@ -1334,6 +1338,7 @@ mod warm_start_tests {
             message_count: 2,
             has_replied: true,
             is_important: false,
+            server_missing: false,
             receipt_to: String::new(),
             receipts_back: String::new(),
             invitation: None,

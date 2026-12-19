@@ -503,6 +503,9 @@ export global I18n {
         if (key == "No contact files (.vcf) were found in QubesIncoming.") { return @tr("No contact files (.vcf) were found in QubesIncoming."); }
         if (key == "No calendar files (.ics) were found in QubesIncoming.") { return @tr("No calendar files (.ics) were found in QubesIncoming."); }
         if (key == "Add an account first.") { return @tr("Add an account first."); }
+        if (key == "Account setting saved.") { return @tr("Account setting saved."); }
+        if (key == "Could not save the account setting: {}") { return @tr("Could not save the account setting: {}", argument); }
+        if (key == "This setting needs local mail data.") { return @tr("This setting needs local mail data."); }
         if (key == "Mail was fetched a moment ago.") { return @tr("Mail was fetched a moment ago."); }
         if (key == "No mail files (.eml, .mbox) were found in QubesIncoming.") { return @tr("No mail files (.eml, .mbox) were found in QubesIncoming."); }
         if (key == "Contacts exported.") { return @tr("Contacts exported."); }
@@ -940,6 +943,8 @@ export component AppWindow inherits Window {
     callback reorder_account(string, int, bool);
     callback save_account_mail_history(int, string);
     callback save_account_sent_copy_policy(int, string);
+    callback save_account_keep_missing(int, bool);
+    callback save_account_search_server(int, bool);
     callback connect_account_calendar(int);
     callback connect_google_contacts(int);
     callback sync_account_calendar(int);
@@ -1200,6 +1205,7 @@ export component AppWindow inherits Window {
     in property <bool> selected_starred: false;
     in property <bool> selected_unread: false;
     in property <bool> selected_important: false;
+    in property <bool> selected_server_missing: false;
     in property <string> selected_sender_verification: "";
     in-out property <bool> text_mode: false;
     // The Rust renderer reads these bindings during Slint's WGPU rendering
@@ -1792,6 +1798,7 @@ export component AppWindow inherits Window {
             selected_starred: root.selected_starred;
             selected_unread: root.selected_unread;
             selected_important: root.selected_important;
+            selected_server_missing: root.selected_server_missing;
             selected_sender_verification: root.selected_sender_verification;
             remote-images-blocked: root.remote-images-blocked;
             monochrome_sidebar_icons: root.monochrome_sidebar_icons;
@@ -2365,6 +2372,8 @@ export component AppWindow inherits Window {
             reorder_account(source, target, after) => { root.reorder_account(source, target, after); }
             save_account_mail_history(account-id, value) => { root.save_account_mail_history(account-id, value); }
             save_account_sent_copy_policy(account-id, value) => { root.save_account_sent_copy_policy(account-id, value); }
+            save_account_keep_missing(account-id, keep) => { root.save_account_keep_missing(account-id, keep); }
+            save_account_search_server(account-id, search) => { root.save_account_search_server(account-id, search); }
             connect_account_calendar(account-id) => { root.connect_account_calendar(account-id); }
             connect_google_contacts(account-id) => { root.connect_google_contacts(account-id); }
             sync_account_calendar(account-id) => { root.sync_account_calendar(account-id); }

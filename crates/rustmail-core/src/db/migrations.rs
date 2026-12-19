@@ -40,6 +40,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/035_news_read_marks.sql"),
     include_str!("migrations/036_foreign_key_indexes.sql"),
     include_str!("migrations/037_returned_receipts.sql"),
+    include_str!("migrations/038_server_missing.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 

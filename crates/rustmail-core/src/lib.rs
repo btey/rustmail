@@ -1122,6 +1122,45 @@ impl Core {
         Ok(())
     }
 
+    /// Choose whether the account keeps messages the server no longer has
+    /// (shown with a note) or removes them like the server did. Turning it off
+    /// leaves the copies already kept as they are.
+    pub async fn set_account_keep_missing(&self, account_id: i64, keep: bool) -> Result<()> {
+        self.change_account_settings(account_id, move |settings| settings.keep_missing = keep)
+            .await
+    }
+
+    /// Choose whether searches also ask the account's server (on) or use only
+    /// what is stored on this computer (off).
+    pub async fn set_account_search_server(&self, account_id: i64, search: bool) -> Result<()> {
+        self.change_account_settings(account_id, move |settings| settings.search_server = search)
+            .await
+    }
+
+    async fn change_account_settings(
+        &self,
+        account_id: i64,
+        change: impl FnOnce(&mut AccountSettings) + Send + 'static,
+    ) -> Result<()> {
+        let settings = self
+            .db
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                let mut config = repo::accounts::get_config(&tx, account_id)?
+                    .ok_or_else(|| CoreError::NotFound(format!("account {account_id}")))?;
+                change(&mut config.settings);
+                repo::accounts::set_settings(&tx, account_id, &config.settings)?;
+                tx.commit()?;
+                Ok(config.settings)
+            })
+            .await?;
+        if let Some(handle) = self.handles.read().await.get(&account_id).cloned() {
+            handle.update_settings(settings);
+        }
+        self.bus.emit(CoreEvent::MailUpdated { thread_ids: vec![] });
+        Ok(())
+    }
+
     pub async fn test_connection(&self, args: &AddPasswordAccountArgs) -> ConnectionTestResult {
         let mut args = args.clone();
         args.password = normalize_account_password(args.password);
