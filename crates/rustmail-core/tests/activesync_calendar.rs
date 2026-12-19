@@ -1013,13 +1013,17 @@ async fn a_request_that_fails_leaves_the_event_marked_and_the_next_cycle_sends_i
         .create_event(create_args(id, "Eventually", tomorrow_at(10)))
         .await
         .unwrap();
+    // The server stores the event before this side records the server's id
+    // for it, so wait for both: on a slow machine the check ran in between.
     wait_for(
         &core,
         id,
         "the event gets through after the failures",
-        || async { server.state().calendars.items(CALENDAR).len() == 1 },
+        || async {
+            server.state().calendars.items(CALENDAR).len() == 1
+                && row(&core, created.id).await.caldav_href.is_some()
+        },
     )
     .await;
-    assert!(row(&core, created.id).await.caldav_href.is_some());
     assert_eq!(stored(&core, id).await.len(), 1);
 }
