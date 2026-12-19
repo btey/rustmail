@@ -79,6 +79,7 @@ mod dav_detect;
 mod mcp_controller;
 mod vault_service;
 mod refresh_cooldown;
+mod timing;
 mod contact_directory;
 mod gpg_keys;
 mod thunderbird_import;
@@ -10090,6 +10091,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             };
             show(1, 0);
             send(UiMessage::plain("Searching the server…")).await;
+            let search_started = std::time::Instant::now();
             let mut added = 0;
             for (target, is_imap) in targets {
                 if !current() {
@@ -10124,6 +10126,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     }
                 }
             }
+            crate::timing::note(
+                "server search",
+                search_started.elapsed(),
+                &format!("{added} messages added"),
+            );
             show(
                 if added == 0 { 3 } else { 2 },
                 i32::try_from(added).unwrap_or(i32::MAX),

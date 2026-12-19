@@ -702,12 +702,12 @@ fn chronological_page_for_query(
 ) -> Result<SearchPage> {
     let mut where_clauses = vec!["m.thread_id IS NOT NULL".to_owned()];
     let mut bind: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-    let fts_join = if q.fts.is_empty() {
-        ""
+    let from = if q.fts.is_empty() {
+        "messages m"
     } else {
         bind.push(Box::new(q.fts.clone()));
         where_clauses.push(format!("messages_fts MATCH ?{}", bind.len()));
-        "JOIN messages_fts ON messages_fts.rowid = m.id"
+        FTS_FIRST
     };
     append_operator_clauses(q, &mut where_clauses, &mut bind);
     if where_clauses.len() == 1 {
@@ -718,7 +718,7 @@ fn chronological_page_for_query(
     }
 
     let sql = format!(
-        "SELECT m.thread_id, m.date FROM messages m {fts_join}
+        "SELECT m.thread_id, m.date FROM {from}
          WHERE {} ORDER BY m.date DESC, m.thread_id DESC",
         where_clauses.join(" AND "),
     );
@@ -766,6 +766,14 @@ fn chronological_page_for_query(
     })
 }
 
+/// The text index first, then each matching message by its id. `CROSS JOIN`
+/// keeps that order: SQLite never reorders it. With table statistics (which
+/// `PRAGMA optimize` gathers) the planner otherwise preferred walking every
+/// message of the account and running the text match once per message: on a
+/// mailbox of 29,000 messages that took 0.2 to 2 s where this takes
+/// milliseconds.
+const FTS_FIRST: &str = "messages_fts CROSS JOIN messages m ON m.id = messages_fts.rowid";
+
 /// One bounded page of a chronological search that lists each matching
 /// message on its own (a mail list without conversations). Matching is the
 /// same as [`chronological_page`]; the newest message comes first and the
@@ -805,12 +813,12 @@ fn chronological_message_page_for_query(
 ) -> Result<MessageSearchPage> {
     let mut where_clauses = vec!["m.thread_id IS NOT NULL".to_owned()];
     let mut bind: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-    let fts_join = if q.fts.is_empty() {
-        ""
+    let from = if q.fts.is_empty() {
+        "messages m"
     } else {
         bind.push(Box::new(q.fts.clone()));
         where_clauses.push(format!("messages_fts MATCH ?{}", bind.len()));
-        "JOIN messages_fts ON messages_fts.rowid = m.id"
+        FTS_FIRST
     };
     append_operator_clauses(q, &mut where_clauses, &mut bind);
     if where_clauses.len() == 1 {
@@ -828,7 +836,7 @@ fn chronological_message_page_for_query(
     }
     let take = limit + 1;
     let sql = format!(
-        "SELECT m.id, m.date FROM messages m {fts_join}
+        "SELECT m.id, m.date FROM {from}
          WHERE {} ORDER BY m.date DESC, m.id DESC LIMIT {take}",
         where_clauses.join(" AND "),
     );

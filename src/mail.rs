@@ -4691,6 +4691,90 @@ mod search_pagination_adapter_tests {
     use super::*;
     use rustmail_core::accounts::secrets::DevelopmentFileCredentialStore;
 
+    /// How long the whole page load of a search takes on a few thousand
+    /// messages with real-sized bodies. Run with
+    /// `RUSTMAIL_TEST_SEARCH_SPEED=1 cargo test -p rustmail --lib search_page_speed -- --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn search_page_speed() {
+        if std::env::var("RUSTMAIL_TEST_SEARCH_SPEED").as_deref() != Ok("1") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let source = CoreMailSource::start(
+            Paths::for_tests(dir.path()),
+            Arc::new(DevelopmentFileCredentialStore::new(
+                dir.path().join("credentials.json"),
+            )),
+            Arc::new(rustmail_core::oauth::redirect::LoopbackRedirectBroker::default()),
+        )
+        .await
+        .unwrap();
+        let words = [
+            "meeting", "invoice", "deploy", "quarterly", "support", "review", "budget",
+            "asapclient", "ticket", "customer", "release", "update", "please", "thanks",
+        ];
+        source
+            .core
+            .db
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                tx.execute(
+                    "INSERT INTO accounts (id,email,provider,auth_kind,username,imap_host,imap_port,smtp_host,smtp_port,created_at)
+                     VALUES (1,'fixture@example.test','imap','password','fixture','imap.example.test',993,'smtp.example.test',465,0)",
+                    [],
+                )?;
+                for (id, name, role) in [(1, "INBOX", "inbox"), (2, "Sent", "sent"), (3, "Archive", "archive")] {
+                    tx.execute(
+                        &format!("INSERT INTO folders (id,account_id,imap_name,role) VALUES ({id},1,'{name}','{role}')"),
+                        [],
+                    )?;
+                }
+                for id in 1..=5000_i64 {
+                    let at = 1_700_000_000_000i64 + id * 60_000;
+                    tx.execute(
+                        &format!("INSERT INTO threads (id,account_id,subject_norm,last_message_at,message_count) VALUES ({id},1,'subject {id}',{at},1)"),
+                        [],
+                    )?;
+                    let mut body = String::new();
+                    let mut state = id as u64 * 2654435761;
+                    for _ in 0..1_200 {
+                        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        body.push_str(words[(state >> 33) as usize % words.len()]);
+                        body.push(' ');
+                    }
+                    let folder = 1 + (id % 3);
+                    tx.execute(
+                        &format!("INSERT INTO messages (id,account_id,thread_id,folder_id,uid,message_id,subject,from_addr,date,is_read,body_state) VALUES ({id},1,{id},{folder},{id},'<{id}@x>','Subject {id}','sender@example.test',{at},0,'cached')"),
+                        [],
+                    )?;
+                    tx.execute(
+                        &format!("INSERT INTO message_bodies (message_id, text_body) VALUES ({id},'{body}')"),
+                        [],
+                    )?;
+                    rustmail_core::db::repo::search::index_message(&tx, id)?;
+                }
+                tx.commit()?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        for query in ["support", "asapclient", "", "support"] {
+            let t0 = std::time::Instant::now();
+            let page = source
+                .load_page(Scope::UNIFIED_INBOX, query, None, 25, false)
+                .await
+                .unwrap();
+            eprintln!(
+                "load_page {query:?}: {} rows in {:?}",
+                page.messages.len(),
+                t0.elapsed()
+            );
+        }
+        let t0 = std::time::Instant::now();
+        let _ = source.load_mail_metadata(Scope::UNIFIED_INBOX).await;
+        eprintln!("load_mail_metadata: {:?}", t0.elapsed());
+    }
+
     #[tokio::test]
     async fn search_and_inbox_pages_keep_their_own_cursors() {
         let dir = tempfile::tempdir().unwrap();

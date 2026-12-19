@@ -118,7 +118,8 @@ pub(super) fn register(
     runtime.spawn(latest_load::run(
         page_rx,
         |request: PageRequest| async move {
-            request
+            let started = std::time::Instant::now();
+            let result = request
                 .core
                 .load_page(
                     request.scope,
@@ -127,7 +128,15 @@ pub(super) fn register(
                     PAGE_SIZE as i64,
                     false,
                 )
-                .await
+                .await;
+            // A search over the stored mail takes milliseconds; a slow one is
+            // reported (see `timing`).
+            crate::timing::note(
+                "mail page load",
+                started.elapsed(),
+                &format!("query of {} characters", request.query.chars().count()),
+            );
+            result
         },
         move |generation, result| {
             let updates = updates.clone();
