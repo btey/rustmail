@@ -162,6 +162,24 @@ impl Node {
             .find(|child| (child.page, child.tag) == key)
     }
 
+    /// The first child `namespace:name`, to change or take from.
+    pub fn child_mut(&mut self, namespace: &str, name: &str) -> Option<&mut Node> {
+        let key = codepages::tag_token(namespace, name)?;
+        self.children
+            .iter_mut()
+            .find(|child| (child.page, child.tag) == key)
+    }
+
+    /// Move the value out as bytes, leaving no value behind. A mail body can
+    /// be megabytes; taking it avoids a second copy next to the parsed tree.
+    pub fn take_bytes(&mut self) -> Vec<u8> {
+        match std::mem::take(&mut self.value) {
+            Value::Text(text) => text.into_bytes(),
+            Value::Opaque(bytes) => bytes,
+            Value::None => Vec::new(),
+        }
+    }
+
     /// Every child `namespace:name`, in order.
     pub fn children_named<'a>(
         &'a self,

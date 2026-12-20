@@ -472,34 +472,21 @@ async fn status_notifier_host_registered() -> bool {
 }
 
 /// Return already-free allocator pages to the operating system at an explicit
-/// idle boundary. Working caches are never purged periodically.
+/// idle boundary (the window hidden or minimized). Working caches are never
+/// purged periodically. A large sync trims the heap on its own
+/// (`memory_trim::spawn_sync_trim`), without the working-set trim.
 fn release_free_memory() {
-    #[cfg(glibc)]
-    // SAFETY: malloc_trim only releases free heap pages; no pointers change.
-    unsafe {
-        libc::malloc_trim(0);
-    }
-    #[cfg(target_os = "macos")]
-    {
-        unsafe extern "C" {
-            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
-        }
-        // SAFETY: a null zone asks every malloc zone to release free pages.
-        unsafe {
-            malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
-        }
-    }
+    crate::memory_trim::release_free_heap();
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::System::{
-            Memory::{GetProcessHeap, HeapCompact, SetProcessWorkingSetSizeEx},
-            Threading::GetCurrentProcess,
+            Memory::SetProcessWorkingSetSizeEx, Threading::GetCurrentProcess,
         };
-        // SAFETY: both calls act on this process's own heap and working set.
-        // Trimming moves idle pages to the standby list, which is what Task
-        // Manager reports; pages touched later by sync fault back cheaply.
+        // SAFETY: acts on this process's own working set. Trimming moves idle
+        // pages to the standby list, which is what Task Manager reports;
+        // pages touched later by sync fault back cheaply. Only for a hidden
+        // window: a visible one would fault its pages back on the next frame.
         unsafe {
-            HeapCompact(GetProcessHeap(), 0);
             SetProcessWorkingSetSizeEx(GetCurrentProcess(), usize::MAX, usize::MAX, 0);
         }
     }

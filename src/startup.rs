@@ -680,12 +680,17 @@ pub(crate) fn spawn_core_event_listener(
     wake: UiWake,
 ) {
     let mut events = core.subscribe_events();
+    // Hand freed memory back once a large sync has finished (see
+    // `memory_trim`); routine checks with a few messages do not trigger it.
+    let trim = crate::memory_trim::spawn_sync_trim(runtime);
     runtime.spawn(async move {
+        use crate::memory_trim::SyncSignal;
         use tokio::sync::broadcast::error::RecvError;
 
         loop {
             let should_wake = match events.recv().await {
                 Ok(CoreEvent::MailUpdated { thread_ids }) => {
+                    let _ = trim.try_send(SyncSignal::MailChanged(thread_ids.len()));
                     pending
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -697,6 +702,9 @@ pub(crate) fn spawn_core_event_listener(
                     sync_state,
                     sync_error,
                 }) => {
+                    if sync_state == "idle" {
+                        let _ = trim.try_send(SyncSignal::Idle);
+                    }
                     pending
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())

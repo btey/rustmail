@@ -67,13 +67,13 @@ pub(crate) async fn fetch_item(
     let answer = session
         .run_with("ItemOperations", Some(&request), &fetch_options())
         .await?;
-    let Some(answer) = answer else {
+    let Some(mut answer) = answer else {
         return Ok(None);
     };
     check_item_operations(&answer)?;
     let Some(fetch) = answer
-        .child("ItemOperations", "Response")
-        .and_then(|response| response.child("ItemOperations", "Fetch"))
+        .child_mut("ItemOperations", "Response")
+        .and_then(|response| response.child_mut("ItemOperations", "Fetch"))
     else {
         return Ok(None);
     };
@@ -88,7 +88,7 @@ pub(crate) async fn fetch_item(
         }
     }
     Ok(fetch
-        .child("ItemOperations", "Properties")
+        .child_mut("ItemOperations", "Properties")
         .map(|properties| mail::parse_item(server_id, properties)))
 }
 
@@ -234,7 +234,7 @@ pub(crate) async fn send_commands(
             None,
         );
         let answer = session.run("Sync", Some(&request)).await?;
-        let page = mail::parse_page(answer.as_ref(), folder_server_id)?;
+        let page = mail::parse_page(answer, folder_server_id)?;
         key = page
             .key
             .ok_or_else(|| CoreError::Network("The Sync answer has no sync key.".into()))?;
@@ -250,7 +250,7 @@ pub(crate) async fn send_commands(
         deletes_as_moves,
     );
     let answer = session.run("Sync", Some(&request)).await?;
-    let page = mail::parse_page(answer.as_ref(), folder_server_id)?;
+    let page = mail::parse_page(answer, folder_server_id)?;
     match page.status.as_str() {
         "" | "1" => {}
         "3" => {

@@ -7,6 +7,17 @@ target-dir = "target"
 # Larger builders can opt into more parallelism with Cargo's -j option.
 jobs = 1
 
+# Extra compile flags for the bundled SQLite (read by libsqlite3-sys).
+# SQLITE_DEFAULT_PCACHE_INITSZ=0: SQLite gives every new page cache a 20-page
+# (87 KB) block up front. A CHECK (x IN ('a','b','c')) builds a temporary
+# index, with its own page cache, for each row it checks, and storing one
+# message checks about six, so a first sync of 10,000 messages allocated and
+# freed about 6 GB in these blocks (measured). With 0, a cache takes pages one
+# at a time as it needs them; the main caches are unchanged in size.
+# `db::tests::sqlite_is_built_without_an_initial_page_cache_block` checks it.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_PCACHE_INITSZ=0"
+
 # Slint's desktop guide recommends matching Linux's larger main-thread stack on
 # Windows. This prevents stack overflows in debug builds with deep UI trees.
 [target.x86_64-pc-windows-msvc]

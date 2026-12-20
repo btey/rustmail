@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Before any thread starts: allocator settings apply to arenas made later.
+    rustmail::configure_allocator();
     // Every TLS client built from here on uses the provider with the
     // post-quantum hybrid key exchange (see `rustmail_core::tls`).
     rustmail_core::tls::install_default();

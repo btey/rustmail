@@ -19,7 +19,7 @@ use super::folders::{self, MailFolder};
 use super::rebuild;
 use super::session::Session;
 use super::store;
-use super::wbxml::{Node, Value};
+use super::wbxml::Node;
 use crate::db::repo;
 use crate::error::{CoreError, Result};
 use crate::events::CoreEvent;
@@ -84,14 +84,6 @@ pub(crate) struct Item {
     pub attachments: Vec<AttachmentRef>,
 }
 
-fn bytes_of(node: &Node) -> Vec<u8> {
-    match &node.value {
-        Value::Text(text) => text.clone().into_bytes(),
-        Value::Opaque(bytes) => bytes.clone(),
-        Value::None => Vec::new(),
-    }
-}
-
 fn parse_date(text: &str) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(text.trim())
         .ok()
@@ -107,7 +99,10 @@ fn parse_date(text: &str) -> Option<i64> {
 }
 
 /// Read the item fields out of an `ApplicationData` (or `Properties`) element.
-pub(crate) fn parse_item(server_id: &str, data: &Node) -> Item {
+/// The body is moved out of `data`, not copied: during a first sync each page
+/// carries up to 100 bodies, and a copy kept them twice until the tree was
+/// dropped.
+pub(crate) fn parse_item(server_id: &str, data: &mut Node) -> Item {
     let text = |name: &str| {
         data.child_text("Email", name)
             .map(str::trim)
@@ -144,18 +139,19 @@ pub(crate) fn parse_item(server_id: &str, data: &Node) -> Item {
     if let Some(flag) = data.child("Email", "Flag") {
         item.flagged = Some(flag.child_text("Email", "FlagStatus").map(str::trim) == Some("2"));
     }
-    if let Some(body) = data.child("AirSyncBase", "Body") {
+    if let Some(body) = data.child_mut("AirSyncBase", "Body") {
         let kind = body
             .child_text("AirSyncBase", "Type")
             .and_then(|value| value.trim().parse::<u8>().ok())
             .unwrap_or(0);
+        let truncated = body.child_text("AirSyncBase", "Truncated").map(str::trim) == Some("1");
         item.body = Some(Body {
             kind,
             data: body
-                .child("AirSyncBase", "Data")
-                .map(bytes_of)
+                .child_mut("AirSyncBase", "Data")
+                .map(Node::take_bytes)
                 .unwrap_or_default(),
-            truncated: body.child_text("AirSyncBase", "Truncated").map(str::trim) == Some("1"),
+            truncated,
         });
     }
     if let Some(list) = data.child("AirSyncBase", "Attachments") {
@@ -210,9 +206,9 @@ pub(crate) struct Page {
 }
 
 /// Read the `Sync` answer for `collection_id`. An empty answer means nothing
-/// changed.
-pub(crate) fn parse_page(answer: Option<&Node>, collection_id: &str) -> Result<Page> {
-    let Some(root) = answer else {
+/// changed. The answer is consumed so the item bodies move into the page.
+pub(crate) fn parse_page(answer: Option<Node>, collection_id: &str) -> Result<Page> {
+    let Some(mut root) = answer else {
         return Ok(Page {
             status: "1".into(),
             ..Page::default()
@@ -232,9 +228,10 @@ pub(crate) fn parse_page(answer: Option<&Node>, collection_id: &str) -> Result<P
         ..Page::default()
     };
     let collection = root
-        .child("AirSync", "Collections")
+        .child_mut("AirSync", "Collections")
         .into_iter()
-        .flat_map(|collections| collections.children_named("AirSync", "Collection"))
+        .flat_map(|collections| collections.children.iter_mut())
+        .filter(|child| child.is("AirSync", "Collection"))
         .find(|collection| {
             collection
                 .child_text("AirSync", "CollectionId")
@@ -251,8 +248,8 @@ pub(crate) fn parse_page(answer: Option<&Node>, collection_id: &str) -> Result<P
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty());
     page.more = collection.child("AirSync", "MoreAvailable").is_some();
-    if let Some(commands) = collection.child("AirSync", "Commands") {
-        for command in &commands.children {
+    if let Some(commands) = collection.child_mut("AirSync", "Commands") {
+        for command in &mut commands.children {
             let server_id = command
                 .child_text("AirSync", "ServerId")
                 .unwrap_or("")
@@ -262,9 +259,10 @@ pub(crate) fn parse_page(answer: Option<&Node>, collection_id: &str) -> Result<P
                 continue;
             }
             if command.is("AirSync", "Add") || command.is("AirSync", "Change") {
-                if let Some(data) = command.child("AirSync", "ApplicationData") {
+                let is_add = command.is("AirSync", "Add");
+                if let Some(data) = command.child_mut("AirSync", "ApplicationData") {
                     let item = parse_item(&server_id, data);
-                    if command.is("AirSync", "Add") {
+                    if is_add {
                         page.adds.push(item);
                     } else {
                         page.changes.push(item);
@@ -536,7 +534,7 @@ pub(crate) async fn sync_folder(
                 None,
             );
             let answer = session.run("Sync", Some(&request)).await?;
-            let page = parse_page(answer.as_ref(), &folder.server_id)?;
+            let page = parse_page(answer, &folder.server_id)?;
             match key_state(&page.status)? {
                 KeyState::Ok => {}
                 KeyState::Invalid => {
@@ -571,7 +569,7 @@ pub(crate) async fn sync_folder(
             None,
         );
         let answer = session.run("Sync", Some(&request)).await?;
-        let page = parse_page(answer.as_ref(), &folder.server_id)?;
+        let page = parse_page(answer, &folder.server_id)?;
         match key_state(&page.status)? {
             KeyState::Ok => {}
             KeyState::Invalid => {
@@ -598,20 +596,21 @@ pub(crate) async fn sync_folder(
         // The protocol's own filter does the work up to one month; for longer
         // windows items older than the account's history are not kept.
         let cutoff = cutoff_age.filter(|_| filter == 0).map(|age| now_ms() - age);
-        let plans = prepare(ctx, config, session, folder, &page, budget, cutoff).await?;
+        let more = page.more;
+        let empty = page.adds.is_empty()
+            && page.changes.is_empty()
+            && page.deletes.is_empty()
+            && page.soft_deletes.is_empty();
+        let plans = prepare(ctx, config, session, folder, page, budget, cutoff).await?;
         let (threads, arrivals) = apply(ctx, config, folder, plans, &new_key, notify).await?;
         changed.extend(threads);
         fresh.extend(arrivals);
         folder.sync_key = new_key;
-        if !page.more {
+        if !more {
             complete = true;
             break;
         }
-        if page.adds.is_empty()
-            && page.changes.is_empty()
-            && page.deletes.is_empty()
-            && page.soft_deletes.is_empty()
-        {
+        if empty {
             // "More" with nothing in it would loop for ever.
             break;
         }
@@ -737,7 +736,7 @@ async fn prepare(
     config: &AccountConfig,
     session: &mut Session,
     folder: &MailFolder,
-    page: &Page,
+    page: Page,
     budget: &mut Budget,
     cutoff: Option<i64>,
 ) -> Result<Vec<Plan>> {
@@ -766,15 +765,24 @@ async fn prepare(
             Ok(out)
         })
         .await?;
+    // Items move into their plans: a body is megabytes at most, but a page
+    // holds up to 100 of them and a copy here doubled them.
+    let Page {
+        adds,
+        changes,
+        deletes,
+        soft_deletes,
+        ..
+    } = page;
+    let added: HashSet<String> = adds.iter().map(|add| add.server_id.clone()).collect();
     let mut plans = Vec::new();
-    for item in page.adds.iter().chain(page.changes.iter()) {
+    for item in adds.into_iter().chain(changes) {
         if let Some(&(local_id, local_folder)) = known.get(&item.server_id) {
-            plans.push(Plan::Update(Box::new(item.clone()), local_id, local_folder));
+            plans.push(Plan::Update(Box::new(item), local_id, local_folder));
             continue;
         }
         // A change to an item never seen carries too little to store.
-        let is_add = page.adds.iter().any(|add| add.server_id == item.server_id);
-        if !is_add {
+        if !added.contains(&item.server_id) {
             continue;
         }
         if let (Some(cutoff), Some(received)) = (cutoff, item.received_ms)
@@ -786,8 +794,8 @@ async fn prepare(
             plans.push(Plan::New(Box::new(new)));
         }
     }
-    for id in page.deletes.iter().chain(page.soft_deletes.iter()) {
-        plans.push(Plan::Remove(id.clone()));
+    for id in deletes.into_iter().chain(soft_deletes) {
+        plans.push(Plan::Remove(id));
     }
     Ok(plans)
 }
@@ -798,16 +806,22 @@ async fn build_message(
     config: &AccountConfig,
     session: &mut Session,
     folder: &MailFolder,
-    item: &Item,
+    mut item: Item,
     budget: &mut Budget,
 ) -> Result<Option<NewMessage>> {
     let account_id = config.id;
-    let mut item = item.clone();
     let mut partial = false;
     let mut raw: Option<Vec<u8>> = None;
-    if let Some(body) = item.body.clone()
-        && body.kind == 4
-    {
+    // A MIME body moves into `raw`; any other kind stays on the item, where
+    // `rebuild_from_fields` reads it.
+    let mime = match item.body.take() {
+        Some(body) if body.kind == 4 => Some(body),
+        other => {
+            item.body = other;
+            None
+        }
+    };
+    if let Some(body) = mime {
         if body.truncated {
             let mut whole = None;
             if budget.full_fetches > 0 {
@@ -1124,6 +1138,7 @@ async fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::activesync::wbxml::Value;
 
     fn body(kind: &str, data: &str, truncated: bool) -> Node {
         Node::el("AirSyncBase", "Body")
@@ -1138,7 +1153,7 @@ mod tests {
 
     #[test]
     fn an_item_is_read_from_its_application_data() {
-        let data = Node::el("AirSync", "ApplicationData")
+        let mut data = Node::el("AirSync", "ApplicationData")
             .with(Node::text("Email", "From", "Ann <ann@example.org>"))
             .with(Node::text("Email", "Subject", "Hi"))
             .with(Node::text(
@@ -1149,7 +1164,7 @@ mod tests {
             .with(Node::text("Email", "Read", "0"))
             .with(Node::el("Email", "Flag").with(Node::text("Email", "FlagStatus", "2")))
             .with(body("4", "Subject: Hi\r\n\r\nx", false));
-        let item = parse_item("5:1", &data);
+        let item = parse_item("5:1", &mut data);
         assert_eq!(item.server_id, "5:1");
         assert_eq!(item.read, Some(false));
         assert_eq!(item.flagged, Some(true));
@@ -1158,11 +1173,18 @@ mod tests {
         assert_eq!(item.importance, crate::mime::MailImportance::Normal);
         let body = item.body.unwrap();
         assert_eq!((body.kind, body.truncated), (4, false));
+        assert_eq!(body.data, b"Subject: Hi\r\n\r\nx");
+        // The body moved out of the tree instead of being copied.
+        let left = data.child("AirSyncBase", "Body").unwrap();
+        assert_eq!(
+            left.child("AirSyncBase", "Data").unwrap().value,
+            Value::None
+        );
         // Email:Importance is 0 low, 1 normal, 2 high.
         let marked = |value: &str| {
             parse_item(
                 "5:1",
-                &Node::el("AirSync", "ApplicationData").with(Node::text(
+                &mut Node::el("AirSync", "ApplicationData").with(Node::text(
                     "Email",
                     "Importance",
                     value,
@@ -1174,15 +1196,16 @@ mod tests {
         assert_eq!(marked("0"), crate::mime::MailImportance::Low);
         assert_eq!(marked("1"), crate::mime::MailImportance::Normal);
         // A change with only the read state leaves the rest unset.
-        let change = Node::el("AirSync", "ApplicationData").with(Node::text("Email", "Read", "1"));
-        let item = parse_item("5:1", &change);
+        let mut change =
+            Node::el("AirSync", "ApplicationData").with(Node::text("Email", "Read", "1"));
+        let item = parse_item("5:1", &mut change);
         assert_eq!(
             (item.read, item.flagged, item.body.is_none()),
             (Some(true), None, true)
         );
         // An empty flag clears it.
-        let cleared = Node::el("AirSync", "ApplicationData").with(Node::el("Email", "Flag"));
-        assert_eq!(parse_item("5:1", &cleared).flagged, Some(false));
+        let mut cleared = Node::el("AirSync", "ApplicationData").with(Node::el("Email", "Flag"));
+        assert_eq!(parse_item("5:1", &mut cleared).flagged, Some(false));
     }
 
     #[test]
@@ -1219,7 +1242,7 @@ mod tests {
                     ),
             ),
         );
-        let page = parse_page(Some(&answer), "5").unwrap();
+        let page = parse_page(Some(answer.clone()), "5").unwrap();
         assert_eq!(page.key.as_deref(), Some("7"));
         assert!(page.more);
         assert_eq!(
@@ -1228,7 +1251,7 @@ mod tests {
         );
         assert_eq!(page.responses, vec![("5:9".to_owned(), "8".to_owned())]);
         // Another folder's collection is not this folder's answer.
-        let other = parse_page(Some(&answer), "6").unwrap();
+        let other = parse_page(Some(answer), "6").unwrap();
         assert!(other.adds.is_empty() && other.key.is_none());
         // An empty answer means nothing changed.
         assert_eq!(parse_page(None, "5").unwrap().status, "1");

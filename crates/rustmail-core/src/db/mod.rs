@@ -568,6 +568,27 @@ mod connection_profile_tests {
     use super::Db;
     use rusqlite::config::DbConfig;
 
+    /// `.cargo/config.toml` passes this to the bundled SQLite; see the note
+    /// there. A build without it allocates an 87 KB block for every CHECK
+    /// with an `IN` list on every stored message.
+    #[test]
+    fn sqlite_is_built_without_an_initial_page_cache_block() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let options: Vec<String> = conn
+            .prepare("PRAGMA compile_options")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert!(
+            options
+                .iter()
+                .any(|option| option == "DEFAULT_PCACHE_INITSZ=0"),
+            "SQLite was built without SQLITE_DEFAULT_PCACHE_INITSZ=0: {options:?}"
+        );
+    }
+
     #[tokio::test]
     async fn cache_diagnostic_tracks_live_connections_without_reopening_them() {
         let temp = tempfile::tempdir().unwrap();
