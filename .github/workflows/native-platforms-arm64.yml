@@ -1,11 +1,17 @@
 name: Native platform artifacts (arm64)
 
-# Builds the Linux and Windows arm64 packages on GitHub's Arm runners and
-# makes their checksums and provenance attestations. It is run by hand and does
-# not take part in the tagged release of `native-platforms.yml` (which stays
-# x64 and macOS); the files are kept as workflow artifacts and attested.
+# Builds the Linux and Windows arm64 packages on GitHub's Arm runners.
+# Tagged releases call this workflow; it can also be run by hand.
 
 on:
+  workflow_call:
+    inputs:
+      include_linux:
+        type: boolean
+        default: true
+      include_windows:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       include_linux:
@@ -63,6 +69,16 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           RUSTMAIL_SKIP_BUILD: "1"
         run: ./scripts/build-appimage.sh
+      - name: Verify AppImage update information
+        run: |
+          version="$(python3 scripts/release-metadata.py | sed -n 's/^version=//p')"
+          if [[ "$version" == *-* ]]; then
+            url="https://github.com/btey/rustmail/releases/download/appimage-preview"
+          else
+            url="https://github.com/btey/rustmail/releases/latest/download"
+          fi
+          readelf -p .upd_info target/appimage/rustmail.AppImage |
+            grep -F "zsync|$url/rustmail-linux-arm64.AppImage.zsync"
       - name: Build Debian package
         env:
           RUSTMAIL_SKIP_BUILD: "1"

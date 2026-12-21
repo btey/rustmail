@@ -46,6 +46,8 @@ struct State {
     next_id: usize,
     /// Message ids a `$search` returns.
     search_hits: Vec<&'static str>,
+    /// Hold both downloads of M9 until concurrent imports have prepared it.
+    search_download_barrier: Option<Arc<tokio::sync::Barrier>>,
     /// Contacts and events the first delta returns, then the changes.
     contacts: Vec<String>,
     /// Contacts of the sub-folder CF2 ("Team") of the contact folder CF1; none
@@ -186,6 +188,14 @@ async fn serve_named(shared: Shared, public_root: Option<&str>) -> String {
                             .then(|| line.split_once(':').unwrap().1.trim().to_owned())
                     })
                     .unwrap_or_default();
+                let barrier = if method == "GET" && target.ends_with("/messages/M9/$value") {
+                    shared.lock().unwrap().search_download_barrier.clone()
+                } else {
+                    None
+                };
+                if let Some(barrier) = barrier {
+                    barrier.wait().await;
+                }
                 if method == "PUT" && target.starts_with("/upload/") {
                     shared.lock().unwrap().uploads.push(range.clone());
                     let done = range
@@ -2114,6 +2124,74 @@ async fn a_server_search_caches_the_hits_that_are_not_stored_yet() {
     assert_eq!(
         core.exchange_search(account.id, "invoice").await.unwrap(),
         0
+    );
+}
+
+#[tokio::test]
+async fn overlapping_server_searches_import_each_graph_message_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    {
+        let mut state = shared.lock().unwrap();
+        state.messages.push(Msg {
+            id: "M9".into(),
+            folder: "inbox",
+            read: true,
+            flagged: false,
+            categories: "",
+            raw: mail("Concurrent invoice", "billing@example.org"),
+        });
+        state.search_hits = vec!["M9"];
+        state.search_download_barrier = Some(Arc::new(tokio::sync::Barrier::new(2)));
+    }
+
+    let (first, second) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(
+            core.exchange_search(account.id, "invoice"),
+            core.exchange_search(account.id, "invoice")
+        )
+    })
+    .await
+    .expect("both searches should reach the concurrent download");
+    assert_eq!(first.unwrap() + second.unwrap(), 1);
+    assert_eq!(
+        rows(&core)
+            .await
+            .iter()
+            .filter(|row| row.0 == "Concurrent invoice")
+            .count(),
+        1
+    );
+
+    {
+        let mut state = shared.lock().unwrap();
+        state.search_download_barrier = None;
+        state.messages.push(Msg {
+            id: "M10".into(),
+            folder: "inbox",
+            read: true,
+            flagged: false,
+            categories: "",
+            raw: mail("Concurrent invoice", "billing@example.org"),
+        });
+        state.search_hits = vec!["M10"];
+    }
+    assert_eq!(
+        core.exchange_search(account.id, "invoice").await.unwrap(),
+        1
+    );
+    assert_eq!(
+        rows(&core)
+            .await
+            .iter()
+            .filter(|row| row.0 == "Concurrent invoice")
+            .count(),
+        2,
+        "distinct Graph messages with the same Message-ID must be retained"
     );
 }
 

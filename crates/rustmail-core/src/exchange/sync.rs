@@ -860,11 +860,9 @@ pub(crate) async fn search_on_server(
         };
         let mut budget = items.len();
         let plans = prepare(ctx, config, client, &folder, &items, &mut budget).await?;
-        added += plans
-            .iter()
-            .filter(|plan| matches!(plan, Plan::New(_)))
-            .count();
-        changed.extend(apply(ctx, config, &folder, plans, false).await?);
+        let (threads, imported) = apply(ctx, config, &folder, plans, false).await?;
+        added += imported;
+        changed.extend(threads);
     }
     if !changed.is_empty() {
         ctx.bus.emit(CoreEvent::MailUpdated {
@@ -935,7 +933,8 @@ async fn sync_folder(
             DeltaResult::Page(page) => page,
         };
         let plans = prepare(ctx, config, client, folder, &page.items, budget).await?;
-        changed.extend(apply(ctx, config, folder, plans, notify).await?);
+        let (threads, _) = apply(ctx, config, folder, plans, notify).await?;
+        changed.extend(threads);
         let resume = page.next_link.clone().or(page.delta_link.clone());
         save_link(ctx, account_id, &folder.graph_id, resume).await?;
         match page.next_link {
@@ -1386,9 +1385,9 @@ async fn apply(
     folder: &FolderMap,
     plans: Vec<Plan>,
     notify: bool,
-) -> Result<HashSet<i64>> {
+) -> Result<(HashSet<i64>, usize)> {
     if plans.is_empty() {
-        return Ok(HashSet::new());
+        return Ok((HashSet::new(), 0));
     }
     let account_id = config.id;
     let folder_id = folder.folder_id;
@@ -1397,7 +1396,7 @@ async fn apply(
     let remind = config.settings.connection.exchange.flag_reminders;
     let clear_completes = config.settings.connection.exchange.flag_clear_completes;
     let keep_missing = config.settings.keep_missing;
-    let (threads, reminders, settled, fresh) = ctx
+    let (threads, reminders, settled, fresh, added) = ctx
         .db
         .write(move |conn| {
             let tx = conn.transaction()?;
@@ -1410,6 +1409,7 @@ async fn apply(
             let mut reminders: Vec<(i64, Option<i64>)> = Vec::new();
             // Threads whose flag changed: (thread, completed, due now).
             let mut settled: Vec<(i64, bool, Option<i64>)> = Vec::new();
+            let mut added = 0;
             let now = now_ms();
             for plan in &plans {
                 match plan {
@@ -1507,6 +1507,15 @@ async fn apply(
                             raw,
                             parsed,
                         } = &**new;
+                        // Another search or sync may have imported it while
+                        // this plan was downloading the message.
+                        if tx.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM exchange_messages WHERE account_id=?1 AND graph_id=?2)",
+                            params![account_id, message.id],
+                            |row| row.get::<_, bool>(0),
+                        )? {
+                            continue;
+                        }
                         let flags = FlagSet {
                             seen: message.is_read,
                             flagged: message.flagged,
@@ -1549,10 +1558,11 @@ async fn apply(
                             )?
                         };
                         tx.execute(
-                            "INSERT OR REPLACE INTO exchange_messages(account_id, graph_id, message_id, folder_id)
+                            "INSERT INTO exchange_messages(account_id, graph_id, message_id, folder_id)
                              VALUES (?1,?2,?3,?4)",
                             params![account_id, message.id, local_id, folder_id],
                         )?;
+                        added += 1;
                         sync_categories(&tx, account_id, local_id, &message.categories)?;
                         // The same message came back (moved or restored): a
                         // copy kept here for it is no longer needed.
@@ -1598,7 +1608,7 @@ async fn apply(
                 }
             }
             tx.commit()?;
-            Ok((threads, reminders, settled, fresh))
+            Ok((threads, reminders, settled, fresh, added))
         })
         .await?;
     if !fresh.is_empty() {
@@ -1613,7 +1623,7 @@ async fn apply(
     if !reminders.is_empty() {
         make_reminder_tasks(ctx, reminders).await;
     }
-    Ok(threads)
+    Ok((threads, added))
 }
 
 /// Whether a flag should become a task, and with which due date: the account

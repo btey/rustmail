@@ -22,6 +22,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/native-platforms.yml"
+      - ".github/workflows/native-platforms-arm64.yml"
       - "Cargo.lock"
       - "Cargo.toml"
       - "build.rs"
@@ -48,6 +49,21 @@ jobs:
     if: github.event_name == 'push' || inputs.run_quality
     name: Release quality gate
     uses: ./.github/workflows/quality.yml
+
+  arm64:
+    needs: metadata
+    if: github.event_name == 'push'
+    name: ARM64 packages
+    uses: ./.github/workflows/native-platforms-arm64.yml
+    permissions:
+      actions: read
+      contents: read
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    with:
+      include_linux: true
+      include_windows: true
 
   metadata:
     name: Release preflight
@@ -149,6 +165,18 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           RUSTMAIL_SKIP_BUILD: "1"
         run: ./scripts/build-appimage.sh
+
+      - name: Verify AppImage update information
+        env:
+          VERSION: ${{ needs.metadata.outputs.version }}
+        run: |
+          if [[ "$VERSION" == *-* ]]; then
+            url="https://github.com/btey/rustmail/releases/download/appimage-preview"
+          else
+            url="https://github.com/btey/rustmail/releases/latest/download"
+          fi
+          readelf -p .upd_info target/appimage/rustmail.AppImage |
+            grep -F "zsync|$url/rustmail-linux-x64.AppImage.zsync"
 
       - name: Build Debian package
         env:
@@ -517,8 +545,8 @@ jobs:
       needs.linux.result == 'success' && needs.rpm.result == 'success' &&
       needs.rpm-test.result == 'success' &&
       needs.flatpak.result == 'success' && needs.windows.result == 'success' &&
-      needs.macos.result == 'success'
-    needs: [metadata, quality, linux, rpm, rpm-test, flatpak, windows, macos]
+      needs.macos.result == 'success' && needs.arm64.result == 'success'
+    needs: [metadata, quality, linux, rpm, rpm-test, flatpak, windows, macos, arm64]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -535,11 +563,23 @@ jobs:
           name: rustmail-linux-x64
           path: release-assets/linux
 
+      - name: Download Linux arm64 packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rustmail-linux-arm64
+          path: release-assets/linux-arm64
+
       - name: Download Windows package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: rustmail-windows-x64
           path: release-assets/windows
+
+      - name: Download Windows arm64 package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rustmail-windows-arm64
+          path: release-assets/windows-arm64
 
       - name: Download RPM package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -547,11 +587,23 @@ jobs:
           name: rustmail-rpm-x64
           path: release-assets/rpm
 
+      - name: Download arm64 RPM package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rustmail-rpm-arm64
+          path: release-assets/rpm-arm64
+
       - name: Download Flatpak bundle
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: rustmail-flatpak-x64
           path: release-assets/flatpak
+
+      - name: Download arm64 Flatpak bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rustmail-flatpak-arm64
+          path: release-assets/flatpak-arm64
 
       - name: Download macOS Apple silicon package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -564,6 +616,9 @@ jobs:
         with:
           name: rustmail-macos-x64
           path: release-assets/macos/x64
+
+      - name: Install zsync
+        run: sudo apt-get update && sudo apt-get install -y zsync
 
       - name: Prepare release downloads
         env:
@@ -581,3 +636,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_PRERELEASE: ${{ needs.metadata.outputs.prerelease }}
         run: bash scripts/publish-release.sh
+
+  appimage-preview:
+    name: Publish AppImage preview update feed
+    needs: release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: appimage-preview-feed
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Update preview feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/publish-appimage-preview.py "$GITHUB_REF_NAME"

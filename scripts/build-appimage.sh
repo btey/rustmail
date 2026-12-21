@@ -60,8 +60,8 @@ mkdir -p \
   "$app_dir/usr/share/metainfo"
 cp "$project_dir/target/release/rustmail" "$app_dir/usr/bin/rustmail"
 case "$(uname -m)" in
-  x86_64) tool_arch=x86_64; pdfium_target=linux-x64 ;;
-  aarch64|arm64) tool_arch=aarch64; pdfium_target=linux-arm64 ;;
+  x86_64) tool_arch=x86_64; release_arch=x64; pdfium_target=linux-x64 ;;
+  aarch64|arm64) tool_arch=aarch64; release_arch=arm64; pdfium_target=linux-arm64 ;;
   *) printf 'Unsupported architecture %s.\n' "$(uname -m)" >&2; exit 1 ;;
 esac
 python3 "$project_dir/scripts/stage-pdfium.py" "$pdfium_target" "$app_dir/usr/lib/rustmail"
@@ -129,11 +129,22 @@ cp "$project_dir/resources/app-icon/rustmail-masked-512.png" "$app_dir/rustmail.
 ln -sfn rustmail.png "$app_dir/.DirIcon"
 
 mkdir -p "$(dirname "$output_path")"
-rm -f "$staged_output"
-VERSION="$app_version" APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}" \
-  "$appimagetool" "$app_dir" "$staged_output"
+rm -f "$staged_output" "$staged_output.zsync"
+if [[ "$app_version" == *-* ]]; then
+  update_url="https://github.com/btey/rustmail/releases/download/appimage-preview"
+else
+  update_url="https://github.com/btey/rustmail/releases/latest/download"
+fi
+update_info="zsync|$update_url/rustmail-linux-$release_arch.AppImage.zsync"
+(
+  cd "$build_dir"
+  VERSION="$app_version" APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}" \
+    "$appimagetool" -u "$update_info" "$app_dir" "$staged_output"
+)
 # Renaming over an executing AppImage is atomic on Linux; the running process
 # keeps its old inode while new launches receive the freshly packaged build.
 mv -f "$staged_output" "$output_path"
+# Release staging generates a control file with the final download URL.
+rm -f "$staged_output.zsync"
 
 printf 'Built %s\n' "$output_path"

@@ -414,14 +414,20 @@ When preview builds are published, download them from
 [GitHub Releases](https://github.com/btey/rustmail/releases) and look for the
 **Pre-release** badge:
 
-- **Linux x64:** AppImage, Debian/Ubuntu `.deb`, Fedora 43/44 `.rpm`, or a
+- **Linux x64 and arm64:** AppImage, Debian/Ubuntu `.deb`, Fedora `.rpm`, or a
   sideloaded Flatpak preview bundle
-- **Windows x64:** Setup `.exe` or portable ZIP
+- **Windows x64 and arm64:** Setup `.exe` or portable ZIP
 - **macOS Apple silicon or Intel (macOS 14+):** DMG or application ZIP
 
 Windows previews are unsigned; macOS previews are ad-hoc signed and not
-notarized, so operating-system security prompts are expected. Install updates
-manually.
+notarized, so operating-system security prompts are expected.
+
+New AppImages include update information for tools such as AppImageUpdate.
+Run `appimageupdatetool path/to/rustmail.AppImage` to check and download an
+update. Preview builds follow newer previews and stable releases; after
+updating to stable, they follow stable releases only. Previously published
+AppImages lack this metadata and must first be replaced manually. Other
+package formats are updated manually.
 
 The Flatpak preview is provided as a standalone test bundle. It is not yet a
 Flathub package and therefore does not receive automatic Flathub updates. Its
