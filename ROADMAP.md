@@ -14,6 +14,8 @@ Status: `todo` · `in progress` · `done` · `blocked` · `optional`
   profile picker size its content and cancel button to the dialog. Added a
   custom-color text-fit state; visual verification in the running app remains
   outstanding.
+- Prepared version 0.1.0-beta.25 for the README and settings layout changes;
+  tagged release builds and publication depend on GitHub Actions succeeding.
 
 ## Phase 0: fork and rebrand — done
 - [x] Copy from Flectar Mail, rename to Rustmail (`org.rustmail.mail`)
