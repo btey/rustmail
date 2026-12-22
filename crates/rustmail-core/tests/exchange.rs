@@ -109,10 +109,11 @@ fn message_json(m: &Msg) -> String {
         .find_map(|l| l.strip_prefix("X-Test-Received: "))
         .unwrap_or("2026-01-01T10:00:00Z");
     format!(
-        r#"{{"id":"{}","subject":"{}","isRead":{},"isDraft":false,"flag":{{"flagStatus":"{}"{due}}},"categories":[{}],"receivedDateTime":"{received}","hasAttachments":false,"parentFolderId":"{}"}}"#,
+        r#"{{"id":"{}","subject":"{}","isRead":{},"isDraft":{},"flag":{{"flagStatus":"{}"{due}}},"categories":[{}],"receivedDateTime":"{received}","hasAttachments":false,"parentFolderId":"{}"}}"#,
         m.id,
         subject,
         m.read,
+        m.raw.contains("X-Test-Draft: true"),
         if m.flagged { "flagged" } else { "notFlagged" },
         m.categories
             .split(',')
@@ -124,11 +125,12 @@ fn message_json(m: &Msg) -> String {
     )
 }
 
-const FOLDERS: [(&str, &str, &str); 4] = [
+const FOLDERS: [(&str, &str, &str); 5] = [
     ("inbox", "Inbox", "inbox"),
     ("sent", "Sent Items", "sentitems"),
     ("trash", "Deleted Items", "deleteditems"),
     ("junk", "Junk Email", "junkemail"),
+    ("drafts", "Drafts", "drafts"),
 ];
 
 async fn serve(shared: Shared) -> String {
@@ -447,6 +449,7 @@ fn route(
                         format!(r#"{{"id":"{id}","internetMessageHeaders":[{}]}}"#, headers.join(",")),
                     )
                 }
+                Some(m) if query.contains("isDraft") => json(200, message_json(m)),
                 Some(m) => json(
                     200,
                     format!(r#"{{"id":"{id}","parentFolderId":"{}"}}"#, m.folder),
@@ -1519,6 +1522,201 @@ async fn later_syncs_use_the_delta_link_for_adds_flags_removals_and_moves() {
         .count();
     assert_eq!(fetched, fetched_before + 1);
     assert!(log_has(&shared, "$deltatoken=T"));
+}
+
+#[tokio::test]
+async fn draft_edits_and_sending_refresh_the_cached_message() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    shared.lock().unwrap().messages.push(Msg {
+        id: "D1".into(),
+        folder: "drafts",
+        read: true,
+        flagged: false,
+        categories: "",
+        raw: format!("X-Test-Draft: true\r\n{}", mail("Draft", "me@example.org")),
+    });
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+
+    {
+        let mut state = shared.lock().unwrap();
+        let m = state.messages.iter_mut().find(|m| m.id == "D1").unwrap();
+        m.raw = m.raw.replace("body of Draft", "updated draft text");
+        let updated = message_json(m);
+        state.pending.push(("drafts", updated));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(
+        cached_text(&core, "Draft")
+            .await
+            .unwrap()
+            .contains("updated draft text")
+    );
+
+    {
+        let mut state = shared.lock().unwrap();
+        let m = state.messages.iter_mut().find(|m| m.id == "D1").unwrap();
+        m.folder = "sent";
+        m.raw = m
+            .raw
+            .replace("X-Test-Draft: true\r\n", "")
+            .replace("updated draft text", "complete sent text");
+        let sent = message_json(m);
+        state.pending.push(("sent", sent));
+        state.pending.push((
+            "drafts",
+            r#"{"id":"D1","@removed":{"reason":"changed"}}"#.into(),
+        ));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(
+        cached_text(&core, "Draft")
+            .await
+            .unwrap()
+            .contains("complete sent text")
+    );
+    let (draft, outgoing): (bool, bool) = core
+        .db
+        .read(|conn| {
+            Ok(conn.query_row(
+                "SELECT is_draft, is_outgoing FROM messages WHERE subject='Draft'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert!(!draft && outgoing);
+}
+
+#[tokio::test]
+async fn stale_sent_copies_are_repaired_without_a_delta_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    core.db
+        .write(|conn| {
+            conn.execute(
+                "UPDATE exchange_messages SET refresh_body=1 WHERE graph_id='M3'",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    {
+        let mut state = shared.lock().unwrap();
+        let m = state.messages.iter_mut().find(|m| m.id == "M3").unwrap();
+        m.raw = m.raw.replace("body of Three", "the complete message");
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(
+        cached_text(&core, "Three")
+            .await
+            .unwrap()
+            .contains("the complete message")
+    );
+    let count = seen(&shared, "GET /graph/v1.0/me/messages/M3/$value").len();
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert_eq!(
+        seen(&shared, "GET /graph/v1.0/me/messages/M3/$value").len(),
+        count
+    );
+}
+
+#[tokio::test]
+async fn moved_draft_is_repaired_even_if_the_sent_delta_was_already_read() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    shared.lock().unwrap().messages.push(Msg {
+        id: "D2".into(),
+        folder: "drafts",
+        read: true,
+        flagged: false,
+        categories: "",
+        raw: format!(
+            "X-Test-Draft: true\r\n{}",
+            mail("Moved draft", "me@example.org")
+        ),
+    });
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    {
+        let mut state = shared.lock().unwrap();
+        let m = state.messages.iter_mut().find(|m| m.id == "D2").unwrap();
+        m.folder = "sent";
+        m.raw = m
+            .raw
+            .replace("X-Test-Draft: true\r\n", "")
+            .replace("body of Moved draft", "final moved text");
+        state.pending.push((
+            "drafts",
+            r#"{"id":"D2","@removed":{"reason":"changed"}}"#.into(),
+        ));
+    }
+    core.sync_now(Some(account.id)).await.unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(
+        cached_text(&core, "Moved draft")
+            .await
+            .unwrap()
+            .contains("final moved text")
+    );
+}
+
+#[tokio::test]
+async fn repair_preserves_a_whole_cached_message_when_offline_limits_now_exclude_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let shared = seeded();
+    {
+        let mut state = shared.lock().unwrap();
+        let m = state.messages.iter_mut().find(|m| m.id == "M3").unwrap();
+        m.raw = format!("X-Test-Received: 2000-01-01T00:00:00Z\r\n{}", m.raw);
+    }
+    let base = serve(shared.clone()).await;
+    let core = start(temp.path()).await;
+    let account = add(&core, &base).await;
+    core.sync_now(Some(account.id)).await.unwrap();
+    core.set_exchange_offline_limits(account.id, 0, 1)
+        .await
+        .unwrap();
+    {
+        let mut state = shared.lock().unwrap();
+        let m = state.messages.iter_mut().find(|m| m.id == "M3").unwrap();
+        m.raw = m.raw.replace("body of Three", "updated old message");
+    }
+    core.db
+        .write(|conn| {
+            conn.execute(
+                "UPDATE exchange_messages SET refresh_body=1 WHERE graph_id='M3'",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    let body = cached_text(&core, "Three").await.unwrap();
+    assert!(body.contains("body of Three"), "{body}");
+    assert!(!body.contains("older than"), "{body}");
+    core.set_exchange_offline_limits(account.id, 0, 0)
+        .await
+        .unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    assert!(
+        cached_text(&core, "Three")
+            .await
+            .unwrap()
+            .contains("updated old message")
+    );
 }
 
 /// (subject, folder role, kept-only-here flag) of every message, by subject.

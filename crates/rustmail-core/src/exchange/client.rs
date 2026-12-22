@@ -639,6 +639,21 @@ impl GraphMail {
         }
     }
 
+    /// Read the current metadata of one message, using the same fields as delta.
+    pub async fn message(&self, id: &str) -> Result<GraphMessage> {
+        let mut url = self.endpoint(&["messages", id]);
+        url.query_pairs_mut().append_pair("$select", MESSAGE_SELECT);
+        let value = self
+            .json(
+                reqwest::Method::GET,
+                url,
+                None,
+                &[("Prefer", "IdType=\"ImmutableId\"")],
+            )
+            .await?;
+        Ok(parse_message(&value, id))
+    }
+
     /// The whole message as RFC 5322 bytes.
     pub async fn message_mime(&self, id: &str) -> Result<Vec<u8>> {
         let url = self.endpoint(&["messages", id, "$value"]);

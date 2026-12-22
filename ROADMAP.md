@@ -7,6 +7,18 @@ and should be re-checked against the current Claws Mail manual.
 
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
+## Microsoft 365 cached drafts
+- Refresh cached draft content when Graph reports an edit or a send, including
+  the stored MIME, body, attachments and search index. Existing cached Sent
+  messages and drafts are queued for a one-time repair on sync, in bounded
+  batches; locally edited drafts and pending actions are not overwritten.
+- Offline age and size limits apply to repairs. A complete copy already cached
+  is retained rather than replaced by a headers-only placeholder, so such a
+  copy may remain stale until the limits allow a refresh. Regression tests use
+  a fake Graph server; the fix has not been verified against a live tenant.
+- Prepared version 0.1.0-beta.26; release publication depends on the package
+  workflows succeeding.
+
 ## README and account settings layout
 - Updated the README to describe the current desktop app, backends, task sync
   and privacy limitations rather than inherited product claims.

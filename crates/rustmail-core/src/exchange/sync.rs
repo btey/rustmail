@@ -1,7 +1,7 @@
 //! The Exchange Online sync engine: folder tree, per-folder delta sync, queued
 //! actions and body/attachment access. Mail is stored like any cached mail:
-//! every message is downloaded once as MIME (`/messages/{id}/$value`) and read
-//! from the local copy afterwards.
+//! messages are downloaded as MIME (`/messages/{id}/$value`) and read from the
+//! local copy afterwards. Draft changes and sending refresh that copy.
 //!
 //! Server changes win for read state and flags; a message with a local change
 //! still waiting in the action queue keeps its local state until the action
@@ -732,6 +732,8 @@ enum Plan {
         message: GraphMessage,
         local_id: i64,
         local_folder: i64,
+        content: Option<Box<NewMessage>>,
+        refresh_needed: bool,
     },
     New(Box<NewMessage>),
     Remove(String),
@@ -948,12 +950,113 @@ async fn sync_folder(
             None => break,
         }
     }
+    if *budget > 0 {
+        more |= repair_cached_messages(ctx, config, client, folder, budget, &mut changed).await?;
+    } else {
+        more = true;
+    }
     if !changed.is_empty() {
         ctx.bus.emit(CoreEvent::MailUpdated {
             thread_ids: changed.into_iter().collect(),
         });
     }
     Ok(more)
+}
+
+/// Repair copies cached by older versions even when Graph has no new delta.
+async fn repair_cached_messages(
+    ctx: &SyncCtx,
+    config: &AccountConfig,
+    client: &GraphMail,
+    folder: &FolderMap,
+    budget: &mut usize,
+    changed: &mut HashSet<i64>,
+) -> Result<bool> {
+    let account_id = config.id;
+    let folder_id = folder.folder_id;
+    let limit = *budget;
+    let ids: Vec<String> = ctx
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT em.graph_id FROM exchange_messages em
+             WHERE em.account_id=?1 AND em.folder_id=?2 AND em.refresh_body=1
+               AND NOT EXISTS (SELECT 1 FROM pending_actions p
+                   WHERE p.message_id=em.message_id AND p.state IN ('pending','inflight'))
+               AND NOT EXISTS (SELECT 1 FROM drafts_meta d WHERE d.message_id=em.message_id)
+             ORDER BY em.graph_id LIMIT ?3",
+            )?;
+            Ok(stmt
+                .query_map(params![account_id, folder_id, limit as i64], |row| {
+                    row.get(0)
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await?;
+    let full = ids.len() == limit;
+    for id in ids {
+        let message = match client.message(&id).await {
+            Ok(message) => message,
+            Err(CoreError::NotFound(_)) => {
+                ctx.db.write(move |conn| {
+                    conn.execute(
+                        "UPDATE exchange_messages SET refresh_body=0 WHERE account_id=?1 AND graph_id=?2",
+                        params![account_id, id],
+                    )?;
+                    Ok(())
+                }).await?;
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        let destination = if message.parent_folder_id.as_deref() != Some(&folder.graph_id) {
+            let parent = message.parent_folder_id.clone().ok_or_else(|| {
+                CoreError::Network("Microsoft 365 omitted the message's parent folder".into())
+            })?;
+            let parent_for_query = parent.clone();
+            let mapped: Option<(i64, Option<String>, String)> = ctx
+                .db
+                .read(move |conn| {
+                    Ok(conn
+                        .query_row(
+                            "SELECT ef.folder_id, f.role, f.imap_name FROM exchange_folders ef
+                     JOIN folders f ON f.id=ef.folder_id
+                     WHERE ef.account_id=?1 AND ef.graph_id=?2",
+                            params![account_id, parent_for_query],
+                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        )
+                        .optional()?)
+                })
+                .await?;
+            let (folder_id, role, name) = mapped.ok_or_else(|| {
+                CoreError::Network("Microsoft 365 moved a message to an unknown folder; retrying after folder discovery".into())
+            })?;
+            Some(FolderMap {
+                graph_id: parent,
+                folder_id,
+                role: WELL_KNOWN
+                    .iter()
+                    .map(|(_, role)| *role)
+                    .find(|known| Some(*known) == role.as_deref()),
+                name,
+            })
+        } else {
+            None
+        };
+        let target_folder = destination.as_ref().unwrap_or(folder);
+        let plans = prepare(
+            ctx,
+            config,
+            client,
+            target_folder,
+            &[DeltaItem::Upsert(message)],
+            budget,
+        )
+        .await?;
+        let (threads, _) = apply(ctx, config, target_folder, plans, false).await?;
+        changed.extend(threads);
+    }
+    Ok(full && *budget == 0)
 }
 
 /// Decide what each change needs and download the MIME of new messages (no
@@ -974,16 +1077,27 @@ async fn prepare(
             DeltaItem::Removed(id) => id.clone(),
         })
         .collect();
-    let known: HashMap<String, (i64, i64)> = ctx
+    let known: HashMap<String, (i64, i64, bool, bool, bool)> = ctx
         .db
         .read(move |conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT message_id, folder_id FROM exchange_messages WHERE account_id=?1 AND graph_id=?2",
+                "SELECT em.message_id, em.folder_id, m.is_draft, em.refresh_body=1,
+                   EXISTS(SELECT 1 FROM drafts_meta d WHERE d.message_id=em.message_id)
+                 FROM exchange_messages em JOIN messages m ON m.id=em.message_id
+                 WHERE em.account_id=?1 AND em.graph_id=?2",
             )?;
             let mut out = HashMap::new();
             for id in ids {
                 if let Some(found) = stmt
-                    .query_row(params![account_id, id], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .query_row(params![account_id, id], |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                        ))
+                    })
                     .optional()?
                 {
                     out.insert(id, found);
@@ -997,7 +1111,7 @@ async fn prepare(
         match item {
             DeltaItem::Removed(id) => {
                 // Graph reports a move as a removal here; ask where it went.
-                if let Some(&(local_id, mapped_folder)) = known.get(id)
+                if let Some(&(local_id, mapped_folder, _, _, _)) = known.get(id)
                     && mapped_folder == folder.folder_id
                     && let Some(parent) = client.message_parent(id).await?
                     && parent != folder.graph_id
@@ -1026,11 +1140,34 @@ async fn prepare(
                 plans.push(Plan::Remove(id.clone()));
             }
             DeltaItem::Upsert(message) => {
-                if let Some(&(local_id, local_folder)) = known.get(&message.id) {
+                if let Some(&(local_id, local_folder, was_draft, refresh, local_draft)) =
+                    known.get(&message.id)
+                {
+                    let content = if !local_draft && (was_draft || message.is_draft || refresh) {
+                        let raw = match fetch_text(client, config, message).await {
+                            Ok(raw) => raw,
+                            Err(CoreError::NotFound(_)) => continue,
+                            Err(error) if super::client::is_mime_conversion_failure(&error) => {
+                                rebuilt_text(client, message).await?
+                            }
+                            Err(error) => return Err(error),
+                        };
+                        let parsed = crate::mime::parse_message(&raw)?;
+                        *budget = budget.saturating_sub(1);
+                        Some(Box::new(NewMessage {
+                            message: message.clone(),
+                            raw,
+                            parsed,
+                        }))
+                    } else {
+                        None
+                    };
                     plans.push(Plan::Update {
                         message: message.clone(),
                         local_id,
                         local_folder,
+                        content,
+                        refresh_needed: was_draft || message.is_draft || refresh,
                     });
                     continue;
                 }
@@ -1093,6 +1230,76 @@ pub fn stub_kind(text: Option<&str>, html: Option<&str>) -> Option<&'static str>
         }
     }
     None
+}
+
+fn replace_cached_content(
+    tx: &rusqlite::Transaction<'_>,
+    cache_dir: &std::path::Path,
+    message_id: i64,
+    raw: &[u8],
+    parsed: &crate::mime::ParsedBody,
+) -> Result<()> {
+    let raw_path: Option<String> = tx.query_row(
+        "SELECT raw_path FROM messages WHERE id=?1",
+        [message_id],
+        |row| row.get(0),
+    )?;
+    let path = raw_path
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| cache_dir.join(format!("{message_id}.local.eml")));
+    std::fs::write(&path, raw)?;
+    let has_attachments = parsed.attachments.iter().any(|a| !a.is_inline);
+    repo::messages::store_body(
+        tx,
+        message_id,
+        parsed.text.as_deref(),
+        parsed.html.as_deref(),
+        Some(&path.to_string_lossy()),
+        has_attachments,
+        Some(&parsed.snippet),
+    )?;
+    let headers = &parsed.headers;
+    tx.execute(
+        "UPDATE messages SET subject=?2, from_name=?3, from_addr=?4,
+            to_json=?5, cc_json=?6, bcc_json=?7, size=?8,
+            message_id=COALESCE(?9, message_id), date=COALESCE(?10, date)
+         WHERE id=?1",
+        params![
+            message_id,
+            headers.subject,
+            headers.from.as_ref().and_then(|a| a.name.as_deref()),
+            headers.from.as_ref().map(|a| a.email.as_str()),
+            serde_json::to_string(&headers.to)?,
+            serde_json::to_string(&headers.cc)?,
+            serde_json::to_string(&headers.bcc)?,
+            raw.len() as i64,
+            headers.message_id,
+            headers.date_ms,
+        ],
+    )?;
+    repo::messages::set_receipt_request(tx, message_id, headers.receipt_to.as_deref())?;
+    if let Some(receipt) = &headers.returned_receipt {
+        repo::returned_receipts::record(tx, message_id, receipt)?;
+    }
+    let attachments = parsed
+        .attachments
+        .iter()
+        .map(|attachment| repo::messages::NewAttachment {
+            message_id,
+            part_id: Some(&attachment.part_id),
+            filename: attachment.filename.as_deref(),
+            mime_type: attachment.mime_type.as_deref(),
+            size: Some(attachment.size),
+            content_id: attachment.content_id.as_deref(),
+            is_inline: attachment.is_inline,
+        })
+        .collect::<Vec<_>>();
+    // Attachment part numbers can be reused for different content after an
+    // edit; cached files from the previous MIME must not be reused.
+    tx.execute("DELETE FROM attachments WHERE message_id=?1", [message_id])?;
+    repo::messages::replace_attachments(tx, message_id, &attachments)?;
+    repo::search::index_message(tx, message_id)?;
+    Ok(())
 }
 
 /// Download the whole of a message that was cached as headers only (or rebuilt)
@@ -1445,13 +1652,25 @@ async fn apply(
                         local_id,
                         to_folder,
                     } => {
-                        if has_pending_action(&tx, *local_id)? {
+                        let local_draft: bool = tx.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM drafts_meta WHERE message_id=?1)",
+                            [local_id],
+                            |row| row.get(0),
+                        )?;
+                        if local_draft || has_pending_action(&tx, *local_id)? {
+                            tx.execute(
+                                "UPDATE exchange_messages SET refresh_body=1 WHERE account_id=?1 AND graph_id=?2 AND message_id=?3",
+                                params![account_id, graph_id, local_id],
+                            )?;
                             continue;
                         }
                         repo::messages::set_uid_and_folder(&tx, *local_id, *to_folder, None)?;
                         tx.execute(
-                            "UPDATE exchange_messages SET folder_id=?3 WHERE account_id=?1 AND graph_id=?2",
-                            params![account_id, graph_id, to_folder],
+                            "UPDATE exchange_messages SET folder_id=?3,
+                               refresh_body=CASE WHEN (SELECT is_draft FROM messages WHERE id=?4)=1
+                                                 THEN 1 ELSE refresh_body END
+                             WHERE account_id=?1 AND graph_id=?2",
+                            params![account_id, graph_id, to_folder, local_id],
                         )?;
                         if let Some(row) = repo::messages::get_row(&tx, *local_id)?
                             && let Some(thread_id) = row.thread_id
@@ -1464,10 +1683,57 @@ async fn apply(
                         message,
                         local_id,
                         local_folder,
+                        content,
+                        refresh_needed,
                     } => {
-                        if has_pending_action(&tx, *local_id)? {
+                        let local_draft: bool = tx.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM drafts_meta WHERE message_id=?1)",
+                            [local_id],
+                            |row| row.get(0),
+                        )?;
+                        if local_draft || has_pending_action(&tx, *local_id)? {
+                            if *refresh_needed {
+                                tx.execute(
+                                    "UPDATE exchange_messages SET refresh_body=1 WHERE account_id=?1 AND graph_id=?2 AND message_id=?3",
+                                    params![account_id, message.id, local_id],
+                                )?;
+                            }
                             continue;
                         }
+                        if !tx.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM exchange_messages WHERE account_id=?1 AND graph_id=?2 AND message_id=?3)",
+                            params![account_id, message.id, local_id],
+                            |row| row.get::<_, bool>(0),
+                        )? {
+                            continue;
+                        }
+                        if let Some(content) = content {
+                            let incoming_stub = stub_kind(content.parsed.text.as_deref(), content.parsed.html.as_deref());
+                            let old_body: Option<(Option<String>, Option<String>)> = tx.query_row(
+                                "SELECT text_body, html_body FROM message_bodies WHERE message_id=?1",
+                                [local_id],
+                                |row| Ok((row.get(0)?, row.get(1)?)),
+                            ).optional()?;
+                            let preserve_full = incoming_stub.is_some_and(|kind| kind == "age" || kind == "size")
+                                && old_body.as_ref().is_some_and(|(text, html)|
+                                    (text.is_some() || html.is_some()) && stub_kind(text.as_deref(), html.as_deref()).is_none());
+                            if !preserve_full {
+                                replace_cached_content(&tx, &cache_dir, *local_id, &content.raw, &content.parsed)?;
+                            }
+                            tx.execute(
+                                "UPDATE exchange_messages SET refresh_body=?3 WHERE account_id=?1 AND graph_id=?2",
+                                params![account_id, message.id, if preserve_full { 2 } else { 0 }],
+                            )?;
+                        } else if *refresh_needed {
+                            tx.execute(
+                                "UPDATE exchange_messages SET refresh_body=1 WHERE account_id=?1 AND graph_id=?2",
+                                params![account_id, message.id],
+                            )?;
+                        }
+                        tx.execute(
+                            "UPDATE messages SET is_draft=?2, is_outgoing=CASE WHEN ?3 THEN 1 ELSE is_outgoing END WHERE id=?1",
+                            params![local_id, message.is_draft || role == Some(roles::DRAFTS), role == Some(roles::SENT)],
+                        )?;
                         // Flagged here before this change? Then a flag that is
                         // gone (cleared, not completed) was cleared elsewhere.
                         let was_flagged = repo::messages::get_row(&tx, *local_id)?

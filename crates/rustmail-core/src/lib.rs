@@ -3237,6 +3237,10 @@ impl Core {
                 exchange.message_limit_kb = message_limit_kb.min(1024 * 1024);
                 exchange.body_days = body_days.min(3650);
                 repo::accounts::set_settings(&tx, account_id, &config.settings)?;
+                tx.execute(
+                    "UPDATE exchange_messages SET refresh_body=1 WHERE account_id=?1 AND refresh_body=2",
+                    [account_id],
+                )?;
                 tx.commit()?;
                 Ok(config.settings)
             })

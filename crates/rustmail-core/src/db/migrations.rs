@@ -41,6 +41,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/036_foreign_key_indexes.sql"),
     include_str!("migrations/037_returned_receipts.sql"),
     include_str!("migrations/038_server_missing.sql"),
+    include_str!("migrations/039_exchange_refresh.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -1022,6 +1023,41 @@ mod tests {
                 [],
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn exchange_refresh_migration_marks_sent_and_drafts_only() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (index, sql) in MIGRATIONS.iter().take(38).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.pragma_update(None, "user_version", (index + 1) as i64)
+                .unwrap();
+        }
+        crate::db::testutil::seed_account(&conn);
+        conn.execute_batch(
+            "INSERT INTO folders(id,account_id,imap_name,role) VALUES (2,1,'Sent','sent');
+             INSERT INTO messages(id,account_id,folder_id,date,is_draft) VALUES
+               (1,1,2,0,0),(2,1,1,0,1),(3,1,1,0,0);
+             INSERT INTO exchange_messages(account_id,graph_id,message_id,folder_id) VALUES
+               (1,'sent',1,2),(1,'draft',2,1),(1,'inbox',3,1);",
+        )
+        .unwrap();
+        run(&mut conn).unwrap();
+        let flags: Vec<(String, bool)> = conn
+            .prepare("SELECT graph_id, refresh_body FROM exchange_messages ORDER BY graph_id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            flags,
+            vec![
+                ("draft".into(), true),
+                ("inbox".into(), false),
+                ("sent".into(), true)
+            ]
         );
     }
 
