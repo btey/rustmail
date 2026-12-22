@@ -1757,6 +1757,12 @@ fn states() -> Vec<State> {
             app.set_settings_open(true);
             press(app, "No profile");
         }),
+        state("settings profile picker custom color", |app| {
+            app.set_settings_tab("Accounts".into());
+            app.set_settings_open(true);
+            press(app, "No profile");
+            press(app, "Custom color…");
+        }),
     ];
     for tab in [
         "General",

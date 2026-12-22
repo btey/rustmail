@@ -7,6 +7,14 @@ and should be re-checked against the current Claws Mail manual.
 
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
+## README and account settings layout
+- Updated the README to describe the current desktop app, backends, task sync
+  and privacy limitations rather than inherited product claims.
+- Adjusted account calendar/contact control sizing and alignment, and made the
+  profile picker size its content and cancel button to the dialog. Added a
+  custom-color text-fit state; visual verification in the running app remains
+  outstanding.
+
 ## Phase 0: fork and rebrand — done
 - [x] Copy from Flectar Mail, rename to Rustmail (`org.rustmail.mail`)
 - [x] Replace legal documents, add origin and attribution notices

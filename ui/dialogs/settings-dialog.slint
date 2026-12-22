@@ -2443,6 +2443,7 @@ export component SettingsDialog inherits Rectangle {
                                         padding-left: 14px;
                                         padding-right: 16px;
                                         spacing: 12px;
+                                        cross-axis-alignment: center;
                                         if !root.compact : DragArea {
                                             width: 20px;
                                             data: root.make_account_transfer(account.drag_key);
@@ -2494,45 +2495,47 @@ export component SettingsDialog inherits Rectangle {
                                             width: 108px;
                                         }
                                         if !root.compact && account.calendar_connected : HorizontalBox {
-                                            width: account.mail_protocol == "exchange" ? 170px : 122px;
+                                            height: 32px;
                                             spacing: 8px;
+                                            cross-axis-alignment: center;
                                             if account.provider == "imap" && account.mail_protocol != "exchange" : Button {
                                                 text: @tr("CalDAV");
                                                 height: 30px;
+                                                width: max(88px, self.content-width + 28px);
                                                 clicked => { root.open-caldav-settings(account); }
                                             }
                                             if account.provider != "imap" && account.mail_protocol != "exchange" : Text { text: @tr("Calendar"); color: root.body-text; font-size: TypeScale.caption; vertical-alignment: center; }
                                             if account.mail_protocol == "exchange" : Button {
                                                 text: @tr("Sync calendar");
                                                 height: 30px;
+                                                width: max(120px, self.content-width + 28px);
                                                 enabled: account.calendar_enabled && !root.account_setup_in_progress && !root.oauth_in_progress;
                                                 clicked => { root.sync_account_calendar(account.id); }
                                             }
-                                            Rectangle { horizontal-stretch: 1; }
                                             Switch { checked: account.calendar_enabled; toggled => { root.set_account_calendar_enabled(account.id, self.checked); } }
                                         }
                                         if !root.compact && !account.calendar_connected && (account.provider != "imap" || account.mail_protocol == "exchange") : Button {
-                                            width: max(128px, self.content-width);
+                                            width: max(128px, self.content-width + 28px);
                                             height: 30px;
                                             text: account.calendar_status == "" ? @tr("Add calendar") : @tr("Retry calendar");
                                             enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving;
                                             clicked => { root.connect_account_calendar(account.id); }
                                         }
                                         if !root.compact && !account.calendar_connected && account.provider == "imap" && account.mail_protocol != "exchange" : Button {
-                                            width: max(116px, self.content-width);
+                                            width: max(116px, self.content-width + 28px);
                                             height: 30px;
                                             text: @tr("Set up CalDAV");
                                             clicked => { root.open-caldav-settings(account); }
                                         }
                                         if !root.compact && account.carddav_connected : HorizontalBox {
-                                            width: 122px;
+                                            height: 32px;
                                             spacing: 8px;
+                                            cross-axis-alignment: center;
                                             Text { text: @tr("Contacts"); color: root.body-text; font-size: TypeScale.caption; vertical-alignment: center; }
-                                            Rectangle { horizontal-stretch: 1; }
                                             Switch { checked: account.carddav_enabled; toggled => { root.set_account_carddav_enabled(account.id, self.checked); } }
                                         }
                                         if !root.compact : Button {
-                                            width: 98px;
+                                            width: max(98px, self.content-width + 28px);
                                             height: 30px;
                                             text: account.carddav_connected ? (account.carddav_status == "" ? @tr("Manage") : @tr("Fix CardDAV")) : account.provider == "gmail" ? @tr("Contacts") : @tr("CardDAV");
                                             enabled: !(account.provider == "gmail" && !account.carddav_connected) || (!root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving);
@@ -3788,9 +3791,7 @@ export component SettingsDialog inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: min(460px, parent.width - 24px);
                 height: min(
-                    (root.account-profile-picker-custom-color ? 626px : 390px)
-                        + min(root.mail_profiles.length, 4) * 50px
-                        + picker-title.height + picker-account.height - 48px,
+                    picker-account.y + picker-account.height + 10px + picker-content.preferred-height + 58px,
                     parent.height - 24px,
                 );
                 background: root.surface;
@@ -3807,10 +3808,11 @@ export component SettingsDialog inherits Rectangle {
                     width: parent.width - 44px;
                     height: parent.height - self.y - 58px;
                     mouse-drag-pan-enabled: root.compact;
-                        content-width: self.visible-width;
-                    VerticalBox {
+                    content-width: self.visible-width;
+                    picker-content := VerticalBox {
+                        height: self.preferred-height;
                         spacing: 8px;
-                        Text { height: max(20px, self.preferred-height); text: @tr("Profiles"); color: root.secondary-text; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
+                        if root.mail_profiles.length > 0 : Text { height: max(20px, self.preferred-height); text: @tr("Profiles"); color: root.secondary-text; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
                         for profile in root.mail_profiles : Button {
                             height: 42px;
                             text: profile.name;
@@ -3849,7 +3851,7 @@ export component SettingsDialog inherits Rectangle {
                             clicked => { root.account-profile-picker-custom-color = true; }
                         }
                         if root.account-profile-picker-custom-color : RuntimeColorPicker {
-                            height: 222px;
+                            height: 232px;
                             value: root.account-profile-picker-color;
                             edited(value) => { root.account-profile-picker-color = value; }
                         }
@@ -3861,7 +3863,7 @@ export component SettingsDialog inherits Rectangle {
                         }
                     }
                 }
-                Button { x: parent.width - self.width - 22px; y: parent.height - 46px; height: 34px; text: @tr("Cancel"); clicked => { root.close-account-profile-picker(); } }
+                Button { x: parent.width - self.width - 22px; y: parent.height - 46px; width: min(parent.width - 44px, max(120px, self.content-width + 28px)); height: 34px; text: @tr("Cancel"); clicked => { root.close-account-profile-picker(); } }
             }
         }
 
