@@ -1,8 +1,7 @@
 import { ComboBox, TextEdit } from "std-widgets.slint";
 
-// Qubes OS features (Settings > Preferences). The card is shown only when the
-// app runs in Qubes OS (`available`). `enabled` is the master switch: with it
-// off every option below does nothing and the app works as everywhere else.
+// `available` means this is a Qubes OS host. The master switch is also
+// offered elsewhere for options that do not depend on Qubes tools.
 export global QubesUi {
     in-out property <bool> available: false;
     in-out property <bool> enabled: false;

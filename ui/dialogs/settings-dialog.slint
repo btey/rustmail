@@ -1229,7 +1229,7 @@ export component SettingsDialog inherits Rectangle {
                             }
 
                             Rectangle {
-                                height: max(root.compact ? 324px : 262px, self.preferred-height);
+                                height: self.preferred-height;
                                 background: root.surface;
                                 border-radius: 8px;
                                 border-width: 1px;
@@ -1276,58 +1276,45 @@ export component SettingsDialog inherits Rectangle {
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {
                                         compact: root.compact;
-                                        title: @tr("Check spelling");
-                                        description: @tr("Underline misspelled words while you write. Uses the Hunspell dictionaries installed on this computer; right-click a word for corrections.");
-                                        checked: WindowChrome.spelling-enabled;
+                                        title: @tr("Roomy mail list");
+                                        description: @tr("Show three lines and a larger avatar for each message.");
+                                        checked: ListDensityUi.comfortable;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
                                         toggled(checked) => {
-                                            WindowChrome.spelling-enabled = checked;
-                                            WindowChrome.save-spelling-enabled(checked);
+                                            ListDensityUi.comfortable = checked;
+                                            ListDensityUi.save(checked);
                                         }
-                                    }
-                                    LineEdit {
-                                        enabled: WindowChrome.spelling-enabled;
-                                        text: WindowChrome.spelling-languages;
-                                        placeholder-text: @tr("Spelling languages, e.g. en_US, de_DE (empty = the system's)");
-                                        edited(value) => { WindowChrome.spelling-languages = value; }
-                                        accepted(value) => { WindowChrome.save-spelling-languages(value); }
-                                    }
-                                    Text {
-                                        text: WindowChrome.spelling-installed != "" ? @tr("Dictionaries found: {}", WindowChrome.spelling-installed) : @tr("No Hunspell dictionaries were found on this computer.");
-                                        color: root.faint-text;
-                                        font-size: TypeScale.caption;
-                                        wrap: word-wrap;
-                                        height: self.preferred-height;
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
                                     SettingsSwitchRow {
                                         compact: root.compact;
-                                        title: @tr("Write new messages as plain text");
-                                        description: @tr("New messages are written and sent as plain text, without formatting. The Plain text button in the composer changes this for one message.");
-                                        checked: WindowChrome.send-plain-text;
+                                        title: @tr("Oldest mail first");
+                                        description: @tr("List the oldest messages at the top instead of the newest.");
+                                        checked: ListDensityUi.oldest-first;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
                                         toggled(checked) => {
-                                            WindowChrome.send-plain-text = checked;
-                                            WindowChrome.save-send-plain-text(checked);
+                                            ListDensityUi.oldest-first = checked;
+                                            ListDensityUi.save-order(checked);
                                         }
                                     }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
-                                    VerticalBox {
-                                        padding: 0px;
-                                        spacing: 8px;
-                                        Text { text: @tr("AI assistant (translation)"); color: root.body-text; font-size: TypeScale.body; font-weight: 600; wrap: word-wrap; height: self.preferred-height; }
-                                        AiSettingsFields { }
-                                    }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
-                                    VerticalBox {
-                                        padding: 0px;
-                                        spacing: 8px;
-                                        Text { text: @tr("Agent access (MCP)"); color: root.body-text; font-size: TypeScale.body; font-weight: 600; wrap: word-wrap; height: self.preferred-height; }
-                                        McpSettingsFields { }
-                                    }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    Text { text: @tr("Reading"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
                                     HorizontalBox {
                                         height: (root.compact ? 16px : 13px) + mark-read-title.height + mark-read-description.height;
                                         spacing: 16px;
@@ -1366,7 +1353,145 @@ export component SettingsDialog inherits Rectangle {
                                             MarkAllUi.save(!checked);
                                         }
                                     }
-                                    if DefaultAppUi.state != "unsupported" : Rectangle { height: 1px; background: root.border-subtle; }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Hide read receipt requests");
+                                        description: @tr("Do not show \"The sender asked for a read receipt\"; nothing is sent either way.");
+                                        checked: ReceiptUi.hide;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            ReceiptUi.hide = checked;
+                                            ReceiptUi.save(checked);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    Text { text: @tr("Writing and sending"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Check spelling");
+                                        description: @tr("Underline misspelled words while you write. Uses the Hunspell dictionaries installed on this computer; right-click a word for corrections.");
+                                        checked: WindowChrome.spelling-enabled;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            WindowChrome.spelling-enabled = checked;
+                                            WindowChrome.save-spelling-enabled(checked);
+                                        }
+                                    }
+                                    LineEdit {
+                                        enabled: WindowChrome.spelling-enabled;
+                                        text: WindowChrome.spelling-languages;
+                                        placeholder-text: @tr("Spelling languages, e.g. en_US, de_DE (empty = the system's)");
+                                        edited(value) => { WindowChrome.spelling-languages = value; }
+                                        accepted(value) => { WindowChrome.save-spelling-languages(value); }
+                                    }
+                                    Text {
+                                        text: WindowChrome.spelling-installed != "" ? @tr("Dictionaries found: {}", WindowChrome.spelling-installed) : @tr("No Hunspell dictionaries were found on this computer.");
+                                        color: root.faint-text;
+                                        font-size: TypeScale.caption;
+                                        wrap: word-wrap;
+                                        height: self.preferred-height;
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Write new messages as plain text");
+                                        description: @tr("New messages are written and sent as plain text, without formatting. The Plain text button in the composer changes this for one message.");
+                                        checked: WindowChrome.send-plain-text;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            WindowChrome.send-plain-text = checked;
+                                            WindowChrome.save-send-plain-text(checked);
+                                        }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSelectRow {
+                                        compact: root.compact;
+                                        title: @tr("Undo send window");
+                                        description: @tr("How long a sent message can be taken back before it leaves.");
+                                        choices: root.undo-send-options;
+                                        selected-index: root.undo-send-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => {
+                                            SendUndoUi.save-seconds(index == 0 ? 0 : index == 1 ? 5 : index == 2 ? 10 : index == 3 ? 20 : 30);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    VerticalBox {
+                                        padding: 0px;
+                                        spacing: 8px;
+                                        Text { text: @tr("AI assistant (translation)"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; height: self.preferred-height; }
+                                        AiSettingsFields { }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    VerticalBox {
+                                        padding: 0px;
+                                        spacing: 8px;
+                                        Text { text: @tr("Agent access (MCP)"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; height: self.preferred-height; }
+                                        McpSettingsFields { }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    Text { text: @tr("Apps and attachments"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
                                     if DefaultAppUi.state != "unsupported" : HorizontalBox {
                                         spacing: 8px;
                                         VerticalBox {
@@ -1389,20 +1514,7 @@ export component SettingsDialog inherits Rectangle {
                                             clicked => { DefaultAppUi.make-default(); }
                                         }
                                     }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
-                                    SettingsSwitchRow {
-                                        compact: root.compact;
-                                        title: @tr("Hide read receipt requests");
-                                        description: @tr("Do not show \"The sender asked for a read receipt\"; nothing is sent either way.");
-                                        checked: ReceiptUi.hide;
-                                        title-color: root.body-text;
-                                        description-color: root.faint-text;
-                                        toggled(checked) => {
-                                            ReceiptUi.hide = checked;
-                                            ReceiptUi.save(checked);
-                                        }
-                                    }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    if DefaultAppUi.state != "unsupported" : Rectangle { height: 1px; background: root.border-subtle; }
                                     HorizontalBox {
                                         height: 40px;
                                         spacing: 16px;
@@ -1438,30 +1550,32 @@ export component SettingsDialog inherits Rectangle {
                                             : @tr("Program-like files (such as .exe or .sh) are never opened this way; save them instead.");
                                         color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap;
                                     }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    Text { text: @tr("Connection and security"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
                                     SettingsSwitchRow {
                                         compact: root.compact;
-                                        title: @tr("Roomy mail list");
-                                        description: @tr("Show three lines and a larger avatar for each message.");
-                                        checked: ListDensityUi.comfortable;
+                                        title: @tr("Work offline");
+                                        description: @tr("Microsoft 365 accounts make no network request; changes wait and are sent when you turn this off.");
+                                        checked: root.work_offline;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
                                         toggled(checked) => {
-                                            ListDensityUi.comfortable = checked;
-                                            ListDensityUi.save(checked);
-                                        }
-                                    }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
-                                    SettingsSwitchRow {
-                                        compact: root.compact;
-                                        title: @tr("Oldest mail first");
-                                        description: @tr("List the oldest messages at the top instead of the newest.");
-                                        checked: ListDensityUi.oldest-first;
-                                        title-color: root.body-text;
-                                        description-color: root.faint-text;
-                                        toggled(checked) => {
-                                            ListDensityUi.oldest-first = checked;
-                                            ListDensityUi.save-order(checked);
+                                            root.work_offline = checked;
+                                            root.save_work_offline(checked);
                                         }
                                     }
                                     Rectangle { height: 1px; background: root.border-subtle; }
@@ -1479,8 +1593,8 @@ export component SettingsDialog inherits Rectangle {
                                             TlsUi.save(checked);
                                         }
                                     }
-                                    if QubesUi.available : Rectangle { height: 1px; background: root.border-subtle; }
-                                    if QubesUi.available : SettingsSwitchRow {
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Qubes OS features");
                                         description: @tr("Extra protections for running in Qubes OS. Everything below is optional; with this off the app works as usual.");
@@ -1492,7 +1606,14 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                    if !QubesUi.available && QubesUi.enabled : Text {
+                                        text: @tr("Not running in Qubes OS. Features that require a qube are unavailable.");
+                                        color: root.faint-text;
+                                        font-size: TypeScale.caption;
+                                        wrap: word-wrap;
+                                        height: self.preferred-height;
+                                    }
+                                    if QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Hide this qube's name when sending");
                                         description: @tr("The greeting of an outgoing mail session names the computer, which here is the qube. Send a neutral greeting instead.");
@@ -1504,10 +1625,11 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                    if QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Preview attachments in a disposable");
                                         description: @tr("A PDF or a picture is converted in a disposable qube first and only the converted file is shown. Other types are not previewed here.");
+                                        enabled: QubesUi.available || QubesUi.preview-disposable;
                                         checked: QubesUi.preview-disposable;
                                         title-color: root.body-text;
                                         description-color: root.faint-text;
@@ -1516,13 +1638,13 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : HorizontalBox {
+                                    if QubesUi.enabled : HorizontalBox {
                                         height: 40px;
                                         spacing: 16px;
                                         Text { horizontal-stretch: 1; text: @tr("Open web links in"); color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
-                                        QubesLinkChoice { width: 230px; }
+                                        QubesLinkChoice { width: 230px; enabled: QubesUi.available || QubesUi.link-mode == 1; }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                    if QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Remove hidden details from files I send");
                                         description: @tr("Pictures, sound files, PDF files and Office documents lose hidden details such as author, program, time and place before they are sent. What you see in them is not changed.");
@@ -1534,7 +1656,7 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                    if QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Tor-friendly mode");
                                         description: @tr("For a Whonix workstation or any setup that sends everything through Tor: remote content in messages stays off, whatever the remote-images choice says.");
@@ -1546,7 +1668,7 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : SettingsSwitchRow {
+                                    if QubesUi.enabled : SettingsSwitchRow {
                                         compact: root.compact;
                                         title: @tr("Clear sign-in links I copy from the app");
                                         description: @tr("A sign-in link that the app copies is removed from the clipboard after the time below, but only if the clipboard still holds it.");
@@ -1558,12 +1680,12 @@ export component SettingsDialog inherits Rectangle {
                                             QubesUi.save();
                                         }
                                     }
-                                    if QubesUi.available && QubesUi.enabled && QubesUi.clear-clipboard : HorizontalBox {
+                                    if QubesUi.enabled && QubesUi.clear-clipboard : HorizontalBox {
                                         spacing: 8px;
                                         Text { text: @tr("Clear after"); color: root.body-text; vertical-alignment: center; }
                                         QubesClipboardChoice { }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : HorizontalBox {
+                                    if QubesUi.enabled : HorizontalBox {
                                         spacing: 8px;
                                         LineEdit {
                                             text: QubesUi.link-rules;
@@ -1574,71 +1696,59 @@ export component SettingsDialog inherits Rectangle {
                                         }
                                         Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
-                                    if QubesUi.available && QubesUi.enabled : HorizontalBox {
+                                    if QubesUi.enabled : HorizontalBox {
                                         spacing: 8px;
                                         LineEdit {
+                                            enabled: QubesUi.available;
                                             text: QubesUi.vault-qube;
                                             input-label: @tr("Vault qube for passwords");
                                             placeholder-text: @tr("Vault qube name (empty: this qube's keychain)");
                                             edited(text) => { QubesUi.vault-qube = text; }
                                             accepted(text) => { QubesUi.vault-qube = text; QubesUi.save(); }
                                         }
-                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
+                                        Button { text: @tr("Save"); enabled: QubesUi.available; width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
-                                    if QubesUi.available && QubesUi.enabled && QubesUi.vault-qube != "" : HorizontalBox {
+                                    if QubesUi.enabled && QubesUi.vault-qube != "" : HorizontalBox {
                                         spacing: 8px;
                                         alignment: start;
-                                        Button { text: @tr("Test the vault"); width: max(130px, self.content-width + 28px); clicked => { QubesUi.test-vault(); } }
-                                        Button { text: @tr("Copy saved passwords to the vault"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.copy-to-vault(); } }
+                                        Button { text: @tr("Test the vault"); enabled: QubesUi.available; width: max(130px, self.content-width + 28px); clicked => { QubesUi.test-vault(); } }
+                                        Button { text: @tr("Copy saved passwords to the vault"); enabled: QubesUi.available; width: max(170px, self.content-width + 28px); clicked => { QubesUi.copy-to-vault(); } }
                                     }
-                                    if QubesUi.available && QubesUi.enabled && QubesUi.link-mode == 1 : HorizontalBox {
+                                    if QubesUi.enabled && QubesUi.link-mode == 1 : HorizontalBox {
                                         spacing: 8px;
                                         LineEdit {
+                                            enabled: QubesUi.available;
                                             text: QubesUi.link-qube;
                                             input-label: @tr("Qube for links");
                                             placeholder-text: @tr("Qube name (empty: a new disposable qube)");
                                             edited(text) => { QubesUi.link-qube = text; }
                                             accepted(text) => { QubesUi.link-qube = text; QubesUi.save(); }
                                         }
-                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
+                                        Button { text: @tr("Save"); enabled: QubesUi.available; width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
                                     }
                                     if QubesUi.available && QubesUi.qube-name != "" : Text { text: @tr("This qube: {}", QubesUi.qube-name) + (QubesUi.qube-kind == 1 ? "  ·  " + @tr("App qube") : QubesUi.qube-kind == 2 ? "  ·  " + @tr("Template qube") : QubesUi.qube-kind == 3 ? "  ·  " + @tr("Standalone qube") : QubesUi.qube-kind == 4 ? "  ·  " + @tr("Disposable qube") : ""); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
                                     if QubesUi.available && QubesUi.notice-text != "" : Text { text: QubesUi.notice-text; color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
-                                    if QubesUi.available : HorizontalBox {
+                                    if QubesUi.available || QubesUi.enabled : VerticalBox {
+                                        padding: 0px;
                                         spacing: 8px;
-                                        alignment: start;
-                                        Button { text: @tr("Check Qubes setup"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.check(); } }
-                                        if QubesUi.enabled : Button { text: @tr("Import contacts from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming(); } }
-                                        if QubesUi.enabled : Button { text: @tr("Import calendar files from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming-calendar(); } }
-                                        if QubesUi.enabled : Button { text: @tr("Import mail files from other qubes"); width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming-mail(); } }
+                                        HorizontalBox {
+                                            alignment: start;
+                                            Button { text: @tr("Check Qubes setup"); enabled: QubesUi.available; width: max(170px, self.content-width + 28px); clicked => { QubesUi.check(); } }
+                                        }
+                                        if QubesUi.enabled : HorizontalBox {
+                                            alignment: start;
+                                            Button { text: @tr("Import contacts from other qubes"); enabled: QubesUi.available; width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming(); } }
+                                        }
+                                        if QubesUi.enabled : HorizontalBox {
+                                            alignment: start;
+                                            Button { text: @tr("Import calendar files from other qubes"); enabled: QubesUi.available; width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming-calendar(); } }
+                                        }
+                                        if QubesUi.enabled : HorizontalBox {
+                                            alignment: start;
+                                            Button { text: @tr("Import mail files from other qubes"); enabled: QubesUi.available; width: max(170px, self.content-width + 28px); clicked => { QubesUi.import-incoming-mail(); } }
+                                        }
                                     }
                                     if QubesUi.available && QubesUi.report != "" : QubesReport { height: 260px; }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
-                                    SettingsSwitchRow {
-                                        compact: root.compact;
-                                        title: @tr("Work offline");
-                                        description: @tr("Microsoft 365 accounts make no network request; changes wait and are sent when you turn this off.");
-                                        checked: root.work_offline;
-                                        title-color: root.body-text;
-                                        description-color: root.faint-text;
-                                        toggled(checked) => {
-                                            root.work_offline = checked;
-                                            root.save_work_offline(checked);
-                                        }
-                                    }
-                                    Rectangle { height: 1px; background: root.border-subtle; }
-                                    SettingsSelectRow {
-                                        compact: root.compact;
-                                        title: @tr("Undo send window");
-                                        description: @tr("How long a sent message can be taken back before it leaves.");
-                                        choices: root.undo-send-options;
-                                        selected-index: root.undo-send-index;
-                                        title-color: root.body-text;
-                                        description-color: root.faint-text;
-                                        selected(index, value) => {
-                                            SendUndoUi.save-seconds(index == 0 ? 0 : index == 1 ? 5 : index == 2 ? 10 : index == 3 ? 20 : 30);
-                                        }
-                                    }
                                 }
                             }
 

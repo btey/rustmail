@@ -7,6 +7,21 @@ and should be re-checked against the current Claws Mail manual.
 
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
+## General settings organization
+- Split the former Inbox behavior card into inbox, reading, writing and sending,
+  assistant, agent access, apps and attachments, and connection and security
+  cards. Controls and their saved settings are unchanged.
+- The Qubes OS features master switch is also available on other systems.
+  Host-independent protections can be enabled there; qube-dependent controls
+  are disabled where possible, and actual Qubes detection is unchanged. Saved
+  qube routing and disposable-preview choices can still be cleared off-host;
+  they require the Qubes tools until cleared.
+- The reader's More menu now uses the native context-menu style already used
+  for message-list and other right-click menus, with separators for related
+  actions. The toolbar button and action behavior are unchanged.
+- Prepared version 0.1.0-beta.27 for these settings and menu changes; release
+  publication depends on all platform package workflows succeeding.
+
 ## Microsoft 365 cached drafts
 - Refresh cached draft content when Graph reports an edit or a send, including
   the stored MIME, body, attachments and search index. Existing cached Sent

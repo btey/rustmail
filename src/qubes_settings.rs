@@ -1,6 +1,6 @@
 //! Settings > Preferences > Qubes OS features: the master switch and the
-//! options (see `rustmail_core::qubes` and ROADMAP Phase 16). The card is only
-//! shown in Qubes OS. Saving applies the options at once.
+//! options (see `rustmail_core::qubes` and ROADMAP Phase 16). Saving applies
+//! the options at once, including host-independent options outside Qubes OS.
 use super::*;
 
 /// Shows the saved Qubes settings in the UI.

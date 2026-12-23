@@ -1,5 +1,5 @@
 import { AccountMailPreferences } from "../components/account-mail-preferences.slint";
-import { ActionMenu, ActionMenuEntry } from "../components/action-menu.slint";
+import { ActionMenu } from "../components/action-menu.slint";
 import { UserActions } from "../components/user-actions.slint";
 import { ZoomControls } from "../components/zoom-controls.slint";
 import { CheckBox, HorizontalBox, ListView, ScrollView, VerticalBox } from "std-widgets.slint";
@@ -539,71 +539,6 @@ export component MailReadingPane inherits Rectangle {
     in property <string> selected_sender_verification: "";
     in property <bool> remote-images-blocked: false;
     in property <bool> print_supported: true;
-    private property <[ActionMenuEntry]> draft-action-menu: [
-        { id: "edit_draft", title: @tr("Continue editing"), icon: @image-url("../icons/lucide/outline/compose.svg") },
-        { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
-        { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
-        { id: "plain_text", title: root.text_mode ? @tr("Show rendered message") : @tr("View plain text"), icon: root.text_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/file.svg") },
-        { id: "original_colors", title: MessageColors.original ? @tr("Use message appearance") : @tr("Show original colors"), icon: @image-url("../icons/lucide/outline/contrast.svg") },
-        { id: root.trash_view ? "delete_permanently" : "trash", title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"), icon: @image-url("../icons/lucide/outline/trash.svg"), destructive: true },
-    ];
-    private property <[ActionMenuEntry]> message-action-menu: [
-        { id: "reply", title: @tr("Reply"), icon: @image-url("../icons/lucide/outline/reply.svg") },
-        { id: "reply_all", title: @tr("Reply all"), icon: @image-url("../icons/lucide/outline/reply-all.svg") },
-        { id: "forward", title: @tr("Forward"), icon: @image-url("../icons/lucide/outline/forward.svg") },
-        { id: "forward_attachment", title: @tr("Forward as attachment"), icon: @image-url("../icons/lucide/outline/forward.svg") },
-        { id: "star", title: root.selected_starred ? @tr("Remove star") : @tr("Star message"), icon: root.selected_starred ? @image-url("../icons/lucide/filled/star.svg") : @image-url("../icons/lucide/outline/star.svg") },
-        { id: "labels", title: @tr("Manage labels"), icon: root.selected-account-uses-labels ? @image-url("../icons/lucide/filled/tag.svg") : @image-url("../icons/lucide/filled/file-directory.svg") },
-        { id: "openpgp", title: @tr("Decrypt / verify OpenPGP"), icon: @image-url("../icons/lucide/outline/lock.svg") },
-        { id: "print", title: @tr("Print message"), icon: @image-url("../icons/lucide/outline/printer.svg") },
-        { id: "browser", title: @tr("Open in browser"), icon: @image-url("../icons/lucide/outline/browser.svg") },
-        { id: "translate", title: @tr("Translate…"), icon: @image-url("../icons/lucide/outline/browser.svg") },
-        { id: "summarize", title: @tr("Summarize conversation…"), icon: @image-url("../icons/lucide/outline/file.svg") },
-        { id: "send_to_qube", title: @tr("Send to qube…"), icon: @image-url("../icons/lucide/outline/forward.svg"), disabled: !(QubesUi.available && QubesUi.enabled && QubesUi.copy-found) || EmailReader.stub-message-id <= 0 },
-        { id: "cancel_article", title: @tr("Cancel article…"), icon: @image-url("../icons/lucide/outline/trash.svg"), disabled: !EmailReader.news-account || EmailReader.stub-message-id <= 0, destructive: true },
-        { id: "block_sender", title: @tr("Block sender"), icon: @image-url("../icons/lucide/outline/alert.svg") },
-        { id: "unsubscribe", title: @tr("Unsubscribe…"), icon: @image-url("../icons/lucide/outline/mail.svg") },
-        { id: "own_window", title: @tr("Open in a new window"), icon: @image-url("../icons/lucide/outline/browser.svg"), disabled: EmailReader.stub-message-id <= 0 },
-        { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
-        { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
-        { id: "plain_text", title: root.text_mode ? @tr("Show rendered message") : @tr("View plain text"), icon: root.text_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/file.svg") },
-        { id: "original_colors", title: MessageColors.original ? @tr("Use message appearance") : @tr("Show original colors"), icon: @image-url("../icons/lucide/outline/contrast.svg") },
-        { id: "read", title: root.selected_unread ? @tr("Mark as read") : @tr("Mark as unread"), icon: root.selected_unread ? @image-url("../icons/lucide/outline/mail-open.svg") : @image-url("../icons/lucide/outline/mail.svg") },
-        { id: "create_task", title: @tr("Create task"), icon: @image-url("../icons/lucide/outline/tasks.svg") },
-        { id: "archive", title: @tr("Archive"), icon: @image-url("../icons/lucide/outline/archive.svg") },
-        { id: "copy_local", title: @tr("Copy to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
-        { id: "move_local", title: @tr("Move to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
-        { id: "spam", title: @tr("Move to spam"), icon: @image-url("../icons/lucide/outline/alert.svg") },
-        { id: root.trash_view ? "delete_permanently" : "trash", title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"), icon: @image-url("../icons/lucide/outline/trash.svg"), destructive: true },
-    ];
-    private property <[ActionMenuEntry]> message-action-menu-no-print: [
-        { id: "reply", title: @tr("Reply"), icon: @image-url("../icons/lucide/outline/reply.svg") },
-        { id: "reply_all", title: @tr("Reply all"), icon: @image-url("../icons/lucide/outline/reply-all.svg") },
-        { id: "forward", title: @tr("Forward"), icon: @image-url("../icons/lucide/outline/forward.svg") },
-        { id: "forward_attachment", title: @tr("Forward as attachment"), icon: @image-url("../icons/lucide/outline/forward.svg") },
-        { id: "star", title: root.selected_starred ? @tr("Remove star") : @tr("Star message"), icon: root.selected_starred ? @image-url("../icons/lucide/filled/star.svg") : @image-url("../icons/lucide/outline/star.svg") },
-        { id: "labels", title: @tr("Manage labels"), icon: root.selected-account-uses-labels ? @image-url("../icons/lucide/filled/tag.svg") : @image-url("../icons/lucide/filled/file-directory.svg") },
-        { id: "openpgp", title: @tr("Decrypt / verify OpenPGP"), icon: @image-url("../icons/lucide/outline/lock.svg") },
-        { id: "browser", title: @tr("Open in browser"), icon: @image-url("../icons/lucide/outline/browser.svg") },
-        { id: "translate", title: @tr("Translate…"), icon: @image-url("../icons/lucide/outline/browser.svg") },
-        { id: "summarize", title: @tr("Summarize conversation…"), icon: @image-url("../icons/lucide/outline/file.svg") },
-        { id: "send_to_qube", title: @tr("Send to qube…"), icon: @image-url("../icons/lucide/outline/forward.svg"), disabled: !(QubesUi.available && QubesUi.enabled && QubesUi.copy-found) || EmailReader.stub-message-id <= 0 },
-        { id: "cancel_article", title: @tr("Cancel article…"), icon: @image-url("../icons/lucide/outline/trash.svg"), disabled: !EmailReader.news-account || EmailReader.stub-message-id <= 0, destructive: true },
-        { id: "block_sender", title: @tr("Block sender"), icon: @image-url("../icons/lucide/outline/alert.svg") },
-        { id: "unsubscribe", title: @tr("Unsubscribe…"), icon: @image-url("../icons/lucide/outline/mail.svg") },
-        { id: "own_window", title: @tr("Open in a new window"), icon: @image-url("../icons/lucide/outline/browser.svg"), disabled: EmailReader.stub-message-id <= 0 },
-        { id: "rendering_info", title: @tr("About email rendering"), icon: @image-url("../icons/lucide/outline/info.svg") },
-        { id: "source", title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"), icon: root.source_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/code.svg") },
-        { id: "plain_text", title: root.text_mode ? @tr("Show rendered message") : @tr("View plain text"), icon: root.text_mode ? @image-url("../icons/lucide/outline/browser.svg") : @image-url("../icons/lucide/outline/file.svg") },
-        { id: "original_colors", title: MessageColors.original ? @tr("Use message appearance") : @tr("Show original colors"), icon: @image-url("../icons/lucide/outline/contrast.svg") },
-        { id: "read", title: root.selected_unread ? @tr("Mark as read") : @tr("Mark as unread"), icon: root.selected_unread ? @image-url("../icons/lucide/outline/mail-open.svg") : @image-url("../icons/lucide/outline/mail.svg") },
-        { id: "create_task", title: @tr("Create task"), icon: @image-url("../icons/lucide/outline/tasks.svg") },
-        { id: "archive", title: @tr("Archive"), icon: @image-url("../icons/lucide/outline/archive.svg") },
-        { id: "copy_local", title: @tr("Copy to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
-        { id: "move_local", title: @tr("Move to local folder…"), icon: @image-url("../icons/lucide/filled/file-directory.svg") },
-        { id: "spam", title: @tr("Move to spam"), icon: @image-url("../icons/lucide/outline/alert.svg") },
-        { id: root.trash_view ? "delete_permanently" : "trash", title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"), icon: @image-url("../icons/lucide/outline/trash.svg"), destructive: true },
-    ];
     // The reader toolbar drops actions that the More menu also offers when
     // integrated window controls or a narrow pane leave too little room.
     private property <length> toolbar-room: 1000px;
@@ -1214,20 +1149,12 @@ export component MailReadingPane inherits Rectangle {
                                 entries: UserActions.menu-entries;
                                 activated(action) => { UserActions.run(action); }
                             }
-                            ActionMenu {
-                                compact: root.compact;
-                                interactive: root.has_selected;
-                                icon: @image-url("../icons/lucide/outline/kebab-horizontal.svg");
-                                icon-color: root.secondary-text;
-                                tooltip-text: @tr("More message actions");
-                                trigger-accessible-id: "message-more-actions-button";
-                                max-menu-height: max(160px, root.height - (root.compact ? LayoutMetrics.compact-header-height : LayoutMetrics.desktop-mail-toolbar-height) - 12px);
-                                entries: root.selected_is_draft
-                                    ? root.draft-action-menu
-                                    : root.print_supported
-                                        ? root.message-action-menu
-                                        : root.message-action-menu-no-print;
-                                activated(action) => {
+                            message-more-menu := ContextMenuArea {
+                                width: root.compact ? LayoutMetrics.touch-target : LayoutMetrics.desktop-icon-button-size;
+                                height: root.compact ? LayoutMetrics.touch-target : LayoutMetrics.desktop-icon-button-size;
+                                enabled: root.has_selected;
+                                callback perform(string);
+                                perform(action) => {
                                     if action == "edit_draft" || action == "reply" || action == "reply_all" || action == "forward" || action == "forward_attachment" {
                                         root.compose_message_action(action);
                                     } else if action == "star" {
@@ -1281,6 +1208,53 @@ export component MailReadingPane inherits Rectangle {
                                     } else {
                                         root.message_action(action);
                                     }
+                                }
+                                ToolbarIconButton {
+                                    compact: root.compact;
+                                    interactive: root.has_selected;
+                                    icon: @image-url("../icons/lucide/outline/kebab-horizontal.svg");
+                                    icon-color: root.secondary-text;
+                                    idle-background: AppTheme.control-bg;
+                                    hover-background: AppTheme.muted-control-bg;
+                                    active-background: AppTheme.muted-control-bg;
+                                    tooltip-text: @tr("More message actions");
+                                    accessible-id: "message-more-actions-button";
+                                    clicked => { message-more-menu.show({ x: 0px, y: self.height }); }
+                                }
+                                Menu {
+                                    if root.selected_is_draft : MenuItem { title: @tr("Continue editing"); activated => { message-more-menu.perform("edit_draft"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Reply"); activated => { message-more-menu.perform("reply"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Reply all"); activated => { message-more-menu.perform("reply_all"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Forward"); activated => { message-more-menu.perform("forward"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Forward as attachment"); activated => { message-more-menu.perform("forward_attachment"); } }
+                                    if !root.selected_is_draft : MenuSeparator {}
+                                    if !root.selected_is_draft : MenuItem { title: root.selected_starred ? @tr("Remove star") : @tr("Star message"); activated => { message-more-menu.perform("star"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Manage labels"); activated => { message-more-menu.perform("labels"); } }
+                                    if !root.selected_is_draft : MenuItem { title: root.selected_unread ? @tr("Mark as read") : @tr("Mark as unread"); activated => { message-more-menu.perform("read"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Create task"); activated => { message-more-menu.perform("create_task"); } }
+                                    if !root.selected_is_draft : MenuSeparator {}
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Decrypt / verify OpenPGP"); activated => { message-more-menu.perform("openpgp"); } }
+                                    if !root.selected_is_draft && root.print_supported : MenuItem { title: @tr("Print message"); activated => { message-more-menu.perform("print"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Open in browser"); activated => { message-more-menu.perform("browser"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Translate…"); activated => { message-more-menu.perform("translate"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Summarize conversation…"); activated => { message-more-menu.perform("summarize"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Send to qube…"); enabled: QubesUi.available && QubesUi.enabled && QubesUi.copy-found && EmailReader.stub-message-id > 0; activated => { message-more-menu.perform("send_to_qube"); } }
+                                    if !root.selected_is_draft : MenuSeparator {}
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Block sender"); activated => { message-more-menu.perform("block_sender"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Unsubscribe…"); activated => { message-more-menu.perform("unsubscribe"); } }
+                                    MenuSeparator {}
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Open in a new window"); enabled: EmailReader.stub-message-id > 0; activated => { message-more-menu.perform("own_window"); } }
+                                    MenuItem { title: @tr("About email rendering"); activated => { message-more-menu.perform("rendering_info"); } }
+                                    MenuItem { title: root.source_mode ? @tr("Show rendered message") : @tr("Show source"); activated => { message-more-menu.perform("source"); } }
+                                    MenuItem { title: root.text_mode ? @tr("Show rendered message") : @tr("View plain text"); activated => { message-more-menu.perform("plain_text"); } }
+                                    MenuItem { title: MessageColors.original ? @tr("Use message appearance") : @tr("Show original colors"); activated => { message-more-menu.perform("original_colors"); } }
+                                    MenuSeparator {}
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Archive"); activated => { message-more-menu.perform("archive"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Copy to local folder…"); activated => { message-more-menu.perform("copy_local"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Move to local folder…"); activated => { message-more-menu.perform("move_local"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Move to spam"); activated => { message-more-menu.perform("spam"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Cancel article…"); enabled: EmailReader.news-account && EmailReader.stub-message-id > 0; activated => { message-more-menu.perform("cancel_article"); } }
+                                    MenuItem { title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"); activated => { message-more-menu.perform(root.trash_view ? "delete_permanently" : "trash"); } }
                                 }
                             }
                         }

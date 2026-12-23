@@ -30,9 +30,9 @@ use rustmail::{
     CalendarEventRow, CalendarSourceRow, CalendarWeekDay, ContactAccountRow, ContactRow,
     ContactSidebarRow, ContactSidebarRowKind, EmailRow, ExchangeSetupUi, LinkRow, LinkedTask,
     LocalizedMessage, MailAttachment, MailAttachments, MailLabelRow, MailListEntry, MailProfileRow,
-    MailboxRow, MotionSettings, NewsGroupChoice, ScheduledRow, ScheduledUi, SendUndoUi, SidebarRow,
-    SidebarRowKind, StorageUsageRow, TaskCardRow, TaskChipEntry, TaskChipRow, TaskChips,
-    TaskColumnRow, TaskComposeUi, TaskDetailRow, TaskFromMail, TaskNavRow, TaskReplyUi,
+    MailboxRow, MotionSettings, NewsGroupChoice, QubesUi, ScheduledRow, ScheduledUi, SendUndoUi,
+    SidebarRow, SidebarRowKind, StorageUsageRow, TaskCardRow, TaskChipEntry, TaskChipRow,
+    TaskChips, TaskColumnRow, TaskComposeUi, TaskDetailRow, TaskFromMail, TaskNavRow, TaskReplyUi,
     TaskSettingsUi, TasksUi, ThreadMessageRow, TimelineBarRow, TimelineDayRow, TimelineEdgeRow,
     TimelineEventRow, TimelineLinkRow, TimelinePinRow,
 };
@@ -571,6 +571,9 @@ fn reset(app: &AppWindow) {
     app.set_active_view("mail".into());
     app.set_settings_open(false);
     app.set_settings_tab("General".into());
+    app.global::<QubesUi>().set_enabled(false);
+    app.global::<QubesUi>().set_clear_clipboard(false);
+    app.global::<QubesUi>().set_tor_mode(false);
     app.set_compose_open(false);
     app.set_calendar_editor_open(false);
     app.set_calendar_event_editing(false);
@@ -1723,6 +1726,19 @@ fn states() -> Vec<State> {
             app.global::<AppTheme>().set_preset("custom".into());
             app.set_settings_tab("General".into());
             app.set_settings_open(true);
+        }),
+        state("settings Qubes options outside Qubes", |app| {
+            let qubes = app.global::<QubesUi>();
+            qubes.set_available(false);
+            qubes.set_enabled(false);
+            qubes.set_clear_clipboard(true);
+            app.set_settings_tab("General".into());
+            app.set_settings_open(true);
+            press(app, "Qubes OS features");
+            assert!(qubes.get_enabled());
+            qubes.set_tor_mode(false);
+            press(app, "Tor-friendly mode");
+            assert!(qubes.get_tor_mode());
         }),
         state("settings profile editor", |app| {
             app.set_settings_tab("Accounts".into());
