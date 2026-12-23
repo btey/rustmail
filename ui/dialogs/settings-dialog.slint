@@ -1767,6 +1767,17 @@ export component SettingsDialog inherits Rectangle {
                                     Text { text: @tr("Tasks"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
                                     SettingsSelectRow {
                                         compact: root.compact;
+                                        title: @tr("Group activity history");
+                                        description: @tr("Combine changes within this time window. Expand a record to see each change; original records are kept.");
+                                        choices: [@tr("Off"), @tr("1 minute"), @tr("5 minutes"), @tr("10 minutes"), @tr("15 minutes"), @tr("30 minutes"), @tr("60 minutes")];
+                                        selected-index: TaskSettingsUi.activity-group-index;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        selected(index, value) => { TaskSettingsUi.save-activity-group(index); }
+                                    }
+                                    Rectangle { height: 1px; background: root.border-subtle; }
+                                    SettingsSelectRow {
+                                        compact: root.compact;
                                         title: @tr("Follow-up for task email");
                                         description: @tr("How long to wait for a reply before a task is flagged.");
                                         choices: root.task-follow-up-options;

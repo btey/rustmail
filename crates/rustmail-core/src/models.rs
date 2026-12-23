@@ -2299,6 +2299,9 @@ pub struct Settings {
     /// (also used when that calendar is gone, disabled or read-only).
     #[serde(default)]
     pub task_default_calendar: String,
+    /// Activity entries within this many minutes share one display group; 0 disables grouping.
+    #[serde(default)]
+    pub task_activity_group_minutes: u32,
     /// Key that opens "New task from email" with Ctrl+Shift: "" = K, "t", or
     /// "off".
     #[serde(default)]
@@ -2824,6 +2827,7 @@ impl Default for Settings {
             task_project_columns: String::new(),
             task_default_wip_limit: 0,
             task_default_calendar: String::new(),
+            task_activity_group_minutes: 0,
             task_shortcut: String::new(),
             load_remote_images: false,
             mark_read_on_open: true,

@@ -346,6 +346,7 @@ struct Session {
 
 struct DetailSnap {
     id: i64,
+    column_id: i64,
     title: String,
     description: String,
     due: String,
@@ -383,7 +384,7 @@ struct DetailSnap {
     /// (link id, kind, text, found, open target, note). The note is "done" or
     /// "open" for a linked task, the start date for an event, else empty.
     links: Vec<(i64, String, String, bool, String, String)>,
-    activity: Vec<(String, String, String)>,
+    activity: Vec<Vec<rustmail_core::tasks::TaskActivity>>,
 }
 
 #[derive(Clone)]
@@ -457,6 +458,8 @@ struct Snapshot {
     detail: Option<DetailSnap>,
     /// `(entry id, column name)` for the card move menu.
     move_targets: Vec<(i64, String)>,
+    /// Move targets belonging to the open task's project.
+    detail_targets: Vec<(i64, String)>,
     /// Active filter chips `(key, text)` and the "Add filter" entries.
     chips: Vec<(String, String)>,
     list_mode: bool,
@@ -716,6 +719,7 @@ async fn load_detail(
     let checklist = core.task_checklist(id).await.ok()?;
     let links = core.task_links(id).await.ok()?;
     let activity = core.task_activity(id).await.ok()?;
+    let activity_minutes = core.get_settings().await.ok()?.task_activity_group_minutes;
     let column = columns.iter().find(|c| c.id == task.column_id)?;
     let contexts = core.task_contexts().await.ok()?;
     let all_labels = core.task_labels().await.ok()?;
@@ -801,6 +805,7 @@ async fn load_detail(
     let reply = reply_target(&links);
     let detail = DetailSnap {
         id,
+        column_id: task.column_id,
         title: task.title.clone(),
         description: task.description.clone(),
         due: task.due_at.map(iso_date).unwrap_or_default(),
@@ -850,17 +855,7 @@ async fn load_detail(
         label_rows,
         checklist: checklist.into_iter().map(|c| (c.id, c.text, c.done)).collect(),
         links,
-        activity: activity
-            .into_iter()
-            .map(|a| {
-                let at = Local
-                    .timestamp_millis_opt(a.at)
-                    .single()
-                    .map(|t| crate::date_style::detail(&t))
-                    .unwrap_or_default();
-                (a.kind, a.text, at)
-            })
-            .collect(),
+        activity: rustmail_core::tasks::group_activity(activity, activity_minutes),
     };
     Some((detail, columns.into_iter().map(|c| (c.id, c.name)).collect()))
 }
@@ -1382,8 +1377,9 @@ async fn load(
     {
         // The drawer's task may live in another project than the board.
         if snap.move_targets.is_empty() || !board {
-            snap.move_targets = targets;
+            snap.move_targets = targets.clone();
         }
+        snap.detail_targets = targets;
         snap.detail = Some(detail);
     }
     Ok(snap)
@@ -1413,6 +1409,28 @@ fn nav_rows(rows: Vec<NavSnap>) -> ModelRc<TaskNavRow> {
             })
             .collect::<Vec<_>>(),
     ))
+}
+
+fn detail_move_sections(
+    targets: Vec<(i64, String)>,
+    current_column: Option<i64>,
+) -> (Vec<crate::ActionMenuEntry>, Vec<crate::ActionMenuEntry>) {
+    let (current_targets, other_targets): (Vec<_>, Vec<_>) = targets
+        .into_iter()
+        .partition(|(id, _)| Some(*id) == current_column);
+    let entries = |targets: Vec<(i64, String)>, current: bool| {
+        targets
+            .into_iter()
+            .map(|(id, name)| crate::ActionMenuEntry {
+                id: format!("move:{id}").into(),
+                title: if current { format!("✓ {name}") } else { name }.into(),
+                icon: Default::default(),
+                disabled: false,
+                destructive: false,
+            })
+            .collect::<Vec<_>>()
+    };
+    (entries(current_targets, true), entries(other_targets, false))
 }
 
 fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
@@ -1567,7 +1585,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
     ui.set_can_switch_view(snap.can_switch_view);
     // The snapshot carries English names; the menu shows the translated ones,
     // keeping the tick of the active entry.
-    let group_menu = snap
+    let (sort_menu, group_menu): (Vec<_>, Vec<_>) = snap
         .group_menu
         .into_iter()
         .map(|(id, title)| {
@@ -1582,8 +1600,9 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
                 destructive: false,
             }
         })
-        .collect::<Vec<_>>();
+        .partition(|entry| entry.id.starts_with("sort:"));
     ui.set_group_menu(ModelRc::new(VecModel::from(group_menu)));
+    ui.set_group_sort_menu(ModelRc::new(VecModel::from(sort_menu)));
     ui.set_filter_chips(ModelRc::new(VecModel::from(
         snap.chips
             .into_iter()
@@ -1593,18 +1612,33 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
             })
             .collect::<Vec<_>>(),
     )));
-    ui.set_filter_menu(ModelRc::new(VecModel::from(
-        snap.filter_menu
-            .into_iter()
-            .map(|(id, title)| crate::ActionMenuEntry {
-                title: filter_text(ui, &id, &title),
-                id: id.into(),
-                icon: Default::default(),
-                disabled: false,
-                destructive: false,
-            })
-            .collect::<Vec<_>>(),
-    )));
+    let mut filter_menu = Vec::new();
+    let mut linked = Vec::new();
+    let mut labels = Vec::new();
+    let mut contexts = Vec::new();
+    let mut assignees = Vec::new();
+    for (id, title) in snap.filter_menu {
+        let entry = crate::ActionMenuEntry {
+            title: filter_text(ui, &id, &title),
+            id: id.as_str().into(),
+            icon: Default::default(),
+            disabled: false,
+            destructive: false,
+        };
+        match id.split(':').next().unwrap_or("") {
+            "label" => &mut labels,
+            "context" => &mut contexts,
+            "assignee" => &mut assignees,
+            _ => &mut linked,
+        }
+        .push(entry.clone());
+        filter_menu.push(entry);
+    }
+    ui.set_filter_menu(ModelRc::new(VecModel::from(filter_menu)));
+    ui.set_filter_linked_menu(ModelRc::new(VecModel::from(linked)));
+    ui.set_filter_label_menu(ModelRc::new(VecModel::from(labels)));
+    ui.set_filter_context_menu(ModelRc::new(VecModel::from(contexts)));
+    ui.set_filter_assignee_menu(ModelRc::new(VecModel::from(assignees)));
     ui.set_table_context_menu(ModelRc::new(VecModel::from(
         snap.context_choices
             .into_iter()
@@ -1633,21 +1667,10 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
     let mut people = people;
     people.push(assignee_entry("find".into(), ui.invoke_assignee_title("find".into()).into()));
     ui.set_assignee_menu(ModelRc::new(VecModel::from(people)));
-    let moves = snap.move_targets.iter().map(|(id, name)| (format!("move:{id}"), name.clone(), false));
-    let detail_menu = moves
-        .chain([
-            ("priority".to_owned(), ui.invoke_detail_title("priority".into()).to_string(), false),
-            ("delete".to_owned(), ui.invoke_detail_title("delete".into()).to_string(), true),
-        ])
-        .map(|(id, title, destructive)| crate::ActionMenuEntry {
-            id: id.into(),
-            title: title.into(),
-            icon: Default::default(),
-            disabled: false,
-            destructive,
-        })
-        .collect::<Vec<_>>();
-    ui.set_detail_menu(ModelRc::new(VecModel::from(detail_menu)));
+    let current_column = snap.detail.as_ref().map(|detail| detail.column_id);
+    let (current_targets, other_targets) = detail_move_sections(snap.detail_targets, current_column);
+    ui.set_detail_menu(ModelRc::new(VecModel::from(current_targets)));
+    ui.set_detail_other_menu(ModelRc::new(VecModel::from(other_targets)));
     ui.set_card_menu(ModelRc::new(VecModel::from(
         snap.move_targets
             .into_iter()
@@ -1812,10 +1835,32 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
             ui.set_activity(ModelRc::new(VecModel::from(
                 d.activity
                     .into_iter()
-                    .map(|(kind, text, at)| ActivityRow {
-                        kind: kind.into(),
-                        text: ui.invoke_activity_title(text.into()),
-                        at: at.into(),
+                    .map(|group| {
+                        let date = |at| Local.timestamp_millis_opt(at).single()
+                            .map(|t| crate::date_style::detail(&t)).unwrap_or_default();
+                        let first = &group[0];
+                        let title = first.text.lines().next().unwrap_or_default();
+                        let details = if group.len() > 1 || first.text.contains('\n') {
+                            group.iter().map(|entry| {
+                                let (title, fields) = entry.text.split_once('\n').unwrap_or((&entry.text, ""));
+                                let title = ui.invoke_activity_title(title.into());
+                                let fields = fields.lines().map(|line| {
+                                    if let Some((field, value)) = line.split_once(": ") {
+                                        format!("{}: {value}", ui.invoke_activity_title(field.into()))
+                                    } else { line.to_owned() }
+                                }).collect::<Vec<_>>().join("\n");
+                                crate::ActivityDetailRow {
+                                    text: if fields.is_empty() { title } else { format!("{title}\n{fields}").into() },
+                                    at: date(entry.at).into(),
+                                }
+                            }).collect::<Vec<_>>()
+                        } else { Vec::new() };
+                        ActivityRow {
+                            kind: first.kind.clone().into(),
+                            text: ui.invoke_activity_title(title.into()),
+                            at: date(first.at).into(),
+                            details: ModelRc::new(VecModel::from(details)),
+                        }
                     })
                     .collect::<Vec<_>>(),
             )));
@@ -2439,6 +2484,12 @@ pub(crate) fn apply_task_defaults(app: &AppWindow, settings: &rustmail_core::mod
     );
     ui.set_columns_index(i32::from(settings.task_project_columns == "simple"));
     ui.set_calendar(settings.task_default_calendar.clone().into());
+    ui.set_activity_group_index(
+        rustmail_core::tasks::ACTIVITY_GROUP_MINUTES
+            .iter()
+            .position(|minutes| *minutes == settings.task_activity_group_minutes)
+            .unwrap_or(0) as i32,
+    );
     ui.set_wip_index(match settings.task_default_wip_limit {
         3 => 1,
         5 => 2,
@@ -3974,6 +4025,22 @@ async fn mutate(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn detail_move_menu_separates_current_column_without_losing_targets() {
+        let targets = vec![(3, "Later".into()), (1, "Inbox".into()), (4, "Done".into())];
+        let (current, other) = super::detail_move_sections(targets.clone(), Some(1));
+        assert_eq!(current.len(), 1);
+        assert_eq!(current[0].id.as_str(), "move:1");
+        assert_eq!(current[0].title.as_str(), "✓ Inbox");
+        assert_eq!(other.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(), ["move:3", "move:4"]);
+
+        let (current, other) = super::detail_move_sections(targets, Some(99));
+        assert!(current.is_empty());
+        assert_eq!(other.len(), 3);
+        let (current, other) = super::detail_move_sections(Vec::new(), None);
+        assert!(current.is_empty() && other.is_empty());
+    }
+
+    #[test]
     fn dragged_column_widths_are_five_values_kept_within_bounds() {
         use super::parse_table_widths;
         assert_eq!(
@@ -4012,6 +4079,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[tokio::test]
+    async fn detail_move_targets_follow_the_task_not_the_open_board() {
+        let (_tmp, core, board_selection) = board().await;
+        let other = core.task_project_create_default("Other".into()).await.unwrap();
+        let other_selection = format!("project:{}", other.id);
+        let other_columns = core.task_columns(other.id).await.unwrap();
+        let other_column = other_columns[0].id;
+        run(&core, &other_selection, "add-task", &other_column.to_string(), "Other task").await.unwrap();
+        let other_snap = load(&core, &other_selection, "", None, (None, None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
+        let task = other_snap.columns[0].cards[0].id;
+
+        let snap = load(&core, &board_selection, "", Some(task), (None, None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
+        assert_eq!(snap.detail.as_ref().unwrap().column_id, other_column);
+        assert_eq!(snap.detail_targets.iter().map(|(id, _)| *id).collect::<Vec<_>>(), other_columns.iter().map(|c| c.id).collect::<Vec<_>>());
+        assert!(snap.move_targets.iter().all(|(id, _)| !other_columns.iter().any(|c| c.id == *id)));
+    }
 
     #[tokio::test]
     async fn list_mode_flattens_a_project_and_names_each_status() {

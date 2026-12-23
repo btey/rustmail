@@ -7,6 +7,19 @@ and should be re-checked against the current Claws Mail manual.
 
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
+## Native menus and task activity grouping
+- Task and composer action menus use the native menu style, including task
+  detail choices, project actions, grouping and filters.
+- General > Tasks offers activity grouping windows of 1, 5, 10, 15, 30 or 60
+  minutes; Off is the default. Display groups use fixed windows anchored at
+  their newest entry, not an indefinitely extending chain of edits.
+- Groups show one timestamp and expandable individual records. Stored history
+  is never merged or deleted. New task edits record previous and new field
+  values, and label changes record the label names. Older records retain their
+  original summaries; missing historical values cannot be reconstructed.
+- Prepared version 0.1.0-beta.28; publication requires the full quality gate and
+  all desktop package builds to succeed.
+
 ## General settings organization
 - Split the former Inbox behavior card into inbox, reading, writing and sending,
   assistant, agent access, apps and attachments, and connection and security

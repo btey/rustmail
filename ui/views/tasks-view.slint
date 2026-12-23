@@ -243,10 +243,16 @@ export struct LinkRow {
     note: string,
 }
 
+export struct ActivityDetailRow {
+    text: string,
+    at: string,
+}
+
 export struct ActivityRow {
     kind: string,
     text: string,
     at: string,
+    details: [ActivityDetailRow],
 }
 
 export global TasksUi {
@@ -284,6 +290,7 @@ export global TasksUi {
     in-out property <string> sort: "manual";
     in-out property <bool> can-switch-view: false;
     in-out property <[ActionMenuEntry]> group-menu;
+    in-out property <[ActionMenuEntry]> group-sort-menu;
     // The name of a Group menu entry (a grouping or "sort:<order>").
     pure callback group-title(string) -> string;
     group-title(id) => {
@@ -335,6 +342,7 @@ export global TasksUi {
     assignee-title(id) => { return id == "me" ? @tr("Me") : id == "find" ? @tr("Find or add people…") : @tr("Unassigned"); }
     // The drawer header's menu: the card menu's moves, then these entries.
     in-out property <[ActionMenuEntry]> detail-menu;
+    in-out property <[ActionMenuEntry]> detail-other-menu;
     pure callback detail-title(string) -> string;
     detail-title(id) => { return id == "priority" ? @tr("High priority") : @tr("Delete task"); }
     // The text of a filter chip or "Add filter" entry: kind is label, context,
@@ -360,6 +368,17 @@ export global TasksUi {
         : text == "Moved to another project" ? @tr("Moved to another project")
         : text == "Moved to Waiting for: email sent" ? @tr("Moved to Waiting for: email sent")
         : text == "Moved back to Next actions: a reply arrived" ? @tr("Moved back to Next actions: a reply arrived")
+        : text == "title" ? @tr("Title")
+        : text == "description" ? @tr("Description")
+        : text == "due date" ? @tr("Due date")
+        : text == "start date" ? @tr("Start date")
+        : text == "priority" ? @tr("Priority")
+        : text == "context" ? @tr("Context")
+        : text == "assignee" ? @tr("Assignee")
+        : text == "follow-up" ? @tr("Follow-up")
+        : text == "progress" ? @tr("Progress")
+        : text == "reply tracking" ? @tr("Reply tracking")
+        : text == "labels" ? @tr("Labels")
         : text;
     }
     in-out property <[TaskChipRow]> filter-chips;
@@ -414,6 +433,10 @@ export global TasksUi {
     in-out property <int> table-edit-id: -1;
     in-out property <string> table-edit-field: "title";
     in-out property <[ActionMenuEntry]> filter-menu;
+    in-out property <[ActionMenuEntry]> filter-linked-menu;
+    in-out property <[ActionMenuEntry]> filter-label-menu;
+    in-out property <[ActionMenuEntry]> filter-context-menu;
+    in-out property <[ActionMenuEntry]> filter-assignee-menu;
     in-out property <[ActionMenuEntry]> context-menu;
     // "ctx:<id>" entries for the table's context cells (any task, not the open one).
     in-out property <[ActionMenuEntry]> table-context-menu;
@@ -2406,14 +2429,20 @@ component TaskColumnView inherits Rectangle {
     private property <[ActionMenuEntry]> options: [
         { id: "rename", title: @tr("Rename column") },
         { id: "wip", title: @tr("Set task limit") },
+    ];
+    private property <[ActionMenuEntry]> position-options: [
         { id: "left", title: @tr("Move left") },
         { id: "right", title: @tr("Move right") },
+    ];
+    private property <[ActionMenuEntry]> colour-options: [
         { id: "colour:#6b7280", title: @tr("Colour: Grey") },
         { id: "colour:#3b82f6", title: @tr("Colour: Blue") },
         { id: "colour:#22c55e", title: @tr("Colour: Green") },
         { id: "colour:#f59e0b", title: @tr("Colour: Orange") },
         { id: "colour:#ef4444", title: @tr("Colour: Red") },
         { id: "custom-colour", title: @tr("Custom colour…") },
+    ];
+    private property <[ActionMenuEntry]> icon-options: [
         { id: "icon:inbox", title: @tr("Icon: Inbox") },
         { id: "icon:bolt", title: @tr("Icon: Star") },
         { id: "icon:hourglass", title: @tr("Icon: Clock") },
@@ -2424,6 +2453,8 @@ component TaskColumnView inherits Rectangle {
         { id: "icon:alert", title: @tr("Icon: Alert") },
         { id: "icon:people", title: @tr("Icon: People") },
         { id: "icon:tasks", title: @tr("Icon: Tasks") },
+    ];
+    private property <[ActionMenuEntry]> delete-options: [
         { id: "delete", title: @tr("Delete column"), disabled: root.column.fixed, destructive: true },
     ];
 
@@ -2513,6 +2544,10 @@ component TaskColumnView inherits Rectangle {
                 height: 26px;
                 icon: @image-url("../icons/lucide/outline/kebab-horizontal.svg");
                 entries: root.options;
+                entries-2: root.position-options;
+                entries-3: root.colour-options;
+                entries-4: root.icon-options;
+                entries-5: root.delete-options;
                 menu-width: 200px;
                 tooltip-text: @tr("Column options");
                 activated(id) => {
@@ -2691,6 +2726,48 @@ component TrailMarker inherits Rectangle {
 }
 
 // Steps still to come, greyed, above the entries that happened.
+component ActivityHistoryEntry inherits HorizontalLayout {
+    in property <ActivityRow> entry;
+    in property <bool> first;
+    in property <bool> last;
+    private property <bool> expanded: false;
+    spacing: 10px;
+    TrailMarker {
+        kind: root.entry.kind;
+        first: root.first;
+        last: root.last;
+    }
+    VerticalLayout {
+        padding-bottom: 14px;
+        spacing: 3px;
+        Text {
+            text: root.entry.details.length > 1 ? @tr("{} changes", root.entry.details.length) : root.entry.text;
+            color: AppTheme.body;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.entry.at;
+            color: AppTheme.muted;
+            font-size: TypeScale.micro;
+        }
+        if root.entry.details.length > 0 : Button {
+            text: root.expanded ? @tr("Hide changes") : @tr("Show changes");
+            width: max(120px, self.content-width + 28px);
+            clicked => { root.expanded = !root.expanded; }
+        }
+        if root.expanded : VerticalLayout {
+            padding-left: 12px;
+            spacing: 6px;
+            for detail in root.entry.details : VerticalLayout {
+                spacing: 2px;
+                Text { text: detail.text; color: AppTheme.body; font-size: TypeScale.caption; wrap: word-wrap; }
+                Text { text: detail.at; color: AppTheme.muted; font-size: TypeScale.micro; }
+            }
+        }
+    }
+}
+
 component PendingTrail inherits VerticalLayout {
     spacing: 0px;
     if TasksUi.detail.follow-up != "" && !TasksUi.detail.done : HorizontalLayout {
@@ -2817,6 +2894,9 @@ component TaskDrawer inherits Rectangle {
                     height: 32px;
                     icon: @image-url("../icons/lucide/outline/kebab-horizontal.svg");
                     entries: TasksUi.detail-menu;
+                    entries-2: TasksUi.detail-other-menu;
+                    entries-3: [{ id: "priority", title: TasksUi.detail-title("priority") }];
+                    entries-4: [{ id: "delete", title: TasksUi.detail-title("delete"), destructive: true }];
                     menu-width: 220px;
                     tooltip-text: @tr("Move to column");
                     activated(id) => {
@@ -3208,7 +3288,7 @@ component TaskDrawer inherits Rectangle {
                         width: 26px;
                         height: 26px;
                         icon: @image-url("../icons/lucide/outline/kebab-horizontal.svg");
-                    entries: k == 0 ? TasksUi.card-menu
+                    entries: k == 0 ? TasksUi.detail-menu
                             : (k == 1 || k == 2) ? [
                                     { id: "today", title: @tr("Today") },
                                     { id: "tomorrow", title: @tr("Tomorrow") },
@@ -3235,6 +3315,7 @@ component TaskDrawer inherits Rectangle {
                                     { id: "90", title: (TasksUi.detail.percent == 90 ? "✓ " : "") + "90%" },
                                     { id: "100", title: (TasksUi.detail.percent == 100 ? "✓ " : "") + "100%" },
                                 ];
+                        entries-2: k == 0 ? TasksUi.detail-other-menu : [];
                         menu-width: 220px;
                         tooltip-text: prop.name;
                             activated(id) => {
@@ -3657,28 +3738,10 @@ component TaskDrawer inherits Rectangle {
             VerticalLayout {
                 spacing: 0px;
                 PendingTrail { }
-                for entry[index] in TasksUi.activity : HorizontalLayout {
-                    spacing: 10px;
-                    TrailMarker {
-                        kind: entry.kind;
-                        first: index == 0 && !TasksUi.trail-pending;
-                        last: index == TasksUi.activity.length - 1;
-                    }
-                    VerticalLayout {
-                        padding-bottom: 14px;
-                        spacing: 1px;
-                        Text {
-                            text: entry.text;
-                            color: AppTheme.body;
-                            font-size: TypeScale.caption;
-                            wrap: word-wrap;
-                        }
-                        Text {
-                            text: entry.at;
-                            color: AppTheme.muted;
-                            font-size: TypeScale.micro;
-                        }
-                    }
+                for entry[index] in TasksUi.activity : ActivityHistoryEntry {
+                    entry: entry;
+                    first: index == 0 && !TasksUi.trail-pending;
+                    last: index == TasksUi.activity.length - 1;
                 }
             }
             Button {
@@ -3933,6 +3996,7 @@ export component TasksView inherits Rectangle {
                     height: 28px;
                     icon: @image-url("../icons/lucide/outline/list-unordered.svg");
                     entries: TasksUi.group-menu;
+                    entries-2: TasksUi.group-sort-menu;
                     menu-width: 220px;
                     align-right: false;
                     tooltip-text: @tr("Group");
@@ -3942,7 +4006,10 @@ export component TasksView inherits Rectangle {
                     width: 28px;
                     height: 28px;
                     icon: @image-url("../icons/lucide/outline/list-filter-plus.svg");
-                    entries: TasksUi.filter-menu;
+                    entries: TasksUi.filter-linked-menu;
+                    entries-2: TasksUi.filter-label-menu;
+                    entries-3: TasksUi.filter-context-menu;
+                    entries-4: TasksUi.filter-assignee-menu;
                     menu-width: 240px;
                     align-right: false;
                     tooltip-text: @tr("Add filter");
@@ -3955,13 +4022,17 @@ export component TasksView inherits Rectangle {
                     entries: [
                         { id: "rename", title: @tr("Rename project") },
                         { id: "add-column", title: @tr("Add column") },
-                        { id: "delete", title: @tr("Delete project") },
+                    ];
+                    entries-2: [
                         { id: "colour:#6b7280", title: @tr("Colour: Grey") },
                         { id: "colour:#3b82f6", title: @tr("Colour: Blue") },
                         { id: "colour:#22c55e", title: @tr("Colour: Green") },
                         { id: "colour:#f59e0b", title: @tr("Colour: Orange") },
                         { id: "colour:#ef4444", title: @tr("Colour: Red") },
                         { id: "custom-colour", title: @tr("Custom colour…") },
+                    ];
+                    entries-3: [
+                        { id: "delete", title: @tr("Delete project"), destructive: true },
                     ];
                     menu-width: 220px;
                     align-right: false;

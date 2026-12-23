@@ -447,7 +447,7 @@ pub(super) fn register_settings_preference_callbacks(
     }
 
     // Defaults of "New task from email": project, context and starting list.
-    for kind in ["project", "context", "status", "columns", "wip", "calendar"] {
+    for kind in ["project", "context", "status", "columns", "wip", "calendar", "activity"] {
         let app_weak = app.as_weak();
         let state_for_defaults = Rc::clone(state);
         let runtime_for_defaults = Rc::clone(runtime);
@@ -475,6 +475,7 @@ pub(super) fn register_settings_preference_callbacks(
                 }
                 "columns" => ui.set_columns_index(index.clamp(0, 1)),
                 "wip" => ui.set_wip_index(index.clamp(0, 3)),
+                "activity" => ui.set_activity_group_index(index.clamp(0, 6)),
                 "calendar" => {
                     let key = usize::try_from(index)
                         .ok()
@@ -491,15 +492,23 @@ pub(super) fn register_settings_preference_callbacks(
             };
             let status = ["inbox", "next", "waiting", "scheduled"]
                 [usize::try_from(ui.get_status_index().clamp(0, 3)).unwrap_or(0)];
-            match runtime_for_defaults.block_on(core.set_task_defaults(
-                ui.get_project().to_string(),
-                ui.get_context().to_string(),
-                status.to_owned(),
-                if ui.get_columns_index() == 1 { "simple" } else { "full" }.to_owned(),
-                [0, 3, 5, 10][usize::try_from(ui.get_wip_index().clamp(0, 3)).unwrap_or(0)],
-                ui.get_calendar().to_string(),
-            )) {
-                Ok(()) => app.set_sync_status(UiMessage::plain("Task settings saved.")),
+            match runtime_for_defaults.block_on(core.set_task_defaults(crate::mail::TaskDefaults {
+                project: ui.get_project().to_string(),
+                context: ui.get_context().to_string(),
+                status: status.to_owned(),
+                columns: if ui.get_columns_index() == 1 { "simple" } else { "full" }.to_owned(),
+                wip_limit: [0, 3, 5, 10][usize::try_from(ui.get_wip_index().clamp(0, 3)).unwrap_or(0)],
+                calendar: ui.get_calendar().to_string(),
+                activity_group_minutes: rustmail_core::tasks::ACTIVITY_GROUP_MINUTES[
+                    usize::try_from(ui.get_activity_group_index().clamp(0, 6)).unwrap_or(0)
+                ],
+            })) {
+                Ok(()) => {
+                    app.set_sync_status(UiMessage::plain("Task settings saved."));
+                    if kind == "activity" {
+                        app.global::<TasksUi>().invoke_command("refresh".into(), "".into(), "".into());
+                    }
+                }
                 Err(error) => app.set_sync_status(UiMessage::detail(
                     "Could not save the task settings: {}",
                     error,
@@ -512,6 +521,7 @@ pub(super) fn register_settings_preference_callbacks(
             "context" => ui.on_save_context(save),
             "columns" => ui.on_save_columns(save),
             "wip" => ui.on_save_wip(save),
+            "activity" => ui.on_save_activity_group(save),
             "calendar" => ui.on_save_calendar(save),
             _ => ui.on_save_status(save),
         }

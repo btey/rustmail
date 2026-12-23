@@ -100,6 +100,80 @@ fn activity(tx: &Connection, task_id: i64, kind: &str, text: &str) -> Result<()>
     Ok(())
 }
 
+fn task_changes(tx: &Connection, before: &Task, after: &Task) -> Result<Vec<String>> {
+    let mut changes = Vec::new();
+    let mut add = |field: &str, old: String, new: String| {
+        if old != new {
+            changes.push(format!("{field}: {old} -> {new}"));
+        }
+    };
+    let date = |value: Option<i64>| {
+        value.map_or_else(
+            || "(none)".to_owned(),
+            |at| {
+                chrono::DateTime::from_timestamp_millis(at)
+                    .map_or_else(|| at.to_string(), |date| date.to_rfc3339())
+            },
+        )
+    };
+    let context = |id: Option<i64>| -> Result<String> {
+        match id {
+            None => Ok("(none)".to_owned()),
+            Some(id) => Ok(tx.query_row(
+                "SELECT name FROM task_contexts WHERE id = ?1",
+                [id],
+                |row| row.get::<_, String>(0),
+            )?),
+        }
+    };
+    add(
+        "title",
+        format!("{:?}", before.title),
+        format!("{:?}", after.title),
+    );
+    add(
+        "description",
+        format!("{:?}", before.description),
+        format!("{:?}", after.description),
+    );
+    add("due date", date(before.due_at), date(after.due_at));
+    add("start date", date(before.start_at), date(after.start_at));
+    add(
+        "priority",
+        before.priority.to_string(),
+        after.priority.to_string(),
+    );
+    add(
+        "context",
+        context(before.context_id)?,
+        context(after.context_id)?,
+    );
+    let assignee = |task: &Task| match (&task.assignee_name, &task.assignee_email) {
+        (Some(name), Some(email)) => format!("{name} <{email}>"),
+        (None, Some(email)) => email.clone(),
+        _ => "(none)".to_owned(),
+    };
+    add("assignee", assignee(before), assignee(after));
+    add(
+        "follow-up",
+        date(before.follow_up_at),
+        date(after.follow_up_at),
+    );
+    let progress =
+        |value: Option<i64>| value.map_or_else(|| "(none)".to_owned(), |value| format!("{value}%"));
+    add(
+        "progress",
+        progress(before.percent),
+        progress(after.percent),
+    );
+    add(
+        "reply tracking",
+        before.move_back_on_reply.to_string(),
+        after.move_back_on_reply.to_string(),
+    );
+    Ok(changes)
+}
+
 fn require(tx: &Connection, table: &str, id: i64) -> Result<()> {
     let found: Option<i64> = tx
         .query_row(
@@ -1374,6 +1448,7 @@ impl TaskStore for SqliteTaskStore<'_> {
     fn update_task(&mut self, id: i64, patch: TaskPatch) -> Result<Task> {
         let tx = self.conn.transaction()?;
         let t = fetch_task(&tx, id)?;
+        let before = t.clone();
         let mut changed: Vec<&str> = Vec::new();
         let title = match patch.title {
             Some(s) => {
@@ -1476,10 +1551,20 @@ impl TaskStore for SqliteTaskStore<'_> {
             ],
         )?;
         stamp(&tx, "task", "tasks", id, "update")?;
-        if !changed.is_empty() {
-            activity(&tx, id, "edited", &format!("Edited {}", changed.join(", ")))?;
-        }
         let task = fetch_task(&tx, id)?;
+        if !changed.is_empty() {
+            let details = task_changes(&tx, &before, &task)?;
+            let text = format!(
+                "Edited {}{}",
+                changed.join(", "),
+                if details.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n{}", details.join("\n"))
+                }
+            );
+            activity(&tx, id, "edited", &text)?;
+        }
         tx.commit()?;
         Ok(task)
     }
@@ -1566,7 +1651,7 @@ impl TaskStore for SqliteTaskStore<'_> {
 
     fn set_task_labels(&mut self, id: i64, label_ids: &[i64]) -> Result<()> {
         let tx = self.conn.transaction()?;
-        require(&tx, "tasks", id)?;
+        let before = fetch_task(&tx, id)?;
         for l in label_ids {
             require(&tx, "task_labels", *l)?;
         }
@@ -1578,7 +1663,27 @@ impl TaskStore for SqliteTaskStore<'_> {
             )?;
         }
         stamp(&tx, "task", "tasks", id, "update")?;
-        activity(&tx, id, "labels", "Changed labels")?;
+        let names = |ids: &[i64]| -> Result<Vec<String>> {
+            ids.iter()
+                .map(|id| {
+                    Ok(
+                        tx.query_row("SELECT name FROM task_labels WHERE id = ?1", [id], |row| {
+                            row.get::<_, String>(0)
+                        })?,
+                    )
+                })
+                .collect()
+        };
+        activity(
+            &tx,
+            id,
+            "labels",
+            &format!(
+                "Changed labels\nlabels: {:?} -> {:?}",
+                names(&before.label_ids)?,
+                names(label_ids)?
+            ),
+        )?;
         tx.commit()?;
         Ok(())
     }

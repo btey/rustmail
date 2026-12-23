@@ -1372,14 +1372,11 @@ impl CoreMailSource {
 
     pub async fn set_task_defaults(
         &self,
-        project: String,
-        context: String,
-        status: String,
-        columns: String,
-        wip_limit: i64,
-        calendar: String,
+        defaults: TaskDefaults,
     ) -> Result<(), String> {
+        let TaskDefaults { project, context, status, columns, wip_limit, calendar, activity_group_minutes } = defaults;
         let mut settings = self.load_settings().await?;
+        settings.task_activity_group_minutes = activity_group_minutes;
         // `<account id>:<calendar id>`, or empty for the local calendar.
         settings.task_default_calendar = match calendar.split_once(':') {
             Some((account, id))
@@ -5220,6 +5217,17 @@ mod account_removal_snapshot_tests {
         ));
         assert!(after.accounts.is_empty());
     }
+}
+
+/// Defaults saved together by the Tasks settings card.
+pub(crate) struct TaskDefaults {
+    pub project: String,
+    pub context: String,
+    pub status: String,
+    pub columns: String,
+    pub wip_limit: i64,
+    pub calendar: String,
+    pub activity_group_minutes: u32,
 }
 
 /// What the Qubes OS card saves (Settings > Preferences).

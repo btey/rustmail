@@ -30,6 +30,76 @@ fn task(c: &mut Connection, p: i64, title: &str) -> Task {
 }
 
 #[test]
+fn activity_groups_use_fixed_windows_and_preserve_all_records() {
+    let records = |times: &[i64]| {
+        times
+            .iter()
+            .enumerate()
+            .map(|(id, at)| TaskActivity {
+                id: id as i64,
+                task_id: 1,
+                kind: "edited".into(),
+                text: format!("Change {id}"),
+                at: *at,
+            })
+            .collect()
+    };
+    let groups = group_activity(records(&[600_000, 540_000, 539_999, 480_000]), 1);
+    assert_eq!(groups.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2]);
+    assert_eq!(
+        groups
+            .into_iter()
+            .flatten()
+            .map(|record| record.id)
+            .collect::<Vec<_>>(),
+        [0, 1, 2, 3]
+    );
+    assert_eq!(group_activity(records(&[1, 1]), 0).len(), 2);
+    assert!(group_activity(Vec::new(), 5).is_empty());
+}
+
+#[test]
+fn activity_records_capture_changed_fields_and_values() {
+    let (mut c, p) = setup();
+    let original = task(&mut c, p, "Before");
+    let mut store = SqliteTaskStore::new(&mut c);
+    store
+        .update_task(
+            original.id,
+            TaskPatch {
+                title: Some("After".into()),
+                priority: Some(3),
+                percent: Some(Some(50)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let log = store.list_activity(original.id).unwrap();
+    let edit = log.iter().find(|entry| entry.kind == "edited").unwrap();
+    assert!(
+        edit.text.contains("title: \"Before\" -> \"After\""),
+        "{}",
+        edit.text
+    );
+    assert!(edit.text.contains("priority: 0 -> 3"), "{}", edit.text);
+    assert!(
+        edit.text.contains("progress: (none) -> 50%"),
+        "{}",
+        edit.text
+    );
+    assert!(!edit.text.contains("description:"), "{}", edit.text);
+    let label = store.create_label("Urgent", "#ff0000").unwrap();
+    store.set_task_labels(original.id, &[label.id]).unwrap();
+    let log = store.list_activity(original.id).unwrap();
+    let labels = log.iter().find(|entry| entry.kind == "labels").unwrap();
+    assert!(
+        labels.text.contains("labels: [] -> [\"Urgent\"]"),
+        "{}",
+        labels.text
+    );
+}
+
+#[test]
 fn seeds_once_with_default_columns_and_no_sample_tasks() {
     let (mut c, p) = setup();
     let mut s = SqliteTaskStore::new(&mut c);

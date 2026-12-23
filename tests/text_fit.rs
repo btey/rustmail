@@ -797,6 +797,7 @@ fn tasks_fixture(app: &AppWindow, drawer: bool) {
                 kind: "sent".into(),
                 text: text.into(),
                 at: at.into(),
+                details: model(Vec::new()),
             })
             .collect(),
         ));
@@ -1579,6 +1580,29 @@ fn states() -> Vec<State> {
         state("tasks drawer", |app| {
             tasks_fixture(app, true);
             app.set_active_view("tasks".into());
+        }),
+        state("tasks grouped activity expanded", |app| {
+            tasks_fixture(app, true);
+            app.set_active_view("tasks".into());
+            app.global::<TasksUi>()
+                .set_activity(model(vec![ActivityRow {
+                    kind: "edited".into(),
+                    text: "Edited title, priority".into(),
+                    at: "Today 09:14".into(),
+                    details: model(vec![
+                        rustmail::ActivityDetailRow {
+                            text:
+                                "Title: \"Quarterly notes\" -> \"Review quarterly planning notes\""
+                                    .into(),
+                            at: "Today 09:14".into(),
+                        },
+                        rustmail::ActivityDetailRow {
+                            text: "Priority: 0 -> 3".into(),
+                            at: "Today 09:13".into(),
+                        },
+                    ]),
+                }]));
+            press(app, "Show changes");
         }),
         state("compose", |app| {
             app.set_compose_to("jamie.rivera@example.com".into());

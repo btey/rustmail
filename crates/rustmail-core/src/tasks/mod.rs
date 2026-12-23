@@ -301,6 +301,29 @@ pub struct TaskActivity {
     pub at: i64,
 }
 
+pub const ACTIVITY_GROUP_MINUTES: [u32; 7] = [0, 1, 5, 10, 15, 30, 60];
+
+/// Groups a newest-first history into fixed windows anchored at each group's
+/// newest entry. The stored records are never merged or discarded.
+pub fn group_activity(activity: Vec<TaskActivity>, minutes: u32) -> Vec<Vec<TaskActivity>> {
+    let window = i64::from(minutes) * 60_000;
+    let mut groups: Vec<Vec<TaskActivity>> = Vec::new();
+    for entry in activity {
+        if minutes > 0
+            && let Some(group) = groups.last_mut()
+            && group[0]
+                .at
+                .checked_sub(entry.at)
+                .is_some_and(|age| (0..=window).contains(&age))
+        {
+            group.push(entry);
+        } else {
+            groups.push(vec![entry]);
+        }
+    }
+    groups
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NewTask {
     pub project_id: i64,
