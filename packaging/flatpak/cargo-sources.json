@@ -106,14 +106,14 @@
   {
     "type": "archive",
     "archive-type": "tar-gzip",
-    "url": "https://static.crates.io/crates/ammonia/ammonia-4.2.5.crate",
-    "sha256": "b34ca49e407c06daac53f0c4debe8ff5df9cc2a4e9369d164a5d86ef8c219319",
-    "dest": "cargo/vendor/ammonia-4.2.5"
+    "url": "https://static.crates.io/crates/ammonia/ammonia-4.2.7.crate",
+    "sha256": "46e8e86c5554732f3adf61fa85d9e5acd628c3399fce7211147b32a724532156",
+    "dest": "cargo/vendor/ammonia-4.2.7"
   },
   {
     "type": "inline",
-    "contents": "{\"package\": \"b34ca49e407c06daac53f0c4debe8ff5df9cc2a4e9369d164a5d86ef8c219319\", \"files\": {}}",
-    "dest": "cargo/vendor/ammonia-4.2.5",
+    "contents": "{\"package\": \"46e8e86c5554732f3adf61fa85d9e5acd628c3399fce7211147b32a724532156\", \"files\": {}}",
+    "dest": "cargo/vendor/ammonia-4.2.7",
     "dest-filename": ".cargo-checksum.json"
   },
   {

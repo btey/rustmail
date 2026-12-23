@@ -19,6 +19,9 @@ Status: `todo` · `in progress` · `done` · `blocked` · `optional`
   original summaries; missing historical values cannot be reconstructed.
 - Prepared version 0.1.0-beta.28; publication requires the full quality gate and
   all desktop package builds to succeed.
+- Beta.28 publication was blocked by the newly published ammonia advisory
+  RUSTSEC-2026-0716. Beta.29 upgrades the sanitizer to the patched 4.2.7 release,
+  including the offline Flatpak source; its builds must succeed before publication.
 
 ## General settings organization
 - Split the former Inbox behavior card into inbox, reading, writing and sending,
