@@ -54,7 +54,8 @@ pub(crate) fn limit_open_files(cmd: &mut tokio::process::Command) {
     let _ = cmd;
 }
 pub use keys::{
-    DEFAULT_KEYSERVER, GpgInfo, KeyKind, KeyRow, Lifetime, OwnerTrust, SubKey, keyserver,
+    DEFAULT_KEYSERVER, GpgInfo, KeyAlgorithm, KeyCreationOptions, KeyCreationOutcome, KeyIdentity,
+    KeyKind, KeyRow, KeyUsage, Lifetime, OwnerTrust, SubKey, key_identity, keyserver,
     merge_listings, parse_listing, parse_version, user_id,
 };
 pub use smime::Smime;
@@ -160,12 +161,44 @@ impl Gpg {
         }
     }
     async fn run(&self, args: &[String], input: Option<&[u8]>) -> Result<(Vec<u8>, String)> {
+        self.run_to(args, input, None).await
+    }
+
+    async fn run_to(
+        &self,
+        args: &[String],
+        input: Option<&[u8]>,
+        output: Option<std::fs::File>,
+    ) -> Result<(Vec<u8>, String)> {
         if input.is_some_and(|data| data.len() > MAX_CRYPTO_BYTES) {
             return Err(error("Message exceeds the 100 MiB OpenPGP limit"));
         }
         let status_file = tempfile::NamedTempFile::new()?;
         let mut cmd = tokio::process::Command::new("gpg");
         limit_open_files(&mut cmd);
+        #[cfg(unix)]
+        if output.is_some() {
+            // SAFETY: only async-signal-safe resource-limit calls run after fork.
+            unsafe {
+                cmd.pre_exec(|| {
+                    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+                    let limit = getrlimit(Resource::Fsize);
+                    setrlimit(
+                        Resource::Fsize,
+                        Rlimit {
+                            current: Some(
+                                limit
+                                    .current
+                                    .unwrap_or(u64::MAX)
+                                    .min(MAX_CRYPTO_BYTES as u64),
+                            ),
+                            maximum: limit.maximum,
+                        },
+                    )?;
+                    Ok(())
+                });
+            }
+        }
         cmd.args([
             "--no-options",
             "--batch",
@@ -182,16 +215,20 @@ impl Gpg {
         if let Some(home) = &self.home {
             cmd.arg("--homedir").arg(home);
         }
+        let capture = output.is_none();
         cmd.args(args)
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
+            .stdout(match output {
+                Some(file) => Stdio::from(file),
+                None => Stdio::piped(),
+            })
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         let mut child = cmd
             .spawn()
             .map_err(|_| error("Install GnuPG 2.x and make gpg available on PATH"))?;
         let mut stdin = child.stdin.take().unwrap();
-        let stdout = child.stdout.take().unwrap();
+        let stdout = child.stdout.take();
         let stderr = child.stderr.take().unwrap();
         let task = async {
             let write = async {
@@ -203,10 +240,14 @@ impl Gpg {
             };
             let read = async {
                 let mut data = Vec::new();
-                stdout
-                    .take((MAX_CRYPTO_BYTES + 1) as u64)
-                    .read_to_end(&mut data)
-                    .await?;
+                if let Some(stdout) = stdout {
+                    stdout
+                        .take((MAX_CRYPTO_BYTES + 1) as u64)
+                        .read_to_end(&mut data)
+                        .await?;
+                } else if capture {
+                    return Err(std::io::Error::other("GnuPG output pipe is unavailable"));
+                }
                 Ok::<_, std::io::Error>(data)
             };
             let status = async {
@@ -256,14 +297,34 @@ impl Gpg {
         };
         // Through Split GPG every signature and decryption waits for the
         // person to approve it in the backend qube, so allow longer.
-        let wait = if split_gpg::role() == split_gpg::Role::Client {
+        let management = args.iter().any(|arg| {
+            matches!(
+                arg.as_str(),
+                "--quick-generate-key"
+                    | "--quick-add-key"
+                    | "--quick-set-expire"
+                    | "--quick-add-uid"
+                    | "--quick-revoke-uid"
+                    | "--quick-set-primary-uid"
+                    | "--change-passphrase"
+                    | "--gen-revoke"
+                    | "--export-secret-keys"
+            )
+        });
+        let wait = if management {
+            600
+        } else if split_gpg::role() == split_gpg::Role::Client {
             300
         } else {
             120
         };
         tokio::time::timeout(Duration::from_secs(wait), task)
             .await
-            .map_err(|_| error("GnuPG timed out; no message was sent"))?
+            .map_err(|_| error(if management {
+                "GnuPG timed out. Refresh the key list before retrying; changes already made may still be present"
+            } else {
+                "GnuPG timed out; no message was sent"
+            }))?
     }
 
     /// GnuPG chooses its supported default key algorithms. Its pinentry asks
@@ -300,6 +361,7 @@ impl Gpg {
                 &[
                     "--with-colons".into(),
                     "--fixed-list-mode".into(),
+                    "--with-subkey-fingerprint".into(),
                     if secret {
                         "--list-secret-keys"
                     } else {

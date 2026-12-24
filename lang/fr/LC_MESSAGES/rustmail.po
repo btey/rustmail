@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-24 00:01+0000\n"
+"POT-Creation-Date: 2026-12-24 05:07+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -2666,7 +2666,7 @@ msgstr "Réglages"
 msgid "Tasks"
 msgstr "Tâches"
 
-#: ui/components/account-mail-preferences.slint:56
+#: ui/components/account-mail-preferences.slint:57
 msgid ""
 "Automatic replies can be set here for Gmail, Microsoft 365, JMAP and IMAP "
 "accounts whose server offers ManageSieve. For this account use the "
@@ -2676,90 +2676,90 @@ msgstr ""
 "365, JMAP et IMAP dont le serveur propose ManageSieve. Pour ce compte, "
 "utilisez les réglages du fournisseur (webmail)."
 
-#: ui/components/account-mail-preferences.slint:57
+#: ui/components/account-mail-preferences.slint:58
 msgid "Saving will ask Google for permission to change automatic replies."
 msgstr ""
 "L’enregistrement demandera à Google l’autorisation de modifier les réponses "
 "automatiques."
 
-#: ui/components/account-mail-preferences.slint:58
+#: ui/components/account-mail-preferences.slint:59
 msgid "Enter dates as YYYY-MM-DD, and not a last day before the first."
 msgstr ""
 "Saisissez les dates au format AAAA-MM-JJ, avec un dernier jour qui ne "
 "précède pas le premier."
 
-#: ui/components/account-mail-preferences.slint:59
+#: ui/components/account-mail-preferences.slint:60
 msgid "Automatic replies saved on the server."
 msgstr "Réponses automatiques enregistrées sur le serveur."
 
 #. Texts the host shows (translated here with the rest).
-#: ui/components/account-mail-preferences.slint:61
+#: ui/components/account-mail-preferences.slint:62
 msgid "Choose a picture for the signature"
 msgstr "Choisissez une image pour la signature"
 
-#: ui/components/account-mail-preferences.slint:62
+#: ui/components/account-mail-preferences.slint:63
 msgid "The picture must be a PNG, JPEG, GIF or WebP file."
 msgstr "L’image doit être un fichier PNG, JPEG, GIF ou WebP."
 
-#: ui/components/account-mail-preferences.slint:63
+#: ui/components/account-mail-preferences.slint:64
 msgid "The picture must be 256 KB or smaller."
 msgstr "L’image doit faire 256 Ko ou moins."
 
-#: ui/components/account-mail-preferences.slint:137
+#: ui/components/account-mail-preferences.slint:138
 msgid "Server allows any address at this domain"
 msgstr "Le serveur accepte toute adresse de ce domaine"
 
-#: ui/components/account-mail-preferences.slint:140
+#: ui/components/account-mail-preferences.slint:141
 msgid "Awaiting verification by the provider; cannot be selected yet"
 msgstr ""
 "En attente de vérification par le fournisseur ; sélection impossible pour "
 "l’instant"
 
-#: ui/components/account-mail-preferences.slint:143
+#: ui/components/account-mail-preferences.slint:144
 msgid "The server refused the last message from this address: {}"
 msgstr "Le serveur a refusé le dernier message de cette adresse : {}"
 
-#: ui/components/account-mail-preferences.slint:143
+#: ui/components/account-mail-preferences.slint:144
 msgid "The server refused the last message from this address"
 msgstr "Le serveur a refusé le dernier message de cette adresse"
 
-#: ui/components/account-mail-preferences.slint:146
+#: ui/components/account-mail-preferences.slint:147
 msgid "Sign-in address · replies go to {}"
 msgstr "Adresse de connexion · les réponses vont à {}"
 
-#: ui/components/account-mail-preferences.slint:146
+#: ui/components/account-mail-preferences.slint:147
 msgid "Sign-in address"
 msgstr "Adresse de connexion"
 
-#: ui/components/account-mail-preferences.slint:150
+#: ui/components/account-mail-preferences.slint:151
 msgid "Added by you · accepted by the server · replies go to {}"
 msgstr "Ajoutée par vous · acceptée par le serveur · les réponses vont à {}"
 
-#: ui/components/account-mail-preferences.slint:150
+#: ui/components/account-mail-preferences.slint:151
 msgid "Added by you · accepted by the server"
 msgstr "Ajoutée par vous · acceptée par le serveur"
 
-#: ui/components/account-mail-preferences.slint:152
+#: ui/components/account-mail-preferences.slint:153
 msgid "Added by you · not used yet · replies go to {}"
 msgstr "Ajoutée par vous · pas encore utilisée · les réponses vont à {}"
 
-#: ui/components/account-mail-preferences.slint:152
+#: ui/components/account-mail-preferences.slint:153
 msgid "Added by you · not used yet"
 msgstr "Ajoutée par vous · pas encore utilisée"
 
-#: ui/components/account-mail-preferences.slint:154
+#: ui/components/account-mail-preferences.slint:155
 msgid "Provided by the server · replies go to {}"
 msgstr "Fournie par le serveur · les réponses vont à {}"
 
-#: ui/components/account-mail-preferences.slint:154
+#: ui/components/account-mail-preferences.slint:155
 msgid "Provided by the server"
 msgstr "Fournie par le serveur"
 
-#: ui/components/account-mail-preferences.slint:158
+#: ui/components/account-mail-preferences.slint:159
 msgid "Sender identities, signatures & OpenPGP"
 msgstr "Identités d’expéditeur, signatures et OpenPGP"
 
-#: ui/components/account-mail-preferences.slint:159
+#: ui/components/account-mail-preferences.slint:160
 msgid ""
 "Choose an account to manage its sender identity, signature, and message "
 "protection."
@@ -2767,27 +2767,27 @@ msgstr ""
 "Choisissez un compte pour gérer son identité d’expéditeur, sa signature et "
 "la protection des messages."
 
-#: ui/components/account-mail-preferences.slint:171
+#: ui/components/account-mail-preferences.slint:172
 msgid "Signatures"
 msgstr "Signatures"
 
-#: ui/components/account-mail-preferences.slint:172
+#: ui/components/account-mail-preferences.slint:173
 msgid "OpenPGP"
 msgstr "OpenPGP"
 
-#: ui/components/account-mail-preferences.slint:173
+#: ui/components/account-mail-preferences.slint:174
 msgid "Automatic replies"
 msgstr "Réponses automatiques"
 
-#: ui/components/account-mail-preferences.slint:177
+#: ui/components/account-mail-preferences.slint:178
 msgid "Reading the server…"
 msgstr "Lecture du serveur…"
 
-#: ui/components/account-mail-preferences.slint:181
+#: ui/components/account-mail-preferences.slint:182
 msgid "Send automatic replies"
 msgstr "Envoyer des réponses automatiques"
 
-#: ui/components/account-mail-preferences.slint:182
+#: ui/components/account-mail-preferences.slint:183
 msgid ""
 "Your mail server sends the replies while you are away; Rustmail does not "
 "need to be open. Servers skip lists and automatic mail on their own."
@@ -2796,72 +2796,72 @@ msgstr ""
 "Rustmail n’a pas besoin d’être ouvert. Les serveurs ignorent d’eux-mêmes les "
 "listes et le courrier automatique."
 
-#: ui/components/account-mail-preferences.slint:183
+#: ui/components/account-mail-preferences.slint:184
 msgid "Only reply to people in my contacts"
 msgstr "Répondre uniquement aux personnes de mes contacts"
 
-#: ui/components/account-mail-preferences.slint:184
+#: ui/components/account-mail-preferences.slint:185
 msgid "Only reply to people in my own domain"
 msgstr "Répondre uniquement aux personnes de mon propre domaine"
 
-#: ui/components/account-mail-preferences.slint:185
+#: ui/components/account-mail-preferences.slint:186
 msgid "First day (optional)"
 msgstr "Premier jour (facultatif)"
 
-#: ui/components/account-mail-preferences.slint:185
+#: ui/components/account-mail-preferences.slint:186
 #: ui/views/contacts-view.slint:815
 msgid "YYYY-MM-DD"
 msgstr "AAAA-MM-JJ"
 
-#: ui/components/account-mail-preferences.slint:186
+#: ui/components/account-mail-preferences.slint:187
 msgid "Last day (optional)"
 msgstr "Dernier jour (facultatif)"
 
-#: ui/components/account-mail-preferences.slint:187
+#: ui/components/account-mail-preferences.slint:188
 #: ui/components/filter-rules.slint:85
 msgid "Subject"
 msgstr "Objet"
 
-#: ui/components/account-mail-preferences.slint:187
+#: ui/components/account-mail-preferences.slint:188
 msgid "Such as Out of office"
 msgstr "Par exemple Absent du bureau"
 
-#: ui/components/account-mail-preferences.slint:188
+#: ui/components/account-mail-preferences.slint:189
 msgid "The message people get while you are away"
 msgstr "Le message que les gens reçoivent pendant votre absence"
 
-#: ui/components/account-mail-preferences.slint:190
+#: ui/components/account-mail-preferences.slint:191
 msgid "Save automatic replies"
 msgstr "Enregistrer les réponses automatiques"
 
-#: ui/components/account-mail-preferences.slint:196
+#: ui/components/account-mail-preferences.slint:197
 msgid "Default sender identity"
 msgstr "Identité d’expéditeur par défaut"
 
-#: ui/components/account-mail-preferences.slint:196
+#: ui/components/account-mail-preferences.slint:197
 msgid "Preselected for new messages. Your sign-in address is unchanged."
 msgstr ""
 "Présélectionnée pour les nouveaux messages. Votre adresse de connexion ne "
 "change pas."
 
-#: ui/components/account-mail-preferences.slint:202
+#: ui/components/account-mail-preferences.slint:203
 msgid "Save sender default"
 msgstr "Enregistrer l’expéditeur par défaut"
 
-#: ui/components/account-mail-preferences.slint:203
+#: ui/components/account-mail-preferences.slint:204
 msgid "Refresh sender identities"
 msgstr "Actualiser les identités d’expéditeur"
 
-#: ui/components/account-mail-preferences.slint:213
+#: ui/components/account-mail-preferences.slint:214
 msgid "Edit"
 msgstr "Modifier"
 
-#: ui/components/account-mail-preferences.slint:214
+#: ui/components/account-mail-preferences.slint:215
 #: ui/views/contacts-view.slint:685
 msgid "Remove"
 msgstr "Retirer"
 
-#: ui/components/account-mail-preferences.slint:217
+#: ui/components/account-mail-preferences.slint:218
 msgid ""
 "Gmail decides which addresses you can send from. Add an address in Gmail "
 "settings under Accounts › Send mail as, then refresh sender identities."
@@ -2870,15 +2870,15 @@ msgstr ""
 "adresse dans les réglages Gmail sous Comptes › Envoyer des e-mails en tant "
 "que, puis actualisez les identités d’expéditeur."
 
-#: ui/components/account-mail-preferences.slint:220
+#: ui/components/account-mail-preferences.slint:221
 msgid "Edit sender address"
 msgstr "Modifier l’adresse d’expéditeur"
 
-#: ui/components/account-mail-preferences.slint:220
+#: ui/components/account-mail-preferences.slint:221
 msgid "Add a sender address"
 msgstr "Ajouter une adresse d’expéditeur"
 
-#: ui/components/account-mail-preferences.slint:224
+#: ui/components/account-mail-preferences.slint:225
 msgid ""
 "Your server lets you send from any address at the domains shown as "
 "wildcards. Add the addresses you want to choose from."
@@ -2887,7 +2887,7 @@ msgstr ""
 "domaines indiqués avec un joker. Ajoutez celles que vous voulez pouvoir "
 "choisir."
 
-#: ui/components/account-mail-preferences.slint:225
+#: ui/components/account-mail-preferences.slint:226
 msgid ""
 "Add an alias or another address your mail server lets you send from. The "
 "server decides when you send; Rustmail shows whether it accepted the last "
@@ -2897,82 +2897,82 @@ msgstr ""
 "laisse envoyer. Le serveur décide à l’envoi ; Rustmail indique s’il a "
 "accepté le dernier message."
 
-#: ui/components/account-mail-preferences.slint:227
-#: ui/dialogs/gpg-keys-dialog.slint:198
+#: ui/components/account-mail-preferences.slint:228
+#: ui/dialogs/gpg-keys-dialog.slint:247
 msgid "Email address"
 msgstr "Adresse e-mail"
 
-#: ui/components/account-mail-preferences.slint:227
+#: ui/components/account-mail-preferences.slint:228
 msgid "alias@example.com"
 msgstr "alias@example.com"
 
-#: ui/components/account-mail-preferences.slint:228
+#: ui/components/account-mail-preferences.slint:229
 msgid "Sender name"
 msgstr "Nom de l’expéditeur"
 
-#: ui/components/account-mail-preferences.slint:228
+#: ui/components/account-mail-preferences.slint:229
 msgid "Name shown to recipients (optional)"
 msgstr "Nom affiché aux destinataires (facultatif)"
 
-#: ui/components/account-mail-preferences.slint:229
+#: ui/components/account-mail-preferences.slint:230
 msgid "Reply-to address"
 msgstr "Adresse de réponse"
 
-#: ui/components/account-mail-preferences.slint:229
+#: ui/components/account-mail-preferences.slint:230
 msgid "Where replies should go (optional)"
 msgstr "Où doivent aller les réponses (facultatif)"
 
-#: ui/components/account-mail-preferences.slint:233
+#: ui/components/account-mail-preferences.slint:234
 msgid "Save sender address"
 msgstr "Enregistrer l’adresse d’expéditeur"
 
-#: ui/components/account-mail-preferences.slint:233
+#: ui/components/account-mail-preferences.slint:234
 msgid "Add sender address"
 msgstr "Ajouter l’adresse d’expéditeur"
 
-#: ui/components/account-mail-preferences.slint:234
-#: ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:111
-#: ui/dialogs/gpg-keys-dialog.slint:156 ui/dialogs/oauth-setup-dialog.slint:142
-#: ui/dialogs/settings-dialog.slint:2865 ui/dialogs/settings-dialog.slint:3753
-#: ui/dialogs/settings-dialog.slint:3987 ui/views/contacts-view.slint:681
-#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:3331
+#: ui/components/account-mail-preferences.slint:235
+#: ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:162
+#: ui/dialogs/gpg-keys-dialog.slint:298 ui/dialogs/settings-dialog.slint:2865
+#: ui/dialogs/settings-dialog.slint:3753 ui/dialogs/settings-dialog.slint:3987
+#: ui/views/contacts-view.slint:681 ui/views/files-view.slint:620
+#: ui/views/tasks-view.slint:3331
 msgid "Cancel"
 msgstr "Annuler"
 
-#: ui/components/account-mail-preferences.slint:239
+#: ui/components/account-mail-preferences.slint:240
 msgid "Edit signature"
 msgstr "Modifier la signature"
 
-#: ui/components/account-mail-preferences.slint:239
+#: ui/components/account-mail-preferences.slint:240
 msgid "Saved separately for each account."
 msgstr "Enregistrée séparément pour chaque compte."
 
-#: ui/components/account-mail-preferences.slint:244
+#: ui/components/account-mail-preferences.slint:245
 msgid "New signature"
 msgstr "Nouvelle signature"
 
-#: ui/components/account-mail-preferences.slint:245
+#: ui/components/account-mail-preferences.slint:246
 msgid "Signature name"
 msgstr "Nom de la signature"
 
-#: ui/components/account-mail-preferences.slint:245
+#: ui/components/account-mail-preferences.slint:246
 msgid "Signature name, for example Work"
 msgstr "Nom de la signature, par exemple Travail"
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:250
 #: ui/components/theme-editor.slint:714
 msgid "Text"
 msgstr "Texte"
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:250
 msgid "Text file"
 msgstr "Fichier texte"
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:250
 msgid "Command output"
 msgstr "Sortie d’une commande"
 
-#: ui/components/account-mail-preferences.slint:253
+#: ui/components/account-mail-preferences.slint:254
 msgid ""
 "Your name\n"
 "Role · Company\n"
@@ -2982,23 +2982,23 @@ msgstr ""
 "Fonction · Société\n"
 "Téléphone · Site web"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "File path"
 msgstr "Chemin du fichier"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "Command"
 msgstr "Commande"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "~/.signature"
 msgstr "~/.signature"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "fortune -s"
 msgstr "fortune -s"
 
-#: ui/components/account-mail-preferences.slint:255
+#: ui/components/account-mail-preferences.slint:256
 msgid ""
 "The file is read again each time you write a message. Use plain text up to "
 "32 KiB."
@@ -3006,7 +3006,7 @@ msgstr ""
 "Le fichier est relu à chaque rédaction de message. Utilisez du texte brut "
 "jusqu’à 32 Kio."
 
-#: ui/components/account-mail-preferences.slint:255
+#: ui/components/account-mail-preferences.slint:256
 msgid ""
 "The command runs through your shell each time you write a message, with no "
 "input and a 3 second limit. Only enter commands you trust."
@@ -3014,7 +3014,7 @@ msgstr ""
 "La commande s’exécute dans votre shell à chaque rédaction de message, sans "
 "entrée et limitée à 3 secondes. Ne saisissez que des commandes de confiance."
 
-#: ui/components/account-mail-preferences.slint:256
+#: ui/components/account-mail-preferences.slint:257
 msgid ""
 "Plain text works in every email client. You can format the inserted "
 "signature in the composer."
@@ -3022,15 +3022,15 @@ msgstr ""
 "Le texte brut fonctionne dans tous les clients de messagerie. Vous pouvez "
 "mettre en forme la signature insérée dans l’éditeur."
 
-#: ui/components/account-mail-preferences.slint:258
+#: ui/components/account-mail-preferences.slint:259
 msgid "Choose picture…"
 msgstr "Choisir une image…"
 
-#: ui/components/account-mail-preferences.slint:259
+#: ui/components/account-mail-preferences.slint:260
 msgid "Remove picture"
 msgstr "Retirer l'image"
 
-#: ui/components/account-mail-preferences.slint:262
+#: ui/components/account-mail-preferences.slint:263
 msgid ""
 "The picture (PNG, JPEG, GIF or WebP, up to 256 KB) is sent inside the "
 "message below the signature text, only in formatted messages."
@@ -3038,38 +3038,38 @@ msgstr ""
 "L’image (PNG, JPEG, GIF ou WebP, jusqu’à 256 Ko) est envoyée dans le message "
 "sous le texte de la signature, uniquement dans les messages mis en forme."
 
-#: ui/components/account-mail-preferences.slint:264
+#: ui/components/account-mail-preferences.slint:265
 msgid "Save signature"
 msgstr "Enregistrer la signature"
 
-#: ui/components/account-mail-preferences.slint:265
+#: ui/components/account-mail-preferences.slint:266
 #: ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
-#: ui/dialogs/gpg-keys-dialog.slint:107 ui/views/files-view.slint:581
+#: ui/dialogs/gpg-keys-dialog.slint:277 ui/views/files-view.slint:581
 #: ui/views/tasks-view.slint:4247
 msgid "Delete"
 msgstr "Supprimer"
 
-#: ui/components/account-mail-preferences.slint:268
+#: ui/components/account-mail-preferences.slint:269
 msgid "New messages"
 msgstr "Nouveaux messages"
 
-#: ui/components/account-mail-preferences.slint:268
+#: ui/components/account-mail-preferences.slint:269
 msgid "Signature inserted when you start a message."
 msgstr "Signature insérée au début d’un message."
 
-#: ui/components/account-mail-preferences.slint:274
+#: ui/components/account-mail-preferences.slint:275
 msgid "Replies & forwards"
 msgstr "Réponses et transferts"
 
-#: ui/components/account-mail-preferences.slint:274
+#: ui/components/account-mail-preferences.slint:275
 msgid "Placed above the quoted message."
 msgstr "Placée au-dessus du message cité."
 
-#: ui/components/account-mail-preferences.slint:279
+#: ui/components/account-mail-preferences.slint:280
 msgid "Save signature defaults"
 msgstr "Enregistrer les signatures par défaut"
 
-#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:284
 msgid ""
 "OpenPGP protects message bodies and attachments. Digital signatures let "
 "recipients check who signed a message."
@@ -3077,7 +3077,7 @@ msgstr ""
 "OpenPGP protège le corps des messages et les pièces jointes. Les signatures "
 "numériques permettent aux destinataires de vérifier qui a signé un message."
 
-#: ui/components/account-mail-preferences.slint:284
+#: ui/components/account-mail-preferences.slint:285
 msgid ""
 "Uses installed GnuPG 2.x and its secure key storage. Passphrases are entered "
 "in GnuPG's unlock dialog."
@@ -3085,7 +3085,7 @@ msgstr ""
 "Utilise GnuPG 2.x installé et son stockage sécurisé des clés. Les phrases "
 "secrètes sont saisies dans la fenêtre de déverrouillage de GnuPG."
 
-#: ui/components/account-mail-preferences.slint:284
+#: ui/components/account-mail-preferences.slint:285
 msgid ""
 "OpenPGP is unavailable on this mobile build. Protected accounts cannot send "
 "without a supported encryption engine."
@@ -3093,48 +3093,49 @@ msgstr ""
 "OpenPGP est indisponible dans cette version mobile. Les comptes protégés ne "
 "peuvent pas envoyer sans moteur de chiffrement pris en charge."
 
-#: ui/components/account-mail-preferences.slint:285
-msgid "Create a new key"
-msgstr "Créer une nouvelle clé"
-
 #: ui/components/account-mail-preferences.slint:286
-msgid ""
-"New keys expire in two years. GnuPG asks you to protect the private key with "
-"a passphrase."
-msgstr ""
-"Les nouvelles clés expirent dans deux ans. GnuPG vous demande de protéger la "
-"clé privée par une phrase secrète."
+msgid "Manage OpenPGP keys…"
+msgstr "Gérer les clés OpenPGP…"
 
 #: ui/components/account-mail-preferences.slint:287
+msgid ""
+"Create, import, export and edit keys in the key manager, then choose a "
+"signing key for this account."
+msgstr ""
+"Créez, importez, exportez et modifiez les clés dans le gestionnaire, puis "
+"choisissez une clé de signature pour ce compte."
+
+#: ui/components/account-mail-preferences.slint:288
 msgid "Your full OpenPGP fingerprint"
 msgstr "Votre empreinte OpenPGP complète"
 
-#: ui/components/account-mail-preferences.slint:287
+#: ui/components/account-mail-preferences.slint:288
 msgid "Your full OpenPGP key fingerprint"
 msgstr "Votre empreinte de clé OpenPGP complète"
 
-#: ui/components/account-mail-preferences.slint:289
+#: ui/components/account-mail-preferences.slint:290
+#: ui/dialogs/gpg-keys-dialog.slint:156
 msgid "Digitally sign messages"
 msgstr "Signer numériquement les messages"
 
-#: ui/components/account-mail-preferences.slint:289
+#: ui/components/account-mail-preferences.slint:290
 msgid "Proves possession of your private key; does not encrypt the message."
 msgstr "Prouve la possession de votre clé privée ; ne chiffre pas le message."
 
-#: ui/components/account-mail-preferences.slint:294
+#: ui/components/account-mail-preferences.slint:295
 msgid "Require encryption"
 msgstr "Exiger le chiffrement"
 
-#: ui/components/account-mail-preferences.slint:294
+#: ui/components/account-mail-preferences.slint:295
 msgid "Blocks sending unless every recipient has a verified, usable key."
 msgstr ""
 "Bloque l’envoi si chaque destinataire n’a pas une clé vérifiée et utilisable."
 
-#: ui/components/account-mail-preferences.slint:299
+#: ui/components/account-mail-preferences.slint:300
 msgid "Privacy system"
 msgstr "Système de confidentialité"
 
-#: ui/components/account-mail-preferences.slint:299
+#: ui/components/account-mail-preferences.slint:300
 msgid ""
 "Default for this account. Inline PGP puts the signature or ciphertext in the "
 "text body (no attachments or HTML). S/MIME uses certificates in GnuPG's "
@@ -3146,44 +3147,44 @@ msgstr ""
 "utilise les certificats du trousseau gpgsm de GnuPG ; saisissez les "
 "empreintes de certificat ci-dessous. La révocation n’est pas vérifiée."
 
-#: ui/components/account-mail-preferences.slint:300
+#: ui/components/account-mail-preferences.slint:301
 msgid "OpenPGP (PGP/MIME)"
 msgstr "OpenPGP (PGP/MIME)"
 
-#: ui/components/account-mail-preferences.slint:300
+#: ui/components/account-mail-preferences.slint:301
 msgid "OpenPGP (inline)"
 msgstr "OpenPGP (en ligne)"
 
-#: ui/components/account-mail-preferences.slint:300
+#: ui/components/account-mail-preferences.slint:301
 msgid "S/MIME"
 msgstr "S/MIME"
 
-#: ui/components/account-mail-preferences.slint:305
+#: ui/components/account-mail-preferences.slint:306
 msgid "Sign replies to signed mail"
 msgstr "Signer les réponses au courrier signé"
 
-#: ui/components/account-mail-preferences.slint:305
+#: ui/components/account-mail-preferences.slint:306
 msgid "Replies to a signed or encrypted message are signed."
 msgstr "Les réponses à un message signé ou chiffré sont signées."
 
-#: ui/components/account-mail-preferences.slint:310
+#: ui/components/account-mail-preferences.slint:311
 msgid "Encrypt replies to encrypted mail"
 msgstr "Chiffrer les réponses au courrier chiffré"
 
-#: ui/components/account-mail-preferences.slint:315
+#: ui/components/account-mail-preferences.slint:316
 msgid "Decrypt OpenPGP mail when opened"
 msgstr "Déchiffrer le courrier OpenPGP à l'ouverture"
 
-#: ui/components/account-mail-preferences.slint:315
+#: ui/components/account-mail-preferences.slint:316
 msgid "Only when no passphrase is asked. Nothing is saved."
 msgstr ""
 "Seulement si aucune phrase secrète n'est demandée. Rien n'est enregistré."
 
-#: ui/components/account-mail-preferences.slint:319
+#: ui/components/account-mail-preferences.slint:320
 msgid "Verified recipient keys"
 msgstr "Clés de destinataires vérifiées"
 
-#: ui/components/account-mail-preferences.slint:320
+#: ui/components/account-mail-preferences.slint:321
 msgid ""
 "Compare fingerprints with recipients through a separate trusted channel, "
 "then enter one email=fingerprint per line. Importing a key alone does not "
@@ -3193,39 +3194,19 @@ msgstr ""
 "puis saisissez une paire e-mail=empreinte par ligne. Importer une clé ne "
 "suffit pas à la vérifier."
 
-#: ui/components/account-mail-preferences.slint:321
+#: ui/components/account-mail-preferences.slint:322
 msgid "person@example.org=FULL_FINGERPRINT"
 msgstr "personne@example.org=EMPREINTE_COMPLETE"
 
-#: ui/components/account-mail-preferences.slint:322
+#: ui/components/account-mail-preferences.slint:323
 msgid "Save OpenPGP settings"
 msgstr "Enregistrer les réglages OpenPGP"
 
 #: ui/components/account-mail-preferences.slint:324
-msgid "Import key"
-msgstr "Importer la clé"
-
-#: ui/components/account-mail-preferences.slint:325
-msgid "Export public key"
-msgstr "Exporter la clé publique"
-
-#: ui/components/account-mail-preferences.slint:326
-msgid "Show keys"
-msgstr "Afficher les clés"
-
-#: ui/components/account-mail-preferences.slint:334
 msgid "Open message file (.eml)"
 msgstr "Ouvrir un fichier de message (.eml)"
 
-#: ui/components/account-mail-preferences.slint:336
-msgid ""
-"Manage expiry, revocation and private-key backups in GnuPG. Only public keys "
-"are exported here."
-msgstr ""
-"Gérez l’expiration, la révocation et les sauvegardes de clés privées dans "
-"GnuPG. Seules les clés publiques sont exportées ici."
-
-#: ui/components/account-mail-preferences.slint:337
+#: ui/components/account-mail-preferences.slint:326
 msgid ""
 "Subjects and addresses remain visible. Protected drafts stay on this device. "
 "Existing server drafts are not retroactively protected."
@@ -3234,16 +3215,16 @@ msgstr ""
 "cet appareil. Les brouillons déjà sur le serveur ne sont pas protégés "
 "rétroactivement."
 
-#: ui/components/account-mail-preferences.slint:340
+#: ui/components/account-mail-preferences.slint:329
 #: ui/views/files-view.slint:425
 msgid "Working…"
 msgstr "Traitement…"
 
-#: ui/components/account-mail-preferences.slint:352
+#: ui/components/account-mail-preferences.slint:341
 msgid "OpenPGP message"
 msgstr "Message OpenPGP"
 
-#: ui/components/account-mail-preferences.slint:355
+#: ui/components/account-mail-preferences.slint:344
 msgid ""
 "Decrypted content is shown as text, without remote content. It is not added "
 "to search or saved to the mail database."
@@ -3251,11 +3232,11 @@ msgstr ""
 "Le contenu déchiffré est affiché en texte, sans contenu distant. Il n’est ni "
 "ajouté à la recherche ni enregistré dans la base du courrier."
 
-#: ui/components/account-mail-preferences.slint:356
+#: ui/components/account-mail-preferences.slint:345
 msgid "Export decrypted message"
 msgstr "Exporter le message déchiffré"
 
-#: ui/components/account-mail-preferences.slint:357
+#: ui/components/account-mail-preferences.slint:346
 #: ui/components/composer-actions.slint:606
 #: ui/dialogs/settings-dialog.slint:3566 ui/dialogs/settings-dialog.slint:3834
 #: ui/views/files-view.slint:519 ui/views/files-view.slint:685
@@ -5362,7 +5343,7 @@ msgstr "Activité du courrier"
 msgid "Calculating…"
 msgstr "Calcul en cours…"
 
-#: ui/components/mail-activity.slint:52 ui/dialogs/gpg-keys-dialog.slint:178
+#: ui/components/mail-activity.slint:52 ui/dialogs/gpg-keys-dialog.slint:98
 #: ui/views/files-view.slint:297
 msgid "Refresh"
 msgstr "Actualiser"
@@ -6167,9 +6148,9 @@ msgstr "Réinitialiser cette palette"
 msgid "Revert"
 msgstr "Rétablir"
 
-#: ui/components/theme-editor.slint:773 ui/dialogs/settings-dialog.slint:1532
-#: ui/dialogs/settings-dialog.slint:1697 ui/dialogs/settings-dialog.slint:1727
-#: ui/views/mail-reading-pane.slint:2345 ui/views/tasks-view.slint:3705
+#: ui/components/theme-editor.slint:773 ui/dialogs/gpg-keys-dialog.slint:251
+#: ui/dialogs/settings-dialog.slint:1543 ui/dialogs/settings-dialog.slint:1709
+#: ui/views/files-view.slint:621 ui/views/tasks-view.slint:3319
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -6710,11 +6691,11 @@ msgstr "Créer un libellé"
 msgid "Create folder"
 msgstr "Créer"
 
-#: ui/dialogs/gpg-keys-dialog.slint:30 ui/dialogs/gpg-keys-dialog.slint:53
+#: ui/dialogs/gpg-keys-dialog.slint:69 ui/dialogs/gpg-keys-dialog.slint:88
 msgid "OpenPGP keys"
 msgstr "Clés OpenPGP"
 
-#: ui/dialogs/gpg-keys-dialog.slint:59
+#: ui/dialogs/gpg-keys-dialog.slint:92
 msgid ""
 "Split GPG: this qube holds public keys only. Signing and decrypting are done "
 "by the backend qube, which asks you to approve each use. Create, extend and "
@@ -6725,88 +6706,299 @@ msgstr ""
 "chaque utilisation. Créez, prolongez et supprimez les clés dans le qube "
 "backend."
 
-#: ui/dialogs/gpg-keys-dialog.slint:63
-msgid ""
-"Split GPG backend: the secret keys stay here. Share only the public keys and "
-"the trust file with client qubes; never copy private keys."
-msgstr ""
-"Backend Split GPG : les clés secrètes restent ici. Ne partagez que les clés "
-"publiques et le fichier de confiance avec les qubes clients ; ne copiez "
-"jamais de clés privées."
+#: ui/dialogs/gpg-keys-dialog.slint:95
+msgid "Search keys"
+msgstr "Rechercher des clés"
 
-#: ui/dialogs/gpg-keys-dialog.slint:77
+#: ui/dialogs/gpg-keys-dialog.slint:96
+msgid "Import key file…"
+msgstr "Importer un fichier de clés…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:97
+msgid "Create key…"
+msgstr "Créer une clé…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Loading keys…"
 msgstr "Chargement des clés…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:77
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "No keys yet."
 msgstr "Aucune clé pour l’instant."
 
-#: ui/dialogs/gpg-keys-dialog.slint:86
-msgid "post-quantum encryption"
-msgstr "chiffrement post-quantique"
+#: ui/dialogs/gpg-keys-dialog.slint:138
+msgid "New key pair"
+msgstr "Nouvelle paire de clés"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "No expiry"
-msgstr "Sans expiration"
+#: ui/dialogs/gpg-keys-dialog.slint:138
+msgid "Review key creation"
+msgstr "Vérifier la création de la clé"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "1 year"
-msgstr "1 an"
+#: ui/dialogs/gpg-keys-dialog.slint:141 ui/dialogs/gpg-keys-dialog.slint:246
+#: ui/views/files-view.slint:564
+msgid "Name"
+msgstr "Nom"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "2 years"
-msgstr "2 ans"
+#: ui/dialogs/gpg-keys-dialog.slint:143 ui/dialogs/gpg-keys-dialog.slint:248
+msgid "Comment"
+msgstr "Commentaire"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "5 years"
-msgstr "5 ans"
+#: ui/dialogs/gpg-keys-dialog.slint:144 ui/dialogs/gpg-keys-dialog.slint:156
+msgid "Primary key algorithm"
+msgstr "Algorithme de la clé principale"
 
-#: ui/dialogs/gpg-keys-dialog.slint:101
+#: ui/dialogs/gpg-keys-dialog.slint:147
+msgid "Add an encryption subkey"
+msgstr "Ajouter une sous-clé de chiffrement"
+
+#: ui/dialogs/gpg-keys-dialog.slint:149 ui/dialogs/gpg-keys-dialog.slint:236
+msgid "Expiry: 0 for none, 2y, 6m, 30d, or YYYY-MM-DD"
+msgstr "Expiration : 0 pour aucune, 2y, 6m, 30d ou YYYY-MM-DD"
+
+#: ui/dialogs/gpg-keys-dialog.slint:150 ui/dialogs/gpg-keys-dialog.slint:156
+#: ui/dialogs/gpg-keys-dialog.slint:258
+msgid "Expiry"
+msgstr "Expiration"
+
+#: ui/dialogs/gpg-keys-dialog.slint:151
+msgid ""
+"Only algorithms supported by installed GnuPG are offered. Post-quantum "
+"encryption requires compatible recipients; signatures remain classical."
+msgstr ""
+"Seuls les algorithmes pris en charge par GnuPG installé sont proposés. Le "
+"chiffrement post-quantique exige des destinataires compatibles ; les "
+"signatures restent classiques."
+
+#: ui/dialogs/gpg-keys-dialog.slint:156 ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Encryption"
+msgstr "Chiffrement"
+
+#: ui/dialogs/gpg-keys-dialog.slint:158
+msgid ""
+"GnuPG asks for the passphrase in its own window. It also saves a revocation "
+"certificate in the openpgp-revocs.d folder of its home folder; keep a copy."
+msgstr ""
+"GnuPG demande la phrase secrète dans sa propre fenêtre. Il enregistre aussi "
+"un certificat de révocation dans le dossier openpgp-revocs.d de son dossier "
+"personnel ; gardez-en une copie."
+
+#: ui/dialogs/gpg-keys-dialog.slint:161
+msgid "Review"
+msgstr "Vérifier"
+
+#: ui/dialogs/gpg-keys-dialog.slint:162 ui/views/files-view.slint:322
+msgid "Back"
+msgstr "Retour"
+
+#: ui/dialogs/gpg-keys-dialog.slint:170
+msgid "Key actions"
+msgstr "Actions sur la clé"
+
+#: ui/dialogs/gpg-keys-dialog.slint:172
+msgid "Export public key"
+msgstr "Exporter la clé publique"
+
+#: ui/dialogs/gpg-keys-dialog.slint:173 ui/dialogs/gpg-keys-dialog.slint:277
+msgid "Back up private key…"
+msgstr "Sauvegarder la clé privée…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:174
+msgid "Revocation certificate…"
+msgstr "Certificat de révocation…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:177 ui/dialogs/gpg-keys-dialog.slint:225
 msgid "Set expiry"
 msgstr "Définir l’expiration"
 
-#: ui/dialogs/gpg-keys-dialog.slint:102 ui/views/files-view.slint:561
-msgid "Delete…"
-msgstr "Supprimer…"
+#: ui/dialogs/gpg-keys-dialog.slint:178
+msgid "Change passphrase…"
+msgstr "Modifier la phrase secrète…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
-msgid "Delete this key and its private key for good?"
-msgstr "Supprimer définitivement cette clé et sa clé privée ?"
+#: ui/dialogs/gpg-keys-dialog.slint:179
+msgid "Add user ID"
+msgstr "Ajouter une identité"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
-msgid "Delete this public key?"
-msgstr "Supprimer cette clé publique ?"
+#: ui/dialogs/gpg-keys-dialog.slint:180 ui/dialogs/gpg-keys-dialog.slint:255
+msgid "Add subkey…"
+msgstr "Ajouter une sous-clé…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: unknown"
-msgstr "Confiance : inconnue"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: never"
-msgstr "Confiance : aucune"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: marginal"
-msgstr "Confiance : marginale"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: full"
-msgstr "Confiance : totale"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: ultimate"
-msgstr "Confiance : ultime"
-
-#: ui/dialogs/gpg-keys-dialog.slint:116
+#: ui/dialogs/gpg-keys-dialog.slint:183 ui/dialogs/gpg-keys-dialog.slint:265
 msgid "Set trust"
 msgstr "Définir la confiance"
 
-#: ui/dialogs/gpg-keys-dialog.slint:117
+#: ui/dialogs/gpg-keys-dialog.slint:184
+msgid "Mark as verified…"
+msgstr "Marquer comme vérifiée…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:185
+msgid "Refresh from key server"
+msgstr "Actualiser depuis le serveur de clés"
+
+#: ui/dialogs/gpg-keys-dialog.slint:186
 msgid "Publish…"
 msgstr "Publier…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:121
+#: ui/dialogs/gpg-keys-dialog.slint:189 ui/dialogs/gpg-keys-dialog.slint:277
+msgid "Revoke key…"
+msgstr "Révoquer la clé…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:190 ui/views/files-view.slint:561
+msgid "Delete…"
+msgstr "Supprimer…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:200
+msgid "Fingerprint"
+msgstr "Empreinte"
+
+#: ui/dialogs/gpg-keys-dialog.slint:202
+msgid "Use for account"
+msgstr "Utiliser pour le compte"
+
+#: ui/dialogs/gpg-keys-dialog.slint:203
+msgid "User IDs of the selected key"
+msgstr "Identités de la clé sélectionnée"
+
+#: ui/dialogs/gpg-keys-dialog.slint:205
+msgid "Revoked"
+msgstr "Révoquée"
+
+#: ui/dialogs/gpg-keys-dialog.slint:207
+msgid "Identity actions"
+msgstr "Actions sur l’identité"
+
+#: ui/dialogs/gpg-keys-dialog.slint:209
+msgid "Edit…"
+msgstr "Modifier…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:210 ui/dialogs/gpg-keys-dialog.slint:249
+msgid "Make primary"
+msgstr "Définir comme principale"
+
+#: ui/dialogs/gpg-keys-dialog.slint:212
+msgid "Revoke user ID"
+msgstr "Révoquer l’identité"
+
+#: ui/dialogs/gpg-keys-dialog.slint:220
+msgid "Subkeys"
+msgstr "Sous-clés"
+
+#: ui/dialogs/gpg-keys-dialog.slint:224
+msgid "Subkey actions"
+msgstr "Actions sur la sous-clé"
+
+#: ui/dialogs/gpg-keys-dialog.slint:238
+msgid "Also update all subkeys"
+msgstr "Mettre aussi à jour toutes les sous-clés"
+
+#: ui/dialogs/gpg-keys-dialog.slint:244
+msgid ""
+"Editing adds a new signed identity; existing signatures cannot be rewritten. "
+"Revoke the previous identity only when it should no longer be used."
+msgstr ""
+"La modification ajoute une nouvelle identité signée ; les signatures "
+"existantes ne peuvent pas être réécrites. Révoquez l’ancienne identité "
+"uniquement si elle ne doit plus être utilisée."
+
+#: ui/dialogs/gpg-keys-dialog.slint:250
+msgid "Revoke previous identity"
+msgstr "Révoquer l’identité précédente"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Signing"
+msgstr "Signature"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Authentication"
+msgstr "Authentification"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Signing and authentication"
+msgstr "Signature et authentification"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Signing and encryption"
+msgstr "Signature et chiffrement"
+
+#: ui/dialogs/gpg-keys-dialog.slint:259 ui/views/contacts-view.slint:556
+msgid "Add"
+msgstr "Ajouter"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: unknown"
+msgstr "Confiance : inconnue"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: never"
+msgstr "Confiance : aucune"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: marginal"
+msgstr "Confiance : marginale"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: full"
+msgstr "Confiance : totale"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: ultimate"
+msgstr "Confiance : ultime"
+
+#: ui/dialogs/gpg-keys-dialog.slint:264
+msgid ""
+"Owner trust measures whether this person verifies other people's keys "
+"carefully. It is not verification of this key."
+msgstr ""
+"La confiance dans le propriétaire indique si cette personne vérifie "
+"soigneusement les clés d’autrui. Elle ne vérifie pas cette clé."
+
+#: ui/dialogs/gpg-keys-dialog.slint:269
+msgid "Email address or fingerprint"
+msgstr "Adresse e-mail ou empreinte"
+
+#: ui/dialogs/gpg-keys-dialog.slint:270 ui/dialogs/gpg-keys-dialog.slint:305
+msgid "Find online"
+msgstr "Rechercher en ligne"
+
+#: ui/dialogs/gpg-keys-dialog.slint:274
+msgid ""
+"Private backups can decrypt your mail. Store them offline and securely. "
+"Hardware-backed private keys cannot be copied; only private material on this "
+"computer is exported."
+msgstr ""
+"Les sauvegardes privées permettent de déchiffrer votre courrier. Conservez-"
+"les hors ligne et en sécurité. Les clés privées matérielles ne peuvent pas "
+"être copiées ; seules les données privées de cet ordinateur sont exportées."
+
+#: ui/dialogs/gpg-keys-dialog.slint:274
+msgid ""
+"Deletion is local and does not revoke copies held by others. Without a "
+"private backup you may permanently lose access to old encrypted mail."
+msgstr ""
+"La suppression est locale et ne révoque pas les copies détenues par autrui. "
+"Sans sauvegarde privée, vous risquez de perdre définitivement l’accès aux "
+"anciens messages chiffrés."
+
+#: ui/dialogs/gpg-keys-dialog.slint:274
+msgid ""
+"Revocation is permanent. Keep private keys to decrypt old mail, and "
+"distribute the revoked public key to your contacts."
+msgstr ""
+"La révocation est définitive. Conservez les clés privées pour déchiffrer les "
+"anciens messages et distribuez la clé publique révoquée à vos contacts."
+
+#: ui/dialogs/gpg-keys-dialog.slint:275
+msgid "Public and private key"
+msgstr "Clé publique et privée"
+
+#: ui/dialogs/gpg-keys-dialog.slint:275
+msgid "Private key only"
+msgstr "Clé privée uniquement"
+
+#: ui/dialogs/gpg-keys-dialog.slint:276
+msgid "Type the full fingerprint to confirm"
+msgstr "Saisissez l’empreinte complète pour confirmer"
+
+#: ui/dialogs/gpg-keys-dialog.slint:281
 msgid ""
 "Send this public key to the key server? Anyone can then read it, and it may "
 "not be possible to remove it later."
@@ -6814,43 +7006,7 @@ msgstr ""
 "Envoyer cette clé publique au serveur de clés ? Tout le monde pourra la lire "
 "et il ne sera peut-être pas possible de la retirer ensuite."
 
-#: ui/dialogs/gpg-keys-dialog.slint:130
-msgid "Email address or fingerprint"
-msgstr "Adresse e-mail ou empreinte"
-
-#: ui/dialogs/gpg-keys-dialog.slint:131
-msgid "Key server"
-msgstr "Serveur de clés"
-
-#: ui/dialogs/gpg-keys-dialog.slint:131
-msgid "Key server (hkps://)"
-msgstr "Serveur de clés (hkps://)"
-
-#: ui/dialogs/gpg-keys-dialog.slint:132
-msgid "Find online"
-msgstr "Rechercher en ligne"
-
-#: ui/dialogs/gpg-keys-dialog.slint:136
-msgid "Fewer actions"
-msgstr "Moins d’actions"
-
-#: ui/dialogs/gpg-keys-dialog.slint:136
-msgid "More key actions…"
-msgstr "Plus d’actions sur les clés…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:145
-msgid "Refresh from key server"
-msgstr "Actualiser depuis le serveur de clés"
-
-#: ui/dialogs/gpg-keys-dialog.slint:146
-msgid "Mark as verified…"
-msgstr "Marquer comme vérifiée…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:147
-msgid "Revocation certificate…"
-msgstr "Certificat de révocation…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:151
+#: ui/dialogs/gpg-keys-dialog.slint:281
 msgid ""
 "Mark this key as verified only after you compared its fingerprint with the "
 "owner by another way, such as in person or by phone. This adds a signature "
@@ -6860,32 +7016,55 @@ msgstr ""
 "avec son propriétaire par un autre moyen, en personne ou par téléphone par "
 "exemple. Cela ajoute une signature qui reste sur cet ordinateur."
 
-#: ui/dialogs/gpg-keys-dialog.slint:152
-msgid "Mark verified"
-msgstr "Marquer comme vérifiée"
+#: ui/dialogs/gpg-keys-dialog.slint:281
+msgid ""
+"Revoke this identity permanently? Send the updated public key to your "
+"contacts."
+msgstr ""
+"Révoquer définitivement cette identité ? Envoyez la clé publique mise à jour "
+"à vos contacts."
 
-#: ui/dialogs/gpg-keys-dialog.slint:160
-msgid "User IDs of the selected key"
-msgstr "Identités de la clé sélectionnée"
+#: ui/dialogs/gpg-keys-dialog.slint:289
+msgid "Review keys before importing"
+msgstr "Vérifier les clés avant l’importation"
 
-#: ui/dialogs/gpg-keys-dialog.slint:164
-msgid "Revoke user ID"
-msgstr "Révoquer l’identité"
+#: ui/dialogs/gpg-keys-dialog.slint:294
+msgid ""
+"Importing does not verify a key. Compare fingerprints through a separate "
+"trusted channel."
+msgstr ""
+"L’importation ne vérifie pas une clé. Comparez les empreintes par un autre "
+"canal de confiance."
 
-#: ui/dialogs/gpg-keys-dialog.slint:168 ui/dialogs/gpg-keys-dialog.slint:197
-#: ui/views/files-view.slint:564
-msgid "Name"
-msgstr "Nom"
+#: ui/dialogs/gpg-keys-dialog.slint:297 ui/dialogs/settings-dialog.slint:3190
+msgid "Import"
+msgstr "Importer"
 
-#: ui/dialogs/gpg-keys-dialog.slint:168 ui/dialogs/gpg-keys-dialog.slint:197
-msgid "Name (optional)"
-msgstr "Nom (facultatif)"
+#: ui/dialogs/gpg-keys-dialog.slint:306
+msgid "Key server"
+msgstr "Serveur de clés"
 
-#: ui/dialogs/gpg-keys-dialog.slint:170
-msgid "Add user ID"
-msgstr "Ajouter une identité"
+#: ui/dialogs/gpg-keys-dialog.slint:306
+msgid "Key server (hkps://)"
+msgstr "Serveur de clés (hkps://)"
 
-#: ui/dialogs/gpg-keys-dialog.slint:175
+#: ui/dialogs/gpg-keys-dialog.slint:308
+msgid "Split GPG"
+msgstr "Split GPG"
+
+#: ui/dialogs/gpg-keys-dialog.slint:309
+msgid "Import keys sent by the backend qube"
+msgstr "Importer les clés envoyées par le qube backend"
+
+#: ui/dialogs/gpg-keys-dialog.slint:309
+msgid "Save public keys for client qubes…"
+msgstr "Enregistrer les clés publiques pour les qubes clients…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:309
+msgid "Send to a qube…"
+msgstr "Envoyer à un qube…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:313
 msgid ""
 "Finding, refreshing or publishing a key contacts the key server (and, for an "
 "address, the address's own domain) and tells them what you look for. "
@@ -6894,86 +7073,6 @@ msgstr ""
 "Rechercher, actualiser ou publier une clé contacte le serveur de clés (et, "
 "pour une adresse, le domaine de cette adresse) et lui indique ce que vous "
 "cherchez. Tout le reste ici reste sur cet ordinateur."
-
-#: ui/dialogs/gpg-keys-dialog.slint:179
-msgid "Import key file…"
-msgstr "Importer un fichier de clés…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:180
-msgid "Create key…"
-msgstr "Créer une clé…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:184
-msgid "Import keys sent by the backend qube"
-msgstr "Importer les clés envoyées par le qube backend"
-
-#: ui/dialogs/gpg-keys-dialog.slint:188
-msgid "Save public keys for client qubes…"
-msgstr "Enregistrer les clés publiques pour les qubes clients…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:189
-msgid "Send to a qube…"
-msgstr "Envoyer à un qube…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:196
-msgid "New key pair"
-msgstr "Nouvelle paire de clés"
-
-#: ui/dialogs/gpg-keys-dialog.slint:204
-msgid "GnuPG default"
-msgstr "Valeur par défaut de GnuPG"
-
-#: ui/dialogs/gpg-keys-dialog.slint:205
-msgid "Curve25519 (Ed25519 + X25519)"
-msgstr "Curve25519 (Ed25519 + X25519)"
-
-#: ui/dialogs/gpg-keys-dialog.slint:206
-msgid "Curve448 (Ed448 + X448)"
-msgstr "Curve448 (Ed448 + X448)"
-
-#: ui/dialogs/gpg-keys-dialog.slint:207
-msgid "RSA 3072"
-msgstr "RSA 3072"
-
-#: ui/dialogs/gpg-keys-dialog.slint:208
-msgid "RSA 4096"
-msgstr "RSA 4096"
-
-#: ui/dialogs/gpg-keys-dialog.slint:209
-msgid "Post-quantum hybrid: Ed25519 + ML-KEM-768/X25519"
-msgstr "Hybride post-quantique : Ed25519 + ML-KEM-768/X25519"
-
-#: ui/dialogs/gpg-keys-dialog.slint:210
-msgid "Post-quantum hybrid: Ed448 + ML-KEM-1024/X448"
-msgstr "Hybride post-quantique : Ed448 + ML-KEM-1024/X448"
-
-#: ui/dialogs/gpg-keys-dialog.slint:219
-msgid ""
-"Post-quantum applies to encryption only: GnuPG has no post-quantum "
-"signatures yet, so signatures stay Ed25519/Ed448. Mail encrypted to this key "
-"can be read only by programs that support these keys."
-msgstr ""
-"Le post-quantique ne concerne que le chiffrement : GnuPG n’a pas encore de "
-"signatures post-quantiques, les signatures restent donc Ed25519/Ed448. Un "
-"message chiffré pour cette clé ne peut être lu que par un programme qui "
-"prend en charge ces clés."
-
-#: ui/dialogs/gpg-keys-dialog.slint:220
-msgid ""
-"The installed GnuPG cannot make post-quantum keys. GnuPG 2.5 or newer is "
-"needed."
-msgstr ""
-"Le GnuPG installé ne sait pas créer de clés post-quantiques. GnuPG 2.5 ou "
-"plus récent est nécessaire."
-
-#: ui/dialogs/gpg-keys-dialog.slint:223
-msgid ""
-"GnuPG asks for the passphrase in its own window. It also saves a revocation "
-"certificate in the openpgp-revocs.d folder of its home folder; keep a copy."
-msgstr ""
-"GnuPG demande la phrase secrète dans sa propre fenêtre. Il enregistre aussi "
-"un certificat de révocation dans le dossier openpgp-revocs.d de son dossier "
-"personnel ; gardez-en une copie."
 
 #: ui/dialogs/oauth-setup-dialog.slint:30 ui/views/onboarding-view.slint:212
 msgid "Sign-in settings"
@@ -7269,6 +7368,10 @@ msgstr "3 mois"
 #: ui/dialogs/settings-dialog.slint:569
 msgid "6 months · Recommended"
 msgstr "6 mois · Recommandé"
+
+#: ui/dialogs/settings-dialog.slint:570
+msgid "1 year"
+msgstr "1 an"
 
 #: ui/dialogs/settings-dialog.slint:571 ui/views/mail-list-pane.slint:526
 msgid "All mail"
@@ -8856,10 +8959,6 @@ msgstr ""
 "GnuPG les prend en charge. Sous Qubes OS, cela fonctionne avec Split GPG : "
 "les clés secrètes peuvent rester dans un autre qube."
 
-#: ui/dialogs/settings-dialog.slint:3020
-msgid "Manage OpenPGP keys…"
-msgstr "Gérer les clés OpenPGP…"
-
 #: ui/dialogs/settings-dialog.slint:3037
 msgid "Thunderbird"
 msgstr "Thunderbird"
@@ -9002,10 +9101,6 @@ msgid ""
 msgstr ""
 "Les mots de passe et jetons OAuth restent dans le trousseau du système. Un "
 "appareil restauré vous demande de vous reconnecter en toute sécurité."
-
-#: ui/dialogs/settings-dialog.slint:3190 ui/views/contacts-view.slint:196
-msgid "Import"
-msgstr "Importer"
 
 #: ui/dialogs/settings-dialog.slint:3191 ui/views/contacts-view.slint:203
 msgid "Export"
@@ -9597,10 +9692,6 @@ msgstr ""
 msgid "No contacts yet. Create one or connect an address book."
 msgstr "Aucun contact. Créez-en un ou connectez un carnet d’adresses."
 
-#: ui/views/contacts-view.slint:556
-msgid "Add"
-msgstr "Ajouter"
-
 #: ui/views/contacts-view.slint:578
 msgid "Searching…"
 msgstr "Recherche…"
@@ -9814,10 +9905,6 @@ msgstr "Tout le courrier du serveur (JMAP)"
 #: ui/views/files-view.slint:303
 msgid "Index cached text"
 msgstr "Indexer le texte en cache"
-
-#: ui/views/files-view.slint:322 ui/views/onboarding-view.slint:337
-msgid "Back"
-msgstr "Retour"
 
 #: ui/views/files-view.slint:329
 msgid "Upload"

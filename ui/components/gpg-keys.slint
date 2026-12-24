@@ -1,6 +1,15 @@
-// OpenPGP key manager (Settings > Storage > OpenPGP keys). Rust keeps the
-// list from the installed GnuPG and runs every action; secret keys never
-// reach the app.
+// GnuPG remains responsible for cryptography and passphrase prompts.
+export struct GpgIdentityRow { value: string, revoked: bool }
+export struct GpgSubkeyRow { fingerprint: string, detail: string, revoked: bool }
+export struct GpgAlgorithmRow { id: string, name: string }
+export struct GpgCreateRequest {
+    name: string, email: string, comment: string,
+    primary: string, encryption: string, encrypt: bool, signing: bool, expiry: string,
+}
+export struct GpgIdentityRequest {
+    fingerprint: string, original: string, name: string, email: string,
+    comment: string, make-primary: bool, revoke-previous: bool,
+}
 export struct GpgKeyRow {
     fingerprint: string,
     title: string,
@@ -9,6 +18,11 @@ export struct GpgKeyRow {
     post-quantum: bool,
     has-secret: bool,
     user-ids: [string],
+    identities: [GpgIdentityRow],
+    subkeys: [GpgSubkeyRow],
+    can-sign: bool,
+    can-edit: bool,
+    can-backup: bool,
 }
 
 export global GpgKeysUi {
@@ -24,8 +38,29 @@ export global GpgKeysUi {
     // Backend qube only: what its Split GPG 2 configuration allows, one line each.
     in-out property <string> backend-notes;
     in-out property <[GpgKeyRow]> rows;
+    in-out property <[GpgKeyRow]> all-rows;
+    in-out property <string> search;
+    in-out property <[GpgAlgorithmRow]> primary-algorithms;
+    in-out property <[GpgAlgorithmRow]> encryption-algorithms;
+    in-out property <[GpgAlgorithmRow]> subkey-algorithms;
+    in-out property <[string]> primary-names;
+    in-out property <[string]> encryption-names;
+    in-out property <[string]> subkey-names;
+    in-out property <int> primary-default: 0;
+    in-out property <int> encryption-default: 0;
     in-out property <int> selected: -1;
     in-out property <bool> create-open: false;
+    in-out property <string> account-email;
+    in-out property <int> account-id: -1;
+    in-out property <bool> status-error: false;
+    in-out property <bool> import-open: false;
+    in-out property <[GpgKeyRow]> import-rows;
+    in-out property <string> editor;
+    in-out property <string> target-fingerprint;
+    in-out property <string> original-identity;
+    in-out property <string> identity-name;
+    in-out property <string> identity-email;
+    in-out property <string> identity-comment;
     // The key server for lookups and publishing (hkps:// only).
     in-out property <string> keyserver;
     // "refresh", "import-file", "export", "set-expiry" (fingerprint, lifetime
@@ -36,5 +71,7 @@ export global GpgKeysUi {
     // "revoke-uid" (fingerprint, user ID), "refresh-online" (fingerprint, key
     // server), "mark-verified" (fingerprint), "qubes-save", "qubes-send", "close".
     callback command(string, string, string);
-    callback create(string, string, int, int);
+    callback validate-create(GpgCreateRequest) -> bool;
+    callback create(GpgCreateRequest);
+    callback edit-identity(GpgIdentityRequest);
 }

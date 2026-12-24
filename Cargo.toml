@@ -103,6 +103,7 @@ serde.workspace = true
 serde_json.workspace = true
 sys-locale = "0.3"
 tempfile = "3"
+zeroize = "1"
 # The application paints its own controls on Slint's winit backend. Desktop
 # Linux enables both Wayland and X11; Apple and Windows use their native winit
 # integrations. Android supplies its dedicated activity backend separately.

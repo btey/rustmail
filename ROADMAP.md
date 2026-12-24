@@ -7,6 +7,44 @@ and should be re-checked against the current Claws Mail manual.
 
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
+## Accounts OpenPGP key manager
+- Settings > Accounts > OpenPGP opens the same key manager as the existing
+  Storage shortcut. A searchable key list and details replace the stacked
+  action rows; native action menus group export, editing, trust/network and
+  destructive operations.
+- Reviewed creation supports identity names, addresses and comments, independent
+  primary/encryption algorithms, signing capability, certification-only keys,
+  and expiry dates or bounded day/month/year durations. Choices come from
+  GnuPG's machine-readable capabilities: Ed/X25519 and 448, RSA 2048/3072/4096,
+  NIST/Brainpool curves, secp256k1 and advertised ML-KEM hybrids. Partial creation
+  explicitly identifies the primary key and offers subkey recovery in-app.
+- Import previews retain the exact reviewed bytes in a zeroizing buffer.
+  Public export, identity add/edit/primary/revoke, individual or whole-key expiry,
+  signing/encryption/authentication subkeys, native pinentry passphrase changes,
+  revocation certificates and whole-key revocation are available in-app.
+- Private backups and revocation certificates go directly from GnuPG into an
+  atomic temporary file, with mode 0600 on Unix and a 16 MiB key-file limit.
+  On Windows, files inherit the destination folder's ACL: choose a private folder.
+  Private backup and deletion/revocation require typing the full fingerprint.
+  Deletion can remove private material only or both public and private material.
+  Hardware-held private keys cannot be backed up.
+- Account selection rechecks the current account and private signing material;
+  choosing a key only updates the unsaved fingerprint, not protection policies.
+  Split GPG clients cannot create/edit/export/delete private material, even if
+  controls are invoked directly. Public transfer to client qubes is unchanged.
+- **Validation:** formatting, workspace/all-targets clippy, UI-message catalog,
+  translations and workspace tests pass. Twelve isolated GnuPG key-management
+  regressions cover protected creation, passphrase changes, editing, subkey
+  expiry, import review, backups, revocation and deletion. Headless reviewed
+  creation and translated desktop layouts pass.
+  Four catalogs are translated without native-speaker review. GnuPG-derived
+  metadata/status descriptions remain English. Real Qubes, hardware tokens,
+  Windows/macOS native pinentry windows and network keyservers have not been
+  exercised interactively. GnuPG must still be installed; S/MIME, smartcard
+  administration, photos, third-party certification editing and individual
+  subkey revocation/removal are outside this manager.
+  This section supersedes the historical key-manager limits in P15-G8–G10.
+
 ## UI typography and task timeline readability
 - Inter replaces Google Sans Flex for app-controlled proportional text;
   JetBrains Mono NL supplies fixed-width composition and unstyled code. Both

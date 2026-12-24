@@ -1,32 +1,28 @@
-//! Settings > Storage > OpenPGP keys: a manager for the keys of the GnuPG
-//! installed on this computer, with Qubes OS Split GPG support (public keys
-//! come from the backend qube, which keeps the secret ones and approves each
-//! use). Every action runs GnuPG; no secret key enters this app, and private
-//! keys are never exported.
+//! Accounts-accessible key management using installed GnuPG and native pinentry.
 use super::*;
 use rustmail_core::mail_security::{
-    DEFAULT_KEYSERVER, Gpg, KeyKind, KeyRow, Lifetime, OwnerTrust,
-    keyserver,
+    DEFAULT_KEYSERVER, Gpg, KeyAlgorithm, KeyCreationOptions, KeyCreationOutcome, KeyRow, KeyUsage,
+    Lifetime, OwnerTrust, key_identity, keyserver,
     split_gpg::{self, Role},
-    user_id,
 };
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use zeroize::Zeroizing;
 
-fn lifetime(index: i32) -> Lifetime {
-    match index {
-        0 => Lifetime::Never,
-        1 => Lifetime::Years(1),
-        3 => Lifetime::Years(5),
-        _ => Lifetime::Years(2),
-    }
-}
-
-fn kind(index: i32) -> KeyKind {
-    usize::try_from(index)
-        .ok()
-        .and_then(|i| KeyKind::ALL.get(i).copied())
-        .unwrap_or(KeyKind::Curve25519)
+fn creation_options(request: &GpgCreateRequest) -> Result<KeyCreationOptions, String> {
+    Ok(KeyCreationOptions {
+        user_id: key_identity(&request.name, &request.email, &request.comment)
+            .map_err(|e| e.to_string())?,
+        primary: KeyAlgorithm::parse(&request.primary).map_err(|e| e.to_string())?,
+        signing: request.signing,
+        encryption: if request.encrypt {
+            Some(KeyAlgorithm::parse(&request.encryption).map_err(|e| e.to_string())?)
+        } else {
+            None
+        },
+        lifetime: Lifetime::parse(&request.expiry).map_err(|e| e.to_string())?,
+    })
 }
 
 /// `yyyy-mm-dd` (UTC) of a Unix time.
@@ -105,6 +101,7 @@ fn describe(row: &KeyRow, now: i64) -> (String, String, String) {
 }
 
 fn rows(keys: &[KeyRow]) -> Vec<GpgKeyRow> {
+    let remote = split_gpg::role() == Role::Client;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
@@ -124,6 +121,54 @@ fn rows(keys: &[KeyRow]) -> Vec<GpgKeyRow> {
                         .map(|id| id.as_str().into())
                         .collect::<Vec<slint::SharedString>>(),
                 )),
+                identities: ModelRc::new(VecModel::from(
+                    key.identities
+                        .iter()
+                        .map(|id| GpgIdentityRow {
+                            value: id.value.clone().into(),
+                            revoked: matches!(id.validity, 'r' | 'd'),
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+                subkeys: ModelRc::new(VecModel::from(
+                    key.subkeys
+                        .iter()
+                        .map(|sub| GpgSubkeyRow {
+                            fingerprint: sub.fingerprint.clone().into(),
+                            detail: format!(
+                                "{}\n{} · {} · created {} · {} · {}",
+                                grouped(&sub.fingerprint),
+                                sub.algorithm,
+                                sub.capabilities,
+                                day(sub.created),
+                                sub.expires.map_or_else(
+                                    || "does not expire".into(),
+                                    |t| format!("expires {}", day(t))
+                                ),
+                                if sub.hardware {
+                                    "hardware-backed"
+                                } else if sub.has_secret && !sub.secret_missing {
+                                    "private key"
+                                } else {
+                                    "public key"
+                                }
+                            )
+                            .into(),
+                            revoked: matches!(sub.validity, 'r' | 'd'),
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+                can_sign: if remote {
+                    key.signing_capable(now)
+                } else {
+                    key.can_sign(now)
+                },
+                can_edit: key.has_secret && !key.primary_secret_missing && key.validity != 'r',
+                can_backup: (key.has_secret && !key.primary_secret_missing && !key.hardware)
+                    || key
+                        .subkeys
+                        .iter()
+                        .any(|s| s.has_secret && !s.secret_missing && !s.hardware),
             }
         })
         .collect()
@@ -131,15 +176,22 @@ fn rows(keys: &[KeyRow]) -> Vec<GpgKeyRow> {
 
 /// GnuPG as this machine uses it: in a Split GPG backend qube whose
 /// configuration keeps the keys in another folder, that folder.
-fn engine() -> Gpg {
-    if split_gpg::role() == Role::Backend
-        && let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from)
-        && let Some(folder) = split_gpg::load_backend_config(&home).gnupghome
-        && std::fs::metadata(&folder).is_ok_and(|meta| meta.is_dir())
-    {
-        return Gpg::with_home(folder);
+fn engine() -> Result<Gpg, String> {
+    if split_gpg::role() == Role::Backend {
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .ok_or("No home folder.")?;
+        if let Some(folder) = split_gpg::load_backend_config(&home).gnupghome {
+            if !std::fs::metadata(&folder)
+                .map_err(|e| format!("Cannot open the configured GnuPG home: {e}"))?
+                .is_dir()
+            {
+                return Err("The configured GnuPG home is not a folder.".into());
+            }
+            return Ok(Gpg::with_home(folder));
+        }
     }
-    Gpg::default()
+    Ok(Gpg::default())
 }
 
 /// What the backend configuration means, one sentence per line.
@@ -153,9 +205,37 @@ fn backend_notes() -> String {
         .unwrap_or_default()
 }
 
-/// Loads GnuPG's version and keys and shows them.
-async fn refresh(weak: &slint::Weak<AppWindow>) -> Result<(), String> {
-    let gpg = engine();
+fn filter(ui: &GpgKeysUi, preferred: Option<&str>) {
+    let old = usize::try_from(ui.get_selected())
+        .ok()
+        .and_then(|index| ui.get_rows().row_data(index))
+        .map(|r| r.fingerprint.to_string());
+    let query = ui.get_search().trim().to_lowercase();
+    let keys: Vec<_> = ui
+        .get_all_rows()
+        .iter()
+        .filter(|r| {
+            format!("{} {} {} {}", r.title, r.detail, r.badge, r.fingerprint)
+                .to_lowercase()
+                .contains(&query)
+                || r.user_ids
+                    .iter()
+                    .any(|id| id.to_lowercase().contains(&query))
+        })
+        .collect();
+    let target = preferred.or(old.as_deref());
+    let selected = target
+        .and_then(|target| keys.iter().position(|r| r.fingerprint == target))
+        .map_or(-1, |i| i as i32);
+    ui.set_rows(ModelRc::new(VecModel::from(keys)));
+    ui.set_selected(selected);
+    if selected < 0 {
+        ui.set_editor("".into());
+    }
+}
+
+async fn refresh(weak: &slint::Weak<AppWindow>, preferred: Option<String>) -> Result<(), String> {
+    let gpg = engine()?;
     let info = gpg.info().await.map_err(|e| e.to_string())?;
     let keys = gpg.key_rows().await.map_err(|e| e.to_string())?;
     let engine = format!(
@@ -172,15 +252,69 @@ async fn refresh(weak: &slint::Weak<AppWindow>) -> Result<(), String> {
         let ui = app.global::<GpgKeysUi>();
         ui.set_engine(engine.into());
         ui.set_post_quantum_available(post_quantum);
-        ui.set_rows(ModelRc::new(VecModel::from(rows(&keys))));
-        ui.set_selected(-1);
+        let algorithms: Vec<_> = KeyAlgorithm::ALL
+            .into_iter()
+            .filter(|a| info.supports(*a))
+            .collect();
+        let primary: Vec<_> = algorithms
+            .iter()
+            .copied()
+            .filter(|a| a.can_sign())
+            .collect();
+        let encryption: Vec<_> = algorithms
+            .iter()
+            .copied()
+            .filter(|a| a.can_encrypt())
+            .collect();
+        let model = |values: &[KeyAlgorithm]| {
+            ModelRc::new(VecModel::from(
+                values
+                    .iter()
+                    .map(|a| GpgAlgorithmRow {
+                        id: a.id().into(),
+                        name: a.name().into(),
+                    })
+                    .collect::<Vec<_>>(),
+            ))
+        };
+        let names = |values: &[KeyAlgorithm]| {
+            ModelRc::new(VecModel::from(
+                values
+                    .iter()
+                    .map(|a| slint::SharedString::from(a.name()))
+                    .collect::<Vec<_>>(),
+            ))
+        };
+        ui.set_primary_default(
+            primary
+                .iter()
+                .position(|a| *a == KeyAlgorithm::Ed25519)
+                .unwrap_or(0) as i32,
+        );
+        ui.set_encryption_default(
+            encryption
+                .iter()
+                .position(|a| *a == KeyAlgorithm::X25519)
+                .unwrap_or(0) as i32,
+        );
+        ui.set_primary_algorithms(model(&primary));
+        ui.set_encryption_algorithms(model(&encryption));
+        ui.set_subkey_algorithms(model(&algorithms));
+        ui.set_primary_names(names(&primary));
+        ui.set_encryption_names(names(&encryption));
+        ui.set_subkey_names(names(&algorithms));
+        ui.set_all_rows(ModelRc::new(VecModel::from(rows(&keys))));
+        if preferred.is_some() {
+            ui.set_search("".into());
+        }
+        filter(&ui, preferred.as_deref());
     });
     Ok(())
 }
 
-async fn read_bounded(path: &std::path::Path, limit: u64) -> Result<Vec<u8>, String> {
+async fn read_bounded(path: &std::path::Path, limit: u64) -> Result<Zeroizing<Vec<u8>>, String> {
     use tokio::io::AsyncReadExt;
-    let mut data = Vec::new();
+    let mut data = Zeroizing::new(Vec::new());
     tokio::fs::File::open(path)
         .await
         .map_err(|e| e.to_string())?
@@ -206,8 +340,35 @@ async fn write_exports(gpg: &Gpg, folder: &std::path::Path) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
-async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
-    let gpg = engine();
+type PendingImport = Arc<Mutex<Option<Zeroizing<Vec<u8>>>>>;
+
+fn local_action_allowed(action: &str, scope: &str) -> bool {
+    matches!(
+        action,
+        "refresh"
+            | "import-file"
+            | "import-confirm"
+            | "export"
+            | "set-trust"
+            | "find-online"
+            | "publish"
+            | "refresh-online"
+            | "mark-verified"
+            | "qubes-import"
+    ) || (action == "delete" && scope == "public")
+}
+
+async fn act(
+    action: &str,
+    a: &str,
+    b: &str,
+    weak: &slint::Weak<AppWindow>,
+    pending: &PendingImport,
+) -> Result<String, String> {
+    if split_gpg::role() == Role::Client && !local_action_allowed(action, b) {
+        return Err("Manage private keys in the Split GPG backend qube.".into());
+    }
+    let gpg = engine()?;
     match action {
         "refresh" => Ok("Keys loaded. Verify fingerprints before trusting a key.".into()),
         "import-file" => {
@@ -219,7 +380,37 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
                 return Ok("Cancelled.".into());
             };
             let data = read_bounded(file.path(), 16 * 1024 * 1024).await?;
-            gpg.import_keyring(&data).await.map_err(|e| e.to_string())?;
+            let keys = gpg
+                .inspect_key_import(&data)
+                .await
+                .map_err(|e| e.to_string())?;
+            if split_gpg::role() == Role::Client && keys.iter().any(|k| k.has_secret) {
+                return Err("Private keys cannot be imported into a Split GPG client qube.".into());
+            }
+            *pending
+                .lock()
+                .map_err(|_| "The import buffer is unavailable.")? = Some(data);
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let ui = app.global::<GpgKeysUi>();
+                ui.set_import_rows(ModelRc::new(VecModel::from(rows(&keys))));
+                ui.set_import_open(true);
+                ui.set_create_open(false);
+                ui.set_editor("".into());
+            });
+            Ok("Review the keys, then confirm the import.".into())
+        }
+        "import-confirm" => {
+            let data = pending
+                .lock()
+                .map_err(|_| "The import buffer is unavailable.")?
+                .take()
+                .ok_or("Choose a key file before importing.")?;
+            if let Err(error) = gpg.import_keyring(&data).await {
+                *pending
+                    .lock()
+                    .map_err(|_| "The import buffer is unavailable.")? = Some(data);
+                return Err(error.to_string());
+            }
             Ok("Keys imported. Verify their fingerprints before trusting them.".into())
         }
         "export" => {
@@ -237,16 +428,21 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
             }
         }
         "set-expiry" => {
-            let index = b.parse::<i32>().unwrap_or(2);
-            gpg.set_expiry(a, lifetime(index))
+            gpg.set_expiry(a, Lifetime::parse(b).map_err(|e| e.to_string())?)
                 .await
                 .map_err(|e| e.to_string())?;
             Ok("Expiry changed. Send the updated public key to the people who use it.".into())
         }
         "delete" => {
-            gpg.delete_key(a, b == "secret")
-                .await
-                .map_err(|e| e.to_string())?;
+            if b == "secret-only" {
+                gpg.delete_secret_key(a).await.map_err(|e| e.to_string())?;
+            } else if matches!(b, "secret" | "public") {
+                gpg.delete_key(a, b == "secret")
+                    .await
+                    .map_err(|e| e.to_string())?;
+            } else {
+                return Err("Choose which key material to delete.".into());
+            }
             Ok("Key deleted.".into())
         }
         "set-trust" => {
@@ -269,10 +465,6 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
             Ok("Public key sent to the key server. Many servers ask you to confirm the address by email before they show it.".into())
         }
         "revoke-cert" => {
-            let data = gpg
-                .revocation_certificate(a)
-                .await
-                .map_err(|e| e.to_string())?;
             let name = format!("revocation-{}.asc", a.chars().take(16).collect::<String>());
             match rfd::AsyncFileDialog::new()
                 .set_title("Save the revocation certificate")
@@ -281,17 +473,98 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
                 .await
             {
                 Some(file) => {
-                    file.write(&data).await.map_err(|e| e.to_string())?;
+                    gpg.save_revocation_certificate(a, file.path())
+                        .await
+                        .map_err(|e| e.to_string())?;
                     Ok("Revocation certificate saved. Keep it private and offline: anyone who has it can revoke this key.".into())
                 }
                 None => Ok("Cancelled.".into()),
             }
         }
-        "add-uid" => {
-            let (name, email) = b.split_once('\n').unwrap_or(("", b));
-            let id = user_id(name, email).map_err(|e| e.to_string())?;
-            gpg.add_user_id(a, &id).await.map_err(|e| e.to_string())?;
-            Ok("User ID added. Send the updated public key to the people who use it.".into())
+        "export-secret" => {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Back up private OpenPGP key")
+                .set_file_name("private-key-backup.asc")
+                .save_file()
+                .await
+            else {
+                return Ok("Cancelled.".into());
+            };
+            gpg.export_secret_key_to(a, file.path())
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok("Private backup saved. Keep it offline and securely stored.".into())
+        }
+        "passphrase" => {
+            gpg.change_passphrase(a).await.map_err(|e| e.to_string())?;
+            Ok("Passphrase updated by GnuPG.".into())
+        }
+        "primary-uid" => {
+            gpg.set_primary_user_id(a, b)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok("Primary identity changed. Share the updated public key.".into())
+        }
+        "set-primary-expiry" => {
+            gpg.set_primary_expiry(a, Lifetime::parse(b).map_err(|e| e.to_string())?)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok("Primary key expiry changed. Share the updated public key.".into())
+        }
+        "set-subkey-expiry" => {
+            let (subkey, expiry) = b.split_once('\n').ok_or("Choose a subkey and expiry.")?;
+            gpg.set_subkey_expiry(
+                a,
+                subkey,
+                Lifetime::parse(expiry).map_err(|e| e.to_string())?,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            Ok("Subkey expiry changed. Share the updated public key.".into())
+        }
+        "add-subkey" => {
+            let fields: Vec<_> = b.split('\n').collect();
+            let [algorithm, usage, expiry] = fields.as_slice() else {
+                return Err("Choose an algorithm, capability and expiry.".into());
+            };
+            let usage = match *usage {
+                "0" => KeyUsage {
+                    encrypt: true,
+                    ..KeyUsage::default()
+                },
+                "1" => KeyUsage {
+                    sign: true,
+                    ..KeyUsage::default()
+                },
+                "2" => KeyUsage {
+                    authenticate: true,
+                    ..KeyUsage::default()
+                },
+                "3" => KeyUsage {
+                    sign: true,
+                    authenticate: true,
+                    ..KeyUsage::default()
+                },
+                "4" => KeyUsage {
+                    sign: true,
+                    encrypt: true,
+                    ..KeyUsage::default()
+                },
+                _ => return Err("Choose a valid subkey capability.".into()),
+            };
+            gpg.add_subkey(
+                a,
+                KeyAlgorithm::parse(algorithm).map_err(|e| e.to_string())?,
+                usage,
+                Lifetime::parse(expiry).map_err(|e| e.to_string())?,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            Ok("Subkey added. Share the updated public key.".into())
+        }
+        "revoke-key" => {
+            gpg.revoke_key(a).await.map_err(|e| e.to_string())?;
+            Ok("Key revoked. Distribute the revoked public key to your contacts.".into())
         }
         "revoke-uid" => {
             gpg.revoke_user_id(a, b).await.map_err(|e| e.to_string())?;
@@ -375,12 +648,62 @@ async fn act(action: &str, a: &str, b: &str) -> Result<String, String> {
     }
 }
 
+async fn finish(
+    weak: &slint::Weak<AppWindow>,
+    result: Result<String, String>,
+    preferred: Option<String>,
+    creating: bool,
+    importing: bool,
+) {
+    let succeeded = result.is_ok();
+    let refreshed = refresh(weak, preferred).await;
+    let (text, failed) = match (result, refreshed) {
+        (Ok(text), Ok(())) => (text, false),
+        (Err(error), Ok(())) => (error, true),
+        (Ok(text), Err(error)) => (format!("{text}\nCould not refresh keys: {error}"), true),
+        (Err(first), Err(second)) => (format!("{first}\nCould not refresh keys: {second}"), true),
+    };
+    let _ = weak.upgrade_in_event_loop(move |app| {
+        let ui = app.global::<GpgKeysUi>();
+        ui.set_busy(false);
+        ui.set_status(text.into());
+        ui.set_status_error(failed);
+        if succeeded {
+            ui.set_editor("".into());
+            if creating {
+                ui.set_create_open(false);
+            }
+            if importing {
+                ui.set_import_open(false);
+                ui.set_import_rows(ModelRc::default());
+            }
+        }
+    });
+}
+
+fn identity_fields(value: &str) -> (String, String, String) {
+    let (name, email) = match value
+        .trim()
+        .strip_suffix('>')
+        .and_then(|v| v.rsplit_once('<'))
+    {
+        Some((name, email)) => (name.trim(), email.trim()),
+        None => (value.trim(), ""),
+    };
+    let (name, comment) = match name.strip_suffix(')').and_then(|v| v.rsplit_once(" (")) {
+        Some((name, comment)) => (name.trim(), comment.trim()),
+        None => (name, ""),
+    };
+    (name.to_owned(), email.to_owned(), comment.to_owned())
+}
+
 pub(super) fn register(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
     runtime: &Rc<tokio::runtime::Runtime>,
 ) {
     let ui = app.global::<GpgKeysUi>();
+    let pending: PendingImport = Arc::new(Mutex::new(None));
     let (weak, rt, state) = (app.as_weak(), Rc::clone(runtime), Rc::clone(state));
     ui.on_command(move |action, a, b| {
         let Some(app) = weak.upgrade() else {
@@ -388,13 +711,93 @@ pub(super) fn register(
         };
         let ui = app.global::<GpgKeysUi>();
         let action = action.to_string();
+        if ui.get_busy() { return; }
         match action.as_str() {
             "close" => {
+                match pending.lock() {
+                    Ok(mut data) => { *data = None; }
+                    Err(_) => { ui.set_status("The import buffer is unavailable.".into()); ui.set_status_error(true); return; }
+                }
                 ui.set_open(false);
+                ui.set_create_open(false);
+                ui.set_import_open(false);
+                ui.set_import_rows(ModelRc::default());
+                ui.set_editor("".into());
+                return;
+            }
+            "filter" => { filter(&ui, None); return; }
+            "import-cancel" => {
+                match pending.lock() {
+                    Ok(mut data) => { *data = None; }
+                    Err(_) => { ui.set_status("The import buffer is unavailable.".into()); ui.set_status_error(true); return; }
+                }
+                ui.set_import_open(false);
+                ui.set_import_rows(ModelRc::default());
+                return;
+            }
+            "prepare-identity" => {
+                if split_gpg::role() == Role::Client {
+                    ui.set_status("Manage private keys in the Split GPG backend qube.".into()); ui.set_status_error(true); return;
+                }
+                let (name, email, comment) = identity_fields(&b);
+                ui.set_identity_name(name.into());
+                ui.set_identity_email(email.into());
+                ui.set_identity_comment(comment.into());
+                ui.set_original_identity(b.clone());
+                ui.set_target_fingerprint(a.clone());
+                ui.set_editor("identity".into());
                 ui.set_create_open(false);
                 return;
             }
-            "open" => {
+            "use-account" => {
+                let (account_id, email, fingerprint) = (ui.get_account_id(), ui.get_account_email().to_string(), a.to_string());
+                let weak = weak.clone();
+                ui.set_busy(true);
+                rt.spawn(async move {
+                    let result = async {
+                        let keys = engine()?.key_rows().await.map_err(|e| e.to_string())?;
+                        let now = chrono::Utc::now().timestamp();
+                        let remote = split_gpg::role() == Role::Client;
+                        if !keys.iter().any(|k| k.fingerprint == fingerprint && if remote { k.signing_capable(now) } else { k.can_sign(now) }) {
+                            return Err("Choose an unexpired signing key with available private material.".to_owned());
+                        }
+                        Ok(())
+                    }.await;
+                    let _ = weak.upgrade_in_event_loop(move |app| {
+                        let ui = app.global::<GpgKeysUi>();
+                        let account = app.global::<AccountMailPreferences>();
+                        let result = result.and_then(|()| {
+                            if account_id < 0 || account.get_account_id() != account_id
+                                || account.get_account_label() != email || account.get_busy()
+                                || account.get_privacy_system() == 2 {
+                                return Err("The account changed or is not using OpenPGP. Reopen its key manager.".to_owned());
+                            }
+                            account.set_fingerprint(fingerprint.into());
+                            Ok("Signing key selected. Save OpenPGP settings to apply it; signing and encryption policies have not changed.".to_owned())
+                        });
+                        ui.set_busy(false);
+                        ui.set_status_error(result.is_err());
+                        ui.set_status(result.unwrap_or_else(|e| e).into());
+                    });
+                });
+                return;
+            }
+            "open" | "open-account" => {
+                ui.set_search("".into());
+                ui.set_editor("".into());
+                ui.set_import_open(false);
+                match pending.lock() {
+                    Ok(mut data) => { *data = None; }
+                    Err(_) => { ui.set_open(true); ui.set_status("The import buffer is unavailable.".into()); ui.set_status_error(true); return; }
+                }
+                if action == "open-account" {
+                    let account = app.global::<AccountMailPreferences>();
+                    ui.set_account_id(account.get_account_id());
+                    ui.set_account_email(a.clone());
+                } else {
+                    ui.set_account_id(-1);
+                    ui.set_account_email("".into());
+                }
                 ui.set_role(match split_gpg::role() {
                     Role::None => 0,
                     Role::Client => 1,
@@ -427,11 +830,10 @@ pub(super) fn register(
             }
             _ => {}
         }
-        if ui.get_busy() {
-            return;
-        }
         ui.set_busy(true);
+        ui.set_status_error(false);
         let weak = weak.clone();
+        let pending = Arc::clone(&pending);
         let (a, b) = (a.to_string(), b.to_string());
         // A key server that works is kept for next time.
         let remember = matches!(action.as_str(), "find-online" | "publish" | "refresh-online")
@@ -440,27 +842,21 @@ pub(super) fn register(
             .filter(|_| keyserver(&b).is_ok());
         let server = b.trim().to_owned();
         rt.spawn(async move {
-            if let Some(core) = remember {
-                let _ = core.set_gpg_keyserver(server).await;
-            }
-            let result = if matches!(action.as_str(), "open" | "refresh") {
+            let result = if let Some(core) = remember {
+                core.set_gpg_keyserver(server).await.map_err(|e| e.to_string())
+            } else { Ok(()) };
+            let result = if let Err(error) = result { Err(error) }
+            else if matches!(action.as_str(), "open" | "open-account" | "refresh") {
                 Ok("Keys loaded. Verify fingerprints before trusting a key.".to_owned())
             } else {
-                act(&action, &a, &b).await
+                act(&action, &a, &b, &weak, &pending).await
             };
-            let result = match result {
-                Ok(text) => refresh(&weak).await.map(|()| text),
-                Err(error) => Err(error),
-            };
-            let _ = weak.upgrade_in_event_loop(move |app| {
-                let ui = app.global::<GpgKeysUi>();
-                ui.set_busy(false);
-                ui.set_status(result.unwrap_or_else(|e| e).into());
-            });
+            let preferred = (action == "open-account" && !b.is_empty()).then_some(b);
+            finish(&weak, result, preferred, false, action == "import-confirm").await;
         });
     });
     let (weak, rt) = (app.as_weak(), Rc::clone(runtime));
-    ui.on_create(move |name, email, kind_index, lifetime_index| {
+    ui.on_create(move |request| {
         let Some(app) = weak.upgrade() else {
             return;
         };
@@ -468,51 +864,128 @@ pub(super) fn register(
         if ui.get_busy() {
             return;
         }
-        let kind = kind(kind_index);
-        if kind.post_quantum() && !ui.get_post_quantum_available() {
-            ui.set_status("The installed GnuPG cannot make post-quantum keys.".into());
-            return;
+        if split_gpg::role() == Role::Client {
+            ui.set_status("Create keys in the Split GPG backend qube.".into()); ui.set_status_error(true); return;
         }
-        let id = match user_id(name.as_str(), email.as_str()) {
-            Ok(id) => id,
+        let options = match creation_options(&request) {
+            Ok(options) => options,
             Err(error) => {
                 ui.set_status(error.to_string().into());
+                ui.set_status_error(true);
+                return;
+            }
+        };
+        let gpg = match engine() {
+            Ok(gpg) => gpg,
+            Err(error) => { ui.set_status(error.into()); ui.set_status_error(true); return; }
+        };
+        ui.set_busy(true);
+        let weak = weak.clone();
+        rt.spawn(async move {
+            let (result, preferred) = match gpg.create_key_with_options(&options).await {
+                Ok(KeyCreationOutcome::Complete { fingerprint }) => (
+                    Ok(format!("Key created ({}). Back up its private key and revocation certificate.", grouped(&fingerprint))),
+                    Some(fingerprint)),
+                Ok(KeyCreationOutcome::Partial { fingerprint, error }) => (
+                    Err(format!("Primary key created ({}), but its encryption subkey was not added: {error}. Select this key and use Add subkey; do not create another primary key.", grouped(&fingerprint))),
+                    Some(fingerprint)),
+                Err(error) => (Err(format!("{error}. Check the refreshed key list before retrying; creation may have partially completed.")), None),
+            };
+            if preferred.is_some() {
+                let _ = weak.upgrade_in_event_loop(|app| app.global::<GpgKeysUi>().set_create_open(false));
+            }
+            finish(&weak, result, preferred, true, false).await;
+        });
+    });
+    let weak = app.as_weak();
+    ui.on_validate_create(move |request| {
+        let Some(app) = weak.upgrade() else {
+            return false;
+        };
+        let ui = app.global::<GpgKeysUi>();
+        let result = creation_options(&request).and_then(|options| {
+            if !options.primary.can_sign() || split_gpg::role() == Role::Client {
+                return Err(
+                    "Choose a signing/certification algorithm on the key-owning computer.".into(),
+                );
+            }
+            Ok(())
+        });
+        ui.set_status_error(result.is_err());
+        match result {
+            Ok(()) => {
+                ui.set_status("".into());
+                true
+            }
+            Err(error) => {
+                ui.set_status(error.into());
+                false
+            }
+        }
+    });
+    let (weak, rt) = (app.as_weak(), Rc::clone(runtime));
+    ui.on_edit_identity(move |request| {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        let ui = app.global::<GpgKeysUi>();
+        if ui.get_busy() {
+            return;
+        }
+        if split_gpg::role() == Role::Client {
+            ui.set_status("Manage private keys in the Split GPG backend qube.".into());
+            ui.set_status_error(true);
+            return;
+        }
+        let identity = match key_identity(&request.name, &request.email, &request.comment) {
+            Ok(identity) => identity,
+            Err(error) => {
+                ui.set_status(error.to_string().into());
+                ui.set_status_error(true);
+                return;
+            }
+        };
+        let gpg = match engine() {
+            Ok(gpg) => gpg,
+            Err(error) => {
+                ui.set_status(error.into());
+                ui.set_status_error(true);
                 return;
             }
         };
         ui.set_busy(true);
         let weak = weak.clone();
-        let life = lifetime(lifetime_index);
         rt.spawn(async move {
-            let result = engine()
-                .create_key(&id, kind, life)
+            let result = if request.original.is_empty() {
+                gpg.add_user_id(&request.fingerprint, &identity).await
+            } else {
+                gpg.edit_user_id(
+                    &request.fingerprint,
+                    &request.original,
+                    &identity,
+                    request.make_primary,
+                    request.revoke_previous,
+                )
                 .await
-                .map(|(fingerprint, subkey)| {
-                    if subkey {
-                        format!(
-                            "Key created ({}). GnuPG saved a revocation certificate in the openpgp-revocs.d folder of its home folder; keep a copy with your backup.",
-                            grouped(&fingerprint)
-                        )
-                    } else {
-                        format!(
-                            "Key created ({}) but its encryption subkey could not be added; add one with GnuPG.",
-                            grouped(&fingerprint)
-                        )
-                    }
-                })
-                .map_err(|e| e.to_string());
-            let result = match result {
-                Ok(text) => refresh(&weak).await.map(|()| text),
-                Err(error) => Err(error),
+            }
+            .map_err(|e| e.to_string());
+            let result = if result.is_ok() && request.original.is_empty() && request.make_primary {
+                gpg.set_primary_user_id(&request.fingerprint, &identity)
+                    .await
+                    .map_err(|e| format!("Identity added, but it could not be made primary: {e}"))
+            } else {
+                result
             };
-            let _ = weak.upgrade_in_event_loop(move |app| {
-                let ui = app.global::<GpgKeysUi>();
-                ui.set_busy(false);
-                if result.is_ok() {
-                    ui.set_create_open(false);
-                }
-                ui.set_status(result.unwrap_or_else(|e| e).into());
-            });
+            finish(
+                &weak,
+                result
+                    .map(|()| "Identity saved. Share the updated public key.".into())
+                    .map_err(|e| e.to_string()),
+                None,
+                false,
+                false,
+            )
+            .await;
         });
     });
 }
@@ -538,7 +1011,10 @@ mod tests {
     fn a_row_says_who_what_and_its_state() {
         let key = KeyRow {
             fingerprint: "0123456789ABCDEF0123456789ABCDEF01234567".into(),
-            user_ids: vec!["Ada <ada@example.org>".into(), "Ada <a@work.example>".into()],
+            user_ids: vec![
+                "Ada <ada@example.org>".into(),
+                "Ada <a@work.example>".into(),
+            ],
             algorithm: "ed25519".into(),
             created: 1_700_000_000,
             expires: Some(1_800_000_000),
@@ -550,6 +1026,7 @@ mod tests {
                 capabilities: "e".into(),
                 expires: None,
                 post_quantum: true,
+                ..Default::default()
             }],
             ..KeyRow::default()
         };
@@ -570,13 +1047,18 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_order_matches_the_key_kinds() {
-        assert_eq!(kind(0), KeyKind::Default);
-        assert_eq!(kind(1), KeyKind::Curve25519);
-        assert_eq!(kind(5), KeyKind::Curve25519Kyber768);
-        assert_eq!(kind(6), KeyKind::Curve448Kyber1024);
-        assert_eq!(kind(99), KeyKind::Curve25519);
-        assert_eq!(lifetime(0), Lifetime::Never);
-        assert_eq!(lifetime(3), Lifetime::Years(5));
+    fn imported_identities_are_prefilled_without_losing_comments() {
+        assert_eq!(
+            identity_fields("Ada (Work) <ada@example.org>"),
+            ("Ada".into(), "ada@example.org".into(), "Work".into())
+        );
+        assert_eq!(identity_fields("Ada"), ("Ada".into(), "".into(), "".into()));
+        let request = GpgCreateRequest {
+            primary: "--command-fd".into(),
+            expiry: "2y".into(),
+            name: "Ada".into(),
+            ..Default::default()
+        };
+        assert!(creation_options(&request).is_err());
     }
 }

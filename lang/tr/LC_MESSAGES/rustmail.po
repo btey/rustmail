@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-24 00:01+0000\n"
+"POT-Creation-Date: 2026-12-24 05:07+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -2602,7 +2602,7 @@ msgstr "Ayarlar"
 msgid "Tasks"
 msgstr "Görevler"
 
-#: ui/components/account-mail-preferences.slint:56
+#: ui/components/account-mail-preferences.slint:57
 msgid ""
 "Automatic replies can be set here for Gmail, Microsoft 365, JMAP and IMAP "
 "accounts whose server offers ManageSieve. For this account use the "
@@ -2612,85 +2612,85 @@ msgstr ""
 "sunan IMAP hesapları için ayarlanabilir. Bu hesap için sağlayıcının kendi "
 "ayarlarını (web postası) kullanın."
 
-#: ui/components/account-mail-preferences.slint:57
+#: ui/components/account-mail-preferences.slint:58
 msgid "Saving will ask Google for permission to change automatic replies."
 msgstr "Kaydetmek, Google’dan otomatik yanıtları değiştirme izni isteyecek."
 
-#: ui/components/account-mail-preferences.slint:58
+#: ui/components/account-mail-preferences.slint:59
 msgid "Enter dates as YYYY-MM-DD, and not a last day before the first."
 msgstr ""
 "Tarihleri YYYY-AA-GG olarak girin; son gün ilk günden önce olmamalıdır."
 
-#: ui/components/account-mail-preferences.slint:59
+#: ui/components/account-mail-preferences.slint:60
 msgid "Automatic replies saved on the server."
 msgstr "Otomatik yanıtlar sunucuya kaydedildi."
 
 #. Texts the host shows (translated here with the rest).
-#: ui/components/account-mail-preferences.slint:61
+#: ui/components/account-mail-preferences.slint:62
 msgid "Choose a picture for the signature"
 msgstr "İmza için bir resim seçin"
 
-#: ui/components/account-mail-preferences.slint:62
+#: ui/components/account-mail-preferences.slint:63
 msgid "The picture must be a PNG, JPEG, GIF or WebP file."
 msgstr "Resim bir PNG, JPEG, GIF veya WebP dosyası olmalıdır."
 
-#: ui/components/account-mail-preferences.slint:63
+#: ui/components/account-mail-preferences.slint:64
 msgid "The picture must be 256 KB or smaller."
 msgstr "Resim en çok 256 KB olmalıdır."
 
-#: ui/components/account-mail-preferences.slint:137
+#: ui/components/account-mail-preferences.slint:138
 msgid "Server allows any address at this domain"
 msgstr "Sunucu bu alan adındaki her adrese izin verir"
 
-#: ui/components/account-mail-preferences.slint:140
+#: ui/components/account-mail-preferences.slint:141
 msgid "Awaiting verification by the provider; cannot be selected yet"
 msgstr "Sağlayıcının doğrulaması bekleniyor; henüz seçilemez"
 
-#: ui/components/account-mail-preferences.slint:143
+#: ui/components/account-mail-preferences.slint:144
 msgid "The server refused the last message from this address: {}"
 msgstr "Sunucu bu adresten son iletiyi reddetti: {}"
 
-#: ui/components/account-mail-preferences.slint:143
+#: ui/components/account-mail-preferences.slint:144
 msgid "The server refused the last message from this address"
 msgstr "Sunucu bu adresten son iletiyi reddetti"
 
-#: ui/components/account-mail-preferences.slint:146
+#: ui/components/account-mail-preferences.slint:147
 msgid "Sign-in address · replies go to {}"
 msgstr "Oturum açma adresi · yanıtlar {} adresine gider"
 
-#: ui/components/account-mail-preferences.slint:146
+#: ui/components/account-mail-preferences.slint:147
 msgid "Sign-in address"
 msgstr "Oturum açma adresi"
 
-#: ui/components/account-mail-preferences.slint:150
+#: ui/components/account-mail-preferences.slint:151
 msgid "Added by you · accepted by the server · replies go to {}"
 msgstr "Siz eklediniz · sunucu kabul etti · yanıtlar {} adresine gider"
 
-#: ui/components/account-mail-preferences.slint:150
+#: ui/components/account-mail-preferences.slint:151
 msgid "Added by you · accepted by the server"
 msgstr "Siz eklediniz · sunucu kabul etti"
 
-#: ui/components/account-mail-preferences.slint:152
+#: ui/components/account-mail-preferences.slint:153
 msgid "Added by you · not used yet · replies go to {}"
 msgstr "Siz eklediniz · henüz kullanılmadı · yanıtlar {} adresine gider"
 
-#: ui/components/account-mail-preferences.slint:152
+#: ui/components/account-mail-preferences.slint:153
 msgid "Added by you · not used yet"
 msgstr "Siz eklediniz · henüz kullanılmadı"
 
-#: ui/components/account-mail-preferences.slint:154
+#: ui/components/account-mail-preferences.slint:155
 msgid "Provided by the server · replies go to {}"
 msgstr "Sunucu sağlar · yanıtlar {} adresine gider"
 
-#: ui/components/account-mail-preferences.slint:154
+#: ui/components/account-mail-preferences.slint:155
 msgid "Provided by the server"
 msgstr "Sunucu sağlar"
 
-#: ui/components/account-mail-preferences.slint:158
+#: ui/components/account-mail-preferences.slint:159
 msgid "Sender identities, signatures & OpenPGP"
 msgstr "Gönderen kimlikleri, imzalar ve OpenPGP"
 
-#: ui/components/account-mail-preferences.slint:159
+#: ui/components/account-mail-preferences.slint:160
 msgid ""
 "Choose an account to manage its sender identity, signature, and message "
 "protection."
@@ -2698,27 +2698,27 @@ msgstr ""
 "Gönderen kimliğini, imzasını ve ileti korumasını yönetmek için bir hesap "
 "seçin."
 
-#: ui/components/account-mail-preferences.slint:171
+#: ui/components/account-mail-preferences.slint:172
 msgid "Signatures"
 msgstr "İmzalar"
 
-#: ui/components/account-mail-preferences.slint:172
+#: ui/components/account-mail-preferences.slint:173
 msgid "OpenPGP"
 msgstr "OpenPGP"
 
-#: ui/components/account-mail-preferences.slint:173
+#: ui/components/account-mail-preferences.slint:174
 msgid "Automatic replies"
 msgstr "Otomatik yanıtlar"
 
-#: ui/components/account-mail-preferences.slint:177
+#: ui/components/account-mail-preferences.slint:178
 msgid "Reading the server…"
 msgstr "Sunucu okunuyor…"
 
-#: ui/components/account-mail-preferences.slint:181
+#: ui/components/account-mail-preferences.slint:182
 msgid "Send automatic replies"
 msgstr "Otomatik yanıt gönder"
 
-#: ui/components/account-mail-preferences.slint:182
+#: ui/components/account-mail-preferences.slint:183
 msgid ""
 "Your mail server sends the replies while you are away; Rustmail does not "
 "need to be open. Servers skip lists and automatic mail on their own."
@@ -2726,70 +2726,70 @@ msgstr ""
 "Posta sunucunuz siz yokken yanıtları gönderir; Rustmail’in açık olması "
 "gerekmez. Sunucular listeleri ve otomatik postaları kendiliğinden atlar."
 
-#: ui/components/account-mail-preferences.slint:183
+#: ui/components/account-mail-preferences.slint:184
 msgid "Only reply to people in my contacts"
 msgstr "Yalnızca kişilerimdeki kişilere yanıt ver"
 
-#: ui/components/account-mail-preferences.slint:184
+#: ui/components/account-mail-preferences.slint:185
 msgid "Only reply to people in my own domain"
 msgstr "Yalnızca kendi alan adımdaki kişilere yanıt ver"
 
-#: ui/components/account-mail-preferences.slint:185
+#: ui/components/account-mail-preferences.slint:186
 msgid "First day (optional)"
 msgstr "İlk gün (isteğe bağlı)"
 
-#: ui/components/account-mail-preferences.slint:185
+#: ui/components/account-mail-preferences.slint:186
 #: ui/views/contacts-view.slint:815
 msgid "YYYY-MM-DD"
 msgstr "YYYY-AA-GG"
 
-#: ui/components/account-mail-preferences.slint:186
+#: ui/components/account-mail-preferences.slint:187
 msgid "Last day (optional)"
 msgstr "Son gün (isteğe bağlı)"
 
-#: ui/components/account-mail-preferences.slint:187
+#: ui/components/account-mail-preferences.slint:188
 #: ui/components/filter-rules.slint:85
 msgid "Subject"
 msgstr "Konu"
 
-#: ui/components/account-mail-preferences.slint:187
+#: ui/components/account-mail-preferences.slint:188
 msgid "Such as Out of office"
 msgstr "Örneğin Ofis dışında"
 
-#: ui/components/account-mail-preferences.slint:188
+#: ui/components/account-mail-preferences.slint:189
 msgid "The message people get while you are away"
 msgstr "Siz yokken insanların alacağı ileti"
 
-#: ui/components/account-mail-preferences.slint:190
+#: ui/components/account-mail-preferences.slint:191
 msgid "Save automatic replies"
 msgstr "Otomatik yanıtları kaydet"
 
-#: ui/components/account-mail-preferences.slint:196
+#: ui/components/account-mail-preferences.slint:197
 msgid "Default sender identity"
 msgstr "Varsayılan gönderen kimliği"
 
-#: ui/components/account-mail-preferences.slint:196
+#: ui/components/account-mail-preferences.slint:197
 msgid "Preselected for new messages. Your sign-in address is unchanged."
 msgstr "Yeni iletiler için önceden seçilir. Oturum açma adresiniz değişmez."
 
-#: ui/components/account-mail-preferences.slint:202
+#: ui/components/account-mail-preferences.slint:203
 msgid "Save sender default"
 msgstr "Varsayılan göndereni kaydet"
 
-#: ui/components/account-mail-preferences.slint:203
+#: ui/components/account-mail-preferences.slint:204
 msgid "Refresh sender identities"
 msgstr "Gönderen kimliklerini yenile"
 
-#: ui/components/account-mail-preferences.slint:213
+#: ui/components/account-mail-preferences.slint:214
 msgid "Edit"
 msgstr "Düzenle"
 
-#: ui/components/account-mail-preferences.slint:214
+#: ui/components/account-mail-preferences.slint:215
 #: ui/views/contacts-view.slint:685
 msgid "Remove"
 msgstr "Kaldır"
 
-#: ui/components/account-mail-preferences.slint:217
+#: ui/components/account-mail-preferences.slint:218
 msgid ""
 "Gmail decides which addresses you can send from. Add an address in Gmail "
 "settings under Accounts › Send mail as, then refresh sender identities."
@@ -2798,15 +2798,15 @@ msgstr ""
 "Hesaplar › Şu adresten posta gönder bölümünden adres ekleyin, sonra gönderen "
 "kimliklerini yenileyin."
 
-#: ui/components/account-mail-preferences.slint:220
+#: ui/components/account-mail-preferences.slint:221
 msgid "Edit sender address"
 msgstr "Gönderen adresini düzenle"
 
-#: ui/components/account-mail-preferences.slint:220
+#: ui/components/account-mail-preferences.slint:221
 msgid "Add a sender address"
 msgstr "Gönderen adresi ekle"
 
-#: ui/components/account-mail-preferences.slint:224
+#: ui/components/account-mail-preferences.slint:225
 msgid ""
 "Your server lets you send from any address at the domains shown as "
 "wildcards. Add the addresses you want to choose from."
@@ -2814,7 +2814,7 @@ msgstr ""
 "Sunucunuz, joker olarak gösterilen alan adlarındaki her adresten "
 "göndermenize izin verir. Aralarından seçmek istediğiniz adresleri ekleyin."
 
-#: ui/components/account-mail-preferences.slint:225
+#: ui/components/account-mail-preferences.slint:226
 msgid ""
 "Add an alias or another address your mail server lets you send from. The "
 "server decides when you send; Rustmail shows whether it accepted the last "
@@ -2824,82 +2824,82 @@ msgstr ""
 "adres ekleyin. Kararı gönderirken sunucu verir; Rustmail son iletiyi kabul "
 "edip etmediğini gösterir."
 
-#: ui/components/account-mail-preferences.slint:227
-#: ui/dialogs/gpg-keys-dialog.slint:198
+#: ui/components/account-mail-preferences.slint:228
+#: ui/dialogs/gpg-keys-dialog.slint:247
 msgid "Email address"
 msgstr "E-posta adresi"
 
-#: ui/components/account-mail-preferences.slint:227
+#: ui/components/account-mail-preferences.slint:228
 msgid "alias@example.com"
 msgstr "takmaad@example.com"
 
-#: ui/components/account-mail-preferences.slint:228
+#: ui/components/account-mail-preferences.slint:229
 msgid "Sender name"
 msgstr "Gönderen adı"
 
-#: ui/components/account-mail-preferences.slint:228
+#: ui/components/account-mail-preferences.slint:229
 msgid "Name shown to recipients (optional)"
 msgstr "Alıcılara gösterilen ad (isteğe bağlı)"
 
-#: ui/components/account-mail-preferences.slint:229
+#: ui/components/account-mail-preferences.slint:230
 msgid "Reply-to address"
 msgstr "Yanıt adresi"
 
-#: ui/components/account-mail-preferences.slint:229
+#: ui/components/account-mail-preferences.slint:230
 msgid "Where replies should go (optional)"
 msgstr "Yanıtların gideceği yer (isteğe bağlı)"
 
-#: ui/components/account-mail-preferences.slint:233
+#: ui/components/account-mail-preferences.slint:234
 msgid "Save sender address"
 msgstr "Gönderen adresini kaydet"
 
-#: ui/components/account-mail-preferences.slint:233
+#: ui/components/account-mail-preferences.slint:234
 msgid "Add sender address"
 msgstr "Gönderen adresi ekle"
 
-#: ui/components/account-mail-preferences.slint:234
-#: ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:111
-#: ui/dialogs/gpg-keys-dialog.slint:156 ui/dialogs/oauth-setup-dialog.slint:142
-#: ui/dialogs/settings-dialog.slint:2865 ui/dialogs/settings-dialog.slint:3753
-#: ui/dialogs/settings-dialog.slint:3987 ui/views/contacts-view.slint:681
-#: ui/views/files-view.slint:620 ui/views/tasks-view.slint:3331
+#: ui/components/account-mail-preferences.slint:235
+#: ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:162
+#: ui/dialogs/gpg-keys-dialog.slint:298 ui/dialogs/settings-dialog.slint:2865
+#: ui/dialogs/settings-dialog.slint:3753 ui/dialogs/settings-dialog.slint:3987
+#: ui/views/contacts-view.slint:681 ui/views/files-view.slint:620
+#: ui/views/tasks-view.slint:3331
 msgid "Cancel"
 msgstr "İptal"
 
-#: ui/components/account-mail-preferences.slint:239
+#: ui/components/account-mail-preferences.slint:240
 msgid "Edit signature"
 msgstr "İmzayı düzenle"
 
-#: ui/components/account-mail-preferences.slint:239
+#: ui/components/account-mail-preferences.slint:240
 msgid "Saved separately for each account."
 msgstr "Her hesap için ayrı kaydedilir."
 
-#: ui/components/account-mail-preferences.slint:244
+#: ui/components/account-mail-preferences.slint:245
 msgid "New signature"
 msgstr "Yeni imza"
 
-#: ui/components/account-mail-preferences.slint:245
+#: ui/components/account-mail-preferences.slint:246
 msgid "Signature name"
 msgstr "İmza adı"
 
-#: ui/components/account-mail-preferences.slint:245
+#: ui/components/account-mail-preferences.slint:246
 msgid "Signature name, for example Work"
 msgstr "İmza adı, örneğin İş"
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:250
 #: ui/components/theme-editor.slint:714
 msgid "Text"
 msgstr "Metin"
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:250
 msgid "Text file"
 msgstr "Metin dosyası"
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:250
 msgid "Command output"
 msgstr "Komut çıktısı"
 
-#: ui/components/account-mail-preferences.slint:253
+#: ui/components/account-mail-preferences.slint:254
 msgid ""
 "Your name\n"
 "Role · Company\n"
@@ -2909,23 +2909,23 @@ msgstr ""
 "Rol · Şirket\n"
 "Telefon · Web sitesi"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "File path"
 msgstr "Dosya yolu"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "Command"
 msgstr "Komut"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "~/.signature"
 msgstr "~/.signature"
 
-#: ui/components/account-mail-preferences.slint:254
+#: ui/components/account-mail-preferences.slint:255
 msgid "fortune -s"
 msgstr "fortune -s"
 
-#: ui/components/account-mail-preferences.slint:255
+#: ui/components/account-mail-preferences.slint:256
 msgid ""
 "The file is read again each time you write a message. Use plain text up to "
 "32 KiB."
@@ -2933,7 +2933,7 @@ msgstr ""
 "Dosya her ileti yazışınızda yeniden okunur. En fazla 32 KiB düz metin "
 "kullanın."
 
-#: ui/components/account-mail-preferences.slint:255
+#: ui/components/account-mail-preferences.slint:256
 msgid ""
 "The command runs through your shell each time you write a message, with no "
 "input and a 3 second limit. Only enter commands you trust."
@@ -2941,7 +2941,7 @@ msgstr ""
 "Komut her ileti yazışınızda kabuğunuzdan, girdisiz ve 3 saniye sınırıyla "
 "çalışır. Yalnızca güvendiğiniz komutları girin."
 
-#: ui/components/account-mail-preferences.slint:256
+#: ui/components/account-mail-preferences.slint:257
 msgid ""
 "Plain text works in every email client. You can format the inserted "
 "signature in the composer."
@@ -2949,15 +2949,15 @@ msgstr ""
 "Düz metin her e-posta istemcisinde çalışır. Eklenen imzayı oluşturucuda "
 "biçimlendirebilirsiniz."
 
-#: ui/components/account-mail-preferences.slint:258
+#: ui/components/account-mail-preferences.slint:259
 msgid "Choose picture…"
 msgstr "Resim seç…"
 
-#: ui/components/account-mail-preferences.slint:259
+#: ui/components/account-mail-preferences.slint:260
 msgid "Remove picture"
 msgstr "Resmi kaldır"
 
-#: ui/components/account-mail-preferences.slint:262
+#: ui/components/account-mail-preferences.slint:263
 msgid ""
 "The picture (PNG, JPEG, GIF or WebP, up to 256 KB) is sent inside the "
 "message below the signature text, only in formatted messages."
@@ -2965,38 +2965,38 @@ msgstr ""
 "Resim (PNG, JPEG, GIF veya WebP, en çok 256 KB) iletinin içinde, imza "
 "metninin altında gönderilir; yalnızca biçimli iletilerde."
 
-#: ui/components/account-mail-preferences.slint:264
+#: ui/components/account-mail-preferences.slint:265
 msgid "Save signature"
 msgstr "İmzayı kaydet"
 
-#: ui/components/account-mail-preferences.slint:265
+#: ui/components/account-mail-preferences.slint:266
 #: ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
-#: ui/dialogs/gpg-keys-dialog.slint:107 ui/views/files-view.slint:581
+#: ui/dialogs/gpg-keys-dialog.slint:277 ui/views/files-view.slint:581
 #: ui/views/tasks-view.slint:4247
 msgid "Delete"
 msgstr "Sil"
 
-#: ui/components/account-mail-preferences.slint:268
+#: ui/components/account-mail-preferences.slint:269
 msgid "New messages"
 msgstr "Yeni iletiler"
 
-#: ui/components/account-mail-preferences.slint:268
+#: ui/components/account-mail-preferences.slint:269
 msgid "Signature inserted when you start a message."
 msgstr "İleti yazmaya başladığınızda imza eklenir."
 
-#: ui/components/account-mail-preferences.slint:274
+#: ui/components/account-mail-preferences.slint:275
 msgid "Replies & forwards"
 msgstr "Yanıtlar ve iletmeler"
 
-#: ui/components/account-mail-preferences.slint:274
+#: ui/components/account-mail-preferences.slint:275
 msgid "Placed above the quoted message."
 msgstr "Alıntılanan iletinin üstüne eklenir."
 
-#: ui/components/account-mail-preferences.slint:279
+#: ui/components/account-mail-preferences.slint:280
 msgid "Save signature defaults"
 msgstr "Varsayılan imzaları kaydet"
 
-#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:284
 msgid ""
 "OpenPGP protects message bodies and attachments. Digital signatures let "
 "recipients check who signed a message."
@@ -3004,7 +3004,7 @@ msgstr ""
 "OpenPGP, ileti gövdelerini ve ekleri korur. Dijital imzalar alıcıların bir "
 "iletiyi kimin imzaladığını denetlemesini sağlar."
 
-#: ui/components/account-mail-preferences.slint:284
+#: ui/components/account-mail-preferences.slint:285
 msgid ""
 "Uses installed GnuPG 2.x and its secure key storage. Passphrases are entered "
 "in GnuPG's unlock dialog."
@@ -3012,7 +3012,7 @@ msgstr ""
 "Yüklü GnuPG 2.x'i ve onun güvenli anahtar deposunu kullanır. Parolalar "
 "GnuPG'nin kilit açma penceresinde girilir."
 
-#: ui/components/account-mail-preferences.slint:284
+#: ui/components/account-mail-preferences.slint:285
 msgid ""
 "OpenPGP is unavailable on this mobile build. Protected accounts cannot send "
 "without a supported encryption engine."
@@ -3020,49 +3020,50 @@ msgstr ""
 "OpenPGP bu mobil derlemede kullanılamıyor. Desteklenen bir şifreleme motoru "
 "olmadan korumalı hesaplar gönderim yapamaz."
 
-#: ui/components/account-mail-preferences.slint:285
-msgid "Create a new key"
-msgstr "Yeni anahtar oluştur"
-
 #: ui/components/account-mail-preferences.slint:286
-msgid ""
-"New keys expire in two years. GnuPG asks you to protect the private key with "
-"a passphrase."
-msgstr ""
-"Yeni anahtarların süresi iki yılda dolar. GnuPG, özel anahtarı bir parolayla "
-"korumanızı ister."
+msgid "Manage OpenPGP keys…"
+msgstr "OpenPGP anahtarlarını yönet…"
 
 #: ui/components/account-mail-preferences.slint:287
+msgid ""
+"Create, import, export and edit keys in the key manager, then choose a "
+"signing key for this account."
+msgstr ""
+"Anahtar yöneticisinde anahtar oluşturun, içe ve dışa aktarın, düzenleyin ve "
+"bu hesap için bir imzalama anahtarı seçin."
+
+#: ui/components/account-mail-preferences.slint:288
 msgid "Your full OpenPGP fingerprint"
 msgstr "OpenPGP parmak izinizin tamamı"
 
-#: ui/components/account-mail-preferences.slint:287
+#: ui/components/account-mail-preferences.slint:288
 msgid "Your full OpenPGP key fingerprint"
 msgstr "OpenPGP anahtar parmak izinizin tamamı"
 
-#: ui/components/account-mail-preferences.slint:289
+#: ui/components/account-mail-preferences.slint:290
+#: ui/dialogs/gpg-keys-dialog.slint:156
 msgid "Digitally sign messages"
 msgstr "İletileri dijital olarak imzala"
 
-#: ui/components/account-mail-preferences.slint:289
+#: ui/components/account-mail-preferences.slint:290
 msgid "Proves possession of your private key; does not encrypt the message."
 msgstr "Özel anahtarınıza sahip olduğunuzu kanıtlar; iletiyi şifrelemez."
 
-#: ui/components/account-mail-preferences.slint:294
+#: ui/components/account-mail-preferences.slint:295
 msgid "Require encryption"
 msgstr "Şifrelemeyi zorunlu kıl"
 
-#: ui/components/account-mail-preferences.slint:294
+#: ui/components/account-mail-preferences.slint:295
 msgid "Blocks sending unless every recipient has a verified, usable key."
 msgstr ""
 "Her alıcının doğrulanmış, kullanılabilir bir anahtarı olmadıkça gönderimi "
 "engeller."
 
-#: ui/components/account-mail-preferences.slint:299
+#: ui/components/account-mail-preferences.slint:300
 msgid "Privacy system"
 msgstr "Gizlilik sistemi"
 
-#: ui/components/account-mail-preferences.slint:299
+#: ui/components/account-mail-preferences.slint:300
 msgid ""
 "Default for this account. Inline PGP puts the signature or ciphertext in the "
 "text body (no attachments or HTML). S/MIME uses certificates in GnuPG's "
@@ -3074,43 +3075,43 @@ msgstr ""
 "kutusundaki sertifikaları kullanır; sertifika parmak izlerini aşağıya girin. "
 "İptal denetlenmez."
 
-#: ui/components/account-mail-preferences.slint:300
+#: ui/components/account-mail-preferences.slint:301
 msgid "OpenPGP (PGP/MIME)"
 msgstr "OpenPGP (PGP/MIME)"
 
-#: ui/components/account-mail-preferences.slint:300
+#: ui/components/account-mail-preferences.slint:301
 msgid "OpenPGP (inline)"
 msgstr "OpenPGP (satır içi)"
 
-#: ui/components/account-mail-preferences.slint:300
+#: ui/components/account-mail-preferences.slint:301
 msgid "S/MIME"
 msgstr "S/MIME"
 
-#: ui/components/account-mail-preferences.slint:305
+#: ui/components/account-mail-preferences.slint:306
 msgid "Sign replies to signed mail"
 msgstr "İmzalı iletilere yanıtları imzala"
 
-#: ui/components/account-mail-preferences.slint:305
+#: ui/components/account-mail-preferences.slint:306
 msgid "Replies to a signed or encrypted message are signed."
 msgstr "İmzalı veya şifreli iletilere verilen yanıtlar imzalanır."
 
-#: ui/components/account-mail-preferences.slint:310
+#: ui/components/account-mail-preferences.slint:311
 msgid "Encrypt replies to encrypted mail"
 msgstr "Şifreli iletilere yanıtları şifrele"
 
-#: ui/components/account-mail-preferences.slint:315
+#: ui/components/account-mail-preferences.slint:316
 msgid "Decrypt OpenPGP mail when opened"
 msgstr "OpenPGP postasını açılırken çöz"
 
-#: ui/components/account-mail-preferences.slint:315
+#: ui/components/account-mail-preferences.slint:316
 msgid "Only when no passphrase is asked. Nothing is saved."
 msgstr "Yalnızca parola sorulmuyorsa. Hiçbir şey kaydedilmez."
 
-#: ui/components/account-mail-preferences.slint:319
+#: ui/components/account-mail-preferences.slint:320
 msgid "Verified recipient keys"
 msgstr "Doğrulanmış alıcı anahtarları"
 
-#: ui/components/account-mail-preferences.slint:320
+#: ui/components/account-mail-preferences.slint:321
 msgid ""
 "Compare fingerprints with recipients through a separate trusted channel, "
 "then enter one email=fingerprint per line. Importing a key alone does not "
@@ -3120,39 +3121,19 @@ msgstr ""
 "ardından her satıra bir tane olacak şekilde e-posta=parmak_izi girin. "
 "Yalnızca anahtar içe aktarmak onu doğrulamaz."
 
-#: ui/components/account-mail-preferences.slint:321
+#: ui/components/account-mail-preferences.slint:322
 msgid "person@example.org=FULL_FINGERPRINT"
 msgstr "kisi@ornek.org=TAM_PARMAK_İZİ"
 
-#: ui/components/account-mail-preferences.slint:322
+#: ui/components/account-mail-preferences.slint:323
 msgid "Save OpenPGP settings"
 msgstr "OpenPGP ayarlarını kaydet"
 
 #: ui/components/account-mail-preferences.slint:324
-msgid "Import key"
-msgstr "Anahtar içe aktar"
-
-#: ui/components/account-mail-preferences.slint:325
-msgid "Export public key"
-msgstr "Genel anahtarı dışa aktar"
-
-#: ui/components/account-mail-preferences.slint:326
-msgid "Show keys"
-msgstr "Anahtarları göster"
-
-#: ui/components/account-mail-preferences.slint:334
 msgid "Open message file (.eml)"
 msgstr "İleti dosyası aç (.eml)"
 
-#: ui/components/account-mail-preferences.slint:336
-msgid ""
-"Manage expiry, revocation and private-key backups in GnuPG. Only public keys "
-"are exported here."
-msgstr ""
-"Süre sonu, iptal ve özel anahtar yedeklerini GnuPG'de yönetin. Burada "
-"yalnızca genel anahtarlar dışa aktarılır."
-
-#: ui/components/account-mail-preferences.slint:337
+#: ui/components/account-mail-preferences.slint:326
 msgid ""
 "Subjects and addresses remain visible. Protected drafts stay on this device. "
 "Existing server drafts are not retroactively protected."
@@ -3160,16 +3141,16 @@ msgstr ""
 "Konular ve adresler görünür kalır. Korunan taslaklar bu cihazda kalır. "
 "Sunucudaki mevcut taslaklar geriye dönük korunmaz."
 
-#: ui/components/account-mail-preferences.slint:340
+#: ui/components/account-mail-preferences.slint:329
 #: ui/views/files-view.slint:425
 msgid "Working…"
 msgstr "Çalışıyor…"
 
-#: ui/components/account-mail-preferences.slint:352
+#: ui/components/account-mail-preferences.slint:341
 msgid "OpenPGP message"
 msgstr "OpenPGP iletisi"
 
-#: ui/components/account-mail-preferences.slint:355
+#: ui/components/account-mail-preferences.slint:344
 msgid ""
 "Decrypted content is shown as text, without remote content. It is not added "
 "to search or saved to the mail database."
@@ -3177,11 +3158,11 @@ msgstr ""
 "Şifresi çözülmüş içerik, uzak içerik olmadan metin olarak gösterilir. "
 "Aramaya eklenmez ve e-posta veritabanına kaydedilmez."
 
-#: ui/components/account-mail-preferences.slint:356
+#: ui/components/account-mail-preferences.slint:345
 msgid "Export decrypted message"
 msgstr "Şifresi çözülmüş iletiyi dışa aktar"
 
-#: ui/components/account-mail-preferences.slint:357
+#: ui/components/account-mail-preferences.slint:346
 #: ui/components/composer-actions.slint:606
 #: ui/dialogs/settings-dialog.slint:3566 ui/dialogs/settings-dialog.slint:3834
 #: ui/views/files-view.slint:519 ui/views/files-view.slint:685
@@ -5271,7 +5252,7 @@ msgstr "Posta etkinliği"
 msgid "Calculating…"
 msgstr "Hesaplanıyor…"
 
-#: ui/components/mail-activity.slint:52 ui/dialogs/gpg-keys-dialog.slint:178
+#: ui/components/mail-activity.slint:52 ui/dialogs/gpg-keys-dialog.slint:98
 #: ui/views/files-view.slint:297
 msgid "Refresh"
 msgstr "Yenile"
@@ -6066,9 +6047,9 @@ msgstr "Bu paleti sıfırla"
 msgid "Revert"
 msgstr "Eski haline dön"
 
-#: ui/components/theme-editor.slint:773 ui/dialogs/settings-dialog.slint:1532
-#: ui/dialogs/settings-dialog.slint:1697 ui/dialogs/settings-dialog.slint:1727
-#: ui/views/mail-reading-pane.slint:2345 ui/views/tasks-view.slint:3705
+#: ui/components/theme-editor.slint:773 ui/dialogs/gpg-keys-dialog.slint:251
+#: ui/dialogs/settings-dialog.slint:1543 ui/dialogs/settings-dialog.slint:1709
+#: ui/views/files-view.slint:621 ui/views/tasks-view.slint:3319
 msgid "Save"
 msgstr "Kaydet"
 
@@ -6607,11 +6588,11 @@ msgstr "Etiket oluştur"
 msgid "Create folder"
 msgstr "Klasör oluştur"
 
-#: ui/dialogs/gpg-keys-dialog.slint:30 ui/dialogs/gpg-keys-dialog.slint:53
+#: ui/dialogs/gpg-keys-dialog.slint:69 ui/dialogs/gpg-keys-dialog.slint:88
 msgid "OpenPGP keys"
 msgstr "OpenPGP anahtarları"
 
-#: ui/dialogs/gpg-keys-dialog.slint:59
+#: ui/dialogs/gpg-keys-dialog.slint:92
 msgid ""
 "Split GPG: this qube holds public keys only. Signing and decrypting are done "
 "by the backend qube, which asks you to approve each use. Create, extend and "
@@ -6621,88 +6602,295 @@ msgstr ""
 "çözmeyi arka uç (backend) qube yapar ve her kullanımda onayınızı ister. "
 "Anahtarları arka uç qube’da oluşturun, uzatın ve silin."
 
-#: ui/dialogs/gpg-keys-dialog.slint:63
-msgid ""
-"Split GPG backend: the secret keys stay here. Share only the public keys and "
-"the trust file with client qubes; never copy private keys."
-msgstr ""
-"Split GPG arka ucu: Gizli anahtarlar burada kalır. İstemci qube’larla "
-"yalnızca ortak anahtarları ve güven dosyasını paylaşın; özel anahtarları "
-"asla kopyalamayın."
+#: ui/dialogs/gpg-keys-dialog.slint:95
+msgid "Search keys"
+msgstr "Anahtar ara"
 
-#: ui/dialogs/gpg-keys-dialog.slint:77
+#: ui/dialogs/gpg-keys-dialog.slint:96
+msgid "Import key file…"
+msgstr "Anahtar dosyası içe aktar…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:97
+msgid "Create key…"
+msgstr "Anahtar oluştur…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "Loading keys…"
 msgstr "Anahtarlar yükleniyor…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:77
+#: ui/dialogs/gpg-keys-dialog.slint:111
 msgid "No keys yet."
 msgstr "Henüz anahtar yok."
 
-#: ui/dialogs/gpg-keys-dialog.slint:86
-msgid "post-quantum encryption"
-msgstr "kuantum sonrası şifreleme"
+#: ui/dialogs/gpg-keys-dialog.slint:138
+msgid "New key pair"
+msgstr "Yeni anahtar çifti"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "No expiry"
-msgstr "Süresiz"
+#: ui/dialogs/gpg-keys-dialog.slint:138
+msgid "Review key creation"
+msgstr "Anahtar oluşturmayı gözden geçir"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "1 year"
-msgstr "1 yıl"
+#: ui/dialogs/gpg-keys-dialog.slint:141 ui/dialogs/gpg-keys-dialog.slint:246
+#: ui/views/files-view.slint:564
+msgid "Name"
+msgstr "Ad"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "2 years"
-msgstr "2 yıl"
+#: ui/dialogs/gpg-keys-dialog.slint:143 ui/dialogs/gpg-keys-dialog.slint:248
+msgid "Comment"
+msgstr "Açıklama"
 
-#: ui/dialogs/gpg-keys-dialog.slint:100 ui/dialogs/gpg-keys-dialog.slint:214
-msgid "5 years"
-msgstr "5 yıl"
+#: ui/dialogs/gpg-keys-dialog.slint:144 ui/dialogs/gpg-keys-dialog.slint:156
+msgid "Primary key algorithm"
+msgstr "Birincil anahtar algoritması"
 
-#: ui/dialogs/gpg-keys-dialog.slint:101
+#: ui/dialogs/gpg-keys-dialog.slint:147
+msgid "Add an encryption subkey"
+msgstr "Şifreleme alt anahtarı ekle"
+
+#: ui/dialogs/gpg-keys-dialog.slint:149 ui/dialogs/gpg-keys-dialog.slint:236
+msgid "Expiry: 0 for none, 2y, 6m, 30d, or YYYY-MM-DD"
+msgstr "Son kullanma: süresiz için 0, 2y, 6m, 30d veya YYYY-MM-DD"
+
+#: ui/dialogs/gpg-keys-dialog.slint:150 ui/dialogs/gpg-keys-dialog.slint:156
+#: ui/dialogs/gpg-keys-dialog.slint:258
+msgid "Expiry"
+msgstr "Son kullanma"
+
+#: ui/dialogs/gpg-keys-dialog.slint:151
+msgid ""
+"Only algorithms supported by installed GnuPG are offered. Post-quantum "
+"encryption requires compatible recipients; signatures remain classical."
+msgstr ""
+"Yalnızca kurulu GnuPG'nin desteklediği algoritmalar sunulur. Kuantum sonrası "
+"şifreleme uyumlu alıcılar gerektirir; imzalar klasik kalır."
+
+#: ui/dialogs/gpg-keys-dialog.slint:156 ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Encryption"
+msgstr "Şifreleme"
+
+#: ui/dialogs/gpg-keys-dialog.slint:158
+msgid ""
+"GnuPG asks for the passphrase in its own window. It also saves a revocation "
+"certificate in the openpgp-revocs.d folder of its home folder; keep a copy."
+msgstr ""
+"GnuPG parolayı kendi penceresinde sorar. Ayrıca ana klasörünün openpgp-"
+"revocs.d klasörüne bir iptal sertifikası kaydeder; bir kopyasını saklayın."
+
+#: ui/dialogs/gpg-keys-dialog.slint:161
+msgid "Review"
+msgstr "Gözden geçir"
+
+#: ui/dialogs/gpg-keys-dialog.slint:162 ui/views/files-view.slint:322
+msgid "Back"
+msgstr "Geri"
+
+#: ui/dialogs/gpg-keys-dialog.slint:170
+msgid "Key actions"
+msgstr "Anahtar işlemleri"
+
+#: ui/dialogs/gpg-keys-dialog.slint:172
+msgid "Export public key"
+msgstr "Genel anahtarı dışa aktar"
+
+#: ui/dialogs/gpg-keys-dialog.slint:173 ui/dialogs/gpg-keys-dialog.slint:277
+msgid "Back up private key…"
+msgstr "Özel anahtarı yedekle…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:174
+msgid "Revocation certificate…"
+msgstr "İptal sertifikası…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:177 ui/dialogs/gpg-keys-dialog.slint:225
 msgid "Set expiry"
 msgstr "Süre sonunu ayarla"
 
-#: ui/dialogs/gpg-keys-dialog.slint:102 ui/views/files-view.slint:561
-msgid "Delete…"
-msgstr "Sil…"
+#: ui/dialogs/gpg-keys-dialog.slint:178
+msgid "Change passphrase…"
+msgstr "Parolayı değiştir…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
-msgid "Delete this key and its private key for good?"
-msgstr "Bu anahtar ve özel anahtarı kalıcı olarak silinsin mi?"
+#: ui/dialogs/gpg-keys-dialog.slint:179
+msgid "Add user ID"
+msgstr "Kullanıcı kimliği ekle"
 
-#: ui/dialogs/gpg-keys-dialog.slint:106
-msgid "Delete this public key?"
-msgstr "Bu ortak anahtar silinsin mi?"
+#: ui/dialogs/gpg-keys-dialog.slint:180 ui/dialogs/gpg-keys-dialog.slint:255
+msgid "Add subkey…"
+msgstr "Alt anahtar ekle…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: unknown"
-msgstr "Güven: bilinmiyor"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: never"
-msgstr "Güven: hiç"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: marginal"
-msgstr "Güven: sınırlı"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: full"
-msgstr "Güven: tam"
-
-#: ui/dialogs/gpg-keys-dialog.slint:115
-msgid "Trust: ultimate"
-msgstr "Güven: mutlak"
-
-#: ui/dialogs/gpg-keys-dialog.slint:116
+#: ui/dialogs/gpg-keys-dialog.slint:183 ui/dialogs/gpg-keys-dialog.slint:265
 msgid "Set trust"
 msgstr "Güveni ayarla"
 
-#: ui/dialogs/gpg-keys-dialog.slint:117
+#: ui/dialogs/gpg-keys-dialog.slint:184
+msgid "Mark as verified…"
+msgstr "Doğrulandı olarak işaretle…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:185
+msgid "Refresh from key server"
+msgstr "Anahtar sunucusundan yenile"
+
+#: ui/dialogs/gpg-keys-dialog.slint:186
 msgid "Publish…"
 msgstr "Yayımla…"
 
-#: ui/dialogs/gpg-keys-dialog.slint:121
+#: ui/dialogs/gpg-keys-dialog.slint:189 ui/dialogs/gpg-keys-dialog.slint:277
+msgid "Revoke key…"
+msgstr "Anahtarı iptal et…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:190 ui/views/files-view.slint:561
+msgid "Delete…"
+msgstr "Sil…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:200
+msgid "Fingerprint"
+msgstr "Parmak izi"
+
+#: ui/dialogs/gpg-keys-dialog.slint:202
+msgid "Use for account"
+msgstr "Hesap için kullan"
+
+#: ui/dialogs/gpg-keys-dialog.slint:203
+msgid "User IDs of the selected key"
+msgstr "Seçili anahtarın kullanıcı kimlikleri"
+
+#: ui/dialogs/gpg-keys-dialog.slint:205
+msgid "Revoked"
+msgstr "İptal edildi"
+
+#: ui/dialogs/gpg-keys-dialog.slint:207
+msgid "Identity actions"
+msgstr "Kimlik işlemleri"
+
+#: ui/dialogs/gpg-keys-dialog.slint:209
+msgid "Edit…"
+msgstr "Düzenle…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:210 ui/dialogs/gpg-keys-dialog.slint:249
+msgid "Make primary"
+msgstr "Birincil yap"
+
+#: ui/dialogs/gpg-keys-dialog.slint:212
+msgid "Revoke user ID"
+msgstr "Kullanıcı kimliğini iptal et"
+
+#: ui/dialogs/gpg-keys-dialog.slint:220
+msgid "Subkeys"
+msgstr "Alt anahtarlar"
+
+#: ui/dialogs/gpg-keys-dialog.slint:224
+msgid "Subkey actions"
+msgstr "Alt anahtar işlemleri"
+
+#: ui/dialogs/gpg-keys-dialog.slint:238
+msgid "Also update all subkeys"
+msgstr "Tüm alt anahtarları da güncelle"
+
+#: ui/dialogs/gpg-keys-dialog.slint:244
+msgid ""
+"Editing adds a new signed identity; existing signatures cannot be rewritten. "
+"Revoke the previous identity only when it should no longer be used."
+msgstr ""
+"Düzenleme yeni bir imzalı kimlik ekler; mevcut imzalar yeniden yazılamaz. "
+"Önceki kimliği yalnızca artık kullanılmaması gerekiyorsa iptal edin."
+
+#: ui/dialogs/gpg-keys-dialog.slint:250
+msgid "Revoke previous identity"
+msgstr "Önceki kimliği iptal et"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Signing"
+msgstr "İmzalama"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Authentication"
+msgstr "Kimlik doğrulama"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Signing and authentication"
+msgstr "İmzalama ve kimlik doğrulama"
+
+#: ui/dialogs/gpg-keys-dialog.slint:257
+msgid "Signing and encryption"
+msgstr "İmzalama ve şifreleme"
+
+#: ui/dialogs/gpg-keys-dialog.slint:259 ui/views/contacts-view.slint:556
+msgid "Add"
+msgstr "Ekle"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: unknown"
+msgstr "Güven: bilinmiyor"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: never"
+msgstr "Güven: hiç"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: marginal"
+msgstr "Güven: sınırlı"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: full"
+msgstr "Güven: tam"
+
+#: ui/dialogs/gpg-keys-dialog.slint:263
+msgid "Trust: ultimate"
+msgstr "Güven: mutlak"
+
+#: ui/dialogs/gpg-keys-dialog.slint:264
+msgid ""
+"Owner trust measures whether this person verifies other people's keys "
+"carefully. It is not verification of this key."
+msgstr ""
+"Sahibe duyulan güven, bu kişinin başkalarının anahtarlarını dikkatle "
+"doğrulayıp doğrulamadığını belirtir. Bu anahtarı doğrulamaz."
+
+#: ui/dialogs/gpg-keys-dialog.slint:269
+msgid "Email address or fingerprint"
+msgstr "E-posta adresi veya parmak izi"
+
+#: ui/dialogs/gpg-keys-dialog.slint:270 ui/dialogs/gpg-keys-dialog.slint:305
+msgid "Find online"
+msgstr "Çevrimiçi bul"
+
+#: ui/dialogs/gpg-keys-dialog.slint:274
+msgid ""
+"Private backups can decrypt your mail. Store them offline and securely. "
+"Hardware-backed private keys cannot be copied; only private material on this "
+"computer is exported."
+msgstr ""
+"Özel yedekler postalarınızın şifresini çözebilir. Bunları çevrimdışı ve "
+"güvenli saklayın. Donanımdaki özel anahtarlar kopyalanamaz; yalnızca bu "
+"bilgisayardaki özel anahtar verileri dışa aktarılır."
+
+#: ui/dialogs/gpg-keys-dialog.slint:274
+msgid ""
+"Deletion is local and does not revoke copies held by others. Without a "
+"private backup you may permanently lose access to old encrypted mail."
+msgstr ""
+"Silme yereldir ve başkalarındaki kopyaları iptal etmez. Özel yedek olmadan "
+"eski şifreli postalarınıza erişimi kalıcı olarak kaybedebilirsiniz."
+
+#: ui/dialogs/gpg-keys-dialog.slint:274
+msgid ""
+"Revocation is permanent. Keep private keys to decrypt old mail, and "
+"distribute the revoked public key to your contacts."
+msgstr ""
+"İptal kalıcıdır. Eski postaların şifresini çözmek için özel anahtarları "
+"saklayın ve iptal edilen açık anahtarı kişilerinize dağıtın."
+
+#: ui/dialogs/gpg-keys-dialog.slint:275
+msgid "Public and private key"
+msgstr "Açık ve özel anahtar"
+
+#: ui/dialogs/gpg-keys-dialog.slint:275
+msgid "Private key only"
+msgstr "Yalnızca özel anahtar"
+
+#: ui/dialogs/gpg-keys-dialog.slint:276
+msgid "Type the full fingerprint to confirm"
+msgstr "Onaylamak için tam parmak izini yazın"
+
+#: ui/dialogs/gpg-keys-dialog.slint:281
 msgid ""
 "Send this public key to the key server? Anyone can then read it, and it may "
 "not be possible to remove it later."
@@ -6710,43 +6898,7 @@ msgstr ""
 "Bu ortak anahtar anahtar sunucusuna gönderilsin mi? Sonrasında herkes "
 "okuyabilir ve kaldırmak mümkün olmayabilir."
 
-#: ui/dialogs/gpg-keys-dialog.slint:130
-msgid "Email address or fingerprint"
-msgstr "E-posta adresi veya parmak izi"
-
-#: ui/dialogs/gpg-keys-dialog.slint:131
-msgid "Key server"
-msgstr "Anahtar sunucusu"
-
-#: ui/dialogs/gpg-keys-dialog.slint:131
-msgid "Key server (hkps://)"
-msgstr "Anahtar sunucusu (hkps://)"
-
-#: ui/dialogs/gpg-keys-dialog.slint:132
-msgid "Find online"
-msgstr "Çevrimiçi bul"
-
-#: ui/dialogs/gpg-keys-dialog.slint:136
-msgid "Fewer actions"
-msgstr "Daha az eylem"
-
-#: ui/dialogs/gpg-keys-dialog.slint:136
-msgid "More key actions…"
-msgstr "Diğer anahtar eylemleri…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:145
-msgid "Refresh from key server"
-msgstr "Anahtar sunucusundan yenile"
-
-#: ui/dialogs/gpg-keys-dialog.slint:146
-msgid "Mark as verified…"
-msgstr "Doğrulandı olarak işaretle…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:147
-msgid "Revocation certificate…"
-msgstr "İptal sertifikası…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:151
+#: ui/dialogs/gpg-keys-dialog.slint:281
 msgid ""
 "Mark this key as verified only after you compared its fingerprint with the "
 "owner by another way, such as in person or by phone. This adds a signature "
@@ -6756,32 +6908,55 @@ msgstr ""
 "yüze ya da telefonla karşılaştırdıktan sonra doğrulandı olarak işaretleyin. "
 "Bu, bu bilgisayarda kalan bir imza ekler."
 
-#: ui/dialogs/gpg-keys-dialog.slint:152
-msgid "Mark verified"
-msgstr "Doğrulandı işaretle"
+#: ui/dialogs/gpg-keys-dialog.slint:281
+msgid ""
+"Revoke this identity permanently? Send the updated public key to your "
+"contacts."
+msgstr ""
+"Bu kimlik kalıcı olarak iptal edilsin mi? Güncellenmiş açık anahtarı "
+"kişilerinize gönderin."
 
-#: ui/dialogs/gpg-keys-dialog.slint:160
-msgid "User IDs of the selected key"
-msgstr "Seçili anahtarın kullanıcı kimlikleri"
+#: ui/dialogs/gpg-keys-dialog.slint:289
+msgid "Review keys before importing"
+msgstr "İçe aktarmadan önce anahtarları gözden geçir"
 
-#: ui/dialogs/gpg-keys-dialog.slint:164
-msgid "Revoke user ID"
-msgstr "Kullanıcı kimliğini iptal et"
+#: ui/dialogs/gpg-keys-dialog.slint:294
+msgid ""
+"Importing does not verify a key. Compare fingerprints through a separate "
+"trusted channel."
+msgstr ""
+"İçe aktarma bir anahtarı doğrulamaz. Parmak izlerini ayrı ve güvenilir bir "
+"kanal üzerinden karşılaştırın."
 
-#: ui/dialogs/gpg-keys-dialog.slint:168 ui/dialogs/gpg-keys-dialog.slint:197
-#: ui/views/files-view.slint:564
-msgid "Name"
-msgstr "Ad"
+#: ui/dialogs/gpg-keys-dialog.slint:297 ui/dialogs/settings-dialog.slint:3190
+msgid "Import"
+msgstr "İçe aktar"
 
-#: ui/dialogs/gpg-keys-dialog.slint:168 ui/dialogs/gpg-keys-dialog.slint:197
-msgid "Name (optional)"
-msgstr "Ad (isteğe bağlı)"
+#: ui/dialogs/gpg-keys-dialog.slint:306
+msgid "Key server"
+msgstr "Anahtar sunucusu"
 
-#: ui/dialogs/gpg-keys-dialog.slint:170
-msgid "Add user ID"
-msgstr "Kullanıcı kimliği ekle"
+#: ui/dialogs/gpg-keys-dialog.slint:306
+msgid "Key server (hkps://)"
+msgstr "Anahtar sunucusu (hkps://)"
 
-#: ui/dialogs/gpg-keys-dialog.slint:175
+#: ui/dialogs/gpg-keys-dialog.slint:308
+msgid "Split GPG"
+msgstr "Split GPG"
+
+#: ui/dialogs/gpg-keys-dialog.slint:309
+msgid "Import keys sent by the backend qube"
+msgstr "Arka uç qube’un gönderdiği anahtarları içe aktar"
+
+#: ui/dialogs/gpg-keys-dialog.slint:309
+msgid "Save public keys for client qubes…"
+msgstr "İstemci qube’lar için ortak anahtarları kaydet…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:309
+msgid "Send to a qube…"
+msgstr "Bir qube’a gönder…"
+
+#: ui/dialogs/gpg-keys-dialog.slint:313
 msgid ""
 "Finding, refreshing or publishing a key contacts the key server (and, for an "
 "address, the address's own domain) and tells them what you look for. "
@@ -6790,84 +6965,6 @@ msgstr ""
 "Bir anahtarı aramak, yenilemek veya yayımlamak anahtar sunucusuyla (adres "
 "için adresin kendi alan adıyla da) iletişim kurar ve ne aradığınızı onlara "
 "bildirir. Buradaki diğer her şey bu bilgisayarda kalır."
-
-#: ui/dialogs/gpg-keys-dialog.slint:179
-msgid "Import key file…"
-msgstr "Anahtar dosyası içe aktar…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:180
-msgid "Create key…"
-msgstr "Anahtar oluştur…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:184
-msgid "Import keys sent by the backend qube"
-msgstr "Arka uç qube’un gönderdiği anahtarları içe aktar"
-
-#: ui/dialogs/gpg-keys-dialog.slint:188
-msgid "Save public keys for client qubes…"
-msgstr "İstemci qube’lar için ortak anahtarları kaydet…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:189
-msgid "Send to a qube…"
-msgstr "Bir qube’a gönder…"
-
-#: ui/dialogs/gpg-keys-dialog.slint:196
-msgid "New key pair"
-msgstr "Yeni anahtar çifti"
-
-#: ui/dialogs/gpg-keys-dialog.slint:204
-msgid "GnuPG default"
-msgstr "GnuPG varsayılanı"
-
-#: ui/dialogs/gpg-keys-dialog.slint:205
-msgid "Curve25519 (Ed25519 + X25519)"
-msgstr "Curve25519 (Ed25519 + X25519)"
-
-#: ui/dialogs/gpg-keys-dialog.slint:206
-msgid "Curve448 (Ed448 + X448)"
-msgstr "Curve448 (Ed448 + X448)"
-
-#: ui/dialogs/gpg-keys-dialog.slint:207
-msgid "RSA 3072"
-msgstr "RSA 3072"
-
-#: ui/dialogs/gpg-keys-dialog.slint:208
-msgid "RSA 4096"
-msgstr "RSA 4096"
-
-#: ui/dialogs/gpg-keys-dialog.slint:209
-msgid "Post-quantum hybrid: Ed25519 + ML-KEM-768/X25519"
-msgstr "Kuantum sonrası hibrit: Ed25519 + ML-KEM-768/X25519"
-
-#: ui/dialogs/gpg-keys-dialog.slint:210
-msgid "Post-quantum hybrid: Ed448 + ML-KEM-1024/X448"
-msgstr "Kuantum sonrası hibrit: Ed448 + ML-KEM-1024/X448"
-
-#: ui/dialogs/gpg-keys-dialog.slint:219
-msgid ""
-"Post-quantum applies to encryption only: GnuPG has no post-quantum "
-"signatures yet, so signatures stay Ed25519/Ed448. Mail encrypted to this key "
-"can be read only by programs that support these keys."
-msgstr ""
-"Kuantum sonrası yalnızca şifrelemeye uygulanır: GnuPG’de henüz kuantum "
-"sonrası imza yok, bu yüzden imzalar Ed25519/Ed448 kalır. Bu anahtarla "
-"şifrelenen iletiyi yalnızca bu anahtarları destekleyen programlar okuyabilir."
-
-#: ui/dialogs/gpg-keys-dialog.slint:220
-msgid ""
-"The installed GnuPG cannot make post-quantum keys. GnuPG 2.5 or newer is "
-"needed."
-msgstr ""
-"Yüklü GnuPG kuantum sonrası anahtar oluşturamıyor. GnuPG 2.5 veya daha "
-"yenisi gerekir."
-
-#: ui/dialogs/gpg-keys-dialog.slint:223
-msgid ""
-"GnuPG asks for the passphrase in its own window. It also saves a revocation "
-"certificate in the openpgp-revocs.d folder of its home folder; keep a copy."
-msgstr ""
-"GnuPG parolayı kendi penceresinde sorar. Ayrıca ana klasörünün openpgp-"
-"revocs.d klasörüne bir iptal sertifikası kaydeder; bir kopyasını saklayın."
 
 #: ui/dialogs/oauth-setup-dialog.slint:30 ui/views/onboarding-view.slint:212
 msgid "Sign-in settings"
@@ -7160,6 +7257,10 @@ msgstr "3 ay"
 #: ui/dialogs/settings-dialog.slint:569
 msgid "6 months · Recommended"
 msgstr "6 ay · Önerilen"
+
+#: ui/dialogs/settings-dialog.slint:570
+msgid "1 year"
+msgstr "1 yıl"
 
 #: ui/dialogs/settings-dialog.slint:571 ui/views/mail-list-pane.slint:526
 msgid "All mail"
@@ -8728,10 +8829,6 @@ msgstr ""
 "dahil. Qubes OS’te Split GPG ile çalışır: gizli anahtarlar başka bir qube’da "
 "kalabilir."
 
-#: ui/dialogs/settings-dialog.slint:3020
-msgid "Manage OpenPGP keys…"
-msgstr "OpenPGP anahtarlarını yönet…"
-
 #: ui/dialogs/settings-dialog.slint:3037
 msgid "Thunderbird"
 msgstr "Thunderbird"
@@ -8873,10 +8970,6 @@ msgid ""
 msgstr ""
 "Parolalar ve OAuth belirteçleri sistem anahtarlığında kalır. Geri yüklenen "
 "bir cihaz sizden güvenli oturum açmanızı ister."
-
-#: ui/dialogs/settings-dialog.slint:3190 ui/views/contacts-view.slint:196
-msgid "Import"
-msgstr "İçe aktar"
 
 #: ui/dialogs/settings-dialog.slint:3191 ui/views/contacts-view.slint:203
 msgid "Export"
@@ -9457,10 +9550,6 @@ msgstr ""
 msgid "No contacts yet. Create one or connect an address book."
 msgstr "Henüz kişi yok. Bir kişi oluşturun veya adres defteri bağlayın."
 
-#: ui/views/contacts-view.slint:556
-msgid "Add"
-msgstr "Ekle"
-
 #: ui/views/contacts-view.slint:578
 msgid "Searching…"
 msgstr "Aranıyor…"
@@ -9673,10 +9762,6 @@ msgstr "Sunucudaki tüm e-postalar (JMAP)"
 #: ui/views/files-view.slint:303
 msgid "Index cached text"
 msgstr "Dizinde önbelleğe alınmış metin"
-
-#: ui/views/files-view.slint:322 ui/views/onboarding-view.slint:337
-msgid "Back"
-msgstr "Geri"
 
 #: ui/views/files-view.slint:329
 msgid "Upload"

@@ -604,6 +604,11 @@ fn reset(app: &AppWindow) {
     app.global::<TaskComposeUi>().set_active(false);
     app.global::<TaskComposeUi>().set_sent_title("".into());
     app.global::<ScheduledUi>().set_open(false);
+    let gpg = app.global::<rustmail::GpgKeysUi>();
+    gpg.set_open(false);
+    gpg.set_create_open(false);
+    gpg.set_import_open(false);
+    gpg.set_editor("".into());
     app.global::<rustmail::ComposeScheduleUi>()
         .set_picking(false);
     app.global::<TaskReplyUi>().set_title("".into());
@@ -930,8 +935,69 @@ fn state(name: &str, setup: impl Fn(&AppWindow) + 'static) -> State {
     }
 }
 
+fn gpg_fixture(app: &AppWindow) {
+    use rustmail::{GpgAlgorithmRow, GpgIdentityRow, GpgKeyRow, GpgKeysUi, GpgSubkeyRow};
+    let ui = app.global::<GpgKeysUi>();
+    ui.set_engine("GnuPG 2.4 · Ed25519, X25519, RSA, NIST and Brainpool".into());
+    ui.set_account_id(1);
+    ui.set_account_email("alex.morgan@example.com".into());
+    ui.set_primary_algorithms(model(vec![GpgAlgorithmRow {
+        id: "ed25519".into(),
+        name: "Ed25519".into(),
+    }]));
+    ui.set_encryption_algorithms(model(vec![GpgAlgorithmRow {
+        id: "cv25519".into(),
+        name: "X25519".into(),
+    }]));
+    ui.set_primary_names(model(vec!["Ed25519".into()]));
+    ui.set_encryption_names(model(vec!["X25519".into()]));
+    ui.set_rows(model(vec![GpgKeyRow {
+        fingerprint: "0123456789ABCDEF0123456789ABCDEF01234567".into(),
+        title: "Alex Morgan (Work) <alex.morgan@example.com>".into(),
+        detail: "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567 · ed25519 · created 2026-01-01 · expires 2028-01-01".into(),
+        badge: "private key · owner trust: ultimate".into(),
+        can_sign: true, can_edit: true, can_backup: true, has_secret: true,
+        identities: model(vec![GpgIdentityRow { value: "Alex Morgan (Work) <alex.morgan@example.com>".into(), ..Default::default() }]),
+        subkeys: model(vec![GpgSubkeyRow {
+            fingerprint: "1111111111111111111111111111111111111111".into(),
+            detail: "1111 1111 1111 1111 1111 1111 1111 1111 1111 1111\ncv25519 · e · created 2026-01-01 · expires 2028-01-01 · private key".into(),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    }]));
+    ui.set_selected(0);
+    ui.set_open(true);
+}
+
 fn states() -> Vec<State> {
     let mut states = vec![
+        state("openpgp manager", gpg_fixture),
+        state("openpgp creation", |app| {
+            gpg_fixture(app);
+            press(app, "Create key…");
+        }),
+        state("openpgp identity", |app| {
+            gpg_fixture(app);
+            let ui = app.global::<rustmail::GpgKeysUi>();
+            ui.set_target_fingerprint("0123456789ABCDEF0123456789ABCDEF01234567".into());
+            ui.set_original_identity("Alex Morgan (Work) <alex.morgan@example.com>".into());
+            ui.set_identity_name("Alex Morgan".into());
+            ui.set_identity_email("alex.morgan@example.com".into());
+            ui.set_identity_comment("Work".into());
+            ui.set_editor("identity".into());
+        }),
+        state("openpgp backup", |app| {
+            gpg_fixture(app);
+            let ui = app.global::<rustmail::GpgKeysUi>();
+            ui.set_target_fingerprint("0123456789ABCDEF0123456789ABCDEF01234567".into());
+            ui.set_editor("backup".into());
+        }),
+        state("openpgp import", |app| {
+            gpg_fixture(app);
+            let ui = app.global::<rustmail::GpgKeysUi>();
+            ui.set_import_rows(ui.get_rows());
+            ui.set_import_open(true);
+        }),
         state("mail", |_| {}),
         state("mail fetching", |app| app.set_mail_fetching(true)),
         state("mail offline", |app| {
@@ -2529,6 +2595,43 @@ fn timeline_progress_starts_on_the_left_and_agenda_opens_each_occurrence() {
 }
 
 #[test]
+fn openpgp_creation_reviews_the_actual_algorithms_before_submitting() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+    let app = AppWindow::new().unwrap();
+    slint::select_bundled_translation("").unwrap();
+    CATALOG.set(load_catalog(""));
+    apply_fixture(&app);
+    app.window().set_size(slint::PhysicalSize::new(1320, 800));
+    gpg_fixture(&app);
+    let ui = app.global::<rustmail::GpgKeysUi>();
+    ui.on_validate_create(|_| true);
+    let submitted = Rc::new(RefCell::new(None));
+    let captured = Rc::clone(&submitted);
+    ui.on_create(move |request| {
+        *captured.borrow_mut() = Some(request);
+    });
+    app.show().unwrap();
+    settle(&app, &window, false);
+    press(&app, "Create key…");
+    settle(&app, &window, false);
+    assert!(submitted.borrow().is_none());
+    press(&app, "Review");
+    settle(&app, &window, false);
+    assert!(submitted.borrow().is_none());
+    press(&app, "Create");
+    let request = submitted
+        .borrow()
+        .clone()
+        .expect("Creation was not submitted after review");
+    assert_eq!(request.email, "alex.morgan@example.com");
+    assert_eq!(request.primary, "ed25519");
+    assert_eq!(request.encryption, "cv25519");
+    assert!(request.encrypt && request.signing);
+    assert_eq!(request.expiry, "2y");
+}
+
+#[test]
 fn text_fits_at_desktop_font_sizes() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
@@ -2562,6 +2665,7 @@ fn text_fits_at_desktop_font_sizes() {
                 if state.desktop_only && window_name != "desktop" {
                     continue;
                 }
+
                 reset(&app);
                 // Change handlers close what the previous state opened.
                 slint::platform::update_timers_and_animations();
