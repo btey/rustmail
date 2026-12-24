@@ -6,7 +6,7 @@ command -v slint-tr-extractor >/dev/null || {
   echo "slint-tr-extractor 1.18.1 is required" >&2
   exit 1
 }
-command -v msgfmt >/dev/null && command -v msgattrib >/dev/null && command -v msgmerge >/dev/null || {
+command -v msgfmt >/dev/null && command -v msgattrib >/dev/null && command -v msgmerge >/dev/null && command -v msgcat >/dev/null || {
   echo "GNU gettext is required" >&2
   exit 1
 }
@@ -22,19 +22,22 @@ find ui -type f -name '*.slint' ! -name '.*' -print0 \
       --package-name rustmail --package-version 0.1.0 \
       -o "$work_dir/rustmail.pot"
 
-# Extraction timestamps are intentionally volatile; compare every semantic
-# catalog line while ignoring only that generated header field.
+# Gettext versions wrap punctuation differently. Preserve catalog contents,
+# references and flags, but normalize wrapping and the volatile timestamp.
+canonical_catalog() {
+  msgcat --no-wrap "$1" | sed '/^"POT-Creation-Date:/d'
+}
 diff -u \
-  <(sed '/^"POT-Creation-Date:/d' lang/rustmail.pot) \
-  <(sed '/^"POT-Creation-Date:/d' "$work_dir/rustmail.pot")
+  <(canonical_catalog lang/rustmail.pot) \
+  <(canonical_catalog "$work_dir/rustmail.pot")
 
 for language in de es fr tr; do
   msgmerge --quiet --no-fuzzy-matching \
     --output-file "$work_dir/rustmail-$language.po" \
     "lang/$language/LC_MESSAGES/rustmail.po" "$work_dir/rustmail.pot"
   diff -u \
-    <(sed '/^"POT-Creation-Date:/d' "lang/$language/LC_MESSAGES/rustmail.po") \
-    <(sed '/^"POT-Creation-Date:/d' "$work_dir/rustmail-$language.po")
+    <(canonical_catalog "lang/$language/LC_MESSAGES/rustmail.po") \
+    <(canonical_catalog "$work_dir/rustmail-$language.po")
 done
 
 # Same extra checks CI used to run on its own, so a local run cannot pass while

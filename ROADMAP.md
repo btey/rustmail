@@ -8,6 +8,10 @@ and should be re-checked against the current Claws Mail manual.
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
 ## Accounts OpenPGP key manager
+- Beta.30 release follow-up: catalog comparisons normalize gettext wrapping
+  without ignoring message contents, references or flags. macOS packaging and
+  lint use current native macOS 26 pools after the macOS 15 Intel pool failed
+  to acquire machines. Full hosted release verification is still pending.
 - Settings > Accounts > OpenPGP opens the same key manager as the existing
   Storage shortcut. A searchable key list and details replace the stacked
   action rows; native action menus group export, editing, trust/network and

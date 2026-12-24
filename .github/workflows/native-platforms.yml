@@ -467,16 +467,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple silicon is built on the Intel runner for its own target:
-          # GitHub's arm64 macOS runners often give no machine at all (the job
-          # is cancelled after 15 minutes in the queue). The package is made
-          # the same way; only the check that starts the program cannot run.
+          # Use the current native runner pool after macos-15-intel failed
+          # to acquire hosted machines for both architectures.
           - name: Apple silicon
-            runner: macos-15-intel
+            runner: macos-26
             architecture: arm64
-            target: aarch64-apple-darwin
+            target: ""
           - name: Intel
-            runner: macos-15-intel
+            runner: macos-26-intel
             architecture: x64
             target: ""
     runs-on: ${{ matrix.runner }}

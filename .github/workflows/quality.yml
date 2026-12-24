@@ -143,14 +143,9 @@ jobs:
           - name: Windows
             runner: windows-2025
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
-          # Apple silicon is linted for its own target on the Intel runner:
-          # GitHub's arm64 macOS runners often give no machine at all (their
-          # jobs are cancelled after 15 minutes in the queue), and clippy
-          # does not need to run the code.
           - name: macOS
-            runner: macos-15-intel
-            target: aarch64-apple-darwin
-            command: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+            runner: macos-26
+            command: cargo clippy --workspace --all-targets --locked -- -D warnings
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
