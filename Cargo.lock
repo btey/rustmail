@@ -6529,7 +6529,7 @@ dependencies = [
 
 [[package]]
 name = "rustmail"
-version = "0.1.0-beta.29"
+version = "0.1.0-beta.30"
 dependencies = [
  "anyrender",
  "anyrender_vello",
@@ -6594,7 +6594,7 @@ dependencies = [
 
 [[package]]
 name = "rustmail-core"
-version = "0.2.29"
+version = "0.2.30"
 dependencies = [
  "ammonia",
  "anyhow",

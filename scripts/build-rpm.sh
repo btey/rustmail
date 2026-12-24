@@ -54,8 +54,10 @@ install -m0644 "$project_dir/LICENSE" "$source_dir/LICENSE"
 tar -C "$project_dir/LICENSES" -czf "$source_dir/LICENSES.tar.gz" .
 install -m0644 "$project_dir/NOTICE.md" "$source_dir/NOTICE.md"
 install -m0644 "$project_dir/THIRD_PARTY_NOTICES.md" "$source_dir/THIRD_PARTY_NOTICES.md"
-install -m0644 "$project_dir/resources/fonts/google-sans-flex/OFL.txt" "$source_dir/google-sans-flex-OFL.txt"
-install -m0644 "$project_dir/resources/fonts/google-sans-flex/README.md" "$source_dir/google-sans-flex-README.md"
+for family in inter jetbrains-mono; do
+  install -m0644 "$project_dir/resources/fonts/$family/OFL.txt" "$source_dir/$family-OFL.txt"
+  install -m0644 "$project_dir/resources/fonts/$family/README.md" "$source_dir/$family-README.md"
+done
 
 changelog_date="$(LC_ALL=C date --utc --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" '+%a %b %d %Y')"
 sed \

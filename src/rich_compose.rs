@@ -26,7 +26,7 @@ pub(crate) struct CharacterStyle {
     pub(crate) color: u8,
     /// 0 is the normal size; 1 small, 2 large, 3 huge ([`SIZE_FACTORS`]).
     pub(crate) size: u8,
-    /// 0 is the default font; 1 serif, 2 fixed-width.
+    /// 0 is the default font; 1 legacy serif formatting, 2 fixed-width.
     pub(crate) family: u8,
     /// A picture placed in the text: the run holds its label (`[image: name]`)
     /// and is written as the picture while its text is still exactly that.
@@ -78,7 +78,7 @@ pub(crate) const PALETTE: [(u8, u8, u8); 6] = [
 /// Size of small, large and huge text relative to the normal size.
 pub(crate) const SIZE_FACTORS: [f32; 4] = [1.0, 0.85, 1.25, 1.6];
 const SIZE_CSS: [&str; 4] = ["", "0.85em", "1.25em", "1.6em"];
-const FAMILY_CSS: [&str; 3] = ["", "Georgia,'Times New Roman',serif", "'Courier New',Courier,monospace"];
+const FAMILY_CSS: [&str; 3] = ["", "Georgia,'Times New Roman',serif", "'JetBrains Mono NL',monospace"];
 
 /// Invisible characters at the start of a line that say how it is aligned:
 /// they move with the line when text is cut, pasted or undone, and the plain

@@ -956,7 +956,7 @@ pub(super) fn open_selected_message_in_browser(
         message.html.clone().unwrap_or_else(|| {
             let preview = display_preview(&message.preview);
             format!(
-                "<html><body style=\"font-family:Arial,sans-serif;padding:32px;line-height:1.6;color:#303348\"><p>{preview}</p></body></html>"
+                "<html><body style=\"font-family:Inter,sans-serif;padding:32px;line-height:1.6;color:#303348\"><p>{preview}</p></body></html>"
             )
         })
     };

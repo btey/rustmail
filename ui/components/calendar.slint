@@ -71,6 +71,7 @@ export component CalendarEvent inherits Rectangle {
 // Data-driven calendar surface. Dates and event placement come from Rust's
 // chrono-backed local state; the UI is intentionally service-agnostic.
 export component FunctionalCalendarSidebar inherits CollapsibleWorkspaceSidebar {
+    expanded-width: max(LayoutMetrics.sidebar-width, 15rem);
     in property <bool> active: true;
     private property <length> source-scroll-y: 0px;
     in property <[CalendarDay]> days: [];

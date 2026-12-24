@@ -113,7 +113,7 @@ pub(crate) struct EventSnap {
     pub label: String,
     pub first_day: i32,
     pub last_day: i32,
-    /// Row in the lane (0 to `EVENT_LANES` - 1); overlapping events stack.
+    /// Row in the lane, or -1 for an event shown only in the agenda.
     pub lane: i32,
     /// Calendar event row id, its first day as `YYYY-MM-DD`, and whether it
     /// was made in Rustmail (opens in the editor).
@@ -125,7 +125,7 @@ pub(crate) struct EventSnap {
 }
 
 /// Rows in the events lane; an event that finds them all taken is counted in
-/// `events_hidden` instead of drawn.
+/// `events_hidden` instead of drawn, but remains available in the agenda.
 pub(crate) const EVENT_LANES: usize = 3;
 
 #[derive(Default)]
@@ -483,11 +483,13 @@ impl TimelineSnap {
                 continue;
             }
             let (from, to) = (from.max(0), to.min(span - 1));
-            let Some(lane) = busy.iter().position(|&last| last < from) else {
+            let lane = if let Some(lane) = busy.iter().position(|&last| last < from) {
+                busy[lane] = to;
+                lane as i32
+            } else {
                 self.events_hidden += 1;
-                continue;
+                -1
             };
-            busy[lane] = to;
             let label = match local_time(e.starts_at) {
                 Some(t) if !e.all_day => format!("{t} {}", e.title),
                 _ => e.title.clone(),
@@ -496,7 +498,7 @@ impl TimelineSnap {
                 label,
                 first_day: from as i32,
                 last_day: to as i32,
-                lane: lane as i32,
+                lane,
                 id: e.id,
                 date: start.format("%Y-%m-%d").to_string(),
                 local: e.local,
@@ -790,12 +792,37 @@ mod tests {
         });
         t.set_events(&list);
         let lanes: Vec<i32> = t.events.iter().map(|e| e.lane).collect();
-        assert_eq!(lanes, vec![0, 1, 2, 0]);
+        assert_eq!(lanes, vec![0, 1, 2, -1, 0]);
         assert_eq!(t.events_hidden, 1);
+        assert_eq!(t.events[3].label, "12:00 D");
         assert_eq!(t.events[0].label, "12:00 A");
         let all_day = t.events.last().unwrap();
         assert_eq!(all_day.label, "Day");
         assert_eq!(all_day.first_day, all_day.last_day);
+    }
+
+    #[test]
+    fn recurring_single_day_events_retain_titles_and_occurrence_dates() {
+        let mut t = build(&[], day(2026, 10, 28), &[], &[]);
+        let events: Vec<_> = (28..=30).map(|date| LaneEvent {
+            id: 42,
+            local: true,
+            colour: String::new(),
+            title: "Daily appointment".into(),
+            starts_at: at(2026, 10, date),
+            ends_at: Some(at(2026, 10, date) + 3_600_000),
+            all_day: false,
+        }).collect();
+        t.set_events(&events);
+        assert_eq!(t.events.len(), 3);
+        for (event, date) in t.events.iter().zip(28..=30) {
+            assert_eq!(event.id, 42);
+            assert_eq!(event.label, "12:00 Daily appointment");
+            assert_eq!(event.date, format!("2026-10-{date}"));
+            assert_eq!(event.first_day, event.last_day);
+            assert_eq!(event.lane, 0);
+        }
+        assert_eq!(t.events_hidden, 0);
     }
 
     #[test]

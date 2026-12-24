@@ -1,9 +1,10 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, VerticalBox } from "std-widgets.slint";
 import { AppTheme, LayoutMetrics } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
 import { Button } from "../components/button.slint";
 import { ActionMenu, ActionMenuEntry } from "../components/action-menu.slint";
-import { LineEdit, TextEdit, ToolbarIconButton } from "../components/controls.slint";
+import { LineEdit, TextEdit, ToolbarIconButton, TooltipHost } from "../components/controls.slint";
+import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { SidebarItem } from "../components/sidebar-controls.slint";
 import { CollapsibleWorkspaceSidebar, WorkspaceMiniHeading } from "../components/workspace-layout.slint";
 import { DetailEmptyState } from "../components/detail-empty-state.slint";
@@ -129,7 +130,7 @@ export struct TimelineEventRow {
     // Day indexes, inclusive.
     first-day: int,
     last-day: int,
-    // Row in the events lane.
+    // Row in the events lane, or -1 for an agenda-only occurrence.
     lane: int,
     // Calendar row id, the first day as YYYY-MM-DD, made in Rustmail, and the
     // calendar's colour.
@@ -564,6 +565,113 @@ component TimelineHatch inherits Rectangle {
     }
 }
 
+component TimelineEventHit inherits Rectangle {
+    in property <TimelineEventRow> event;
+    forward-focus: keyboard;
+    border-width: keyboard.focus-visible ? 2px : 0px;
+    border-color: AppTheme.accent;
+    accessible-role: button;
+    accessible-label: root.event.label;
+    accessible-description: root.event.date;
+    accessible-action-default => { root.open(); }
+    function open() {
+        TooltipHost.clear();
+        TasksUi.open-calendar-event(root.event.id, root.event.date, root.event.local);
+    }
+    keyboard := FocusVisibleScope {
+        accessible-role: none;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space { root.open(); return accept; }
+            reject
+        }
+    }
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { keyboard.focus(); keyboard.pointer-activated(); root.open(); }
+    }
+    private property <bool> tip-shown: hit.has-hover || keyboard.focus-visible;
+    changed tip-shown => {
+        if self.tip-shown {
+            TooltipHost.show(root.event.date + "\n" + root.event.label,
+                root.absolute-position.x, root.absolute-position.y,
+                root.width, root.height, true, true);
+        } else {
+            TooltipHost.hide(root.absolute-position.x, root.absolute-position.y);
+        }
+    }
+}
+
+component TimelineEventAgenda inherits Rectangle {
+    in property <int> first-day;
+    in property <int> last-day;
+    background: AppTheme.surface;
+    Text {
+        x: 8px;
+        y: 0px;
+        width: parent.width - 16px;
+        height: 24px;
+        text: TasksUi.timeline-events-hidden > 0 ? @tr("CALENDAR EVENTS (+{} more)", TasksUi.timeline-events-hidden) : @tr("CALENDAR EVENTS");
+        color: AppTheme.secondary;
+        font-size: TypeScale.caption;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    agenda := ScrollView {
+        x: 0px;
+        y: 24px;
+        width: parent.width;
+        height: parent.height - 24px;
+        content-width: self.visible-width;
+        horizontal-scrollbar-policy: always-off;
+        VerticalBox {
+            width: agenda.visible-width;
+            padding: 4px;
+            spacing: 0px;
+            for event in TasksUi.timeline-events : Rectangle {
+                visible: event.last-day >= root.first-day && event.first-day <= root.last-day;
+                height: self.visible ? 42px : 0px;
+                horizontal-stretch: 1;
+                if self.visible : Rectangle {
+                    y: 1px;
+                    height: 40px;
+                    border-radius: 4px;
+                    background: (event.coloured ? event.colour : AppTheme.accent).with-alpha(0.08);
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: 3px;
+                        background: event.coloured ? event.colour : AppTheme.accent;
+                    }
+                    Text {
+                        x: 8px;
+                        y: 1px;
+                        width: parent.width - 16px;
+                        height: 20px;
+                        text: event.label;
+                        color: AppTheme.heading;
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        x: 8px;
+                        y: 21px;
+                        width: parent.width - 16px;
+                        height: 18px;
+                        text: event.date;
+                        color: AppTheme.secondary;
+                        font-size: TypeScale.micro;
+                        vertical-alignment: center;
+                    }
+                    TimelineEventHit { event: event; }
+                }
+            }
+        }
+    }
+}
+
 component TasksTimeline inherits Rectangle {
     // The task whose summary card is open, and where it sits in the rows.
     in-out property <int> selected-id <=> TasksUi.timeline-selected;
@@ -626,14 +734,16 @@ component TasksTimeline inherits Rectangle {
     in-out property <bool> show-dependencies <=> TasksUi.timeline-show-dependencies;
     // Read-only calendar events lane above the tasks.
     in-out property <bool> show-events <=> TasksUi.timeline-show-events;
-    private property <length> lane-height: root.show-events ? 80px : 0px;
+    private property <length> lane-height: root.show-events ? 128px : 0px;
     private property <length> day-width: root.zoom == "day" ? 44px : root.zoom == "week" ? 22px : 9px;
     private property <length> row-height: 32px;
     private property <length> toolbar-height: 40px;
     private property <length> header-height: 44px;
     private property <length> legend-height: 28px;
+    private property <bool> compact-toolbar: root.width < 900px;
+    private property <length> date-column-width: max(96px, 6rem);
     // The task grid on the left is dropped when the window is narrow.
-    private property <length> left-width: root.width < 720px ? 0px : 416px;
+    private property <length> left-width: root.width < 720px ? 0px : max(416px, 2 * root.date-column-width + 224px);
     private property <length> chart-width: TasksUi.timeline-days.length * root.day-width;
     private property <length> rows-height: root.lane-height + TasksUi.timeline-bars.length * root.row-height;
     // Only the rows and days in (or just beside) the view are instantiated;
@@ -645,6 +755,9 @@ component TasksTimeline inherits Rectangle {
         Math.floor((-chart.content-x + chart.visible-width / 2) / root.day-width)));
     private property <int> first-day: max(0, Math.floor(-chart.content-x / root.day-width) - 8);
     private property <int> shown-days: max(0, min(Math.ceil(chart.visible-width / root.day-width) + 18, TasksUi.timeline-days.length - root.first-day));
+    private property <int> agenda-first-day: max(0, Math.floor(-chart.content-x / root.day-width));
+    private property <int> agenda-last-day: min(TasksUi.timeline-days.length - 1,
+        Math.ceil((-chart.content-x + chart.visible-width) / root.day-width) - 1);
     private property <int> today-index: TasksUi.timeline-today;
     private property <int> origin: TasksUi.timeline-origin;
     private property <int> seen-origin: -1;
@@ -773,7 +886,7 @@ component TasksTimeline inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        Text {
+        if !root.compact-toolbar : Text {
             text: TasksUi.timeline-undated > 0 ? @tr("{} without dates", TasksUi.timeline-undated)
                 : TasksUi.timeline-bars-hidden > 0 ? @tr("{} more tasks not shown", TasksUi.timeline-bars-hidden) : "";
             color: AppTheme.secondary;
@@ -782,26 +895,73 @@ component TasksTimeline inherits Rectangle {
             overflow: elide;
         }
         Rectangle { horizontal-stretch: 1; }
-        for choice in [
-            { id: "day", text: @tr("Day") },
-            { id: "week", text: @tr("Week") },
-            { id: "month", text: @tr("Month") },
-        ] : Button {
+        if root.compact-toolbar : ActionMenu {
+            width: 28px;
             height: 28px;
-            width: max(60px, self.content-width + 20px);
-            text: choice.text;
-            primary: root.zoom == choice.id;
-            clicked => {
-                root.pending-day = root.left-day();
-                root.zoom = choice.id;
+            icon: @image-url("../icons/lucide/outline/gear.svg");
+            tooltip-text: @tr("Display");
+            entries: [
+                { id: "day", title: (root.zoom == "day" ? "✓ " : "") + @tr("Day") },
+                { id: "week", title: (root.zoom == "week" ? "✓ " : "") + @tr("Week") },
+                { id: "month", title: (root.zoom == "month" ? "✓ " : "") + @tr("Month") },
+            ];
+            entries-2: [
+                { id: "events", title: (root.show-events ? "✓ " : "") + @tr("Calendar events") },
+                { id: "dependencies", title: (root.show-dependencies ? "✓ " : "") + @tr("Dependencies") },
+            ];
+            entries-3: TasksUi.timeline-undated > 0
+                ? [{ id: "count", title: @tr("{} without dates", TasksUi.timeline-undated), disabled: true }]
+                : TasksUi.timeline-bars-hidden > 0
+                ? [{ id: "count", title: @tr("{} more tasks not shown", TasksUi.timeline-bars-hidden), disabled: true }]
+                : [];
+            activated(id) => {
+                if id == "events" { root.show-events = !root.show-events; }
+                else if id == "dependencies" { root.show-dependencies = !root.show-dependencies; }
+                else {
+                    root.pending-day = root.left-day();
+                    root.zoom = id;
+                }
             }
         }
-        Button {
+        if !root.compact-toolbar : HorizontalLayout {
+            spacing: 6px;
+            for choice in [
+                { id: "day", text: @tr("Day") },
+                { id: "week", text: @tr("Week") },
+                { id: "month", text: @tr("Month") },
+            ] : Button {
+                height: 28px;
+                width: max(60px, self.content-width + 20px);
+                text: choice.text;
+                primary: root.zoom == choice.id;
+                clicked => {
+                    root.pending-day = root.left-day();
+                    root.zoom = choice.id;
+                }
+            }
+        }
+        if !root.compact-toolbar : Button {
             height: 28px;
             width: max(60px, self.content-width + 20px);
             text: @tr("Calendar events");
             primary: root.show-events;
             clicked => { root.show-events = !root.show-events; }
+        }
+        if root.left-width == 0px && root.show-events : ToolbarIconButton {
+            width: 28px;
+            height: 28px;
+            icon: @image-url("../icons/lucide/outline/list-unordered.svg");
+            tooltip-text: @tr("Event agenda");
+            clicked => { event-agenda.show(); }
+            event-agenda := PopupWindow {
+                y: parent.height;
+                width: min(360px, root.width - 16px);
+                height: 260px;
+                TimelineEventAgenda {
+                    first-day: root.agenda-first-day;
+                    last-day: root.agenda-last-day;
+                }
+            }
         }
         if TasksUi.timeline-can-undo : ToolbarIconButton {
             width: 28px;
@@ -820,7 +980,7 @@ component TasksTimeline inherits Rectangle {
             tooltip-text: @tr("Calendars shown");
             activated(id) => { TasksUi.command("timeline-calendar", id, ""); }
         }
-        Button {
+        if !root.compact-toolbar : Button {
             height: 28px;
             width: max(60px, self.content-width + 20px);
             text: @tr("Dependencies");
@@ -868,9 +1028,9 @@ component TasksTimeline inherits Rectangle {
             width: parent.width;
             height: root.header-height;
             background: AppTheme.sidebar-bg;
-            Text { x: 8px; width: parent.width - 270px; height: parent.height; text: @tr("TASK"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
-            Text { x: parent.width - 262px; width: 88px; height: parent.height; text: @tr("START"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
-            Text { x: parent.width - 174px; width: 88px; height: parent.height; text: @tr("DUE"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
+            Text { x: 8px; width: parent.width - 2 * root.date-column-width - 94px; height: parent.height; text: @tr("TASK"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
+            Text { x: parent.width - 2 * root.date-column-width - 86px; width: root.date-column-width; height: parent.height; text: @tr("START"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
+            Text { x: parent.width - root.date-column-width - 86px; width: root.date-column-width; height: parent.height; text: @tr("DUE"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
             Text { x: parent.width - 82px; width: 76px; height: parent.height; text: @tr("LINKS"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
         }
         Rectangle {
@@ -896,17 +1056,13 @@ component TasksTimeline inherits Rectangle {
                 height: 1px;
                 background: AppTheme.border;
             }
-            if root.show-events : Text {
-                x: 8px;
+            if root.show-events : TimelineEventAgenda {
+                x: 0px;
                 y: 0px;
-                width: parent.width - 16px;
-                height: root.lane-height;
-                text: TasksUi.timeline-events-hidden > 0 ? @tr("CALENDAR EVENTS (+{} more)", TasksUi.timeline-events-hidden) : @tr("CALENDAR EVENTS");
-                color: AppTheme.secondary;
-                font-size: TypeScale.caption;
-                font-weight: 700;
-                vertical-alignment: center;
-                overflow: elide;
+                width: left-rows.visible-width;
+                height: root.lane-height - 1px;
+                first-day: root.agenda-first-day;
+                last-day: root.agenda-last-day;
             }
             for k in root.shown-rows : lrow := Rectangle {
                 property <int> i: root.first-row + k;
@@ -945,9 +1101,9 @@ component TasksTimeline inherits Rectangle {
                     border-color: lrow.bar.done ? AppTheme.muted : lrow.bar.overdue ? AppTheme.destructive : lrow.bar.coloured ? lrow.bar.group-colour : AppTheme.accent;
                     background: lrow.bar.done ? AppTheme.muted : transparent;
                 }
-                Text { x: lrow.bar.group ? 38px : 24px; width: parent.width - (lrow.bar.group ? 308px : 294px); height: parent.height; text: lrow.bar.done && !lrow.bar.group && lrow.bar.struck-title != "" ? lrow.bar.struck-title : lrow.bar.title; color: lrow.bar.done && !lrow.bar.group ? AppTheme.muted : AppTheme.heading; font-size: TypeScale.secondary; font-weight: lrow.bar.group ? 700 : 400; vertical-alignment: center; overflow: elide; }
-                Text { x: parent.width - 262px; width: 88px; height: parent.height; text: lrow.bar.start-text; color: AppTheme.secondary; font-size: TypeScale.caption; vertical-alignment: center; }
-                Text { x: parent.width - 174px; width: 88px; height: parent.height; text: lrow.bar.due-text; color: lrow.bar.overdue ? AppTheme.destructive : AppTheme.secondary; font-size: TypeScale.caption; vertical-alignment: center; }
+                Text { x: lrow.bar.group ? 38px : 24px; width: parent.width - 2 * root.date-column-width - (lrow.bar.group ? 132px : 118px); height: parent.height; text: lrow.bar.done && !lrow.bar.group && lrow.bar.struck-title != "" ? lrow.bar.struck-title : lrow.bar.title; color: lrow.bar.done && !lrow.bar.group ? AppTheme.muted : AppTheme.heading; font-size: TypeScale.secondary; font-weight: lrow.bar.group ? 700 : 400; vertical-alignment: center; overflow: elide; }
+                Text { x: parent.width - 2 * root.date-column-width - 86px; width: root.date-column-width; height: parent.height; text: lrow.bar.start-text; color: AppTheme.secondary; font-size: TypeScale.caption; vertical-alignment: center; }
+                Text { x: parent.width - root.date-column-width - 86px; width: root.date-column-width; height: parent.height; text: lrow.bar.due-text; color: lrow.bar.overdue ? AppTheme.destructive : AppTheme.secondary; font-size: TypeScale.caption; vertical-alignment: center; }
                 for glyph[k] in [
                     { shown: lrow.bar.has-mail, icon: @image-url("../icons/lucide/outline/mail.svg") },
                     { shown: lrow.bar.has-sent, icon: @image-url("../icons/lucide/outline/paper-airplane.svg") },
@@ -1124,6 +1280,8 @@ component TasksTimeline inherits Rectangle {
             for k in root.shown-rows : cell := Rectangle {
                 property <int> i: root.first-row + k;
                 property <TimelineBarRow> bar: TasksUi.timeline-bars[self.i];
+                property <bool> show-progress: !cell.bar.milestone && !cell.bar.group
+                    && !cell.bar.overdue && cell.bar.no-reply-days < 0 && cell.bar.progress > 0;
                 // The cell stays put while a bar is dragged, so the pointer keeps
                 // one frame of reference; only the drawn bar follows it.
                 x: cell.bar.first-day * root.day-width;
@@ -1151,6 +1309,8 @@ component TasksTimeline inherits Rectangle {
                         border-radius: 3px;
                         background: (cell.bar.coloured ? cell.bar.group-colour : AppTheme.accent).with-alpha(0.3);
                         Rectangle {
+                            x: 0px;
+                            y: 0px;
                             width: parent.width * cell.bar.progress / 100;
                             border-radius: 3px;
                             background: cell.bar.coloured ? cell.bar.group-colour : AppTheme.accent;
@@ -1166,6 +1326,8 @@ component TasksTimeline inherits Rectangle {
                         background: (cell.bar.done ? AppTheme.muted : cell.bar.overdue ? AppTheme.destructive : cell.bar.coloured ? cell.bar.group-colour : AppTheme.accent).with-alpha(cell.bar.progress > 0 && !cell.bar.done ? 0.35 : 1);
                         opacity: cell.bar.done ? 0.6 : 1;
                         if cell.bar.progress > 0 && !cell.bar.done : Rectangle {
+                            x: 0px;
+                            y: 0px;
                             width: parent.width * cell.bar.progress / 100;
                             border-radius: 4px;
                             background: cell.bar.overdue ? AppTheme.destructive : cell.bar.coloured ? cell.bar.group-colour : AppTheme.accent;
@@ -1195,12 +1357,14 @@ component TasksTimeline inherits Rectangle {
                         font-size: TypeScale.caption;
                         vertical-alignment: center;
                     }
-                    if !cell.bar.milestone && !cell.bar.group && !cell.bar.overdue && cell.bar.no-reply-days < 0 && cell.bar.progress > 0 : Text {
-                        x: parent.width + 6px;
-                        width: 40px;
-                        height: parent.height;
+                    if cell.show-progress : Text {
+                        x: 6px;
+                        y: 0px;
+                        width: max(40px, 3rem);
+                        height: cell.bar.pins.length > 0 && root.day-width >= 20px
+                            ? parent.height - 18px : parent.height;
                         text: cell.bar.done ? "100%" : cell.bar.progress + "%";
-                        color: AppTheme.secondary;
+                        color: AppTheme.heading;
                         font-size: TypeScale.caption;
                         vertical-alignment: center;
                     }
@@ -1219,7 +1383,7 @@ component TasksTimeline inherits Rectangle {
                 if !cell.bar.group && root.day-width >= 20px : Rectangle {
                     for pin in cell.bar.pins : Rectangle {
                         x: (pin.day - cell.bar.first-day) * root.day-width + root.day-width / 2 - 9px;
-                        y: (cell.height - 18px) / 2;
+                        y: cell.show-progress ? cell.height - 18px : (cell.height - 18px) / 2;
                         width: 18px;
                         height: 18px;
                         border-radius: 9px;
@@ -1299,7 +1463,7 @@ component TasksTimeline inherits Rectangle {
             // Only the chips near the view get their content; the others are
             // empty boxes.
             for event in TasksUi.timeline-events : Rectangle {
-                visible: root.show-events;
+                visible: root.show-events && event.lane >= 0;
                 x: event.first-day * root.day-width + 1px;
                 y: 8px + event.lane * 24px;
                 width: (event.last-day - event.first-day + 1) * root.day-width - 2px;
@@ -1322,12 +1486,7 @@ component TasksTimeline inherits Rectangle {
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    TouchArea {
-                        accessible-role: button;
-                        accessible-label: event.label;
-                        mouse-cursor: pointer;
-                        clicked => { TasksUi.open-calendar-event(event.id, event.date, event.local); }
-                    }
+                    TimelineEventHit { event: event; }
                 }
             }
             // Each arrow is drawn in its own bounding box, and only when one of its
@@ -3851,7 +4010,7 @@ export component TasksView inherits Rectangle {
         : 392px;
     private property <bool> drawer-visible: TasksUi.detail-open && !TasksUi.navigation-open;
 
-    if root.board-visible && !(root.single-surface && root.drawer-visible) : Rectangle {
+    if root.board-visible && !(root.single-surface && root.drawer-visible) && !(root.drawer-visible && TasksUi.detail-expanded) : Rectangle {
         x: root.sidebar-visible ? LayoutMetrics.sidebar-width : 0px;
         width: parent.width - self.x - (root.drawer-visible ? root.drawer-width : 0px);
         height: parent.height;

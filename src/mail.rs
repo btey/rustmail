@@ -3923,7 +3923,7 @@ fn append_text_with_links(html: &mut String, text: &str) {
 }
 
 fn text_to_html(text: &str) -> String {
-    const PREFIX: &str = "<html><body style=\"font-family:Arial,sans-serif;padding:32px;line-height:1.6;color:#303348\"><pre style=\"margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere\">";
+    const PREFIX: &str = "<html><body style=\"font-family:'JetBrains Mono NL',monospace;padding:32px;line-height:1.6;color:#303348\"><pre style=\"margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere\">";
     const SUFFIX: &str = "</pre></body></html>";
     let mut html = String::with_capacity(PREFIX.len() + text.len() + SUFFIX.len());
     html.push_str(PREFIX);
@@ -3944,7 +3944,7 @@ fn markdown_to_html(markdown: &str) -> String {
     html::push_html(&mut fragment, Parser::new_ext(markdown, markdown_options()));
     let fragment = rustmail_core::mime::sanitize_html(&fragment);
     format!(
-        "<html><body style=\"margin:0;padding:0;font-family:Arial,sans-serif;font-size:14px;line-height:1.55;color:#202124\">{fragment}</body></html>"
+        "<html><body style=\"margin:0;padding:0;font-family:Inter,sans-serif;font-size:14px;line-height:1.55;color:#202124\">{fragment}</body></html>"
     )
 }
 

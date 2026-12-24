@@ -149,8 +149,10 @@ class ReleaseTests(unittest.TestCase):
                 "resources/org.rustmail.mail.desktop", "resources/org.rustmail.mail.metainfo.xml",
                 "resources/app-icon/rustmail-masked-512.png",
                 "resources/app-icon/rustmail-masked.svg",
-                "resources/fonts/google-sans-flex/OFL.txt",
-                "resources/fonts/google-sans-flex/README.md",
+                "resources/fonts/inter/OFL.txt",
+                "resources/fonts/inter/README.md",
+                "resources/fonts/jetbrains-mono/OFL.txt",
+                "resources/fonts/jetbrains-mono/README.md",
                 "resources/debian/source-control.in", "resources/debian/control.in",
             )
             for name in paths:

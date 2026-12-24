@@ -2333,6 +2333,202 @@ struct Occurrence {
 }
 
 #[test]
+fn timeline_progress_starts_on_the_left_and_agenda_opens_each_occurrence() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+    let app = AppWindow::new().unwrap();
+    apply_fixture(&app);
+    let fixture = states()
+        .into_iter()
+        .find(|state| state.name == "tasks timeline")
+        .unwrap();
+    (fixture.setup)(&app);
+    let ui = app.global::<TasksUi>();
+    let progress_colour = slint::Color::from_rgb_u8(17, 137, 205);
+    ui.set_timeline_bars(model(vec![
+        TimelineBarRow {
+            id: 7,
+            title: "Quarterly review".into(),
+            first_day: 9,
+            last_day: 19,
+            progress: 25,
+            no_reply_days: -1,
+            waiting_from: -1,
+            coloured: true,
+            group_colour: progress_colour,
+            pins: model(vec![TimelinePinRow {
+                day: 9,
+                kind: "mail".into(),
+            }]),
+            ..Default::default()
+        },
+        TimelineBarRow {
+            id: 8,
+            title: "Completed review".into(),
+            first_day: 9,
+            last_day: 19,
+            progress: 100,
+            done: true,
+            no_reply_days: -1,
+            waiting_from: -1,
+            ..Default::default()
+        },
+    ]));
+    ui.set_timeline_edges(model(Vec::new()));
+    ui.set_timeline_events(model(
+        (9..=11)
+            .map(|day| TimelineEventRow {
+                id: 42,
+                label: "09:30 Daily appointment".into(),
+                date: format!("2026-10-{day:02}").into(),
+                first_day: day,
+                last_day: day,
+                lane: if day == 11 { -1 } else { 0 },
+                local: true,
+                ..Default::default()
+            })
+            .collect(),
+    ));
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let opened = calls.clone();
+    ui.on_open_calendar_event(move |id, date, local| {
+        opened.borrow_mut().push((id, date.to_string(), local))
+    });
+    app.window().set_size(slint::PhysicalSize::new(1320, 800));
+    WindowInner::from_pub(app.window())
+        .context()
+        .set_platform_default_font_size(Some(LogicalLength::new(16.0)));
+    app.show().unwrap();
+    let snapshots = std::env::var_os("RUSTMAIL_TEXT_FIT_SNAPSHOTS").map(std::path::PathBuf::from);
+    if let Some(frame) = settle(&app, &window, snapshots.is_some()) {
+        frame
+            .save(snapshots.unwrap().join("timeline-progress-agenda.png"))
+            .unwrap();
+    }
+    let mut fill = None;
+    let mut background = None;
+    let mut label = None;
+    let mut completed_label = None;
+    let mut markers = Vec::new();
+    let mut titles = 0;
+    let adapter = WindowInner::from_pub(app.window()).window_adapter();
+    for root in roots(&app) {
+        root.visit_descendants(|item| {
+            if let Some(text) = text_item(item) {
+                if text.text == "25%" {
+                    label = Some(window_rect(item));
+                }
+                if text.text == "100%" {
+                    let needed = item.borrow().as_ref().layout_info(
+                        Orientation::Horizontal,
+                        0.0,
+                        &adapter,
+                        item,
+                    );
+                    completed_label = Some((window_rect(item).size.width, needed.preferred));
+                }
+                if text.text == "09:30 Daily appointment" {
+                    titles += 1;
+                }
+            }
+            let brush = if let Some(rect) = item.downcast::<Rectangle>() {
+                Some(rect.as_pin_ref().background())
+            } else if let Some(rect) = item.downcast::<BasicBorderRectangle>() {
+                Some(rect.as_pin_ref().background())
+            } else {
+                item.downcast::<BorderRectangle>()
+                    .map(|rect| rect.as_pin_ref().background())
+            };
+            if brush.is_some() {
+                let rect = window_rect(item);
+                if rect.size.width == 18.0 && rect.size.height == 18.0 {
+                    markers.push(rect);
+                }
+            }
+            if let Some(slint::Brush::SolidColor(colour)) = brush
+                && colour.red() == progress_colour.red()
+                && colour.green() == progress_colour.green()
+                && colour.blue() == progress_colour.blue()
+            {
+                if colour.alpha() == 255 {
+                    fill = Some(window_rect(item));
+                } else if colour.alpha() > 0 {
+                    background = Some(window_rect(item));
+                }
+            }
+            ControlFlow::<()>::Continue(())
+        });
+    }
+    let (fill, background, label) = (fill.unwrap(), background.unwrap(), label.unwrap());
+    assert!(
+        (fill.origin.x - background.origin.x).abs() < 1.0,
+        "progress is not left-aligned"
+    );
+    assert!(
+        (fill.size.width - background.size.width * 0.25).abs() < 1.0,
+        "progress is not 25%"
+    );
+    assert!(
+        (label.origin.x - background.origin.x - 5.0).abs() < 1.0,
+        "percentage is not at the start"
+    );
+    let (actual, needed) = completed_label.unwrap();
+    assert!(
+        actual + TOLERANCE >= needed,
+        "completed percentage needs {needed}px but has {actual}px"
+    );
+    let pin = markers
+        .into_iter()
+        .find(|rect| {
+            rect.min_x() >= background.min_x()
+                && rect.max_x() <= background.max_x()
+                && rect.min_y() >= background.min_y() - 7.0
+                && rect.max_y() <= background.max_y() + 7.0
+        })
+        .expect("mail pin is displayed on the task bar");
+    assert!(
+        label.max_y() <= pin.min_y(),
+        "percentage and mail pin must not overlap: {label:?}, {pin:?}"
+    );
+    assert_eq!(
+        titles, 3,
+        "single-day and agenda-only occurrences must have readable titles"
+    );
+    for day in 9..=11 {
+        let date = format!("2026-10-{day:02}");
+        let event = roots(&app)
+            .into_iter()
+            .find_map(|root| {
+                root.visit_descendants(|item| {
+                    if item
+                        .accessible_string_property(AccessibleStringProperty::Label)
+                        .as_deref()
+                        == Some("09:30 Daily appointment")
+                        && item
+                            .accessible_string_property(AccessibleStringProperty::Description)
+                            .as_deref()
+                            == Some(date.as_str())
+                    {
+                        ControlFlow::Break(item.clone())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                })
+            })
+            .expect("agenda occurrence is accessible");
+        event.accessible_action(&AccessibilityAction::Default);
+    }
+    assert_eq!(
+        &*calls.borrow(),
+        &[
+            (42, "2026-10-09".into(), true),
+            (42, "2026-10-10".into(), true),
+            (42, "2026-10-11".into(), true),
+        ]
+    );
+}
+
+#[test]
 fn text_fits_at_desktop_font_sizes() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();

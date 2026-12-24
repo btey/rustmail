@@ -49,8 +49,10 @@ modules:
       - cp -a LICENSES /app/share/licenses/rustmail/LICENSES
       - install -Dm0644 NOTICE.md /app/share/doc/rustmail/NOTICE.md
       - install -Dm0644 THIRD_PARTY_NOTICES.md /app/share/doc/rustmail/THIRD_PARTY_NOTICES.md
-      - install -Dm0644 resources/fonts/google-sans-flex/OFL.txt /app/share/licenses/rustmail/google-sans-flex/OFL.txt
-      - install -Dm0644 resources/fonts/google-sans-flex/README.md /app/share/doc/rustmail/google-sans-flex/README.md
+      - install -Dm0644 resources/fonts/inter/OFL.txt /app/share/licenses/rustmail/inter/OFL.txt
+      - install -Dm0644 resources/fonts/inter/README.md /app/share/doc/rustmail/inter/README.md
+      - install -Dm0644 resources/fonts/jetbrains-mono/OFL.txt /app/share/licenses/rustmail/jetbrains-mono/OFL.txt
+      - install -Dm0644 resources/fonts/jetbrains-mono/README.md /app/share/doc/rustmail/jetbrains-mono/README.md
       - mkdir -p /app/share/licenses/rustmail/pdfium
       - cp -a pdfium-runtime/LICENSE pdfium-runtime/licenses /app/share/licenses/rustmail/pdfium/
     sources:

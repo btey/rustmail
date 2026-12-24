@@ -160,6 +160,7 @@ export component ContactsView inherits Rectangle {
         spacing: 0px;
 
         workspace-sidebar := CollapsibleWorkspaceSidebar {
+            expanded-width: max(LayoutMetrics.sidebar-width, 15rem);
             visible: !root.compact;
             collapsed: root.compact || root.sidebar-collapsed;
             surface-color: root.sidebar-bg;
@@ -856,6 +857,7 @@ export component ContactsView inherits Rectangle {
                             spacing: 8px;
                             Button {
                                 visible: root.edit-email != "";
+                                width: max(120px, self.content-width + 28px);
                                 text: @tr("Send email");
                                 has-icon: true;
                                 icon: @image-url("../icons/lucide/outline/paper-airplane.svg");
@@ -863,6 +865,7 @@ export component ContactsView inherits Rectangle {
                             }
                             Rectangle { horizontal-stretch: 1; }
                             Button {
+                                width: max(120px, self.content-width + 28px);
                                 text: root.is-suggested ? @tr("Save to contacts") : @tr("Save contact");
                                 primary: true;
                                 clicked => {

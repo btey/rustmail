@@ -34,7 +34,8 @@ mkdir -p \
   "$app_dir/Contents/Frameworks" \
   "$app_dir/Contents/Library/LaunchAgents" \
   "$app_dir/Contents/Resources/Licenses/Rustmail" \
-  "$app_dir/Contents/Resources/Licenses/Google Sans Flex" \
+  "$app_dir/Contents/Resources/Licenses/Inter" \
+  "$app_dir/Contents/Resources/Licenses/JetBrains Mono" \
   "$app_dir/Contents/Resources/Licenses/Noto Emoji" \
   "$app_dir/Contents/Resources/Licenses/PDFium"
 cp "$binary_path" "$app_dir/Contents/MacOS/rustmail"
@@ -71,10 +72,10 @@ cp "$project_dir/NOTICE.md" \
   "$app_dir/Contents/Resources/Licenses/Rustmail/NOTICE.md"
 cp "$project_dir/THIRD_PARTY_NOTICES.md" \
   "$app_dir/Contents/Resources/Licenses/Rustmail/THIRD_PARTY_NOTICES.md"
-cp "$project_dir/resources/fonts/google-sans-flex/OFL.txt" \
-  "$app_dir/Contents/Resources/Licenses/Google Sans Flex/OFL.txt"
-cp "$project_dir/resources/fonts/google-sans-flex/README.md" \
-  "$app_dir/Contents/Resources/Licenses/Google Sans Flex/README.md"
+cp "$project_dir"/resources/fonts/inter/{OFL.txt,README.md} \
+  "$app_dir/Contents/Resources/Licenses/Inter/"
+cp "$project_dir"/resources/fonts/jetbrains-mono/{OFL.txt,README.md} \
+  "$app_dir/Contents/Resources/Licenses/JetBrains Mono/"
 cp "$project_dir/resources/fonts/noto-emoji/OFL.txt" \
   "$app_dir/Contents/Resources/Licenses/Noto Emoji/OFL.txt"
 cp "$project_dir/resources/fonts/noto-emoji/README.md" \

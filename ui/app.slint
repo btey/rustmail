@@ -15,7 +15,12 @@ export { WindowChrome } from "window-chrome.slint";
 import { WindowChrome, WindowControls, WindowDragArea } from "window-chrome.slint";
 // Bundled once at compile time and used throughout the application chrome.
 // Rust registers the separate Noto Emoji face before constructing this window.
-import "../resources/fonts/google-sans-flex/GoogleSansFlex-VariableFont_GRAD,ROND,opsz,slnt,wdth,wght.ttf";
+import "../resources/fonts/inter/Inter.ttf";
+import "../resources/fonts/inter/Inter-Italic.ttf";
+import "../resources/fonts/jetbrains-mono/JetBrainsMonoNL-Regular.ttf";
+import "../resources/fonts/jetbrains-mono/JetBrainsMonoNL-Bold.ttf";
+import "../resources/fonts/jetbrains-mono/JetBrainsMonoNL-Italic.ttf";
+import "../resources/fonts/jetbrains-mono/JetBrainsMonoNL-BoldItalic.ttf";
 
 import { Palette } from "std-widgets.slint";
 import { TypeScale } from "typography.slint";
@@ -832,7 +837,7 @@ export component AppWindow inherits Window {
     // integrated frame; only Linux removes the window manager's decorations.
     no-frame: WindowChrome.integrated && WindowChrome.platform == "linux";
     resize-border-width: root.client-frame ? 6px : 0px;
-    default-font-family: "Google Sans Flex";
+    default-font-family: "Inter";
     preferred-width: 1320px;
     preferred-height: 800px;
     min-width: 320px;

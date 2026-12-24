@@ -92,11 +92,12 @@ under the ISC License, with Feather-derived icons covered by the MIT License.
 Both notices are retained in `ui/icons/lucide/LICENSE`. Source mappings are
 recorded in `ui/icons/lucide/sources.json` and `ui/icons/lucide/solid_recipes.py`.
 
-## Google Sans Flex
+## Inter and JetBrains Mono
 
-The bundled Google Sans Flex font is distributed under the SIL Open Font
-License 1.1. Its license, provenance, and checksum are retained in
-[`resources/fonts/google-sans-flex`](resources/fonts/google-sans-flex).
+The bundled Inter and JetBrains Mono NL fonts are distributed under the SIL
+Open Font License 1.1. Their licenses, provenance, and checksums are retained in
+[`resources/fonts/inter`](resources/fonts/inter) and
+[`resources/fonts/jetbrains-mono`](resources/fonts/jetbrains-mono).
 
 ## Noto Emoji
 

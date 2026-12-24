@@ -351,7 +351,12 @@ fn apply_css(css: &str, style: &mut CharacterStyle) -> Option<()> {
                 style.size = u8::try_from(found).ok()?;
             }
             "font-family" => {
-                let found = FAMILY_CSS.iter().position(|css| !css.is_empty() && *css == value)?;
+                let found = if value == "'Courier New',Courier,monospace" {
+                    // Drafts written before the bundled monospace font.
+                    2
+                } else {
+                    FAMILY_CSS.iter().position(|css| !css.is_empty() && *css == value)?
+                };
                 style.family = u8::try_from(found).ok()?;
             }
             _ => return None,
@@ -414,6 +419,16 @@ mod tests {
 
     fn written(document: &RichComposeDocument) -> String {
         document.body_html().unwrap()
+    }
+
+    #[test]
+    fn legacy_monospace_drafts_reopen_with_the_bundled_font() {
+        let mut document = RichComposeDocument::default();
+        document.load_html(
+            "<div><span style=\"font-family:'Courier New',Courier,monospace;\">fixed text</span></div>",
+        ).expect("legacy draft opens");
+        assert_eq!(document.text(), "fixed text");
+        assert!(written(&document).contains("font-family:'JetBrains Mono NL',monospace;"));
     }
 
     #[test]

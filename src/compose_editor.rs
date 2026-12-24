@@ -23,10 +23,17 @@ const LINE_HEIGHT_LOGICAL: f32 = 22.0;
 fn line_height_for(font_size: f32) -> f32 {
     (font_size * LINE_HEIGHT_LOGICAL / FONT_SIZE_LOGICAL).round()
 }
-pub(crate) const UI_FONT_FAMILY: &str = "Google Sans Flex";
-pub(crate) const UI_FONT_DATA: &[u8] = include_bytes!(
-    "../resources/fonts/google-sans-flex/GoogleSansFlex-VariableFont_GRAD,ROND,opsz,slnt,wdth,wght.ttf"
-);
+pub(crate) const UI_FONT_FAMILY: &str = "Inter";
+pub(crate) const MONO_FONT_FAMILY: &str = "JetBrains Mono NL";
+pub(crate) const UI_FONT_DATA: &[u8] = include_bytes!("../resources/fonts/inter/Inter.ttf");
+pub(crate) const BUNDLED_TEXT_FONTS: [&[u8]; 6] = [
+    UI_FONT_DATA,
+    include_bytes!("../resources/fonts/inter/Inter-Italic.ttf"),
+    include_bytes!("../resources/fonts/jetbrains-mono/JetBrainsMonoNL-Regular.ttf"),
+    include_bytes!("../resources/fonts/jetbrains-mono/JetBrainsMonoNL-Bold.ttf"),
+    include_bytes!("../resources/fonts/jetbrains-mono/JetBrainsMonoNL-Italic.ttf"),
+    include_bytes!("../resources/fonts/jetbrains-mono/JetBrainsMonoNL-BoldItalic.ttf"),
+];
 const TILE_HEIGHT_LOGICAL: f32 = 384.0;
 const TILE_OVERSCAN: u32 = 1;
 const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(450);
@@ -139,13 +146,14 @@ impl Default for CosmicComposeEditor {
     fn default() -> Self {
         let mut font_system = FontSystem::new();
         // The composer is rasterized by cosmic-text rather than Slint, so it
-        // must register the same bundled UI font independently. System fonts
+        // must register the same bundled fonts independently. System fonts
         // remain available as fallbacks for glyphs outside the font's coverage.
-        // The bytes already live in the executable for Slint. Share them with
-        // fontdb instead of copying the 4 MiB font into the heap.
-        font_system
-            .db_mut()
-            .load_font_source(Source::Binary(Arc::new(UI_FONT_DATA)));
+        for data in BUNDLED_TEXT_FONTS {
+            font_system
+                .db_mut()
+                .load_font_source(Source::Binary(Arc::new(data)));
+        }
+        font_system.db_mut().set_monospace_family(MONO_FONT_FAMILY);
         let buffer = Buffer::new(
             &mut font_system,
             Metrics::new(FONT_SIZE_LOGICAL, LINE_HEIGHT_LOGICAL),
@@ -576,7 +584,7 @@ impl CosmicComposeEditor {
         );
         let default_attrs = Attrs::new()
             .family(if self.fixed_width {
-                Family::Monospace
+                Family::Name(MONO_FONT_FAMILY)
             } else {
                 Family::Name(UI_FONT_FAMILY)
             })
@@ -993,7 +1001,7 @@ fn character_attrs(
     }
     match style.family {
         1 => attrs = attrs.family(Family::Serif),
-        2 => attrs = attrs.family(Family::Monospace),
+        2 => attrs = attrs.family(Family::Name(MONO_FONT_FAMILY)),
         _ => {}
     }
     if style.marks & BOLD != 0 {
@@ -1009,7 +1017,7 @@ fn character_attrs(
         attrs = attrs.strikethrough();
     }
     if style.marks & CODE != 0 {
-        attrs = attrs.family(Family::Monospace);
+        attrs = attrs.family(Family::Name(MONO_FONT_FAMILY));
     }
     if style.link.is_some() {
         attrs = attrs.color(link_color);
@@ -1814,6 +1822,37 @@ mod tests {
         let centre = caret_for("align:center");
         let right = caret_for("align:right");
         assert!(centre > left + 50.0 && right > centre + 50.0, "{left} {centre} {right}");
+    }
+
+    #[test]
+    fn fixed_width_and_code_use_jetbrains_without_programming_ligatures() {
+        let text = "-> != ===";
+        for mode in ["plain", "family:2", "code"] {
+            let mut document = RichComposeDocument::default();
+            document.synchronize(text, 0, 0);
+            if mode != "plain" {
+                document.format(mode, text, 0, text.len() as i32);
+            }
+            let mut surface = CosmicComposeEditor::default();
+            surface.set_fixed_width(mode == "plain");
+            let style = ComposeEditorStyle {
+                font_size: FONT_SIZE_LOGICAL,
+                text: Color::from_rgb_u8(30, 30, 30),
+                link: Color::from_rgb_u8(0, 90, 180),
+                selection: Color::from_argb_u8(140, 60, 120, 220),
+                selected_text: Color::from_rgb_u8(255, 255, 255),
+            };
+            surface.render(&document, document.selection(), 520.0, 200.0, 0.0, 1.0, style, "");
+            surface.editor.with_buffer(|buffer| {
+                let glyphs: Vec<_> = buffer.layout_runs().flat_map(|run| run.glyphs).collect();
+                assert_eq!(glyphs.len(), text.chars().count(), "ligatures in {mode}");
+                for glyph in glyphs {
+                    let face = surface.font_system.db().face(glyph.font_id).expect("shaped font");
+                    assert!(face.families.iter().any(|(family, _)| family == MONO_FONT_FAMILY),
+                        "{mode} chose {:?}", face.families);
+                }
+            });
+        }
     }
 
     #[test]

@@ -72,10 +72,10 @@ pub(crate) fn render_timings_enabled() -> bool {
 const EMAIL_FONT_FALLBACK_STYLE: &str = r#"
 <style data-rustmail="font-fallback">
   html, body {
-    font-family: Arial, "Liberation Sans", "Noto Sans", sans-serif;
+    font-family: Inter, sans-serif;
   }
   pre, code, kbd, samp {
-    font-family: "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", monospace;
+    font-family: "JetBrains Mono NL", monospace;
   }
 </style>
 "#;
@@ -1579,13 +1579,8 @@ pub fn prepare_email_html(html: &str) -> Result<PreparedEmail, String> {
 
 /// Build the Parley `FontContext` used for email bodies.
 ///
-/// On macOS, fontique maps the "sans-serif" generic family to "Helvetica".
-/// But macOS's own `Helvetica.ttc` (distinct from `HelveticaNeue.ttc`)
-/// digitizes "|" sitting flush on the baseline instead of dipping below it
-/// like every other tested family — confirmed directly against CoreText, so
-/// it's a property of that font file, not a bug in our stack. It renders
-/// squashed, reading as "l". Prefer "Helvetica Neue" for the generic family
-/// when it's installed: same type family, unaffected glyph.
+/// Bundled text families lead the generic stacks; installed fonts still
+/// support sender-authored typography and scripts outside their coverage.
 ///
 /// The `FontContext`/`Collection`/`BULLET_FONT` bootstrap below mirrors the
 /// default-construction branch in `BaseDocument::new`
@@ -1617,17 +1612,15 @@ fn create_email_font_ctx_with_system_fonts(system_fonts: bool) -> parley::FontCo
         .collection
         .register_fonts(Blob::new(Arc::new(blitz_dom::BULLET_FONT) as _), None);
 
-    // Keep the host's preferred sans-serif families, then use the font that is
-    // already bundled for the composer as the guaranteed final fallback.
-    let bundled_sans = font_ctx
-        .collection
-        .register_fonts(
-            Blob::new(Arc::new(crate::compose_editor::UI_FONT_DATA) as _),
-            None,
-        )
-        .first()
-        .map(|(family, _)| *family)
+    for data in crate::compose_editor::BUNDLED_TEXT_FONTS {
+        font_ctx.collection.register_fonts(Blob::new(Arc::new(data) as _), None);
+    }
+    let bundled_sans = font_ctx.collection
+        .family_id(crate::compose_editor::UI_FONT_FAMILY)
         .expect("bundled UI font must be valid");
+    let bundled_mono = font_ctx.collection
+        .family_id(crate::compose_editor::MONO_FONT_FAMILY)
+        .expect("bundled monospace font must be valid");
     let mut sans_families: Vec<_> = font_ctx
         .collection
         .generic_families(GenericFamily::SansSerif)
@@ -1638,10 +1631,15 @@ fn create_email_font_ctx_with_system_fonts(system_fonts: bool) -> parley::FontCo
         sans_families.insert(0, helvetica_neue);
     }
     sans_families.retain(|family| *family != bundled_sans);
-    sans_families.push(bundled_sans);
+    sans_families.insert(0, bundled_sans);
     font_ctx
         .collection
         .set_generic_families(GenericFamily::SansSerif, sans_families.into_iter());
+    let mut mono_families: Vec<_> = font_ctx.collection
+        .generic_families(GenericFamily::Monospace).collect();
+    mono_families.retain(|family| *family != bundled_mono);
+    mono_families.insert(0, bundled_mono);
+    font_ctx.collection.set_generic_families(GenericFamily::Monospace, mono_families.into_iter());
 
     // Runs with only an unavailable named family resolve through script
     // fallback. Cover Latin plus Common, which contains digits and punctuation.
@@ -2039,19 +2037,17 @@ mod tests {
     use crate::mail::fixtures;
 
     #[test]
-    fn email_font_ctx_prefers_helvetica_neue_for_sans_serif_when_installed() {
+    fn email_font_ctx_prefers_bundled_text_families() {
         use parley::fontique::GenericFamily;
 
         let mut font_ctx = super::build_email_font_ctx();
-        let Some(helvetica_neue) = font_ctx.collection.family_id("Helvetica Neue") else {
-            // Host has no Helvetica Neue installed (e.g. a minimal CI image); nothing to assert.
-            return;
-        };
-        let first = font_ctx
-            .collection
-            .generic_families(GenericFamily::SansSerif)
-            .next();
-        assert_eq!(first, Some(helvetica_neue));
+        for (generic, name) in [
+            (GenericFamily::SansSerif, crate::compose_editor::UI_FONT_FAMILY),
+            (GenericFamily::Monospace, crate::compose_editor::MONO_FONT_FAMILY),
+        ] {
+            let family = font_ctx.collection.family_id(name).expect("bundled family");
+            assert_eq!(font_ctx.collection.generic_families(generic).next(), Some(family));
+        }
     }
 
     #[test]

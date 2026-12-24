@@ -111,8 +111,10 @@ class PackagingTests(unittest.TestCase):
                 "LICENSE",
                 "NOTICE.md",
                 "THIRD_PARTY_NOTICES.md",
-                "resources/fonts/google-sans-flex/OFL.txt",
-                "resources/fonts/google-sans-flex/README.md",
+                "resources/fonts/inter/OFL.txt",
+                "resources/fonts/inter/README.md",
+                "resources/fonts/jetbrains-mono/OFL.txt",
+                "resources/fonts/jetbrains-mono/README.md",
                 "resources/fonts/noto-emoji/OFL.txt",
                 "resources/fonts/noto-emoji/README.md",
             ):

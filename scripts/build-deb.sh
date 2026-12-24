@@ -40,7 +40,8 @@ mkdir -p \
   "$package_root/DEBIAN" \
   "$package_root/usr/bin" \
   "$package_root/usr/share/applications" \
-  "$package_root/usr/share/doc/rustmail/google-sans-flex" \
+  "$package_root/usr/share/doc/rustmail/inter" \
+  "$package_root/usr/share/doc/rustmail/jetbrains-mono" \
   "$package_root/usr/share/icons/hicolor/512x512/apps" \
   "$package_root/usr/share/icons/hicolor/scalable/apps" \
   "$package_root/usr/share/metainfo"
@@ -61,10 +62,12 @@ install -m644 "$project_dir/NOTICE.md" \
   "$package_root/usr/share/doc/rustmail/NOTICE.md"
 install -m644 "$project_dir/THIRD_PARTY_NOTICES.md" \
   "$package_root/usr/share/doc/rustmail/THIRD_PARTY_NOTICES.md"
-install -m644 "$project_dir/resources/fonts/google-sans-flex/OFL.txt" \
-  "$package_root/usr/share/doc/rustmail/google-sans-flex/OFL.txt"
-install -m644 "$project_dir/resources/fonts/google-sans-flex/README.md" \
-  "$package_root/usr/share/doc/rustmail/google-sans-flex/README.md"
+for family in inter jetbrains-mono; do
+  install -m644 "$project_dir/resources/fonts/$family/OFL.txt" \
+    "$package_root/usr/share/doc/rustmail/$family/OFL.txt"
+  install -m644 "$project_dir/resources/fonts/$family/README.md" \
+    "$package_root/usr/share/doc/rustmail/$family/README.md"
+done
 
 # Derive directly linked ABI dependencies from the staged ELF using Debian's
 # package tooling. Slint/winit discovers its display and font libraries with

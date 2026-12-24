@@ -15,6 +15,30 @@ impl Platform for Headless {
     }
 }
 
+fn control_center(app: &AppWindow, label: &str) -> slint::LogicalPosition {
+    use i_slint_core::{
+        accessibility::AccessibleStringProperty,
+        item_tree::ItemRc,
+        window::WindowInner,
+    };
+    use std::ops::ControlFlow;
+    let root = ItemRc::new_root(WindowInner::from_pub(app.window()).component());
+    root.visit_descendants(|item| {
+        if item.accessible_string_property(AccessibleStringProperty::Label)
+            .is_some_and(|text| text.starts_with(label)) {
+            let geometry = item.geometry();
+            let position = item.map_to_window(geometry.origin);
+            if geometry.size.width > 0.0 && geometry.size.height > 0.0 {
+                return ControlFlow::Break(slint::LogicalPosition::new(
+                    position.x + geometry.size.width / 2.0,
+                    position.y + geometry.size.height / 2.0,
+                ));
+            }
+        }
+        ControlFlow::Continue(())
+    }).unwrap_or_else(|| panic!("no control labelled {label:?}"))
+}
+
 #[test]
 fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_accessible() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -197,8 +221,12 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
             slint::platform::WindowEvent::KeyReleased { text }
         });
     };
+    let pointer_control = |label: &str| {
+        let position = control_center(&app, label);
+        pointer(position.x, position.y);
+    };
     // Icon controls must remain keyboard operable after replacing native buttons.
-    pointer(721.0, 263.0);
+    pointer_control("Zoom out");
     assert_eq!(
         app.get_email_scroll_y(),
         0.0,
@@ -235,12 +263,12 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
         key(slint::platform::Key::Control.into(), false);
     };
     let copy_zoom = || {
-        pointer(820.0, 263.0);
+        pointer_control("Zoom percentage");
         shortcut("a");
         shortcut("c");
         clipboard.borrow().clone()
     };
-    pointer(820.0, 263.0);
+    pointer_control("Zoom percentage");
     shortcut("a");
     key("21%".into(), true);
     key("21%".into(), false);
@@ -253,17 +281,17 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
         "50%",
         "typed values must show the applied clamp"
     );
-    pointer(874.0, 263.0);
+    pointer_control("Zoom in");
     draw("zoom-in", 1280, 900);
     assert_eq!(copy_zoom(), "60%");
-    pointer(721.0, 263.0);
+    pointer_control("Zoom out");
     draw("zoom-out", 1280, 900);
     assert_eq!(copy_zoom(), "50%");
     // Fit may leave zoom unchanged; it must still discard an unsubmitted draft.
     shortcut("a");
     key("21%".into(), true);
     key("21%".into(), false);
-    pointer(919.0, 263.0);
+    pointer_control("Fit to width");
     draw("zoom-fit", 1280, 900);
     assert_eq!(
         copy_zoom(),
@@ -272,7 +300,7 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
             (app.global::<EmailReader>().get_zoom() * 100.0).round()
         )
     );
-    pointer(764.0, 263.0);
+    pointer_control("Reset zoom");
     draw("zoom-reset", 1280, 900);
     assert_eq!(copy_zoom(), "100%");
     shortcut("a");

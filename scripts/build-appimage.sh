@@ -54,7 +54,8 @@ rm -rf "$app_dir"
 mkdir -p \
   "$app_dir/usr/bin" \
   "$app_dir/usr/share/applications" \
-  "$app_dir/usr/share/doc/rustmail/google-sans-flex" \
+  "$app_dir/usr/share/doc/rustmail/inter" \
+  "$app_dir/usr/share/doc/rustmail/jetbrains-mono" \
   "$app_dir/usr/share/icons/hicolor/512x512/apps" \
   "$app_dir/usr/share/icons/hicolor/scalable/apps" \
   "$app_dir/usr/share/metainfo"
@@ -72,10 +73,12 @@ cp "$project_dir/LICENSE" "$app_dir/usr/share/doc/rustmail/LICENSE"
 cp -R "$project_dir/LICENSES" "$app_dir/usr/share/doc/rustmail/LICENSES"
 cp "$project_dir/NOTICE.md" "$app_dir/usr/share/doc/rustmail/NOTICE.md"
 cp "$project_dir/THIRD_PARTY_NOTICES.md" "$app_dir/usr/share/doc/rustmail/THIRD_PARTY_NOTICES.md"
-cp "$project_dir/resources/fonts/google-sans-flex/OFL.txt" \
-  "$app_dir/usr/share/doc/rustmail/google-sans-flex/OFL.txt"
-cp "$project_dir/resources/fonts/google-sans-flex/README.md" \
-  "$app_dir/usr/share/doc/rustmail/google-sans-flex/README.md"
+for family in inter jetbrains-mono; do
+  cp "$project_dir/resources/fonts/$family/OFL.txt" \
+    "$app_dir/usr/share/doc/rustmail/$family/OFL.txt"
+  cp "$project_dir/resources/fonts/$family/README.md" \
+    "$app_dir/usr/share/doc/rustmail/$family/README.md"
+done
 cp "$project_dir/resources/AppRun" "$app_dir/AppRun"
 chmod +x "$app_dir/AppRun" "$app_dir/usr/bin/rustmail"
 

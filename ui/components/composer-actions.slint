@@ -116,7 +116,6 @@ export component ComposerToolbar inherits Rectangle {
                     ];
                     entries-3: [
                         { id: "family:0", title: @tr("Font: default") },
-                        { id: "family:1", title: @tr("Font: serif") },
                         { id: "family:2", title: @tr("Font: fixed width") },
                     ];
                     entries-4: [
@@ -578,7 +577,7 @@ export component ComposerFooter inherits Rectangle {
                     padding: 7px;
                     spacing: 6px;
                     LineEdit {
-                        width: 112px;
+                        width: max(112px, 7rem + 24px);
                         text <=> ComposeScheduleUi.date;
                         placeholder-text: @tr("YYYY-MM-DD");
                         input-label: @tr("Send date");

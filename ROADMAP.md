@@ -7,6 +7,23 @@ and should be re-checked against the current Claws Mail manual.
 
 Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 
+## UI typography and task timeline readability
+- Inter replaces Google Sans Flex for app-controlled proportional text;
+  JetBrains Mono NL supplies fixed-width composition and unstyled code. Both
+  families and their licenses are bundled, including italic/bold faces.
+  Emoji and language fallbacks remain separate; sender-authored email fonts
+  and existing serif-formatted drafts are preserved.
+- Date fields, timeline date columns and calendar/contact sidebars leave room
+  for the new font at larger desktop text sizes and in translated interfaces.
+  Narrow timelines keep zoom and display toggles in a native, sectioned menu.
+- Timeline progress fills and percentage labels start at the bar's left edge.
+  Percentage labels fit larger fonts and do not overlap dated mail/event pins.
+- Calendar markers retain their actual date spans. A scrollable agenda beside
+  the timeline lists titles and dates for events in the visible date range,
+  including occurrences that exceed the three marker lanes. Narrow layouts
+  offer the same agenda in a toolbar popup. Markers and agenda entries expose
+  full-title/date tooltips and keyboard activation.
+
 ## Native menus and task activity grouping
 - Task and composer action menus use the native menu style, including task
   detail choices, project actions, grouping and filters.

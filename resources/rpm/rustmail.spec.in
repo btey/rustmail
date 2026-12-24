@@ -18,8 +18,10 @@ Source6:        org.rustmail.mail.svg
 Source7:        LICENSE
 Source8:        LICENSES.tar.gz
 Source9:        THIRD_PARTY_NOTICES.md
-Source10:       google-sans-flex-OFL.txt
-Source11:       google-sans-flex-README.md
+Source10:       inter-OFL.txt
+Source11:       inter-README.md
+Source12:       jetbrains-mono-OFL.txt
+Source13:       jetbrains-mono-README.md
 
 # rpmbuild derives linked ELF requirements. Slint and winit load the display
 # and font libraries at runtime, so keep those packages explicit.
@@ -57,8 +59,10 @@ install -Dm0644 %{SOURCE7} %{buildroot}%{_licensedir}/%{name}/LICENSE
 mkdir -p %{buildroot}%{_licensedir}/%{name}/LICENSES
 tar -xzf %{SOURCE8} -C %{buildroot}%{_licensedir}/%{name}/LICENSES
 install -Dm0644 %{SOURCE9} %{buildroot}%{_docdir}/%{name}/THIRD_PARTY_NOTICES.md
-install -Dm0644 %{SOURCE10} %{buildroot}%{_licensedir}/%{name}/google-sans-flex/OFL.txt
-install -Dm0644 %{SOURCE11} %{buildroot}%{_docdir}/%{name}/google-sans-flex/README.md
+install -Dm0644 %{SOURCE10} %{buildroot}%{_licensedir}/%{name}/inter/OFL.txt
+install -Dm0644 %{SOURCE11} %{buildroot}%{_docdir}/%{name}/inter/README.md
+install -Dm0644 %{SOURCE12} %{buildroot}%{_licensedir}/%{name}/jetbrains-mono/OFL.txt
+install -Dm0644 %{SOURCE13} %{buildroot}%{_docdir}/%{name}/jetbrains-mono/README.md
 mkdir -p %{buildroot}%{_licensedir}/%{name}/pdfium
 tar -xzf %{SOURCE2} -C %{buildroot}%{_licensedir}/%{name}/pdfium
 
