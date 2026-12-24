@@ -509,6 +509,7 @@ jobs:
           # runner, so the packaging script skips its PDF preview run.
           RUSTMAIL_PACKAGE_CROSS: ${{ matrix.target != '' && '1' || '' }}
         run: |
+          set -o pipefail
           mkdir -p target/macos
           binary=target/release/rustmail
           if [[ -n "${{ matrix.target }}" ]]; then

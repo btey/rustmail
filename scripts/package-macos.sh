@@ -110,9 +110,23 @@ rm -rf "$staging"
 mkdir -p "$staging"
 ditto "$app_dir" "$staging/Rustmail.app"
 ln -s /Applications "$staging/Applications"
-hdiutil create -volname "Rustmail" -srcfolder "$staging" -ov -format UDZO \
-  "$archive_path.dmg"
+for attempt in 1 2 3; do
+  if details="$(hdiutil create -volname "Rustmail" -srcfolder "$staging" -ov -format UDZO "$archive_path.dmg" 2>&1)"; then
+    printf '%s\n' "$details"
+    break
+  else
+    status=$?
+    printf '%s\n' "$details" >&2
+    if [[ "$details" != *"Resource busy"* || "$attempt" == 3 ]]; then
+      exit "$status"
+    fi
+    printf 'Disk image service is busy; retrying attempt %s of 3.\n' "$((attempt + 1))" >&2
+    sleep 5
+  fi
+done
 hdiutil verify "$archive_path.dmg"
+test -s "$archive_path.zip"
+test -s "$archive_path.dmg"
 codesign --verify --deep --strict "$app_dir"
 rm -rf "$staging"
 printf 'Built %s\n' "$archive_path.dmg"

@@ -126,7 +126,7 @@ class PackagingTests(unittest.TestCase):
             (root / "resources/app-icon/rustmail-masked.png").write_bytes(b"png")
             (root / "Cargo.toml").write_text('[package]\nversion = "0.1.0-alpha.5"\n')
             (root / "target/release").mkdir(parents=True)
-            shutil.copyfile("/bin/true", root / "target/release/rustmail")
+            shutil.copyfile(shutil.which("true"), root / "target/release/rustmail")
             (root / "target/release/rustmail").chmod(0o755)
 
             (root / "scripts/stage-pdfium.py").write_text(
@@ -165,17 +165,29 @@ class PackagingTests(unittest.TestCase):
             )
             executable(
                 "ditto",
-                'if [[ "$1" == "-c" ]]; then : > "${@: -1}"; else mkdir -p "$2"; fi\n',
+                'if [[ "$1" == "-c" ]]; then printf zip > "${@: -1}"; else mkdir -p "$2"; fi\n',
             )
             executable(
                 "hdiutil",
-                'if [[ "$1" == "create" ]]; then : > "${@: -1}"; else test -f "$2"; fi\n',
+                'if [[ "$1" == "create" ]]; then\n'
+                '  if [[ "${HDIUTIL_MODE:-}" == fail ]]; then echo "Resource busy" >&2; exit 16; fi\n'
+                '  if [[ "${HDIUTIL_MODE:-}" == retry && ! -f "$HDIUTIL_MARKER" ]]; then\n'
+                '    : > "$HDIUTIL_MARKER"; echo "Resource busy" >&2; exit 16\n'
+                '  fi\n'
+                '  printf dmg > "${@: -1}"\n'
+                'else test -f "$2"; fi\n',
             )
+            executable("sleep", "exit 0\n")
 
-            for architecture, pdfium_target in (("arm64", "mac-arm64"), ("x64", "mac-x64")):
-                with self.subTest(architecture=architecture):
-                    output_dir = root / f"target/macos-{architecture}"
-                    codesign_log = root / f"codesign-{architecture}.log"
+            for architecture, pdfium_target, mode in (
+                ("arm64", "mac-arm64", ""),
+                ("x64", "mac-x64", ""),
+                ("arm64", "mac-arm64", "retry"),
+                ("arm64", "mac-arm64", "fail"),
+            ):
+                with self.subTest(architecture=architecture, mode=mode):
+                    output_dir = root / f"target/macos-{architecture}-{mode}"
+                    codesign_log = root / f"codesign-{architecture}-{mode}.log"
                     result = subprocess.run(
                         [
                             "bash",
@@ -190,10 +202,19 @@ class PackagingTests(unittest.TestCase):
                             "PATH": f"{tools}:{os.environ['PATH']}",
                             "CODESIGN_LOG": str(codesign_log),
                             "EXPECTED_PDFIUM_TARGET": pdfium_target,
+                            "HDIUTIL_MODE": mode,
+                            "HDIUTIL_MARKER": str(root / "hdiutil-marker"),
                         },
                         capture_output=True,
                         text=True,
                     )
+                    if mode == "fail":
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("Resource busy", result.stderr)
+                        self.assertFalse((output_dir / f"rustmail-macos-{architecture}.dmg").exists())
+                        continue
+                    if mode == "retry":
+                        self.assertIn("retrying attempt 2 of 3", result.stderr)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     app = output_dir / "Rustmail.app/Contents"
                     self.assertTrue((app / "Frameworks/libpdfium.dylib").is_file())
