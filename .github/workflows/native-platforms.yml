@@ -467,12 +467,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Use the current native runner pool after macos-15-intel failed
-          # to acquire hosted machines for both architectures.
+          # The macOS 26 Intel pool works; ARM runners fail to acquire machines.
+          # Cross-build Apple silicon and retain native Intel runtime checks.
           - name: Apple silicon
-            runner: macos-26
+            runner: macos-26-intel
             architecture: arm64
-            target: ""
+            target: aarch64-apple-darwin
           - name: Intel
             runner: macos-26-intel
             architecture: x64

@@ -10,8 +10,11 @@ Status: `todo` · `in progress` · `done` · `blocked` · `optional`
 ## Accounts OpenPGP key manager
 - Beta.30 release follow-up: catalog comparisons normalize gettext wrapping
   without ignoring message contents, references or flags. macOS packaging and
-  lint use current native macOS 26 pools after the macOS 15 Intel pool failed
-  to acquire machines. Full hosted release verification is still pending.
+  lint use the working macOS 26 Intel pool after macOS 15 Intel and macOS 26
+  ARM pools failed to acquire machines. Apple silicon is cross-built and linted
+  for its own target; its package cannot be runtime-tested on the Intel runner.
+  Hosted Linux quality and all Linux/Windows/Intel macOS package jobs passed;
+  full release verification is still pending.
 - Settings > Accounts > OpenPGP opens the same key manager as the existing
   Storage shortcut. A searchable key list and details replace the stacked
   action rows; native action menus group export, editing, trust/network and

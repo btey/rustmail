@@ -144,8 +144,9 @@ jobs:
             runner: windows-2025
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
           - name: macOS
-            runner: macos-26
-            command: cargo clippy --workspace --all-targets --locked -- -D warnings
+            runner: macos-26-intel
+            target: aarch64-apple-darwin
+            command: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
