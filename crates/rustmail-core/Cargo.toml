@@ -1,6 +1,6 @@
 [package]
 name = "rustmail-core"
-version = "0.2.31"
+version = "0.2.32"
 edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/btey/rustmail"
@@ -84,6 +84,8 @@ async-trait = "0.1"
 
 # misc
 ammonia = "4.2.7"
+html5ever = "0.40"
+idna = "1"
 deunicode = "1"
 rand = "0.9"
 regex = "1"

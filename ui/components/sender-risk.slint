@@ -1,0 +1,53 @@
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+// One reason the open message deserves a second look; `kind` as in
+// src/risk_controller.rs.
+export struct RiskRow {
+    kind: int,
+    detail: string,
+    other: string,
+}
+
+export global RiskUi {
+    in-out property <[RiskRow]> rows;
+    // A message id, or a conversation id with `whole-thread`.
+    callback check(id: int, whole-thread: bool);
+}
+
+export component SenderRiskBanner inherits Rectangle {
+    // Warnings come first, so a list starting with "first message" holds
+    // nothing else.
+    property <bool> warning: RiskUi.rows.length > 0 && RiskUi.rows[0].kind != 7;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.warning ? #d97706 : AppTheme.border;
+    background: AppTheme.sidebar-bg;
+    accessible-role: groupbox;
+    accessible-label: @tr("Sender check");
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+
+        if root.warning : Text {
+            text: @tr("Check this message before you trust it");
+            color: AppTheme.heading;
+            font-size: TypeScale.secondary;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+        for row in RiskUi.rows : Text {
+            text: row.kind == 1 ? @tr("The sender's domain {} looks like {}, but it is a different one.", row.detail, row.other)
+                : row.kind == 2 ? @tr("The sender's domain {} mixes alphabets that look alike.", row.detail)
+                : row.kind == 3 ? @tr("The sender's name shows {}, but the message comes from {}.", row.detail, row.other)
+                : row.kind == 4 ? @tr("The name belongs to a contact, but {} is not their address ({}).", row.detail, row.other)
+                : row.kind == 5 ? @tr("A link shows {} but opens {}.", row.detail, row.other)
+                : row.kind == 6 ? @tr("Replies would go to {}, not to the sender's domain {}.", row.detail, row.other)
+                : @tr("This is the first message from {}.", row.detail);
+            color: root.warning ? AppTheme.heading : AppTheme.muted;
+            font-size: TypeScale.secondary;
+            wrap: word-wrap;
+        }
+    }
+}

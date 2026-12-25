@@ -104,6 +104,7 @@ mod auto_replies;
 mod composer_quote;
 mod spelling;
 mod profile_lock;
+mod risk_controller;
 mod startup;
 mod startup_metrics;
 mod tabs;
@@ -8922,6 +8923,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     mcp_controller::register(&app, &state, &runtime);
     read_delay::register(&app, &state, &runtime);
     attachment_open::register(&app, &state, &runtime);
+    risk_controller::register(&app, &state, &runtime);
     qubes_settings::register(&app, &state, &runtime);
     profile_lock::register(&app, &state, &runtime, lock_paths.data_dir.clone());
     list_density::register(&app, &state, &runtime);

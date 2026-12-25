@@ -170,6 +170,13 @@ pub(super) fn apply_email(
     app.set_selected_unread(email.unread);
     app.set_selected_important(email.is_important);
     app.set_selected_server_missing(email.server_missing);
+    // A conversation row carries the conversation's id; a message row, its own.
+    let risk_id = match email.thread_id {
+        Some(_) => i32::try_from(email.message_id.max(0)).unwrap_or(0),
+        None => email.id,
+    };
+    app.global::<crate::RiskUi>()
+        .invoke_check(risk_id, email.thread_id.is_none());
     app.set_selected_sender_verification(email.sender_verification.clone().into());
     let reader = app.global::<EmailReader>();
     reader.set_body_pending(email.body_pending);

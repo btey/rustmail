@@ -14,6 +14,7 @@ import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { LoadingSkeletonBlock } from "../components/loading-skeleton.slint";
 import { LinkedTaskBanner } from "../components/linked-task-banner.slint";
 import { ServerMissingBanner } from "../components/server-missing.slint";
+import { RiskUi, SenderRiskBanner } from "../components/sender-risk.slint";
 import { RenderingInfoDialog } from "../dialogs/rendering-info-dialog.slint";
 import { AiUi, TranslateDialog } from "../components/ai-ui.slint";
 import { NewsCancelUi } from "../components/confirmation-dialog.slint";
@@ -1330,6 +1331,8 @@ export component MailReadingPane inherits Rectangle {
 
                         ServerMissingBanner { shown: root.selected_server_missing; narrow: root.compact; }
                         if root.selected_server_missing : Rectangle { height: 8px; }
+                        if RiskUi.rows.length > 0 : SenderRiskBanner {}
+                        if RiskUi.rows.length > 0 : Rectangle { height: 8px; }
                         LinkedTaskBanner { narrow: root.compact; }
                         Rectangle { height: 12px; }
                         email-surface := Rectangle {

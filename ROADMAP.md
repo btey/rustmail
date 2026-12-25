@@ -609,7 +609,7 @@ Limits, stated plainly:
 Mostly security and user-power features. Some exist in other clients; the value is in the combination. Agreed order: I5, I2, I1.
 
 - [ ] I1. **Qube trust profiles:** per sender or domain, choose where links and attachments open; unknown senders go to a disposable qube. Builds on Phase 16 Q3.
-- [ ] I2. **Local risk lens:** explains on this computer why a message looks risky (lookalike domain, spoofed display name, link text that does not match its target, changed Reply-To, first-time sender).
+- [x] I2. **Local risk lens:** explains on this computer why a message looks risky (lookalike domain, spoofed display name, link text that does not match its target, Reply-To on another domain than From, first-time sender). Banner in the reading pane (`risk.rs`). Limits: heuristics, not proof; small built-in brand list; Reply-To is checked only when the message headers are stored; "first time" depends on the synced history; contacts count as known only after you wrote to them; link check reads 2 MB and 1000 links; not shown in separate message windows; not yet seen on screen.
 - [ ] I3. **Key-change alerts:** warn when a contact's OpenPGP or S/MIME key changes.
 - [ ] I4. **Send guard:** wrong recipient, reply-all leak, unencrypted mail to someone whose key is known.
 - [x] I5. **Encrypted profile and app lock:** Phase 14 (rounds 1-4; recovery key and hardening still open).

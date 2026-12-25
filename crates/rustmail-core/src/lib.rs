@@ -61,6 +61,7 @@ mod proxy_url;
 pub mod qubes;
 pub mod queue;
 pub mod read_receipt;
+pub mod risk;
 pub mod route;
 pub mod saved_searches;
 pub mod scheduler;
@@ -4836,6 +4837,112 @@ impl Core {
             .await?
             .ok_or_else(|| CoreError::NotFound(format!("thread {thread_id}")))?;
         self.load_body(id, Some(thread_id)).await
+    }
+
+    /// Why the received message `id` (or, with `whole_thread`, any of the
+    /// received messages of the conversation `id`) deserves a second look.
+    pub async fn message_risks(
+        &self,
+        id: i64,
+        whole_thread: bool,
+    ) -> Result<Vec<risk::RiskSignal>> {
+        let (messages, contacts, own) = self
+            .db
+            .read(move |conn| {
+                let by = if whole_thread { "thread_id" } else { "id" };
+                let messages = conn
+                    .prepare(&format!(
+                        "SELECT m.from_name, m.from_addr, m.raw_path, b.html_body,
+                                m.list_unsubscribe IS NOT NULL,
+                                NOT EXISTS (SELECT 1 FROM messages p
+                                    WHERE p.from_addr = m.from_addr COLLATE NOCASE
+                                      AND p.date < m.date AND p.id <> m.id)
+                         FROM messages m LEFT JOIN message_bodies b ON b.message_id = m.id
+                         WHERE m.{by} = ?1 AND m.is_outgoing = 0 AND m.is_draft = 0
+                           AND m.from_addr IS NOT NULL
+                           AND NOT EXISTS (SELECT 1 FROM accounts a
+                                WHERE a.email = m.from_addr COLLATE NOCASE)
+                         ORDER BY m.date DESC LIMIT 20"
+                    ))?
+                    .query_map([id], |row| {
+                        Ok((
+                            row.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, Option<String>>(3)?,
+                            row.get::<_, bool>(4)?,
+                            row.get::<_, bool>(5)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let contacts = conn
+                    .prepare(
+                        "SELECT COALESCE(name, ''), email FROM contacts
+                         WHERE send_count > 0 ORDER BY send_count DESC LIMIT 5000",
+                    )?
+                    .query_map([], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let own = conn
+                    .prepare("SELECT email FROM accounts")?
+                    .query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok((messages, contacts, own))
+            })
+            .await?;
+        let mut own: Vec<String> = own
+            .iter()
+            .filter_map(|email| email.rsplit_once('@'))
+            .filter_map(|(_, host)| autoconfig::base_domain(&host.to_lowercase()))
+            .collect();
+        own.sort();
+        own.dedup();
+
+        let mut found: Vec<risk::RiskSignal> = Vec::new();
+        for (name, address, raw_path, html, has_unsubscribe, first_time) in messages {
+            // Reply-To is only in the headers of the stored message.
+            let headers = match raw_path {
+                Some(path) => {
+                    file_io::read_headers(path, MAX_CACHED_HEADER_BYTES, "cached headers")
+                        .await
+                        .ok()
+                }
+                None => None,
+            };
+            let parsed = headers
+                .as_deref()
+                .and_then(|raw| mail_parser::MessageParser::default().parse_headers(raw));
+            let reply_to = parsed
+                .as_ref()
+                .and_then(|m| m.reply_to())
+                .and_then(|a| a.first())
+                .and_then(|a| a.address());
+            let mailing_list = has_unsubscribe
+                || parsed
+                    .as_ref()
+                    .is_some_and(|m| m.header_raw("List-Id").is_some());
+            let written_to = contacts
+                .iter()
+                .any(|(_, known)| known.eq_ignore_ascii_case(&address));
+            for signal in risk::assess(&risk::RiskInput {
+                from_name: &name,
+                from_addr: &address,
+                reply_to,
+                mailing_list,
+                html: html.as_deref(),
+                own_domains: &own,
+                contacts: &contacts,
+                first_time: first_time && !written_to,
+            }) {
+                if !found.contains(&signal) {
+                    found.push(signal);
+                }
+            }
+        }
+        found.sort_by_key(|s| s.kind == risk::RiskKind::FirstTimeSender);
+        found.truncate(5);
+        Ok(found)
     }
 
     pub async fn get_thread(&self, thread_id: i64) -> Result<ThreadDetail> {
