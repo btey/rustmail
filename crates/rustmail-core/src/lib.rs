@@ -81,6 +81,7 @@ pub mod thunderbird_profile;
 pub mod thunderbird_searches;
 pub mod tls;
 pub mod unsubscribe;
+pub mod vault;
 
 use crate::accounts::secrets::{self, CredentialStoreHandle, Slot};
 use crate::config::Paths;
@@ -4500,9 +4501,21 @@ impl Core {
         snapshot: std::path::PathBuf,
     ) -> Result<db::restore::SnapshotSummary> {
         let paths = Arc::clone(&self.paths);
+        self.refuse_while_encrypted()?;
         tokio::task::spawn_blocking(move || db::restore::stage(&paths, &snapshot))
             .await
             .map_err(|e| CoreError::Other(format!("snapshot staging failed: {e}")))?
+    }
+
+    /// Database snapshots do not carry the encryption key, so they are not
+    /// offered for an encrypted profile.
+    fn refuse_while_encrypted(&self) -> Result<()> {
+        if vault::is_enabled(&self.paths.data_dir) {
+            return Err(CoreError::Other(
+                "Database backup and restore are not available while encryption is on".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Creation time of the snapshot staged for the next start, if any.
@@ -4527,6 +4540,7 @@ impl Core {
         &self,
         destination: std::path::PathBuf,
     ) -> Result<DatabaseSnapshotManifest> {
+        self.refuse_while_encrypted()?;
         let parent = destination.parent().ok_or_else(|| {
             CoreError::Other("database snapshot destination has no parent directory".into())
         })?;
@@ -7334,6 +7348,27 @@ impl Core {
         if let Some(path) = file_path
             && tokio::fs::metadata(&path).await.is_ok()
         {
+            // A sealed staged file is opened as a copy in the cache, which
+            // is wiped at the next unlock.
+            let path = if vault::seals(std::path::Path::new(&path)) {
+                let bytes = vault::read_async(&path).await?;
+                let name = std::path::Path::new(&path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("attachment");
+                let directory = self
+                    .paths
+                    .cache_dir
+                    .join("attachments")
+                    .join("staged")
+                    .join(attachment_id.to_string());
+                tokio::fs::create_dir_all(&directory).await?;
+                let copy = directory.join(name);
+                tokio::fs::write(&copy, bytes).await?;
+                copy.to_string_lossy().into_owned()
+            } else {
+                path
+            };
             if let Err(error) = self
                 .index_attachment_text(attachment_id, std::path::Path::new(&path))
                 .await
@@ -11552,6 +11587,7 @@ async fn stage_draft_attachment(
     if canon_src.starts_with(&root) && reusable_paths.contains(&canon_src) {
         // Already staged (e.g. re-saving a draft reloaded from the DB).
         let size = tokio::fs::metadata(&canon_src).await?.len();
+        let size = vault::file_len(&canon_src, size);
         let size = usize::try_from(size).map_err(|_| {
             CoreError::Other(format!(
                 "attachment {filename} is too large for this platform"

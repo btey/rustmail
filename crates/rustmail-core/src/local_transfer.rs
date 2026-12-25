@@ -1054,7 +1054,12 @@ impl Core {
                 if let Some(parent) = target.parent() {
                     std::fs::create_dir_all(parent).map_err(io)?;
                 }
-                copy_file(source, &target).map_err(io)?;
+                // A backup must be restorable without this profile's key.
+                if crate::vault::seals(source) {
+                    std::fs::write(&target, crate::vault::read(source).map_err(io)?).map_err(io)?;
+                } else {
+                    copy_file(source, &target).map_err(io)?;
+                }
             }
             if let Some(extras) = &extras_json {
                 std::fs::write(destination.join(BACKUP_EXTRAS_FILE), extras).map_err(io)?;

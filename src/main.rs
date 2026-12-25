@@ -103,6 +103,7 @@ pub use vault_service::run_vault_service_if_requested;
 mod auto_replies;
 mod composer_quote;
 mod spelling;
+mod profile_lock;
 mod startup;
 mod startup_metrics;
 mod tabs;
@@ -1691,6 +1692,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         }
     };
 
+    let lock_paths = platform.paths.clone();
     let renderer_preference_path = platform.paths.data_dir.join("renderer.json");
     let tabs_path = platform.paths.data_dir.join("tabs.json");
     let preferred_renderer = renderer_preferences::load(&renderer_preference_path);
@@ -1706,7 +1708,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     // Read before the backend is selected: native frame attributes are fixed
     // when the window is created. This is the same zero-wait lookup used for
     // the rest of the first frame's presentation state.
-    let startup_presentation = rustmail_core::startup_presentation(&platform.paths);
+    let encrypted = rustmail_core::vault::is_enabled(&platform.paths.data_dir);
+    let mut startup_presentation = rustmail_core::startup_presentation(&platform.paths);
+    if encrypted {
+        // The settings cannot be read until the profile is unlocked.
+        startup_presentation.window_frame =
+            profile_lock::saved_window_frame(&platform.paths.data_dir);
+    }
     let window_frame = window_chrome::WindowFrame::parse(
         startup_presentation.window_frame.as_deref().unwrap_or_default(),
     );
@@ -1737,6 +1745,17 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     // Register the deterministic emoji face before any initial text is measured.
     configure_emoji_font_fallback()?;
 
+    // Nothing below may touch the profile before it is unlocked.
+    if encrypted {
+        if !profile_lock::unlock(&platform.paths, use_wgpu)? {
+            return Ok(());
+        }
+        startup_presentation = rustmail_core::startup_presentation(&platform.paths);
+        profile_lock::remember_window_frame(
+            &platform.paths.data_dir,
+            startup_presentation.window_frame.as_deref(),
+        );
+    }
     // Construct the window before opening or migrating either database. Seed
     // the presentation preferences visible in the inert mailbox shell from
     // the zero-wait read-only lookup above, then map the first frame with its
@@ -7629,7 +7648,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 .map(|attachment| {
                     let path = PathBuf::from(&attachment.file_path);
                     let size = std::fs::metadata(&path)
-                        .map(|metadata| metadata.len())
+                        .map(|metadata| {
+                            rustmail_core::vault::file_len(&path, metadata.len())
+                        })
                         .unwrap_or_default();
                     ComposeFile {
                         path,
@@ -8902,6 +8923,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     read_delay::register(&app, &state, &runtime);
     attachment_open::register(&app, &state, &runtime);
     qubes_settings::register(&app, &state, &runtime);
+    profile_lock::register(&app, &state, &runtime, lock_paths.data_dir.clone());
     list_density::register(&app, &state, &runtime);
     default_mail_app::register(&app);
     contact_directory::register(&app, &state, &runtime);
@@ -10572,6 +10594,14 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     })?;
     if let Some(error) = gpu_startup_error.borrow_mut().take() {
         return Err(Box::new(renderer_preferences::GpuStartupError(error)));
+    }
+    if profile_lock::restart_requested() {
+        if let Err(error) = rustmail_core::vault::wipe_caches(&lock_paths) {
+            eprintln!("could not remove cached files before locking: {error}");
+        }
+        #[cfg(desktop)]
+        drop(instance);
+        return profile_lock::restart();
     }
     Ok(())
 }

@@ -158,6 +158,11 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           key: quality-${{ matrix.name }}
+      - name: Use Strawberry Perl to build OpenSSL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Test-Path C:\Strawberry\perl\bin\perl.exe) { "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> $env:GITHUB_ENV }
       - name: Lint without warnings
         shell: bash
         run: ${{ matrix.command }}

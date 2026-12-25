@@ -1,6 +1,6 @@
 [package]
 name = "rustmail-core"
-version = "0.2.30"
+version = "0.2.31"
 edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/btey/rustmail"
@@ -59,7 +59,7 @@ webpki-roots = "1"
 futures = "0.3"
 
 # storage
-rusqlite = { version = "0.42", features = ["backup", "bundled", "functions"] }
+rusqlite = { version = "0.42", features = ["backup", "bundled-sqlcipher-vendored-openssl", "functions"] }
 
 # Local embeddings use Candle's CPU backend only: no MKL, CUDA, Metal, or
 # Accelerate runtime. Match Candle's tokenizer version so the opt-in feature
@@ -94,6 +94,9 @@ ring = "0.17"
 # Spell checking with the system's Hunspell dictionaries (MPL-2.0, AGPL-compatible).
 spellbook = "0.4"
 unicode-segmentation = "1.13"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
 
 # Used only by build.rs, which cargo-machete does not scan.
 [package.metadata.cargo-machete]

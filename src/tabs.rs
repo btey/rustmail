@@ -373,10 +373,12 @@ pub(crate) fn shortcut(
 pub(crate) enum AppShortcut {
     NewMessage,
     Settings,
+    /// Lock an encrypted profile.
+    Lock,
 }
 
-/// Ctrl+N (Command+N on macOS) writes a new message and Ctrl+, (Command+,)
-/// opens Settings, wherever focus is.
+/// Ctrl+N (Command+N on macOS) writes a new message, Ctrl+, (Command+,)
+/// opens Settings and Ctrl+Shift+L locks, wherever focus is.
 #[cfg(desktop)]
 pub(crate) fn app_shortcut(
     key: &slint::winit_030::winit::keyboard::Key,
@@ -388,13 +390,14 @@ pub(crate) fn app_shortcut(
     } else {
         modifiers.control_key()
     };
-    if !primary || modifiers.alt_key() || modifiers.shift_key() {
+    if !primary || modifiers.alt_key() {
         return None;
     }
     match key {
-        Key::Character(text) => match text.to_lowercase().as_str() {
-            "n" => Some(AppShortcut::NewMessage),
-            "," => Some(AppShortcut::Settings),
+        Key::Character(text) => match (text.to_lowercase().as_str(), modifiers.shift_key()) {
+            ("n", false) => Some(AppShortcut::NewMessage),
+            (",", false) => Some(AppShortcut::Settings),
+            ("l", true) => Some(AppShortcut::Lock),
             _ => None,
         },
         _ => None,
@@ -402,7 +405,7 @@ pub(crate) fn app_shortcut(
 }
 
 fn load(path: &Path) -> Option<SavedTabs> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = rustmail_core::vault::read(path).ok()?;
     if bytes.len() > 256 * 1024 {
         return None;
     }
@@ -413,7 +416,8 @@ fn save(path: &Path, tabs: &SavedTabs) -> Result<(), Box<dyn std::error::Error>>
     let parent = path.parent().ok_or("tab state has no parent directory")?;
     std::fs::create_dir_all(parent)?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    serde_json::to_writer(&mut file, tabs)?;
+    let bytes = serde_json::to_vec(tabs)?;
+    std::io::Write::write_all(&mut file, &rustmail_core::vault::seal_for(path, &bytes))?;
     file.as_file().sync_all()?;
     file.persist(path)?;
     Ok(())

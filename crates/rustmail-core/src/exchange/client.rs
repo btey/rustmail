@@ -1269,6 +1269,8 @@ impl GraphMail {
     ) -> Result<()> {
         use tokio::io::AsyncReadExt;
         let size = tokio::fs::metadata(path).await?.len();
+        let sealed = crate::vault::seals(path);
+        let size = crate::vault::file_len(path, size);
         if size == 0 {
             return self.add_attachment(draft_id, name, content_type, &[]).await;
         }
@@ -1289,7 +1291,12 @@ impl GraphMail {
         let upload_url = checked_upload_url(session["uploadUrl"].as_str().ok_or_else(|| {
             CoreError::Network("Microsoft Graph returned no upload address".into())
         })?)?;
-        let mut file = tokio::fs::File::open(path).await?;
+        // A sealed file is opened whole; a plain one is streamed.
+        let mut file: Box<dyn tokio::io::AsyncRead + Unpin + Send> = if sealed {
+            Box::new(std::io::Cursor::new(crate::vault::read_async(path).await?))
+        } else {
+            Box::new(tokio::fs::File::open(path).await?)
+        };
         let mut offset: u64 = 0;
         while offset < size {
             let length = (size - offset).min(UPLOAD_CHUNK as u64) as usize;

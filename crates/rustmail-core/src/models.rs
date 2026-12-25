@@ -2193,6 +2193,9 @@ pub struct Settings {
     /// The established layout width remains the default and hard minimum.
     #[serde(default = "default_workspace_list_pane_width")]
     pub workspace_list_pane_width: i64,
+    /// Minutes without input before an encrypted profile locks; 0 is never.
+    #[serde(default)]
+    pub lock_after_minutes: u32,
     /// Desktop window frame: "system" keeps the platform title bar, while
     /// "integrated" draws the title bar and window controls in the app.
     #[serde(default = "default_window_frame")]
@@ -2798,6 +2801,7 @@ impl Default for Settings {
             group_mail_by_date: true,
             workspace_layout: default_workspace_layout(),
             workspace_list_pane_width: default_workspace_list_pane_width(),
+            lock_after_minutes: 0,
             window_frame: default_window_frame(),
             monochrome_sidebar_icons: false,
             reverse_scroll: false,

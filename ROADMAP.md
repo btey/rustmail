@@ -605,8 +605,31 @@ Limits, stated plainly:
 - Timing tests for Ping use short heartbeat overrides; real 8-minute heartbeats and firewall time-outs were not exercised.
 - The first user to try a real server should expect to find bugs; a failing real-server test adds rounds.
 
-## Phase 14: protect data at rest, with an app lock and post-quantum-ready keys — planned 2026-12-05 (nothing built)
-Goal: other programs, a stolen disk or a backup must not be able to read mail, tasks, calendar, contacts or files from the profile, and the user can lock and unlock the data from inside Rustmail. Today nothing is encrypted: `rustmail.db`, `rustmail-calendar.db` and `rustmail-files.db` are plain SQLite (WAL, `rusqlite` feature `bundled`); raw `.eml` files (`data/mail/`), `draft_attachments/`, `file_transfers/`, extracted attachments, `tmp/` and `warm-start-mailbox.json` are plain files; protection is `0700` on the two directories plus the OS keychain for account secrets. There is no lock state and no app passphrase.
+## Ideas that set Rustmail apart (recorded 2026-12-24)
+Mostly security and user-power features. Some exist in other clients; the value is in the combination. Agreed order: I5, I2, I1.
+
+- [ ] I1. **Qube trust profiles:** per sender or domain, choose where links and attachments open; unknown senders go to a disposable qube. Builds on Phase 16 Q3.
+- [ ] I2. **Local risk lens:** explains on this computer why a message looks risky (lookalike domain, spoofed display name, link text that does not match its target, changed Reply-To, first-time sender).
+- [ ] I3. **Key-change alerts:** warn when a contact's OpenPGP or S/MIME key changes.
+- [ ] I4. **Send guard:** wrong recipient, reply-all leak, unencrypted mail to someone whose key is known.
+- [x] I5. **Encrypted profile and app lock:** Phase 14 (rounds 1-4; recovery key and hardening still open).
+- [ ] I6. **Per-service aliases with leak detection.**
+- [ ] I7. **Privacy report:** blocked trackers, and tracking parameters removed from links.
+
+## Phase 14: protect data at rest, with an app lock and post-quantum-ready keys — planned 2026-12-05, rounds 1-4 built 2026-12-24
+**Built (opt-in, Settings → General → Encryption and lock; off by default):** `vault.rs` (Argon2id-wrapped random 256-bit master key in `vault.json`, HKDF sub-keys, XChaCha20-Poly1305 chunked file sealing); SQLCipher for the three databases; stored mail, staged draft attachments and `tabs.json` sealed; resumable encrypt/decrypt migration; unlock window before the main window, with a growing delay after wrong attempts; change passphrase; idle auto-lock and Ctrl+Shift+L (Cmd+Shift+L). Account backups decrypt the draft attachments they copy.
+
+Differences from the design below, and limits:
+- **Lock restarts the process** instead of keeping a `LockState` in `Core`; enabling and disabling also restart. Screen lock, suspend and minimise do not lock.
+- **No recovery key (round 5):** a forgotten passphrase loses the data. No keychain unlock modes. No `mlock` or process hardening (round 6).
+- Locking, auto-lock, enabling and disabling are refused while the composer is open. Input in separate message windows does not count as activity.
+- The unlock window uses the default language and theme. Starting a second instance while it is open fails.
+- Not encrypted: `file_transfers/`, the attachment staging folder `tmp/local-import`, Local-folder accounts, logs and settings files outside the databases. Plaintext written before encryption may remain in free disk blocks.
+- Swapping one sealed file for another is not detected.
+- Database backup and restore are disabled while the profile is encrypted.
+- Tested by unit tests only: not seen on screen, migration of a large mailbox unmeasured, Windows and Flatpak behaviour with SQLCipher unverified.
+
+Goal: other programs, a stolen disk or a backup must not be able to read mail, tasks, calendar, contacts or files from the profile, and the user can lock and unlock the data from inside Rustmail. Before this phase nothing was encrypted: `rustmail.db`, `rustmail-calendar.db` and `rustmail-files.db` are plain SQLite (WAL, `rusqlite` feature `bundled`); raw `.eml` files (`data/mail/`), `draft_attachments/`, `file_transfers/`, extracted attachments, `tmp/` and `warm-start-mailbox.json` are plain files; protection is `0700` on the two directories plus the OS keychain for account secrets. There is no lock state and no app passphrase.
 
 Design decisions (recorded before any code; revisit if a round shows them wrong):
 - **Symmetric crypto is already quantum-resistant at 256-bit keys** (Grover halves the margin to about 128 bits), so the data itself uses AES-256 / XChaCha20-Poly1305. Post-quantum work goes where an asymmetric step exists: the recovery key and encrypted exports/backups ("harvest now, decrypt later"). A passphrase-only unlock has no asymmetric step to attack.
@@ -635,7 +658,7 @@ Limits stated up front:
 - Losing both the passphrase and the recovery key loses the data by design.
 - Account passwords and tokens stay in the OS keychain; this phase does not change that beyond not using them while locked.
 - Post-quantum parts (ML-KEM) rely on young libraries; the hybrid construction is the mitigation. Their parameters must be re-checked against current NIST guidance before round 5.
-- Nothing is built or tested yet; migration of a large real mailbox (time, disk space for the second copy) is unmeasured.
+- Migration of a large real mailbox (time, disk space for the second copy) is unmeasured.
 
 ### Phase 13: copy and move to a Local account (checked 2026-12-05)
 `tests/activesync_local_copy.rs` (fake EAS server and a Local Maildir): a whole message is copied with its attachment and the source stays; a message still cut when copied is completed first; a move puts the original into the server Trash; a message that came from a server without MIME is copied as the message rebuilt from its fields and `CopyReport.rebuilt` / `problem()` say so ("copied as a rebuilt message because the server gave no original"), and a **move of such a message keeps the original** (no Trash, no undo bar) because the copy lost its original headers and layout; a message with its own MIME is not called rebuilt. The rebuilt message is recognised by its synthetic Message-ID (`...@activesync.invalid`). Limits: if the server cannot give the rest of a cut message the copy waits for the download time-out (40 s) and skips it (not tested); the warning reaches the user as the copy's error line (so the undo bar of a mixed selection is not offered); not seen on screen; never tried against a real server.

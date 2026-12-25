@@ -1,6 +1,9 @@
 //! Bounded reads for app-managed and user-selected files.
 
-use crate::error::{CoreError, Result};
+use crate::{
+    error::{CoreError, Result},
+    vault,
+};
 use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -9,7 +12,20 @@ pub(crate) async fn read(
     max_bytes: usize,
     context: &'static str,
 ) -> Result<Vec<u8>> {
-    let mut file = tokio::fs::File::open(path.as_ref())
+    let path = path.as_ref();
+    if !vault::seals(path) {
+        return read_raw(path, max_bytes, context).await;
+    }
+    let stored = read_raw(path, vault::sealed_limit(max_bytes), context).await?;
+    let bytes = vault::open_from(path, stored)?;
+    if bytes.len() > max_bytes {
+        return Err(too_large(context, max_bytes));
+    }
+    Ok(bytes)
+}
+
+async fn read_raw(path: &Path, max_bytes: usize, context: &'static str) -> Result<Vec<u8>> {
+    let mut file = tokio::fs::File::open(path)
         .await
         .map_err(|error| CoreError::Other(format!("{context}: {error}")))?;
     let size = file
@@ -41,6 +57,15 @@ pub(crate) async fn copy(
     max_bytes: usize,
     context: &'static str,
 ) -> Result<usize> {
+    if vault::seals(source.as_ref()) || vault::seals(destination.as_ref()) {
+        let bytes = read(source, max_bytes, context).await?;
+        let destination = destination.as_ref();
+        if tokio::fs::symlink_metadata(destination).await.is_ok() {
+            return Err(CoreError::Other(format!("{context}: destination exists")));
+        }
+        write_atomic(destination, &bytes, context).await?;
+        return Ok(bytes.len());
+    }
     let mut source = tokio::fs::File::open(source.as_ref())
         .await
         .map_err(|error| CoreError::Other(format!("{context}: {error}")))?;
@@ -119,8 +144,9 @@ pub(crate) async fn write_atomic(
         .open(&temporary)
         .await
         .map_err(|error| CoreError::Other(format!("{context}: {error}")))?;
+    let sealed = vault::seal_for(path, bytes);
     let result = async {
-        file.write_all(bytes)
+        file.write_all(&sealed)
             .await
             .map_err(|error| CoreError::Other(format!("{context}: {error}")))?;
         file.flush()
@@ -150,6 +176,19 @@ pub(crate) async fn read_headers(
     max_bytes: usize,
     context: &'static str,
 ) -> Result<Vec<u8>> {
+    if let Some(mut bytes) = vault::open_first_chunk(path.as_ref()).await? {
+        match header_end(&bytes) {
+            Some(end) if end <= max_bytes => {
+                bytes.truncate(end);
+                return Ok(bytes);
+            }
+            _ => {
+                let mut all = vault::read_async(path.as_ref()).await?;
+                all.truncate(header_end(&all).unwrap_or(all.len()).min(max_bytes));
+                return Ok(all);
+            }
+        }
+    }
     let mut file = tokio::fs::File::open(path.as_ref())
         .await
         .map_err(|error| CoreError::Other(format!("{context}: {error}")))?;

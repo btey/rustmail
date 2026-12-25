@@ -2001,6 +2001,15 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_lock_after_minutes(&self, minutes: u32) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.lock_after_minutes = minutes;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_window_frame(&self, frame: &str) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.window_frame = frame.to_owned();

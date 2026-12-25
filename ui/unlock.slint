@@ -1,0 +1,84 @@
+import { VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { AppTheme } from "design-system.slint";
+import { TypeScale } from "typography.slint";
+import { LineEdit } from "components/controls.slint";
+import { Button } from "components/button.slint";
+
+// Shown before anything else opens when the profile is encrypted.
+export component UnlockWindow inherits Window {
+    in-out property <bool> busy: false;
+    // 0 none, 1 wrong passphrase or damaged data (`detail`).
+    in-out property <int> notice: 0;
+    in-out property <string> detail;
+    callback unlock(string);
+    callback quit();
+    // The background unlock has a result.
+    callback finished();
+
+    title: @tr("Unlock Rustmail");
+    icon: @image-url("../resources/app-icon/rustmail-window.png");
+    default-font-family: "Inter";
+    preferred-width: 420px;
+    min-width: 360px;
+    background: AppTheme.dark ? AppTheme.dark-surface : AppTheme.light-surface;
+
+    VerticalBox {
+        padding: 28px;
+        spacing: 12px;
+        alignment: center;
+        Text {
+            text: @tr("Rustmail is locked");
+            color: AppTheme.heading;
+            font-size: TypeScale.subtitle;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: @tr("Enter your passphrase to open the encrypted profile.");
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        passphrase := LineEdit {
+            input-type: password;
+            input-label: @tr("Passphrase");
+            placeholder-text: @tr("Passphrase");
+            enabled: !root.busy;
+            focus-on-show: true;
+            accepted(text) => { if !root.busy && text != "" { root.unlock(text); } }
+        }
+        if root.busy : Text {
+            text: @tr("Unlocking… this can take a while the first time.");
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.notice == 1 : Text {
+            text: @tr("That did not work: {}", root.detail);
+            color: AppTheme.destructive;
+            font-size: TypeScale.caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalBox {
+            padding: 0px;
+            spacing: 8px;
+            alignment: center;
+            Button {
+                text: @tr("Quit");
+                enabled: !root.busy;
+                width: max(100px, self.content-width + 28px);
+                clicked => { root.quit(); }
+            }
+            Button {
+                text: @tr("Unlock");
+                primary: true;
+                enabled: !root.busy && passphrase.text != "";
+                width: max(100px, self.content-width + 28px);
+                clicked => { root.unlock(passphrase.text); }
+            }
+        }
+    }
+}

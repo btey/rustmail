@@ -763,7 +763,7 @@ pub(crate) async fn fetch_full_body(
                 Some(path) => std::path::PathBuf::from(path),
                 None => cache_dir.join(format!("{message_id}.local.eml")),
             };
-            std::fs::write(&path, &raw)?;
+            crate::vault::write(&path, &raw)?;
             let has_attachments = parsed.attachments.iter().any(|a| !a.is_inline);
             repo::messages::store_body(
                 &tx,

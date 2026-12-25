@@ -445,6 +445,10 @@ async fn write_warm_start_snapshot(
     path: &Path,
     snapshot: &WarmStartSnapshot,
 ) -> Result<(), String> {
+    // The cache holds subjects and senders in plain text.
+    if rustmail_core::vault::in_use() {
+        return clear_warm_start_snapshot(path).await;
+    }
     let bytes = serde_json::to_vec(snapshot).map_err(|error| error.to_string())?;
     if bytes.len() as u64 > MAX_WARM_START_BYTES {
         return Err("warm-start mailbox cache exceeded its size limit".into());
@@ -953,6 +957,7 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     app.global::<crate::ListDensityUi>()
         .set_oldest_first(settings.mail_oldest_first);
     crate::qubes_settings::show(&app.global::<crate::QubesUi>(), settings);
+    crate::profile_lock::show_lock_choice(app, settings.lock_after_minutes);
     app.global::<crate::CornerUi>()
         .set_index(i32::from(settings.corner_style.min(2)));
     app.global::<crate::SidebarWidthUi>()

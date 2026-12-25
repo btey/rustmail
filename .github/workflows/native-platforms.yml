@@ -232,6 +232,7 @@ jobs:
             libxkbcommon-devel \
             libxkbcommon-x11-devel \
             make \
+            perl \
             pkgconf-pkg-config \
             python3 \
             rpm-build \
@@ -370,6 +371,11 @@ jobs:
         with:
           cache-on-failure: true
           key: native-windows-x64
+
+      - name: Use Strawberry Perl to build OpenSSL
+        shell: pwsh
+        run: |
+          if (Test-Path C:\Strawberry\perl\bin\perl.exe) { "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> $env:GITHUB_ENV }
 
       - name: Build release executable
         shell: bash

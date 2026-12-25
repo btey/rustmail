@@ -482,7 +482,7 @@ async fn file_sent_copy(
     let Some((raw_path, folder_id, dir)) = job else {
         return Ok(());
     };
-    let raw = tokio::fs::read(&raw_path).await?;
+    let raw = crate::vault::read_async(&raw_path).await?;
     let root_owned = root.to_path_buf();
     let size = raw.len() as i64;
     let flags = maildir::Flags {
@@ -921,7 +921,7 @@ async fn mbox_file_sent_copy(
     let Some((raw_path, folder_id, path)) = job else {
         return Ok(());
     };
-    let raw = tokio::fs::read(&raw_path).await?;
+    let raw = crate::vault::read_async(&raw_path).await?;
     let size = raw.len() as i64;
     let rel = path
         .strip_prefix(root)
@@ -1016,7 +1016,7 @@ async fn attachment_bytes(
         .await?;
     let part_id = part_id.ok_or_else(|| CoreError::NotFound("attachment MIME part".into()))?;
     let cached = match raw_path {
-        Some(path) => tokio::fs::read(path).await.ok(),
+        Some(path) => crate::vault::read_async(path).await.ok(),
         None => None,
     };
     let raw = match cached {

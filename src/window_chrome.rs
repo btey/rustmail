@@ -173,6 +173,16 @@ fn register_desktop_events(app: &AppWindow) {
         let Some(app) = weak.upgrade() else {
             return EventResult::Propagate;
         };
+        if matches!(
+            event,
+            winit::event::WindowEvent::CursorMoved { .. }
+                | winit::event::WindowEvent::KeyboardInput { .. }
+                | winit::event::WindowEvent::MouseInput { .. }
+                | winit::event::WindowEvent::MouseWheel { .. }
+                | winit::event::WindowEvent::Touch(_)
+        ) {
+            crate::profile_lock::touch();
+        }
         match event {
             winit::event::WindowEvent::ModifiersChanged(state) => modifiers.set(state.state()),
             winit::event::WindowEvent::CursorMoved { position, .. } => {
@@ -217,6 +227,9 @@ fn register_desktop_events(app: &AppWindow) {
                         } else {
                             app.set_settings_open(true);
                         }
+                    }
+                    Some(crate::tabs::AppShortcut::Lock) => {
+                        app.global::<crate::VaultUi>().invoke_lock_now();
                     }
                     None => {}
                 }

@@ -32,6 +32,7 @@ import { CopyableDiagnostic } from "../components/copyable-diagnostic.slint";
 import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { OnScreenSurface } from "../components/on-screen-surface.slint";
 import { ProviderButton } from "../components/provider-button.slint";
+import { ProfileLockSettings } from "../components/profile-lock.slint";
 import { FormField, SettingsCard, SettingsLinkRow, SettingsNavItem, SettingsSelectRow, SettingsSwitchRow, ShortcutRow } from "../components/settings-components.slint";
 import { RuntimeColorPicker, ThemeEditor } from "../components/theme-editor.slint";
 import { TypeScale } from "../typography.slint";
@@ -648,7 +649,7 @@ export component SettingsDialog inherits Rectangle {
     pure function settings-section-visible(section: string) -> bool {
         if root.settings-search-query == "" { return true; }
         let terms = section == "General"
-            ? @tr("general theme appearance palette language workspace layout window frameless title bar renderer privacy remote images sync group messages date inbox tray background startup sign in login")
+            ? @tr("general theme appearance palette language workspace layout window frameless title bar renderer privacy remote images sync group messages date inbox tray background startup sign in login encryption passphrase lock")
             : section == "Accounts"
             ? @tr("accounts profiles personal work colors providers gmail outlook imap jmap caldav carddav mail history oauth security signatures")
             : section == "Contacts"
@@ -1550,6 +1551,23 @@ export component SettingsDialog inherits Rectangle {
                                             : @tr("Program-like files (such as .exe or .sh) are never opened this way; save them instead.");
                                         color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap;
                                     }
+                                }
+                            }
+
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 7px;
+                                    Text { text: @tr("Encryption and lock"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    ProfileLockSettings { compact: root.compact; }
                                 }
                             }
 
@@ -3269,6 +3287,7 @@ export component SettingsDialog inherits Rectangle {
                                 ShortcutRow { title: @tr("Archive selected message"); shortcut: @tr("E"); title-color: root.body-text; shortcut-color: root.accent; key-background: root.accent-soft; key-border: root.border-subtle; }
                                 ShortcutRow { title: @tr("Mark as spam"); shortcut: @tr("!"); title-color: root.body-text; shortcut-color: root.accent; key-background: root.accent-soft; key-border: root.border-subtle; }
                                 ShortcutRow { title: @tr("New task from email"); shortcut: TaskSettingsUi.shortcut-index == 0 ? @tr("Ctrl+Shift+K") : TaskSettingsUi.shortcut-index == 1 ? @tr("Ctrl+Shift+T") : @tr("Off"); title-color: root.body-text; shortcut-color: root.accent; key-background: root.accent-soft; key-border: root.border-subtle; }
+                                ShortcutRow { title: @tr("Lock the encrypted profile"); shortcut: @tr("Ctrl+Shift+L"); title-color: root.body-text; shortcut-color: root.accent; key-background: root.accent-soft; key-border: root.border-subtle; }
                                 ShortcutRow { title: @tr("Move to trash"); shortcut: @tr("#"); title-color: root.body-text; shortcut-color: root.accent; key-background: root.accent-soft; key-border: root.border-subtle; }
                             } }
                         }

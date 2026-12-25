@@ -1,0 +1,116 @@
+import { VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+import { LineEdit } from "controls.slint";
+import { Button } from "button.slint";
+import { SettingsSelectRow } from "settings-components.slint";
+
+// The encrypted profile and app lock (ROADMAP Phase 14); Rust does the work.
+export global VaultUi {
+    in-out property <bool> enabled: false;
+    // 0 never, 1 to 5: 1, 5, 15, 30 or 60 minutes.
+    in-out property <int> lock-choice: 0;
+    // 0 none, see `notice-text`.
+    in-out property <int> notice: 0;
+    in-out property <string> detail;
+    in-out property <bool> busy: false;
+    out property <string> notice-text:
+        notice == 1 ? @tr("The passphrases do not match.")
+        : notice == 2 ? @tr("Use at least 8 characters.")
+        : notice == 3 ? @tr("Close the message you are writing first.")
+        : notice == 4 ? @tr("The passphrase was changed.")
+        : notice == 5 ? @tr("That did not work: {}", detail)
+        : "";
+    callback enable(string, string);
+    callback change-passphrase(string, string, string);
+    callback disable(string);
+    callback lock-now();
+    callback lock-choice-changed(int);
+}
+
+export component ProfileLockSettings inherits VerticalBox {
+    in property <bool> compact: false;
+    padding: 0px;
+    spacing: 8px;
+
+    if !VaultUi.enabled : VerticalBox {
+        padding: 0px;
+        spacing: 8px;
+        Text {
+            text: @tr("Encrypt the mail, tasks, calendar, contacts and files kept on this computer. There is no recovery: a forgotten passphrase means the data is lost.");
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        first := LineEdit { input-type: password; input-label: @tr("Passphrase"); placeholder-text: @tr("Passphrase"); }
+        second := LineEdit { input-type: password; input-label: @tr("Repeat passphrase"); placeholder-text: @tr("Repeat passphrase"); }
+        HorizontalBox {
+            padding: 0px;
+            alignment: start;
+            Button {
+                text: @tr("Encrypt and restart");
+                primary: true;
+                enabled: !VaultUi.busy && first.text != "";
+                width: max(150px, self.content-width + 28px);
+                clicked => { VaultUi.enable(first.text, second.text); }
+            }
+        }
+    }
+
+    if VaultUi.enabled : VerticalBox {
+        padding: 0px;
+        spacing: 8px;
+        Text {
+            text: @tr("The profile is encrypted. Files of Local folder accounts stay as they are.");
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        SettingsSelectRow {
+            compact: root.compact;
+            title: @tr("Lock when idle");
+            description: @tr("Not while a message is being written.");
+            choices: [@tr("Never"), @tr("1 minute"), @tr("5 minutes"), @tr("15 minutes"), @tr("30 minutes"), @tr("60 minutes")];
+            selected-index: VaultUi.lock-choice;
+            title-color: AppTheme.heading;
+            description-color: AppTheme.secondary;
+            selected(index, value) => { VaultUi.lock-choice-changed(index); }
+        }
+        HorizontalBox {
+            padding: 0px;
+            alignment: start;
+            Button {
+                text: @tr("Lock now");
+                width: max(120px, self.content-width + 28px);
+                clicked => { VaultUi.lock-now(); }
+            }
+        }
+        current := LineEdit { input-type: password; input-label: @tr("Current passphrase"); placeholder-text: @tr("Current passphrase"); }
+        replacement := LineEdit { input-type: password; input-label: @tr("New passphrase"); placeholder-text: @tr("New passphrase"); }
+        repeated := LineEdit { input-type: password; input-label: @tr("Repeat passphrase"); placeholder-text: @tr("Repeat passphrase"); }
+        HorizontalBox {
+            padding: 0px;
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: @tr("Change passphrase");
+                enabled: !VaultUi.busy && current.text != "" && replacement.text != "";
+                width: max(150px, self.content-width + 28px);
+                clicked => { VaultUi.change-passphrase(current.text, replacement.text, repeated.text); }
+            }
+            Button {
+                text: @tr("Turn off and restart");
+                enabled: !VaultUi.busy && current.text != "";
+                width: max(150px, self.content-width + 28px);
+                clicked => { VaultUi.disable(current.text); }
+            }
+        }
+    }
+
+    if VaultUi.notice-text != "" : Text {
+        text: VaultUi.notice-text;
+        color: VaultUi.notice == 4 ? AppTheme.secondary : AppTheme.destructive;
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
+    }
+}

@@ -166,6 +166,12 @@ fn sqlite_cache_usage(conn: &Connection) -> Result<SqliteCacheUsage> {
 
 fn open_connection(path: &Path, kind: StoreKind) -> Result<Connection> {
     let conn = Connection::open(path)?;
+    // The key of an encrypted profile must precede every other statement.
+    let key = crate::vault::database_key(path);
+    if let Some(key) = &key {
+        let pragma = zeroize::Zeroizing::new(format!("PRAGMA key = \"x'{}'\";", key.as_str()));
+        conn.execute_batch(&pragma)?;
+    }
     conn.busy_timeout(std::time::Duration::from_secs(10))?;
     // Treat the database as data, never executable configuration. Defensive
     // mode blocks dangerous schema/file pragmas and an untrusted schema keeps
@@ -191,7 +197,9 @@ fn open_connection(path: &Path, kind: StoreKind) -> Result<Connection> {
     conn.pragma_update(None, "mmap_size", mmap_size)?;
     conn.pragma_update(None, "cache_size", -cache_size_kib)?;
     // Large sorts should not compete with the renderer for resident memory.
-    conn.pragma_update(None, "temp_store", "FILE")?;
+    // SQLite's temporary files are not encrypted, so keyed stores sort in memory.
+    let temp_store = if key.is_some() { "MEMORY" } else { "FILE" };
+    conn.pragma_update(None, "temp_store", temp_store)?;
     Ok(conn)
 }
 

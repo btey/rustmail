@@ -1247,7 +1247,7 @@ fn replace_cached_content(
     let path = raw_path
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| cache_dir.join(format!("{message_id}.local.eml")));
-    std::fs::write(&path, raw)?;
+    crate::vault::write(&path, raw)?;
     let has_attachments = parsed.attachments.iter().any(|a| !a.is_inline);
     repo::messages::store_body(
         tx,
@@ -1343,7 +1343,7 @@ pub(crate) async fn download_message(
                 Some(path) => std::path::PathBuf::from(path),
                 None => cache_dir.join(format!("{message_id}.local.eml")),
             };
-            std::fs::write(&path, &raw)?;
+            crate::vault::write(&path, &raw)?;
             let has_attachments = parsed.attachments.iter().any(|a| !a.is_inline);
             repo::messages::store_body(
                 &tx,

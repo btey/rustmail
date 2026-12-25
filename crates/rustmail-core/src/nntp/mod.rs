@@ -764,7 +764,7 @@ async fn fetch_full(
             .to_string_lossy()
             .into_owned(),
     };
-    tokio::fs::write(&path, &raw).await?;
+    crate::vault::write_async(&path, &raw).await?;
     ctx.db
         .write(move |conn| {
             let tx = conn.transaction()?;
@@ -836,7 +836,7 @@ pub(crate) async fn attachment_bytes(ctx: &SyncCtx, attachment_id: i64) -> Resul
         .await?;
     let part_id = part_id.ok_or_else(|| CoreError::NotFound("attachment MIME part".into()))?;
     let path = raw_path.ok_or_else(|| CoreError::NotFound("cached article".into()))?;
-    let raw = tokio::fs::read(path).await?;
+    let raw = crate::vault::read_async(path).await?;
     crate::mime::extract_attachment(&raw, &part_id).map(|(bytes, _)| bytes)
 }
 
@@ -896,7 +896,7 @@ async fn parent_followup(ctx: &SyncCtx, draft_id: i64) -> Option<Followup> {
         })
         .await
         .ok()??;
-    let bytes = tokio::fs::read(&parent_raw).await.ok()?;
+    let bytes = crate::vault::read_async(&parent_raw).await.ok()?;
     let head = &bytes[..bytes.len().min(256 * 1024)];
     Some(followup_target(head))
 }
