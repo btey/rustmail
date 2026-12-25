@@ -33,6 +33,7 @@ flate2 = "1.1"
 zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2"] }
 keyring = { version = "3", features = ["sync-secret-service", "apple-native", "windows-native"] }
 tokio = { workspace = true, features = ["process"] }
+zeroize = "1"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

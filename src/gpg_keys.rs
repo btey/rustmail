@@ -1,4 +1,5 @@
-//! Accounts-accessible key management using installed GnuPG and native pinentry.
+//! Accounts-accessible key management using installed GnuPG. Passphrases typed
+//! in the dialog go to GnuPG on standard input; without one, pinentry asks.
 use super::*;
 use rustmail_core::mail_security::{
     DEFAULT_KEYSERVER, Gpg, KeyAlgorithm, KeyCreationOptions, KeyCreationOutcome, KeyRow, KeyUsage,
@@ -342,6 +343,35 @@ async fn write_exports(gpg: &Gpg, folder: &std::path::Path) -> Result<(), String
 
 type PendingImport = Arc<Mutex<Option<Zeroizing<Vec<u8>>>>>;
 
+#[derive(Default)]
+struct Secrets {
+    current: Zeroizing<String>,
+    new: Zeroizing<String>,
+    confirm: Zeroizing<String>,
+}
+
+/// Reads the typed passphrases and empties the fields.
+fn take_secrets(ui: &GpgKeysUi<'_>) -> Secrets {
+    let secrets = Secrets {
+        current: Zeroizing::new(ui.get_passphrase().to_string()),
+        new: Zeroizing::new(ui.get_new_passphrase().to_string()),
+        confirm: Zeroizing::new(ui.get_confirm_passphrase().to_string()),
+    };
+    ui.set_passphrase("".into());
+    ui.set_new_passphrase("".into());
+    ui.set_confirm_passphrase("".into());
+    secrets
+}
+
+/// An empty passphrase leaves the question to pinentry.
+fn unlocked(gpg: Gpg, passphrase: Zeroizing<String>) -> Gpg {
+    if passphrase.is_empty() {
+        gpg
+    } else {
+        gpg.with_passphrase(passphrase)
+    }
+}
+
 fn local_action_allowed(action: &str, scope: &str) -> bool {
     matches!(
         action,
@@ -364,11 +394,16 @@ async fn act(
     b: &str,
     weak: &slint::Weak<AppWindow>,
     pending: &PendingImport,
+    secrets: Secrets,
 ) -> Result<String, String> {
     if split_gpg::role() == Role::Client && !local_action_allowed(action, b) {
         return Err("Manage private keys in the Split GPG backend qube.".into());
     }
-    let gpg = engine()?;
+    let gpg = if action == "passphrase" {
+        engine()?
+    } else {
+        unlocked(engine()?, secrets.current.clone())
+    };
     match action {
         "refresh" => Ok("Keys loaded. Verify fingerprints before trusting a key.".into()),
         "import-file" => {
@@ -496,7 +531,12 @@ async fn act(
             Ok("Private backup saved. Keep it offline and securely stored.".into())
         }
         "passphrase" => {
-            gpg.change_passphrase(a).await.map_err(|e| e.to_string())?;
+            if secrets.new.is_empty() || secrets.new != secrets.confirm {
+                return Err("Enter the new passphrase twice.".into());
+            }
+            gpg.change_passphrase(a, &secrets.current, &secrets.new)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok("Passphrase updated by GnuPG.".into())
         }
         "primary-uid" => {
@@ -830,6 +870,7 @@ pub(super) fn register(
             }
             _ => {}
         }
+        let secrets = take_secrets(&ui);
         ui.set_busy(true);
         ui.set_status_error(false);
         let weak = weak.clone();
@@ -849,7 +890,7 @@ pub(super) fn register(
             else if matches!(action.as_str(), "open" | "open-account" | "refresh") {
                 Ok("Keys loaded. Verify fingerprints before trusting a key.".to_owned())
             } else {
-                act(&action, &a, &b, &weak, &pending).await
+                act(&action, &a, &b, &weak, &pending, secrets).await
             };
             let preferred = (action == "open-account" && !b.is_empty()).then_some(b);
             finish(&weak, result, preferred, false, action == "import-confirm").await;
@@ -879,7 +920,15 @@ pub(super) fn register(
             Ok(gpg) => gpg,
             Err(error) => { ui.set_status(error.into()); ui.set_status_error(true); return; }
         };
+        let secrets = take_secrets(&ui);
+        if secrets.current.is_empty() || secrets.current != secrets.confirm {
+            ui.set_status("Enter the new passphrase twice.".into());
+            ui.set_status_error(true);
+            return;
+        }
+        let gpg = unlocked(gpg, secrets.current);
         ui.set_busy(true);
+        ui.set_status_error(false);
         let weak = weak.clone();
         rt.spawn(async move {
             let (result, preferred) = match gpg.create_key_with_options(&options).await {
@@ -953,7 +1002,9 @@ pub(super) fn register(
                 return;
             }
         };
+        let gpg = unlocked(gpg, take_secrets(&ui).current);
         ui.set_busy(true);
+        ui.set_status_error(false);
         let weak = weak.clone();
         rt.spawn(async move {
             let result = if request.original.is_empty() {

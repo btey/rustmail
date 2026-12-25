@@ -2,8 +2,9 @@
 //! algorithms the installed GnuPG offers, including its post-quantum hybrid
 //! encryption subkeys), import, export, change the expiry, delete.
 //!
-//! GnuPG creates and holds private keys and asks for passphrases through its
-//! own pinentry. Explicit private backups go directly to restricted files.
+//! GnuPG creates and holds private keys. The manager passes a passphrase typed
+//! in Rustmail on standard input; without one GnuPG uses its own pinentry.
+//! Explicit private backups go directly to restricted files.
 //! Every argument that reaches GnuPG is a fixed word, a checked
 //! fingerprint or a user ID that is checked here.
 use super::*;
@@ -885,20 +886,81 @@ impl Gpg {
         Ok(())
     }
 
-    pub async fn change_passphrase(&self, key: &str) -> Result<()> {
+    /// Changes the passphrase of a key. `current` is ignored for a key that
+    /// has none: GnuPG would then read it as the new passphrase.
+    pub async fn change_passphrase(&self, key: &str, current: &str, new: &str) -> Result<()> {
         local_management()?;
         let key = fingerprint(key, false)?;
+        check_passphrase(current)?;
+        check_passphrase(new)?;
+        if new.is_empty() {
+            return Err(error("Enter a new passphrase"));
+        }
+        let mut input = zeroize::Zeroizing::new(Vec::with_capacity(current.len() + new.len() + 2));
+        if self.is_protected(&key).await? {
+            if current.is_empty() {
+                return Err(error("Enter the current passphrase"));
+            }
+            input.extend_from_slice(current.as_bytes());
+            input.push(b'\n');
+        }
+        input.extend_from_slice(new.as_bytes());
+        input.push(b'\n');
         self.run(
             &[
                 "--pinentry-mode".into(),
-                "ask".into(),
+                "loopback".into(),
+                "--command-fd".into(),
+                "0".into(),
                 "--change-passphrase".into(),
                 key,
             ],
-            None,
+            Some(&input),
         )
         .await?;
         Ok(())
+    }
+
+    /// Whether any secret part of the key on this computer has a passphrase.
+    async fn is_protected(&self, key: &str) -> Result<bool> {
+        let (listing, _) = self
+            .run(
+                &[
+                    "--with-colons".into(),
+                    "--with-keygrip".into(),
+                    "--list-secret-keys".into(),
+                    key.into(),
+                ],
+                None,
+            )
+            .await?;
+        for grip in String::from_utf8_lossy(&listing)
+            .lines()
+            .filter(|line| line.starts_with("grp:"))
+            .filter_map(|line| line.split(':').nth(9))
+            .filter(|grip| grip.len() == 40 && grip.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            let mut cmd = tokio::process::Command::new("gpg-connect-agent");
+            limit_open_files(&mut cmd);
+            if let Some(home) = &self.home {
+                cmd.arg("--homedir").arg(home);
+            }
+            cmd.arg(format!("KEYINFO {grip}"))
+                .arg("/bye")
+                .stdin(Stdio::null())
+                .kill_on_drop(true);
+            let output = tokio::time::timeout(Duration::from_secs(60), cmd.output())
+                .await
+                .map_err(|_| error("GnuPG's agent did not answer"))??;
+            // S KEYINFO grip type serial idstr cached protection ...
+            if String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .any(|line| line.starts_with("S KEYINFO ") && line.split(' ').nth(7) == Some("P"))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub async fn set_primary_user_id(&self, key: &str, id: &str) -> Result<()> {
@@ -1704,7 +1766,98 @@ fpr:::::::::1111111111111111111111111111111111111111:
         assert_eq!(keys[0].algorithm, "ed25519");
         assert!(keys[0].can_sign(chrono::Utc::now().timestamp()));
         assert_eq!(keys[0].subkeys[0].algorithm, "cv25519");
-        gpg.change_passphrase(&fingerprint).await.unwrap();
+        gpg.change_passphrase(&fingerprint, "test-only-passphrase", "another-test-only")
+            .await
+            .unwrap();
+        gpg.delete_key(&fingerprint, true).await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn typed_passphrases_work_without_any_usable_pinentry() {
+        if std::process::Command::new("gpg")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        // Any attempt to open pinentry fails.
+        std::fs::write(
+            home.path().join("gpg-agent.conf"),
+            "pinentry-program /nonexistent/pinentry\n",
+        )
+        .unwrap();
+        let gpg = Gpg::with_home(home.path().to_owned());
+        let typed = |p: &str| gpg.with_passphrase(zeroize::Zeroizing::new(p.to_owned()));
+        // A warm agent cache would accept any passphrase.
+        let forget = || {
+            std::process::Command::new("gpgconf")
+                .arg("--homedir")
+                .arg(home.path())
+                .args(["--reload", "gpg-agent"])
+                .status()
+                .unwrap();
+        };
+        let options = KeyCreationOptions {
+            user_id: "Typed <typed@example.org>".into(),
+            primary: KeyAlgorithm::Ed25519,
+            signing: true,
+            encryption: Some(KeyAlgorithm::X25519),
+            lifetime: Lifetime::Years(1),
+        };
+        let KeyCreationOutcome::Complete { fingerprint } = typed("first one")
+            .create_key_with_options(&options)
+            .await
+            .unwrap()
+        else {
+            panic!("Encryption subkey was not created");
+        };
+        forget();
+        let wrong = typed("wrong")
+            .add_user_id(&fingerprint, "Second <second@example.org>")
+            .await
+            .unwrap_err();
+        assert!(wrong.to_string().contains("Wrong passphrase"), "{wrong}");
+        typed("first one")
+            .add_user_id(&fingerprint, "Second <second@example.org>")
+            .await
+            .unwrap();
+        typed("first one").revoke_key(&fingerprint).await.unwrap();
+        assert!(gpg.change_passphrase(&fingerprint, "", "x").await.is_err());
+        forget();
+        gpg.change_passphrase(&fingerprint, "first one", "second one")
+            .await
+            .unwrap();
+        forget();
+        let backup = home.path().join("backup.asc");
+        assert!(
+            typed("first one")
+                .export_secret_key_to(&fingerprint, &backup)
+                .await
+                .is_err()
+        );
+        typed("second one")
+            .export_secret_key_to(&fingerprint, &backup)
+            .await
+            .unwrap();
+        gpg.delete_key(&fingerprint, true).await.unwrap();
+
+        // Without a passphrase, a typed "current" one must not become the new one.
+        let KeyCreationOutcome::Complete { fingerprint } =
+            typed("").create_key_with_options(&options).await.unwrap()
+        else {
+            panic!("Encryption subkey was not created");
+        };
+        gpg.change_passphrase(&fingerprint, "not used", "added")
+            .await
+            .unwrap();
+        forget();
+        typed("added")
+            .export_secret_key_to(&fingerprint, &backup)
+            .await
+            .unwrap();
         gpg.delete_key(&fingerprint, true).await.unwrap();
     }
 

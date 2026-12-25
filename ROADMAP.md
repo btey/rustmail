@@ -37,8 +37,22 @@ their real-server, native-speaker or Qubes checks have been performed.
   explicitly identifies the primary key and offers subkey recovery in-app.
 - Import previews retain the exact reviewed bytes in a zeroizing buffer.
   Public export, identity add/edit/primary/revoke, individual or whole-key expiry,
-  signing/encryption/authentication subkeys, native pinentry passphrase changes,
+  signing/encryption/authentication subkeys, passphrase changes,
   revocation certificates and whole-key revocation are available in-app.
+- Key management passphrases can be typed in the dialog and go to GnuPG on
+  standard input (loopback pinentry), so it works where the installed pinentry
+  is terminal-only, as Homebrew's default is on macOS: there Create failed
+  without asking. An empty field (except Create and passphrase change, which
+  require one) still uses GnuPG's pinentry. **Limits:** the text fields' copies
+  are not zeroized; signing and decrypting mail still use gpg-agent's pinentry,
+  so such a Mac needs `pinentry-program` set to `pinentry-mac` in
+  `gpg-agent.conf`.
+- Tall windows no longer stretch the key list, details, creation and editor
+  panels: sections keep their natural height (at most 640 px wide) and use the
+  app's own dropdowns. Checked with headless renders, not on every platform.
+- A failed key lookup says whether no key was found or the key-server request
+  failed, instead of asking to unlock a private key. The distinction comes from
+  GnuPG's message text; it was not tested through a proxy.
 - Private backups and revocation certificates go directly from GnuPG into an
   atomic temporary file, with mode 0600 on Unix and a 16 MiB key-file limit.
   On Windows, files inherit the destination folder's ACL: choose a private folder.

@@ -53,6 +53,52 @@ pub(crate) fn limit_open_files(cmd: &mut tokio::process::Command) {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let _ = cmd;
 }
+/// One line on standard input: a line break would end the passphrase early.
+fn check_passphrase(passphrase: &str) -> Result<()> {
+    if passphrase.len() > 1024 || passphrase.contains(['\n', '\r', '\0']) {
+        return Err(error(
+            "The passphrase must be one line of at most 1024 bytes",
+        ));
+    }
+    Ok(())
+}
+
+/// GnuPG reports `GPG_ERR_BAD_PASSPHRASE` (11) in the low bits of its code.
+fn wrong_passphrase(status: &str) -> bool {
+    status.lines().any(|line| {
+        line.starts_with("[GNUPG:] BAD_PASSPHRASE")
+            || line.starts_with("[GNUPG:] ERROR ")
+                && line
+                    .rsplit(' ')
+                    .next()
+                    .and_then(|code| code.parse::<u32>().ok())
+                    .is_some_and(|code| code & 0xffff == 11)
+    })
+}
+
+/// The last reason GnuPG gives is the key server's; an earlier WKD one may
+/// differ.
+fn keyserver_failure(diagnostics: &str) -> &'static str {
+    let not_found = diagnostics
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("gpg: "))
+        .is_some_and(|line| line.ends_with(": No data"));
+    if not_found {
+        "No key was found. The owner may not have published it, or the key server does not list that address"
+    } else {
+        "The key server request failed. Check the server address and your network connection"
+    }
+}
+
+fn terminal_pinentry_failed(status: &str) -> bool {
+    status.lines().any(|line| {
+        line.strip_prefix("[GNUPG:] PINENTRY_LAUNCHED ")
+            .and_then(|rest| rest.split(' ').nth(1))
+            .is_some_and(|kind| matches!(kind, "curses" | "tty"))
+    })
+}
+
 pub use keys::{
     DEFAULT_KEYSERVER, GpgInfo, KeyAlgorithm, KeyCreationOptions, KeyCreationOutcome, KeyIdentity,
     KeyKind, KeyRow, KeyUsage, Lifetime, OwnerTrust, SubKey, key_identity, keyserver,
@@ -142,8 +188,18 @@ pub struct Gpg {
     /// Never let GnuPG open a pinentry dialog: an operation that needs a
     /// passphrase fails instead. Used by the automatic decrypt on open.
     no_prompt: bool,
+    /// Typed in Rustmail for key management; `None` leaves it to pinentry.
+    passphrase: Option<std::sync::Arc<zeroize::Zeroizing<String>>>,
 }
 impl Gpg {
+    /// The same engine, but key operations take this passphrase over standard
+    /// input instead of opening pinentry.
+    pub fn with_passphrase(&self, passphrase: zeroize::Zeroizing<String>) -> Gpg {
+        Gpg {
+            passphrase: Some(std::sync::Arc::new(passphrase)),
+            ..self.clone()
+        }
+    }
     /// GnuPG with its keys in `home` instead of the default folder (a Split
     /// GPG backend may keep them elsewhere).
     pub fn with_home(home: PathBuf) -> Self {
@@ -215,8 +271,40 @@ impl Gpg {
         if let Some(home) = &self.home {
             cmd.arg("--homedir").arg(home);
         }
+        let network = args.iter().any(|arg| {
+            matches!(
+                arg.as_str(),
+                "--locate-keys" | "--recv-keys" | "--refresh-keys" | "--send-keys"
+            )
+        });
+        if network {
+            // Their failure reasons are only in the message text.
+            cmd.env_remove("LC_ALL")
+                .env_remove("LANGUAGE")
+                .env("LC_MESSAGES", "C");
+        }
         let capture = output.is_none();
-        cmd.args(args)
+        let mut args = args.to_vec();
+        let mut secret_input = None;
+        if let Some(passphrase) = &self.passphrase
+            && let Some(at) = args
+                .windows(2)
+                .position(|w| w[0] == "--pinentry-mode" && w[1] == "ask")
+        {
+            check_passphrase(passphrase)?;
+            args[at + 1] = "loopback".into();
+            args.splice(at + 2..at + 2, ["--passphrase-fd".into(), "0".into()]);
+            // GnuPG reads the first line as the passphrase; commands follow.
+            let rest = input.unwrap_or_default();
+            let mut bytes =
+                zeroize::Zeroizing::new(Vec::with_capacity(passphrase.len() + 1 + rest.len()));
+            bytes.extend_from_slice(passphrase.as_bytes());
+            bytes.push(b'\n');
+            bytes.extend_from_slice(rest);
+            secret_input = Some(bytes);
+        }
+        let input = secret_input.as_ref().map(|s| s.as_slice()).or(input);
+        cmd.args(&args)
             .stdin(Stdio::piped())
             .stdout(match output {
                 Some(file) => Stdio::from(file),
@@ -255,7 +343,7 @@ impl Gpg {
                 stderr.take(1024 * 1024).read_to_end(&mut data).await?;
                 Ok::<_, std::io::Error>(data)
             };
-            let (_, data, _diagnostics) = tokio::try_join!(write, read, status)?;
+            let (_, data, diagnostics) = tokio::try_join!(write, read, status)?;
             if data.len() > MAX_CRYPTO_BYTES {
                 return Err(error("OpenPGP output exceeds the size limit"));
             }
@@ -282,12 +370,17 @@ impl Gpg {
                 && partial_recipient_decryption(&status);
             if !exit.success() && !partial_recipient_success {
                 // Do not expose arbitrary GPG diagnostics (UIDs, filenames, user data).
-                return Err(error(if status.contains("NO_SECKEY") {
+                return Err(error(if network {
+                    keyserver_failure(&String::from_utf8_lossy(&diagnostics))
+                } else if wrong_passphrase(&status) {
+                    "Wrong passphrase for the private key"
+                } else if terminal_pinentry_failed(&status) {
+                    "GnuPG could not ask for the passphrase: its pinentry needs a terminal. Set a graphical pinentry-program in gpg-agent.conf"
+                } else if status.contains("NO_SECKEY") {
                     "The private key is unavailable"
                 } else if status.contains("NO_PUBKEY") {
                     "The sender's public key is unavailable"
-                } else if status.contains("BAD_PASSPHRASE") || status.contains("MISSING_PASSPHRASE")
-                {
+                } else if status.contains("MISSING_PASSPHRASE") {
                     "Unlock the private key using GnuPG's pinentry"
                 } else {
                     "GnuPG could not complete the operation. Check key validity and unlock the private key using pinentry"
@@ -1681,6 +1774,23 @@ mod tests {
         assert!(!partial_recipient_decryption(&format!(
             "[GNUPG:] FAILURE gpg-exit 33554433\n{ANONYMOUS_DECRYPTION}"
         )));
+    }
+
+    #[test]
+    fn key_server_failures_tell_not_found_from_unreachable() {
+        for found_nothing in [
+            "gpg: error retrieving 'a@b.c' via WKD: General error\ngpg: error reading key: No data\n",
+            "gpg: keyserver receive failed: No data\n",
+        ] {
+            assert!(keyserver_failure(found_nothing).starts_with("No key was found"));
+        }
+        for broken in [
+            "gpg: error retrieving 'a@b.c' via WKD: No data\ngpg: error reading key: Server indicated a failure\n",
+            "gpg: keyserver receive failed: No keyserver available\n",
+            "",
+        ] {
+            assert!(keyserver_failure(broken).starts_with("The key server request failed"));
+        }
     }
 
     #[test]

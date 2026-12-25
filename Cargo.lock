@@ -6644,6 +6644,7 @@ dependencies = [
  "unicode-width",
  "url",
  "webpki-roots",
+ "zeroize",
  "zip",
 ]
 

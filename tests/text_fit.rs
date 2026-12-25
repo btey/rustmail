@@ -2619,6 +2619,16 @@ fn openpgp_creation_reviews_the_actual_algorithms_before_submitting() {
     press(&app, "Review");
     settle(&app, &window, false);
     assert!(submitted.borrow().is_none());
+    ui.set_passphrase("one".into());
+    ui.set_confirm_passphrase("two".into());
+    settle(&app, &window, false);
+    press(&app, "Create");
+    assert!(
+        submitted.borrow().is_none(),
+        "Create needs matching passphrases"
+    );
+    ui.set_confirm_passphrase("one".into());
+    settle(&app, &window, false);
     press(&app, "Create");
     let request = submitted
         .borrow()
