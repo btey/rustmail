@@ -14,6 +14,10 @@ This applies to G5, D1, D2, E3, E6 and Q3/Q4/Q6/Q7/Q8; it does not claim that
 their real-server, native-speaker or Qubes checks have been performed.
 
 ## Accounts OpenPGP key manager
+- Prepared version 0.1.0-beta.33: the message header date is sized to its text
+  instead of being cut off (not checked in the running app), and `zbus` 5.19.1
+  (RUSTSEC-2026-0724) and `field-offset` 0.3.8 (0.3.6 was yanked) clear the
+  failing advisory scan. Publication depends on the quality and package jobs.
 - Beta.30 release follow-up: catalog comparisons normalize gettext wrapping
   without ignoring message contents, references or flags. macOS packaging and
   lint use the working macOS 26 Intel pool after macOS 15 Intel and macOS 26
