@@ -11372,7 +11372,11 @@ fn send_warning(subject: &str, body: &str, no_attachments: bool) -> Option<SendW
     }
     if no_attachments {
         let text = attachment_reminder::own_text(Some(subject), body, None);
-        if attachment_reminder::mentioned(&text, &[attachment_reminder::KEYWORDS]).is_some() {
+        let keywords = [
+            attachment_reminder::KEYWORDS,
+            attachment_reminder::OTHER_KEYWORDS,
+        ];
+        if attachment_reminder::mentioned(&text, &keywords).is_some() {
             return Some(SendWarning::NoAttachment);
         }
     }

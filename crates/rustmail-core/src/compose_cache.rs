@@ -68,6 +68,60 @@ fn put_image(
     Ok(())
 }
 
+/// How long the pictures of a removed message wait for its new row.
+const CARRY_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// Set aside the pictures of a message about to be removed. A message the
+/// server moved comes back as a new row with the same Message-ID.
+pub(crate) fn carry_away(conn: &Connection, message_id: i64, now: i64) -> Result<()> {
+    let kept = conn.execute(
+        "INSERT OR REPLACE INTO carried_images (account_id, header, url, stored_at, mime, bytes)
+         SELECT m.account_id, m.message_id, r.url, ?2, r.mime, r.bytes
+         FROM remote_images r JOIN messages m ON m.id = r.message_id
+         WHERE m.id = ?1 AND m.message_id <> ''",
+        params![message_id, now],
+    )?;
+    if kept > 0 {
+        forget_old(conn, now)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn forget_old(conn: &Connection, now: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM carried_images WHERE stored_at < ?1",
+        [now - CARRY_MS],
+    )?;
+    Ok(())
+}
+
+/// Give a new row the pictures of the same message: one that still has another
+/// row in the account, or one set aside by [`carry_away`].
+pub(crate) fn carry_back(
+    conn: &Connection,
+    message_id: i64,
+    account_id: i64,
+    header: &str,
+) -> Result<()> {
+    if header.is_empty() {
+        return Ok(());
+    }
+    conn.prepare_cached(
+        "INSERT OR IGNORE INTO remote_images (message_id, url, mime, bytes)
+         SELECT ?1, r.url, r.mime, r.bytes
+         FROM messages m JOIN remote_images r ON r.message_id = m.id
+         WHERE m.account_id = ?2 AND m.message_id = ?3 AND m.id <> ?1",
+    )?
+    .execute(params![message_id, account_id, header])?;
+    conn.prepare_cached(
+        "INSERT OR IGNORE INTO remote_images (message_id, url, mime, bytes)
+         SELECT ?1, url, mime, bytes FROM carried_images
+         WHERE account_id = ?2 AND header = ?3",
+    )?
+    .execute(params![message_id, account_id, header])?;
+    Ok(())
+}
+
 /// `url` as the image loader spells it, from the value of a `src` attribute.
 pub fn image_url(src: &str) -> Option<String> {
     let src = src.replace("&amp;", "&");
@@ -181,6 +235,36 @@ impl crate::Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moved_message_keeps_its_pictures() {
+        use crate::db::{repo, testutil};
+        let c = testutil::conn();
+        testutil::seed_account(&c);
+        let (thread, old) = testutil::seed_message(&c, "a@x.org", "Moved", false);
+        let header = format!("mid-{thread}");
+        let count = |id: i64| -> i64 {
+            c.query_row(
+                "SELECT COUNT(*) FROM remote_images WHERE message_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap()
+        };
+        put_image(&c, old, "https://x.org/a.png", "image/png", &[1]).unwrap();
+        // The old row goes first, the new one arrives later.
+        repo::messages::delete(&c, old).unwrap();
+        let (_, new) = testutil::seed_message(&c, "a@x.org", "Again", false);
+        carry_back(&c, new, 1, &header).unwrap();
+        assert_eq!(count(new), 1);
+        // Another message gets nothing, and what is set aside does not stay.
+        let (_, other) = testutil::seed_message(&c, "a@x.org", "Other", false);
+        carry_back(&c, other, 1, "mid-other").unwrap();
+        assert_eq!(count(other), 0);
+        forget_old(&c, crate::models::now_ms() + CARRY_MS + 1000).unwrap();
+        carry_back(&c, other, 1, &header).unwrap();
+        assert_eq!(count(other), 0);
+    }
 
     #[test]
     fn only_kept_pictures_are_written_into_the_quote() {

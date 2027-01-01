@@ -640,6 +640,14 @@ impl Core {
             Ok(n) if n > 0 => tracing::info!("recovered {n} orphaned in-flight action(s)"),
             _ => {}
         }
+        core.resume_task_sends().await;
+        if let Err(error) = core
+            .db
+            .write(|conn| compose_cache::forget_old(conn, now_ms()))
+            .await
+        {
+            tracing::warn!(%error, "old carried pictures not dropped");
+        }
         if core.calendar_db.is_open() {
             match core
                 .calendar_db
@@ -13723,6 +13731,88 @@ mod local_data_reset_tests {
         )
         .await
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_task_mail_delivered_while_closed_is_linked_at_the_next_start() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = Paths::for_tests(temp.path());
+        let core = start_test_core(&paths).await;
+        let (thread_id, message_id) = core
+            .db
+            .write(|conn| {
+                db::testutil::seed_account(conn);
+                Ok(db::testutil::seed_message(
+                    conn,
+                    "me@example.com",
+                    "Sent for the task",
+                    false,
+                ))
+            })
+            .await
+            .unwrap();
+        core.task_project_create_default("Work".into())
+            .await
+            .unwrap();
+        let task = core
+            .task_create_from_thread(
+                thread_id,
+                crate::tasks::TaskDraft {
+                    title: None,
+                    project_id: None,
+                    status: crate::tasks::ColumnKind::Inbox,
+                    due_at: None,
+                    context_id: None,
+                    label_ids: Vec::new(),
+                },
+            )
+            .await
+            .unwrap();
+        core.db
+            .write(move |conn| {
+                conn.execute(
+                    "INSERT INTO pending_actions (id, account_id, kind, state, payload, created_at)
+                     VALUES (7, 1, 'send', 'done', '{}', 0)",
+                    [],
+                )?;
+                conn.execute(
+                    "INSERT INTO pending_task_sends (action_id, task_id, details)
+                     VALUES (7, ?1, ?2)",
+                    rusqlite::params![
+                        task.id,
+                        format!(
+                            "{{\"draft_id\":{message_id},\"after\":\"done\",\"follow_up_days\":null,\
+                             \"follow_up_event\":null,\"tick_item\":null}}"
+                        )
+                    ],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let mut events = core.bus.subscribe();
+        core.resume_task_sends().await;
+        tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            loop {
+                if let Ok(CoreEvent::TaskMailSent { .. }) = events.recv().await {
+                    return;
+                }
+            }
+        })
+        .await
+        .expect("the task was not linked");
+        let left: i64 = core
+            .db
+            .read(|conn| {
+                Ok(
+                    conn.query_row("SELECT COUNT(*) FROM pending_task_sends", [], |row| {
+                        row.get(0)
+                    })?,
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[tokio::test]

@@ -7,8 +7,12 @@
 /// Words that suggest a message has a file attached, as one comma-separated
 /// list. A word matches when no letter follows it, so the list names each
 /// form, and an entry starting with a dot matches file names with that
-/// extension. English only for now: other languages are a later step.
+/// extension.
 pub(crate) const KEYWORDS: &str = "attach, attached, attaching, attachment, attachments, enclosed, enclosure, CV, résumé, cover letter, .pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .odt, .ods, .odp, .rtf, .zip";
+
+/// The same in the other interface languages. All are looked for, whatever the
+/// interface language: people write in more than one.
+pub(crate) const OTHER_KEYWORDS: &str = "adjunto, adjunta, adjuntos, adjuntas, adjunté, adjuntado, adjuntamos, Anhang, anbei, angehängt, angehängte, beigefügt, pièce jointe, pièces jointes, ci-joint, ci-jointe, ci-joints, ektedir, ekteki, ekli dosya";
 
 /// The first keyword of `lists` that `text` mentions, as the list writes it.
 pub(crate) fn mentioned(text: &str, lists: &[&str]) -> Option<String> {
@@ -135,6 +139,22 @@ mod tests {
             Some("添付".into())
         );
         assert_eq!(mentioned("Anhänge", &["Anhang"]), None);
+    }
+
+    #[test]
+    fn the_other_interface_languages_are_covered() {
+        let lists = [KEYWORDS, OTHER_KEYWORDS];
+        for text in [
+            "Te adjunto el plan.",
+            "Siehe Dateianhang.",
+            "Vous trouverez le plan en pièce jointe.",
+            "Plan ektedir.",
+        ] {
+            assert!(mentioned(text, &lists).is_some(), "{text}");
+        }
+        for text in ["Die direkte Antwort.", "El adjetivo.", "Une pièce de théâtre."] {
+            assert_eq!(mentioned(text, &lists), None, "{text}");
+        }
     }
 
     #[test]

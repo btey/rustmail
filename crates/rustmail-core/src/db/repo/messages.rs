@@ -249,6 +249,12 @@ pub fn insert(conn: &Connection, m: &NewMessage, thread_id: i64) -> Result<i64> 
         ],
     )?;
     let id = conn.last_insert_rowid();
+    crate::compose_cache::carry_back(
+        conn,
+        id,
+        m.account_id,
+        m.message_id.as_deref().unwrap_or_default(),
+    )?;
     for r in &m.references {
         conn.execute(
             "INSERT OR IGNORE INTO message_refs (message_id, ref_message_id) VALUES (?1, ?2)",
@@ -891,6 +897,7 @@ pub fn drop_kept_copies_of(
 pub fn delete(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM messages_fts WHERE rowid = ?1", params![id])
         .ok();
+    crate::compose_cache::carry_away(conn, id, crate::models::now_ms())?;
     conn.execute("DELETE FROM messages WHERE id = ?1", params![id])?;
     Ok(())
 }

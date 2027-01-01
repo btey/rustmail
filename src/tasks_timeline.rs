@@ -224,7 +224,7 @@ pub(crate) fn build_shifted(
                 } else {
                     String::new()
                 },
-                month: date.format("%B %Y").to_string(),
+                month: crate::date_style::month_title(&date),
             }
         })
         .collect();
@@ -367,7 +367,7 @@ pub(crate) fn build_shifted(
             .iter()
             .filter(|t| t.start_at.is_none() && t.due_at.is_none())
             .count() as i64,
-        title: today.format("%B %Y").to_string(),
+        title: crate::date_style::month_title(&today),
         bars_hidden,
         now_text: Local::now().format("%H:%M").to_string(),
         ..TimelineSnap::default()

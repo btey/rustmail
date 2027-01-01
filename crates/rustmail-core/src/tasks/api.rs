@@ -45,6 +45,16 @@ macro_rules! writes {
     )*};
 }
 
+/// What was chosen for a task when its mail was queued.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PendingSend {
+    draft_id: i64,
+    after: AfterSend,
+    follow_up_days: Option<u32>,
+    follow_up_event: Option<(i64, Option<i64>)>,
+    tick_item: Option<i64>,
+}
+
 impl Core {
     /// Seed the default project on first use and purge old tombstones.
     pub async fn tasks_open(&self) -> Result<()> {
@@ -162,43 +172,165 @@ impl Core {
         tick_item: Option<i64>,
     ) {
         let core = self.clone();
-        let (action_id, draft_id) = (queued.action_id, queued.draft_id);
+        let action_id = queued.action_id;
+        let pending = PendingSend {
+            draft_id: queued.draft_id,
+            after,
+            follow_up_days,
+            follow_up_event,
+            tick_item,
+        };
         tokio::spawn(async move {
+            // Written down first: the app may be closed before delivery.
+            if let Err(e) = core.keep_pending_send(action_id, task_id, &pending).await {
+                tracing::warn!(task_id, "the send is not remembered: {e}");
+            }
             if core.wait_for_send(action_id).await.is_err() {
+                core.drop_pending_send(action_id).await;
                 return;
             }
-            let task = match core
-                .task_link_sent_draft(task_id, draft_id, after, follow_up_days)
+            core.finish_task_send(action_id, task_id, pending).await;
+        });
+    }
+
+    async fn keep_pending_send(
+        &self,
+        action_id: i64,
+        task_id: i64,
+        pending: &PendingSend,
+    ) -> Result<()> {
+        let details = serde_json::to_string(pending)?;
+        self.db
+            .write(move |conn| {
+                conn.execute(
+                    "INSERT OR REPLACE INTO pending_task_sends (action_id, task_id, details)
+                     VALUES (?1, ?2, ?3)",
+                    rusqlite::params![action_id, task_id, details],
+                )?;
+                Ok(())
+            })
+            .await
+    }
+
+    async fn drop_pending_send(&self, action_id: i64) {
+        let dropped = self
+            .db
+            .write(move |conn| {
+                conn.execute(
+                    "DELETE FROM pending_task_sends WHERE action_id = ?1",
+                    [action_id],
+                )?;
+                Ok(())
+            })
+            .await;
+        if let Err(e) = dropped {
+            tracing::warn!("forgetting a task's send failed: {e}");
+        }
+    }
+
+    /// Wait again for the task mails that were not delivered when the app was
+    /// closed. Only watches: a send is never cancelled from here.
+    pub(crate) async fn resume_task_sends(&self) {
+        let rows = self
+            .db
+            .read(|conn| {
+                Ok(conn
+                    .prepare("SELECT action_id, task_id, details FROM pending_task_sends")?
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, i64>(0)?,
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, String>(2)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?)
+            })
+            .await
+            .unwrap_or_default();
+        for (action_id, task_id, details) in rows {
+            let Ok(pending) = serde_json::from_str::<PendingSend>(&details) else {
+                self.drop_pending_send(action_id).await;
+                continue;
+            };
+            let core = self.clone();
+            tokio::spawn(async move {
+                loop {
+                    let state = core
+                        .db
+                        .read(move |conn| {
+                            use rusqlite::OptionalExtension;
+                            Ok(conn
+                                .query_row(
+                                    "SELECT state FROM pending_actions
+                                     WHERE id = ?1 AND kind = 'send'",
+                                    [action_id],
+                                    |row| row.get::<_, String>(0),
+                                )
+                                .optional()?)
+                        })
+                        .await;
+                    match state {
+                        Ok(Some(state)) if state == "pending" || state == "inflight" => {
+                            tokio::time::sleep(crate::SEND_STATUS_POLL_INTERVAL).await;
+                        }
+                        Ok(Some(state)) if state == "done" => {
+                            core.finish_task_send(action_id, task_id, pending).await;
+                            return;
+                        }
+                        Ok(_) => {
+                            core.drop_pending_send(action_id).await;
+                            return;
+                        }
+                        // The database is closing; try at the next start.
+                        Err(_) => return,
+                    }
+                }
+            });
+        }
+    }
+
+    /// Link a delivered mail to its task and do what was chosen with it.
+    async fn finish_task_send(&self, action_id: i64, task_id: i64, pending: PendingSend) {
+        // Forgotten first, so a task is never linked twice.
+        self.drop_pending_send(action_id).await;
+        let PendingSend {
+            draft_id,
+            after,
+            follow_up_days,
+            follow_up_event,
+            tick_item,
+        } = pending;
+        let task = match self
+            .task_link_sent_draft(task_id, draft_id, after, follow_up_days)
+            .await
+        {
+            Ok(task) => task,
+            Err(e) => {
+                tracing::warn!(task_id, draft_id, "linking the sent mail failed: {e}");
+                return;
+            }
+        };
+        // The checklist step the user chose is ticked off once the mail is out.
+        if let Some(item) = tick_item
+            && let Err(e) = self.task_checklist_update(item, None, Some(true)).await
+        {
+            tracing::warn!(task_id, item, "ticking the checklist step failed: {e}");
+        }
+        let mut event_booked = false;
+        if let (Some((account_id, calendar_id)), Some(_)) = (follow_up_event, follow_up_days) {
+            match self
+                .task_create_follow_up_event(task_id, account_id, calendar_id)
                 .await
             {
-                Ok(task) => task,
-                Err(e) => {
-                    tracing::warn!(task_id, draft_id, "linking the sent mail failed: {e}");
-                    return;
-                }
-            };
-            // The checklist step the user chose is ticked off once the mail is out.
-            if let Some(item) = tick_item
-                && let Err(e) = core.task_checklist_update(item, None, Some(true)).await
-            {
-                tracing::warn!(task_id, item, "ticking the checklist step failed: {e}");
+                Ok(_) => event_booked = true,
+                Err(e) => tracing::warn!(task_id, "booking the follow-up event failed: {e}"),
             }
-            let mut event_booked = false;
-            if let (Some((account_id, calendar_id)), Some(_)) = (follow_up_event, follow_up_days) {
-                match core
-                    .task_create_follow_up_event(task_id, account_id, calendar_id)
-                    .await
-                {
-                    Ok(_) => event_booked = true,
-                    Err(e) => tracing::warn!(task_id, "booking the follow-up event failed: {e}"),
-                }
-            }
-            core.bus.emit(CoreEvent::TaskMailSent {
-                title: task.title,
-                after,
-                follow_up_days,
-                event_booked,
-            });
+        }
+        self.bus.emit(CoreEvent::TaskMailSent {
+            title: task.title,
+            after,
+            follow_up_days,
+            event_booked,
         });
     }
 

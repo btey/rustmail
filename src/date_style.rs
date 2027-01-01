@@ -88,6 +88,62 @@ fn month_name(language: u8, month: u32) -> &'static str {
     };
     table[(month.clamp(1, 12) - 1) as usize]
 }
+/// "July 2026" in the interface language.
+pub(crate) fn month_title(date: &impl chrono::Datelike) -> String {
+    let language = LANGUAGE.load(Ordering::Relaxed);
+    format!("{} {}", full_month(language, date.month()), date.year())
+}
+
+fn full_month(language: u8, month: u32) -> &'static str {
+    const NAMES: [[&str; 12]; 5] = [
+        [
+            "January", "February", "March", "April", "May", "June", "July", "August",
+            "September", "October", "November", "December",
+        ],
+        [
+            "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+            "septiembre", "octubre", "noviembre", "diciembre",
+        ],
+        [
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül",
+            "Ekim", "Kasım", "Aralık",
+        ],
+        [
+            "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+            "September", "Oktober", "November", "Dezember",
+        ],
+        [
+            "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+            "septembre", "octobre", "novembre", "décembre",
+        ],
+    ];
+    NAMES[usize::from(language).min(4)][(month.clamp(1, 12) - 1) as usize]
+}
+
+/// "Thu, Jan 1" in the interface language.
+pub(crate) fn weekday_day(date: &impl chrono::Datelike) -> String {
+    day_label(LANGUAGE.load(Ordering::Relaxed), date)
+}
+
+fn day_label(language: u8, date: &impl chrono::Datelike) -> String {
+    const DAYS: [[&str; 7]; 5] = [
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"],
+        ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"],
+        ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+        ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."],
+    ];
+    let day = DAYS[usize::from(language).min(4)][date.weekday().num_days_from_monday() as usize];
+    let (month, number) = (month_name(language, date.month()), date.day());
+    match language {
+        1 => format!("{day}, {number} {month}"),
+        2 => format!("{number} {month} {day}"),
+        3 => format!("{day}, {number}. {month}"),
+        4 => format!("{day} {number} {month}"),
+        _ => format!("{day}, {month} {number}"),
+    }
+}
+
 static CLOCK_12: AtomicBool = AtomicBool::new(false);
 
 /// The date order and clock a locale such as `en-US`, `de_DE.UTF-8` or `ja`
@@ -339,4 +395,14 @@ mod tests {
         // An unknown order is month first, as it always was.
         assert_eq!(resolve("x", "system", false, "de-DE"), (MonthDay, false));
     }
+
+    #[test]
+    fn task_dates_are_written_in_each_language() {
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        assert_eq!(day_label(0, &date), "Thu, Jan 1");
+        assert_eq!(day_label(1, &date), "jue, 1 ene");
+        assert_eq!(day_label(3, &date), "Do, 1. Jan");
+        assert_eq!(full_month(4, 8), "août");
+    }
+
 }

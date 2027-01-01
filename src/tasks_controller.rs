@@ -1453,7 +1453,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
     )));
     ui.set_projects(nav_rows(snap.projects));
     ui.set_contexts(nav_rows(snap.contexts));
-    ui.set_today_label(Local::now().format("%a, %b %-d").to_string().into());
+    ui.set_today_label(crate::date_style::weekday_day(&Local::now()).into());
     ui.set_week_label(Local::now().format("W%V").to_string().into());
     ui.set_list_mode(snap.list_mode);
     ui.set_timeline_mode(snap.timeline_mode);
@@ -3406,7 +3406,7 @@ fn show_date_picker(app: &AppWindow, spec: &str) {
     .with_day(1)
     .unwrap_or(today);
     ui.set_picker_month(shown.format("%Y-%m").to_string().into());
-    ui.set_picker_title(shown.format("%B %Y").to_string().into());
+    ui.set_picker_title(crate::date_style::month_title(&shown).into());
     ui.set_picker_days(ModelRc::new(VecModel::from(
         picker_grid(shown, today, selected)
             .into_iter()

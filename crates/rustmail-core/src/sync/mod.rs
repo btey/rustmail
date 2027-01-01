@@ -87,6 +87,14 @@ pub(crate) async fn finish_permanent_delete(ctx: &SyncCtx, message_id: Option<i6
             let raw_path = row.raw_path;
             let staged_paths = repo::messages::take_draft_attachment_paths(&tx, message_id)?;
             repo::messages::delete(&tx, message_id)?;
+            // Deleted for good: nothing is to come back for it.
+            tx.execute(
+                "DELETE FROM carried_images WHERE account_id = ?1 AND header = ?2",
+                rusqlite::params![
+                    row.account_id,
+                    row.message_id.as_deref().unwrap_or_default()
+                ],
+            )?;
             if let Some(thread_id) = row.thread_id {
                 repo::threads::recompute(&tx, thread_id)?;
             }
