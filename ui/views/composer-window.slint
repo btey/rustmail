@@ -1,0 +1,190 @@
+import { AccountRow, ComposeAttachment, ComposeContact, ComposeEditorTile, EmailTemplateRow } from "../models.slint";
+import { ComposeDialog } from "../dialogs/compose-dialog.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+import { WindowChrome } from "../window-chrome.slint";
+import { TooltipHost } from "../components/controls.slint";
+import { Palette } from "std-widgets.slint";
+
+// The composer in a window of its own. It is a second view of the one
+// composer: the main window keeps the text, the editor and the sending, and
+// `src/composer_window.rs` keeps the two in step.
+export component ComposerWindow inherits Window {
+    in property <string> window-title: @tr("New message");
+    in property <string> theme-mode: "system";
+    in-out property <bool> compose_open: true;
+    in-out property <string> compose_mode: "new";
+    in-out property <string> compose_to;
+    in-out property <string> compose_cc;
+    in-out property <string> compose_bcc;
+    in-out property <string> compose_subject;
+    in-out property <string> compose_body;
+    in-out property <bool> compose_sending;
+    in-out property <[AccountRow]> compose_accounts;
+    in-out property <int> compose_account_id: -1;
+    in-out property <[ComposeContact]> compose_contact_suggestions;
+    in-out property <[ComposeAttachment]> compose_attachments;
+    in-out property <[EmailTemplateRow]> compose_templates;
+    in-out property <string> compose_attachment_summary;
+    in-out property <string> compose_from_label;
+    in-out property <string> compose_notice;
+    in-out property <bool> compose_notice_is_error;
+    in-out property <int> compose_selection_start;
+    in-out property <int> compose_selection_end;
+    in-out property <[ComposeEditorTile]> compose_editor_tiles;
+    in-out property <float> compose_editor_content_height: 18;
+    in-out property <float> compose_editor_caret_x;
+    in-out property <float> compose_editor_caret_y;
+    in-out property <float> compose_editor_caret_height: 18;
+    in-out property <bool> compose_bold_active;
+    in-out property <bool> compose_italic_active;
+    in-out property <bool> compose_underline_active;
+    in-out property <bool> compose_strike_active;
+    in-out property <bool> compose_code_active;
+    in-out property <string> compose_active_link_url;
+    in property <bool> attachment-picker-supported: true;
+
+    callback close_compose();
+    callback save_compose(int, string, string, string, string, string, bool);
+    callback pick_compose_attachments();
+    callback remove_compose_attachment(int);
+    callback format_compose(string, string, int, int);
+    callback link_compose(string, string, int, int);
+    callback edit_compose_body(string, int, int, string);
+    callback update_compose_selection(string, int, int);
+    callback compose_history(string);
+    callback compose_editor_pointer_event(float, float, string, bool, bool, bool, bool);
+    callback compose_editor_key_event(string, bool, bool, bool, bool) -> bool;
+    callback compose_editor_layout_changed(length, length, length, string);
+    callback search_compose_contacts(string, int);
+    callback select_compose_contact(int, string) -> string;
+    callback refresh_email_templates();
+    callback use_email_template(int) -> bool;
+    callback save_email_template(int, string, string, string, string) -> bool;
+    callback delete_email_template(int) -> bool;
+
+    // Ask to close: the composer confirms before discarding.
+    private property <int> back-request: 0;
+    public function request-close() { root.back-request += 1; }
+
+    changed theme-mode => {
+        Palette.color-scheme = root.theme-mode == "dark" ? ColorScheme.dark
+            : root.theme-mode == "light" ? ColorScheme.light
+            : ColorScheme.unknown;
+    }
+
+    title: root.window-title;
+    icon: @image-url("../../resources/app-icon/rustmail-window.png");
+    default-font-size: WindowChrome.text-size == "pt8" ? 10.67px
+        : WindowChrome.text-size == "pt9" ? 12px
+        : WindowChrome.text-size == "medium" ? 14.67px
+        : WindowChrome.text-size == "large" ? 16px
+        : WindowChrome.text-size == "pt13" ? 17.33px
+        : WindowChrome.text-size == "pt14" ? 18.67px : 0px;
+    default-font-family: "Inter";
+    min-width: 520px;
+    min-height: 420px;
+    preferred-width: 820px;
+    preferred-height: 700px;
+    background: AppTheme.surface;
+
+    ComposeDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        property <int> requested: root.back-request;
+        changed requested => { self.back-requested(); }
+        attachment-picker-supported: root.attachment-picker-supported;
+        accent: AppTheme.accent;
+        accent-soft: AppTheme.accent-soft;
+        body-text: AppTheme.body;
+        border: AppTheme.border;
+        border-subtle: AppTheme.border-subtle;
+        control-bg: AppTheme.control-bg;
+        muted-control-bg: AppTheme.muted-control-bg;
+        muted-text: AppTheme.muted;
+        secondary-text: AppTheme.secondary;
+        surface: AppTheme.surface;
+        surface-raised: AppTheme.surface-raised;
+        title-color: AppTheme.title;
+        compose_open <=> root.compose_open;
+        compose_mode: root.compose_mode;
+        compose_to <=> root.compose_to;
+        compose_cc <=> root.compose_cc;
+        compose_bcc <=> root.compose_bcc;
+        compose_subject <=> root.compose_subject;
+        compose_body <=> root.compose_body;
+        compose_sending: root.compose_sending;
+        compose_accounts: root.compose_accounts;
+        compose_account_id <=> root.compose_account_id;
+        compose_contact_suggestions: root.compose_contact_suggestions;
+        compose_attachments: root.compose_attachments;
+        compose_templates: root.compose_templates;
+        compose_attachment_summary: root.compose_attachment_summary;
+        compose_from_label <=> root.compose_from_label;
+        compose_notice: root.compose_notice;
+        compose_notice_is_error: root.compose_notice_is_error;
+        compose_selection_start: root.compose_selection_start;
+        compose_selection_end: root.compose_selection_end;
+        compose_editor_tiles: root.compose_editor_tiles;
+        compose_editor_content_height: root.compose_editor_content_height;
+        compose_editor_caret_x: root.compose_editor_caret_x;
+        compose_editor_caret_y: root.compose_editor_caret_y;
+        compose_editor_caret_height: root.compose_editor_caret_height;
+        compose_bold_active: root.compose_bold_active;
+        compose_italic_active: root.compose_italic_active;
+        compose_underline_active: root.compose_underline_active;
+        compose_strike_active: root.compose_strike_active;
+        compose_code_active: root.compose_code_active;
+        compose_active_link_url: root.compose_active_link_url;
+        close_compose => { root.close_compose(); }
+        save_compose(account-id, to, cc, bcc, subject, body, send-now) => {
+            root.save_compose(account-id, to, cc, bcc, subject, body, send-now);
+        }
+        pick_compose_attachments => { root.pick_compose_attachments(); }
+        remove_compose_attachment(index) => { root.remove_compose_attachment(index); }
+        format_compose(kind, body, anchor, cursor) => { root.format_compose(kind, body, anchor, cursor); }
+        link_compose(url, body, anchor, cursor) => { root.link_compose(url, body, anchor, cursor); }
+        edit_compose_body(body, anchor, cursor, key-text) => { root.edit_compose_body(body, anchor, cursor, key-text); }
+        update_compose_selection(body, anchor, cursor) => { root.update_compose_selection(body, anchor, cursor); }
+        compose_history(direction) => { root.compose_history(direction); }
+        compose_editor_pointer_event(x, y, kind, control, shift, alt, meta) => {
+            root.compose_editor_pointer_event(x, y, kind, control, shift, alt, meta);
+        }
+        compose_editor_key_event(key, control, shift, alt, meta) => {
+            root.compose_editor_key_event(key, control, shift, alt, meta)
+        }
+        compose_editor_layout_changed(width, height, scroll-y, preedit) => {
+            root.compose_editor_layout_changed(width, height, scroll-y, preedit);
+        }
+        search_compose_contacts(query, account-id) => { root.search_compose_contacts(query, account-id); }
+        select_compose_contact(index, recipients) => root.select_compose_contact(index, recipients);
+        refresh_email_templates => { root.refresh_email_templates(); }
+        use_email_template(id) => root.use_email_template(id);
+        save_email_template(id, name, shortcut, subject, body) => root.save_email_template(id, name, shortcut, subject, body);
+        delete_email_template(id) => root.delete_email_template(id);
+    }
+
+    // Tooltips of the buttons, above everything.
+    Rectangle {
+        visible: TooltipHost.text != "";
+        z: 49000;
+        width: tooltip-label.preferred-width + 16px;
+        height: 28px;
+        x: max(4px, min(root.width - self.width - 4px,
+            TooltipHost.align-left ? TooltipHost.anchor-x : TooltipHost.anchor-x + TooltipHost.anchor-width - self.width));
+        y: max(4px, min(root.height - self.height - 4px,
+            TooltipHost.above ? TooltipHost.anchor-y - self.height - 6px : TooltipHost.anchor-y + TooltipHost.anchor-height + 6px));
+        border-radius: 5px;
+        background: #292929;
+        accessible-role: none;
+        tooltip-label := Text {
+            text: TooltipHost.text;
+            color: white;
+            font-size: TypeScale.secondary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

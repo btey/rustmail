@@ -100,6 +100,10 @@ export { LocalFolderPickerUi, LocalFolderRow } from "components/local-folder-pic
 export { ExchangeSetupUi } from "components/exchange-setup.slint";
 export { FolderSyncUi, FolderSyncRow } from "components/folder-sync.slint";
 export { MessageWindow } from "views/message-window.slint";
+export { ComposerWindow } from "views/composer-window.slint";
+import { ComposerWindowUi } from "components/composer-fields.slint";
+export { ComposerWindowUi }
+export { TooltipHost }
 export { TasksUi, TaskCardRow, TaskColumnRow, TaskNavRow, TaskDetailRow, TaskLabelRow, ChipPos, ChecklistRow, LinkRow, ActivityRow, ActivityDetailRow } from "views/tasks-view.slint";
 import { TasksView, TasksUi } from "views/tasks-view.slint";
 import { ContactsView } from "views/contacts-view.slint";
@@ -724,6 +728,7 @@ export global I18n {
         if (key == "Could not open message in browser: {}") { return @tr("Could not open message in browser: {}", argument); }
         if (key == "Connect an account before replying or forwarding.") { return @tr("Connect an account before replying or forwarding."); }
         if (key == "Choose a message first.") { return @tr("Choose a message first."); }
+        if (key == "Finish or close the message you are writing first.") { return @tr("Finish or close the message you are writing first."); }
         if (key == "Only drafts can be reopened for editing.") { return @tr("Only drafts can be reopened for editing."); }
         if (key == "Could not open draft: {}") { return @tr("Could not open draft: {}", argument); }
         if (key == "Could not open draft: invalid account identifier") { return @tr("Could not open draft: invalid account identifier"); }
@@ -1297,7 +1302,7 @@ export component AppWindow inherits Window {
     in property <string> compose_attachment_summary: "";
     in-out property <string> compose_from_label: @tr("No connected account");
     in property <LocalizedMessage> compose-message;
-    property <string> compose_notice: I18n.ui-message(root.compose-message.key, root.compose-message.argument, root.compose-message.second_argument, root.compose-message.third_argument);
+    out property <string> compose_notice: I18n.ui-message(root.compose-message.key, root.compose-message.argument, root.compose-message.second_argument, root.compose-message.third_argument);
     in property <bool> compose_notice_is_error: false;
     in property <int> compose_selection_start: 0;
     in property <int> compose_selection_end: 0;
@@ -1434,7 +1439,7 @@ export component AppWindow inherits Window {
     // window outline that the window manager would otherwise draw.
     private property <bool> client-frame: root.no-frame && !root.maximized && !root.full-screen;
     private property <bool> compact-primary-nav-visible: root.compact-layout
-        && !root.compose_open && !root.calendar_editor_open
+        && !(root.compose_open && !ComposerWindowUi.detached) && !root.calendar_editor_open
         && !(root.active_view == "mail" && root.mail-compact-page == "message")
         && !(root.active_view == "mail" && root.mail-folders-open)
         && !(root.active_view == "contacts" && root.contacts-detail-visible)
@@ -1581,7 +1586,7 @@ export component AppWindow inherits Window {
         if (!root.compact-layout) {
             return false;
         }
-        if (root.compose_open) {
+        if (root.compose_open && !ComposerWindowUi.detached) {
             root.compose-back-request += 1;
             return true;
         }
@@ -2086,7 +2091,8 @@ export component AppWindow inherits Window {
             choose-contact-photo(id) => { root.choose-contact-photo(id); }
             remove-contact-photo(id) => { root.remove-contact-photo(id); }
             compose-to-contact(email) => {
-                root.compose_to = email;
+                // A message being written keeps its recipients.
+                if (!root.compose_open) { root.compose_to = email; }
                 root.open_compose();
             }
         }
@@ -2414,7 +2420,7 @@ export component AppWindow inherits Window {
 
         // A task mail docked on its task page shows only there: in another tab
         // (or on another page) it would pop up as a second, floating window.
-        if root.compose_open && !(!root.compact-layout && TaskComposeUi.active && TaskComposeUi.docked
+        if root.compose_open && !ComposerWindowUi.detached && !(!root.compact-layout && TaskComposeUi.active && TaskComposeUi.docked
             && !(root.active_view == "tasks" && TasksUi.detail-expanded && TasksUi.detail.id == TaskComposeUi.docked-task)) : ComposeDialog {
 
             in property <int> back-request: root.compose-back-request;

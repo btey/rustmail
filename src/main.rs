@@ -16,6 +16,7 @@ mod calendar;
 mod calendar_save;
 mod compose_controller;
 mod compose_editor;
+mod auto_recipients;
 mod contacts;
 mod data_controller;
 mod document_preview;
@@ -102,6 +103,7 @@ pub use memory_trim::configure_allocator;
 pub use vault_service::run_vault_service_if_requested;
 mod auto_replies;
 mod composer_quote;
+mod composer_window;
 mod spelling;
 mod profile_lock;
 mod risk_controller;
@@ -7394,6 +7396,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     app.on_open_compose(move || {
         if let Some(app) = app_weak.upgrade() {
             if app.get_compose_open() {
+                crate::composer_window::raise();
                 return;
             }
             *intent_for_open.borrow_mut() = ComposeIntent::default();
@@ -7495,6 +7498,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         if app.get_compose_open() {
             // A message is already open. When it is a task mail docked on a page
             // that is not on screen, bring it back instead of doing nothing.
+            crate::composer_window::raise();
             let options = app.global::<TaskComposeUi>();
             if options.get_active() && options.get_docked() {
                 if options.get_docked_task() == task_id {
@@ -7552,6 +7556,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
+        // With the composer in its own window the main one stays usable, and a
+        // reply must not write over what is being written there.
+        if app.get_compose_open() && app.global::<ComposerWindowUi>().get_detached() {
+            state_for_message_compose.borrow_mut().pending_reply_task = None;
+            composer_window::keep_writing(&app);
+            return;
+        }
         // Set by "Reply from task": the sent reply is linked to that task.
         let reply_task = state_for_message_compose.borrow_mut().pending_reply_task.take();
         let (core, row, conversation_message_id) = {
@@ -8410,7 +8421,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        if !app.get_compose_open() || app.get_render_suspended() {
+        if !app.get_compose_open()
+            || (app.get_render_suspended() && !app.global::<ComposerWindowUi>().get_detached())
+        {
             return;
         }
         let Ok(document) = document_for_editor_layout.try_borrow() else {
@@ -8936,6 +8949,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     claws_import::register(&app, &state, &runtime);
     mail_stats::register(&app, &state, &runtime);
     message_window::register(&app, &state, &runtime);
+    composer_window::register(&app);
     folder_sync::register(&app, &state, &runtime);
     contact_import::register(&app, &state, &runtime);
     gpg_keys::register(&app, &state, &runtime);

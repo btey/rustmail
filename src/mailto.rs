@@ -95,6 +95,11 @@ pub(crate) fn open(app: &crate::AppWindow, link: &str) -> bool {
     let Some(mailto) = parse(link) else {
         return false;
     };
+    // A message being written is not written over.
+    if app.get_compose_open() {
+        crate::composer_window::keep_writing(app);
+        return true;
+    }
     app.invoke_open_compose();
     app.set_compose_to(mailto.to.into());
     app.set_compose_cc(mailto.cc.into());

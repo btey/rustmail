@@ -2562,6 +2562,9 @@ pub struct Settings {
     /// Which signature each account defaults to, keyed by stringified account id.
     #[serde(default)]
     pub signature_defaults: std::collections::HashMap<String, SignatureDefaults>,
+    /// Cc and Bcc added to every message written from an account, by account id.
+    #[serde(default)]
+    pub auto_recipients: std::collections::HashMap<String, AutoRecipients>,
     /// Per-account theme override ("snow" | "carbon" | "system"), keyed by
     /// stringified account id. Missing = follow the global `theme`.
     #[serde(default)]
@@ -2672,6 +2675,16 @@ pub struct SignatureDefaults {
     pub new_id: Option<String>,
     #[serde(default)]
     pub reply_id: Option<String>,
+}
+
+/// Address lists as typed into the composer's Cc and Bcc fields.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoRecipients {
+    #[serde(default)]
+    pub cc: String,
+    #[serde(default)]
+    pub bcc: String,
 }
 
 fn default_text_size() -> String {
@@ -2909,6 +2922,7 @@ impl Default for Settings {
             notification_tabs: Vec::new(),
             signature_list: Vec::new(),
             signature_defaults: std::collections::HashMap::new(),
+            auto_recipients: std::collections::HashMap::new(),
             account_themes: std::collections::HashMap::new(),
             show_account_badges: false,
             account_colors: std::collections::HashMap::new(),

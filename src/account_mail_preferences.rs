@@ -4,7 +4,7 @@ use rustmail_core::{
     Core,
     mail_security::{MailSecurity, OpenedMessage},
     models::{
-        AccountConfig, SenderIdentity, SenderIdentitySource, Settings, Signature,
+        AccountConfig, AutoRecipients, SenderIdentity, SenderIdentitySource, Settings, Signature,
         SignatureDefaults,
     },
     sender_identities::{ManualIdentityPolicy, manual_identity_policy},
@@ -136,6 +136,13 @@ fn project(app: &AppWindow, settings: &Settings, account_id: i64) {
             .position(|s| Some(&s.id) == id.as_ref())
             .map_or(0, |i| i as i32 + 1)
     };
+    let auto = settings
+        .auto_recipients
+        .get(&account_id.to_string())
+        .cloned()
+        .unwrap_or_default();
+    ui.set_auto_cc(auto.cc.into());
+    ui.set_auto_bcc(auto.bcc.into());
     ui.set_new_index(index(defaults.new_id));
     ui.set_reply_index(index(defaults.reply_id));
 }
@@ -786,8 +793,42 @@ pub(super) fn register(
         );
     });
     let weak = app.as_weak();
-    let state_defaults = state.clone();
+    let state_auto = state.clone();
+    let work_auto = tasks.clone();
+    ui.on_save_auto_recipients(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(core) = core(&state_auto) else {
+            return;
+        };
+        let ui = app.global::<AccountMailPreferences>();
+        if ui.get_busy() {
+            return;
+        }
+        let recipients = AutoRecipients {
+            cc: ui.get_auto_cc().trim().to_owned(),
+            bcc: ui.get_auto_bcc().trim().to_owned(),
+        };
+        for field in [&recipients.cc, &recipients.bcc] {
+            if let Err(error) = crate::mail::parse_recipients(field) {
+                ui.set_status(error.into());
+                return;
+            }
+        }
+        let account = i64::from(ui.get_account_id());
+        work_auto.spawn(
+            &app,
+            true,
+            async move {
+                core.set_auto_recipients(account, recipients)
+                    .await
+                    .map_err(|e| e.to_string())
+            },
+            |app, result| status(&app, result, "Automatic Cc and Bcc saved."),
+        );
+    });
     let work = tasks.clone();
+    let weak = app.as_weak();
+    let state_defaults = state.clone();
     ui.on_save_defaults(move || {
         let Some(app) = weak.upgrade() else { return };
         let Some(core) = core(&state_defaults) else {
@@ -1249,12 +1290,15 @@ fn register_composer(
     let ui = app.global::<AccountMailPreferences>();
     let reset = inserted.clone();
     let generation = Rc::new(Cell::new(0_u64));
+    let auto_added = Rc::new(RefCell::new(crate::auto_recipients::Added::default()));
+    let reset_added = auto_added.clone();
     let reset_generation = generation.clone();
     let reset_list = available.clone();
     let weak = app.as_weak();
     ui.on_composer_reset(move || {
         reset_generation.set(reset_generation.get().wrapping_add(1));
         *reset.borrow_mut() = None;
+        *reset_added.borrow_mut() = Default::default();
         reset_list.borrow_mut().clear();
         if let Some(app) = weak.upgrade() {
             let ui = app.global::<AccountMailPreferences>();
@@ -1288,6 +1332,7 @@ fn register_composer(
         let expected = generation.get();
         let list = list.clone();
         let managed = managed.clone();
+        let auto_added = auto_added.clone();
         work.spawn(
             &app,
             false,
@@ -1396,6 +1441,21 @@ fn register_composer(
                             ui.set_composer_signature_index(0);
                             return;
                         }
+                        let auto = settings
+                            .auto_recipients
+                            .get(&account_id.to_string())
+                            .cloned()
+                            .unwrap_or_default();
+                        let (cc, bcc, added) = crate::auto_recipients::apply(
+                            &app.get_compose_to(),
+                            &app.get_compose_cc(),
+                            &app.get_compose_bcc(),
+                            &auto_added.borrow(),
+                            &auto,
+                        );
+                        *auto_added.borrow_mut() = added;
+                        app.set_compose_cc(cc.into());
+                        app.set_compose_bcc(bcc.into());
                         // A cleared composer starts a fresh insertion lifecycle.
                         if app.get_compose_body().is_empty() {
                             *managed.borrow_mut() = None;

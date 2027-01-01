@@ -501,7 +501,7 @@ impl Tabs {
             return;
         };
         // Tabs live in the desktop top bar; the modal composer keeps its keys.
-        if !app.global::<TabsUi>().get_enabled() || app.get_compose_open() {
+        if !app.global::<TabsUi>().get_enabled() || crate::composer_window::in_main_window(&app) {
             return;
         }
         let (count, active) = {

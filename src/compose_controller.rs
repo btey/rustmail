@@ -787,7 +787,10 @@ pub(super) fn apply_compose_editor_surface(
     selection: ComposeSelection,
     editor: &mut LazyComposeEditor,
 ) {
-    if app.get_render_suspended() || !app.get_compose_open() {
+    // The composer's own window is drawn while the main one is hidden.
+    if (app.get_render_suspended() && !app.global::<crate::ComposerWindowUi>().get_detached())
+        || !app.get_compose_open()
+    {
         return;
     }
     crate::spelling::note_document(document.text());

@@ -211,7 +211,7 @@ fn register_desktop_events(app: &AppWindow) {
             // message is being written.
             winit::event::WindowEvent::KeyboardInput { event, .. }
                 if event.state.is_pressed()
-                    && !app.get_compose_open()
+                    && !crate::composer_window::in_main_window(&app)
                     && crate::tabs::app_shortcut(&event.logical_key, modifiers.get()).is_some() =>
             {
                 match crate::tabs::app_shortcut(&event.logical_key, modifiers.get()) {
@@ -239,7 +239,7 @@ fn register_desktop_events(app: &AppWindow) {
             winit::event::WindowEvent::KeyboardInput { event, .. }
                 if event.state.is_pressed()
                     && app.global::<crate::TabsUi>().get_enabled()
-                    && !app.get_compose_open() =>
+                    && !crate::composer_window::in_main_window(&app) =>
             {
                 if let Some(command) = crate::tabs::shortcut(&event.logical_key, modifiers.get()) {
                     app.global::<crate::TabsUi>()

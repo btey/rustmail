@@ -2933,7 +2933,7 @@ fn compose_args_for(
     })
 }
 
-fn parse_recipients(value: &str) -> Result<Vec<Address>, String> {
+pub(crate) fn parse_recipients(value: &str) -> Result<Vec<Address>, String> {
     parse_recipients_for(value, false)
 }
 

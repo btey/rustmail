@@ -3,7 +3,7 @@ use crate::{
     Core,
     db::repo,
     error::{CoreError, Result},
-    models::{Signature, SignatureDefaults, SignatureSource},
+    models::{AutoRecipients, Signature, SignatureDefaults, SignatureSource},
 };
 
 pub const MAX_SIGNATURE_BYTES: usize = 32 * 1024;
@@ -306,6 +306,29 @@ impl Core {
                     if defaults.reply_id.as_ref() == Some(&id) {
                         defaults.reply_id = None;
                     }
+                }
+                repo::settings::set(conn, &settings)
+            })
+            .await
+    }
+
+    /// The Cc and Bcc every message written from this account starts with.
+    pub async fn set_auto_recipients(
+        &self,
+        account_id: i64,
+        recipients: AutoRecipients,
+    ) -> Result<()> {
+        self.db
+            .write(move |conn| {
+                if repo::accounts::get(conn, account_id)?.is_none() {
+                    return Err(CoreError::NotFound("account".into()));
+                }
+                let mut settings = repo::settings::get(conn)?;
+                let key = account_id.to_string();
+                if recipients == AutoRecipients::default() {
+                    settings.auto_recipients.remove(&key);
+                } else {
+                    settings.auto_recipients.insert(key, recipients);
                 }
                 repo::settings::set(conn, &settings)
             })

@@ -4228,6 +4228,7 @@ impl Core {
                 settings.account_short_names.remove(&account_key);
                 settings.account_themes.remove(&account_key);
                 settings.signature_defaults.remove(&account_key);
+                settings.auto_recipients.remove(&account_key);
                 settings
                     .signature_list
                     .retain(|signature| signature.account_id != account_id);

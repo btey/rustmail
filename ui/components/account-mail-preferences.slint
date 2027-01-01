@@ -101,6 +101,10 @@ export global AccountMailPreferences {
     callback clear-sender-form;
     callback save-security;
     callback key-action(string);
+    // Cc and Bcc added to every message written from the account shown.
+    in-out property <string> auto-cc;
+    in-out property <string> auto-bcc;
+    callback save-auto-recipients;
     callback composer-reset;
     callback composer-account-changed(int);
     callback composer-signature(int);
@@ -234,6 +238,16 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
                         Button { text: AccountMailPreferences.sender-form-editing ? @tr("Save sender address") : @tr("Add sender address"); primary: true; enabled: !AccountMailPreferences.busy && AccountMailPreferences.sender-form-email != ""; clicked => { AccountMailPreferences.save-sender-identity(); } }
                         if AccountMailPreferences.sender-form-editing : Button { text: @tr("Cancel"); enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.clear-sender-form(); } }
                     }
+                }
+                Rectangle { height: 1px; background: AppTheme.input-border; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Automatic Cc and Bcc"); color: AppTheme.heading; font-weight: 600; wrap: word-wrap; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Added to every message you write from this account, where you can see and remove them. Bcc your own address to keep a copy."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
+                LineEdit { text <=> AccountMailPreferences.auto-cc; input-label: @tr("Always Cc"); placeholder-text: @tr("Always Cc"); enabled: !AccountMailPreferences.busy; }
+                LineEdit { text <=> AccountMailPreferences.auto-bcc; input-label: @tr("Always Bcc"); placeholder-text: @tr("Always Bcc"); enabled: !AccountMailPreferences.busy; }
+                HorizontalBox {
+                    padding: 0px;
+                    alignment: start;
+                    Button { text: @tr("Save automatic Cc and Bcc"); enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.save-auto-recipients(); } }
                 }
                 Rectangle { height: 1px; background: AppTheme.input-border; }
                 SettingsSelectRow {

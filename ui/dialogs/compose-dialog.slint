@@ -1,6 +1,7 @@
 import { AccountRow, ComposeAttachment, ComposeContact, ComposeEditorTile, EmailTemplateRow } from "../models.slint";
 import { EmailComposer } from "../components/email-composer.slint";
 import { WindowChrome } from "../window-chrome.slint";
+import { ComposerWindowUi } from "../components/composer-fields.slint";
 
 // Window-level placement and application callbacks stay here; the reusable
 // EmailComposer owns recipient fields, rich-text controls, attachments, and
@@ -86,21 +87,23 @@ export component ComposeDialog inherits Rectangle {
     }
 
     visible: root.compose_open;
-    background: root.compact ? root.surface : root.docked ? transparent : #00000066;
+    // In its own window the composer fills it; there is nothing to dim.
+    private property <bool> windowed: ComposerWindowUi.detached;
+    background: root.compact || root.windowed ? root.surface : root.docked ? transparent : #00000066;
     z: 9000;
 
     // Keep the workspace visible for context, but make the composer modal so
     // clicks and keyboard focus cannot leak into the message list behind it.
-    if !root.compact && !root.docked : TouchArea { }
+    if !root.compact && !root.docked && !root.windowed : TouchArea { }
 
     // The desktop panel stays below integrated window controls.
     private property <length> controls-inset: WindowChrome.controls-visible ? WindowChrome.band-height : 0px;
 
     composer := EmailComposer {
-        x: root.compact ? 0px : root.docked ? parent.width - self.width - 16px : (parent.width - self.width) / 2;
-        y: root.compact ? 0px : root.docked ? root.controls-inset + 8px : root.controls-inset + (parent.height - root.controls-inset - self.height) / 2;
-        width: root.compact ? parent.width : root.docked ? min(460px, parent.width - 96px) : min(820px, parent.width - 64px);
-        height: root.compact ? parent.height : root.docked ? parent.height - root.controls-inset - 16px : min(700px, parent.height - root.controls-inset - 64px);
+        x: root.compact || root.windowed ? 0px : root.docked ? parent.width - self.width - 16px : (parent.width - self.width) / 2;
+        y: root.compact || root.windowed ? 0px : root.docked ? root.controls-inset + 8px : root.controls-inset + (parent.height - root.controls-inset - self.height) / 2;
+        width: root.compact || root.windowed ? parent.width : root.docked ? min(460px, parent.width - 96px) : min(820px, parent.width - 64px);
+        height: root.compact || root.windowed ? parent.height : root.docked ? parent.height - root.controls-inset - 16px : min(700px, parent.height - root.controls-inset - 64px);
         compact: root.compact;
         attachment-picker-supported: root.attachment-picker-supported;
         open: root.compose_open;
