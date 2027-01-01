@@ -1,6 +1,8 @@
 import { AppTheme } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
 import { TextEdit } from "../components/controls.slint";
+import { Button } from "../components/button.slint";
+import { HorizontalBox } from "std-widgets.slint";
 
 // A message in a window of its own: its header lines and its text, as plain
 // text (the main window keeps the rendered view). One window per message;
@@ -13,6 +15,8 @@ export component MessageWindow inherits Window {
     in property <string> date;
     in property <string> attachments;
     in property <string> body;
+    // "reply", "reply_all" or "forward"; the composer opens in the main window.
+    callback act(string);
     title: root.subject;
     min-width: 360px;
     min-height: 300px;
@@ -42,9 +46,22 @@ export component MessageWindow inherits Window {
             }
         }
 
-        TextEdit {
+        actions := HorizontalBox {
             x: 16px;
             y: header.y + header.height + 8px;
+            width: parent.width - 32px;
+            height: 36px;
+            padding: 0px;
+            spacing: 8px;
+            alignment: start;
+            Button { text: @tr("Reply"); width: max(96px, self.content-width + 28px); clicked => { root.act("reply"); } }
+            Button { text: @tr("Reply all"); width: max(96px, self.content-width + 28px); clicked => { root.act("reply_all"); } }
+            Button { text: @tr("Forward"); width: max(96px, self.content-width + 28px); clicked => { root.act("forward"); } }
+        }
+
+        TextEdit {
+            x: 16px;
+            y: actions.y + actions.height + 8px;
             width: parent.width - 32px;
             height: parent.height - self.y - 16px;
             read-only: true;

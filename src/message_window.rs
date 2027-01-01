@@ -11,10 +11,27 @@ thread_local! {
     static OPEN: Cell_<Vec<MessageWindow>> = const { Cell_::new(Vec::new()) };
 }
 
+thread_local! {
+    /// The message a window asked to answer, read once by the composer action
+    /// in place of the main window's selection.
+    static TARGET: Cell_<Option<Target>> = const { Cell_::new(None) };
+}
+
+/// A list row and, within a conversation, the message of it.
+pub(super) type Target = (MailMessage, Option<i64>);
+
+pub(super) fn take_target() -> Option<Target> {
+    TARGET.with(|target| target.borrow_mut().take())
+}
+
 /// Most windows kept open; opening more closes the oldest.
 const MAX_WINDOWS: usize = 12;
 
-fn show(text: rustmail_core::message_window::MessageText) {
+fn show(
+    app: slint::Weak<AppWindow>,
+    target: Target,
+    text: rustmail_core::message_window::MessageText,
+) {
     let Ok(window) = MessageWindow::new() else {
         return;
     };
@@ -30,6 +47,19 @@ fn show(text: rustmail_core::message_window::MessageText) {
     window.set_date(date.into());
     window.set_attachments(text.attachments.join(", ").into());
     window.set_body(text.body.into());
+    window.on_act(move |action| {
+        let Some(app) = app.upgrade() else {
+            return;
+        };
+        crate::window_controller::activate(&app, None);
+        // Nothing being written is replaced.
+        if app.get_compose_open() {
+            crate::composer_window::keep_writing(&app);
+            return;
+        }
+        TARGET.with(|slot| *slot.borrow_mut() = Some(target.clone()));
+        app.invoke_compose_message_action(action);
+    });
     if window.show().is_err() {
         return;
     }
@@ -79,6 +109,7 @@ pub(super) fn register(
         };
         let engine = core.file_core();
         let weak = weak.clone();
+        let target = (row.clone(), conversation_message_id);
         runtime.spawn(async move {
             let text = async {
                 let source = core
@@ -92,7 +123,7 @@ pub(super) fn register(
             }
             .await;
             let _ = weak.upgrade_in_event_loop(move |app| match text {
-                Ok(text) => show(text),
+                Ok(text) => show(app.as_weak(), target, text),
                 Err(error) => app.set_render_status(UiMessage::detail(
                     "Could not open the message: {}",
                     error,

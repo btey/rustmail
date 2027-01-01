@@ -7565,6 +7565,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let contacts_for_message_compose = Rc::clone(&compose_contacts);
     let intent_for_message_compose = Rc::clone(&compose_intent);
     app.on_compose_message_action(move |action| {
+        // Taken first, so it never waits for a later, unrelated action.
+        let window_target = message_window::take_target();
         let Some(app) = app_weak.upgrade() else {
             return;
         };
@@ -7593,7 +7595,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     })
                     .flatten()
             });
-            (state.core.clone(), row, conversation_message_id)
+            match window_target {
+                Some((row, message)) => (state.core.clone(), Some(row), message),
+                None => (state.core.clone(), row, conversation_message_id),
+            }
         };
         let Some(core) = core else {
             app.set_render_status(UiMessage::plain(
@@ -7840,6 +7845,24 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 return;
             }
         };
+        // On a news account a reply is posted to the article's groups, unless
+        // the author asked for mail.
+        if matches!(action.as_str(), "reply" | "reply_all") {
+            match runtime_for_message_compose
+                .block_on(core.file_core().news_reply_groups(source.message_id))
+            {
+                Ok(Some(groups)) => {
+                    prepared.to = groups
+                        .iter()
+                        .map(|group| format!("{group}@news"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    prepared.cc = String::new();
+                }
+                Ok(None) => {}
+                Err(error) => tracing::warn!(%error, "newsgroups of the reply not read"),
+            }
+        }
         if as_attachment {
             prepared.body = String::new();
             // The original travels as the attached file, not as a quote.
@@ -8629,6 +8652,18 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         };
         // A news account's Newsgroups field is sent as group addresses.
         let news = app.global::<ComposeNews>();
+        // A post is not mailed, so an address beside it would be dropped.
+        if send
+            && news.get_news_account()
+            && !news.get_newsgroups().trim().is_empty()
+            && [&to, &cc, &bcc].iter().any(|field| !field.trim().is_empty())
+        {
+            app.set_compose_notice(UiMessage::plain(
+                "A newsgroup post is not sent by email. Clear To, Cc and Bcc to post it, or clear Groups to reply by email.",
+            ));
+            app.set_compose_notice_is_error(true);
+            return;
+        }
         let to: slint::SharedString = if news.get_news_account() {
             match composer_news::with_groups(&to, &news.get_newsgroups()) {
                 Ok(to) => to.into(),
@@ -9369,7 +9404,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             };
             let smtp_port = if mail_protocol == MailProtocol::Jmap {
                 465
-            } else if is_news || ((is_local || is_pop3) && smtp_host.trim().is_empty()) {
+            } else if (is_news || is_local || is_pop3) && smtp_host.trim().is_empty() {
                 0
             } else {
                 match smtp_port.trim().parse::<u16>() {

@@ -417,6 +417,24 @@ export component AccountSetupForm inherits Rectangle {
                             text: @tr("Separate groups with commas or spaces; a pasted .newsrc works too. To start a new discussion, address the message to the group name, such as comp.lang.rust (group.name@news also works); replies go to the group they answer.");
                             color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
                         }
+                        if root.news : Text {
+                            text: @tr("Optional: a mail server, for replies that an author asks to get by email.");
+                            color: root.muted-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
+                        }
+                        if root.news : HorizontalBox {
+                            padding: 0px;
+                            height: root.field-height;
+                            spacing: 10px;
+                            FormField { enabled: root.enabled; horizontal-stretch: 1; label: @tr("SMTP server · Optional"); value: root.smtp-host; placeholder: @tr("smtp.example.com"); label-color: root.label-color; edited(value) => { root.smtp-host = value; } }
+                            FormField { enabled: root.enabled; width: max(88px, self.preferred-width); label: @tr("Port"); value: root.smtp-port; input-type: number; placeholder: @tr("465"); label-color: root.label-color; edited(value) => { root.smtp-port = value; } }
+                        }
+                        if root.news && root.smtp-host != "" : HorizontalBox {
+                            padding: 0px;
+                            height: root.field-height;
+                            spacing: 10px;
+                            FormField { enabled: root.enabled; horizontal-stretch: 1; label: @tr("SMTP user name"); value: root.advanced.smtp-username; label-color: root.label-color; edited(value) => { root.advanced.smtp-username = value; } }
+                            FormField { enabled: root.enabled; horizontal-stretch: 1; label: @tr("SMTP password"); value: root.advanced.smtp-password; input-type: password; label-color: root.label-color; edited(value) => { root.advanced.smtp-password = value; } }
+                        }
                         if root.pop3 : HorizontalBox {
                             padding: 0px;
                             height: root.field-height;

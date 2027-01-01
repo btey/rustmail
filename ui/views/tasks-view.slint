@@ -2585,6 +2585,8 @@ component TaskColumnView inherits Rectangle {
     in property <TaskColumnRow> column;
     // A card was clicked: the board takes keyboard focus there.
     callback card-used(int);
+    // The keyboard cursor came to a card here: (left edge, width) of the column.
+    callback reveal-column(length, length);
     in property <length> column-width: 272px;
     private property <bool> adding: TasksUi.adding-column == root.column.id;
     // "" | "rename" | "wip" | "colour": inline editor under the header.
@@ -2761,7 +2763,7 @@ component TaskColumnView inherits Rectangle {
                 TasksUi.command("card-menu", TasksUi.text-of(event.data), "move:" + root.column.id);
                 return event.proposed-action;
             }
-        ScrollView {
+        cards-scroll := ScrollView {
             vertical-stretch: 1;
             content-width: self.visible-width;
             horizontal-scrollbar-policy: always-off;
@@ -2797,6 +2799,16 @@ component TaskColumnView inherits Rectangle {
                     toggle-done => { TasksUi.command(card.done ? "reopen" : "complete", "" + card.id, ""); }
                     delete-task => { TasksUi.command("delete", "" + card.id, ""); }
                     menu-action(id) => { TasksUi.command("card-menu", "" + card.id, id); }
+                    changed cursor => {
+                        if self.cursor {
+                            root.reveal-column(root.x, root.width);
+                            if self.y < -cards-scroll.content-y {
+                                cards-scroll.content-y = -self.y;
+                            } else if self.y + self.height > -cards-scroll.content-y + cards-scroll.visible-height {
+                                cards-scroll.content-y = cards-scroll.visible-height - self.y - self.height;
+                            }
+                        }
+                    }
                 }
                 // The design's "+ Add task" row under the last card.
                 if root.column.id >= 0 && !root.adding : Rectangle {
@@ -4310,6 +4322,12 @@ export component TasksView inherits Rectangle {
               accessible-label: @tr("Task board");
               changed has-focus => { TasksUi.board-focused = self.has-focus; }
               key-pressed(event) => {
+                // With Shift the arrows move the card instead of the cursor.
+                if event.modifiers.shift && event.text == Key.UpArrow { TasksUi.command("board-key", "move-up", ""); return accept; }
+                if event.modifiers.shift && event.text == Key.DownArrow { TasksUi.command("board-key", "move-down", ""); return accept; }
+                if event.modifiers.shift && event.text == Key.LeftArrow { TasksUi.command("board-key", "move-left", ""); return accept; }
+                if event.modifiers.shift && event.text == Key.RightArrow { TasksUi.command("board-key", "move-right", ""); return accept; }
+                if event.text == Key.Delete { TasksUi.command("board-key", "delete", ""); return accept; }
                 if event.text == Key.UpArrow { TasksUi.command("board-key", "up", ""); return accept; }
                 if event.text == Key.DownArrow { TasksUi.command("board-key", "down", ""); return accept; }
                 if event.text == Key.LeftArrow { TasksUi.command("board-key", "left", ""); return accept; }
@@ -4320,7 +4338,7 @@ export component TasksView inherits Rectangle {
                 if event.text == " " { TasksUi.command("board-key", "toggle", ""); return accept; }
                 return reject;
               }
-            ScrollView {
+            board-scroll := ScrollView {
                 width: parent.width;
                 height: parent.height;
                 visible: TasksUi.columns.length > 0;
@@ -4333,6 +4351,14 @@ export component TasksView inherits Rectangle {
                         column: column;
                         column-width: root.single-surface ? max(240px, root.width - 56px) : 272px;
                         card-used(id) => { TasksUi.cursor = id; board-focus.focus(); }
+                        // Keep the cursor's column in view.
+                        reveal-column(left, wide) => {
+                            if left < -board-scroll.content-x {
+                                board-scroll.content-x = -left;
+                            } else if left + wide > -board-scroll.content-x + board-scroll.visible-width {
+                                board-scroll.content-x = board-scroll.visible-width - left - wide;
+                            }
+                        }
                     }
                     if TasksUi.selection.starts-with("project:") : Rectangle {
                         width: 220px;

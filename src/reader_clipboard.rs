@@ -15,6 +15,17 @@ pub fn set_html(html: &str, text: &str) -> bool {
     })
 }
 
+pub fn set_text(text: &str) -> bool {
+    CLIPBOARD.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            *slot = arboard::Clipboard::new().ok();
+        }
+        slot.as_mut()
+            .is_some_and(|clipboard| clipboard.set_text(text).is_ok())
+    })
+}
+
 pub fn set_primary(text: &str) {
     #[cfg(linux_desktop)]
     if !text.is_empty() {

@@ -1445,3 +1445,134 @@ async fn subscriptions_change_without_retyping_the_password() {
     elsewhere.imap_host = "localhost".into();
     assert!(core.list_news_groups(&elsewhere, None).await.is_err());
 }
+
+/// A plain SMTP server that accepts one login and records what it is given.
+async fn smtp_stub() -> (u16, Arc<Mutex<Vec<String>>>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let seen = log.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut stream = BufReader::new(stream);
+                stream.write_all(b"220 stub\r\n").await.unwrap();
+                let mut data = false;
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if stream.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        break;
+                    }
+                    seen.lock().unwrap().push(line.trim_end().to_owned());
+                    let reply: &[u8] = if data {
+                        if line != ".\r\n" {
+                            continue;
+                        }
+                        data = false;
+                        b"250 sent\r\n"
+                    } else if line.starts_with("EHLO") {
+                        b"250-stub\r\n250 AUTH PLAIN LOGIN\r\n"
+                    } else if line.starts_with("AUTH") {
+                        b"235 ok\r\n"
+                    } else if line.starts_with("DATA") {
+                        data = true;
+                        b"354 go\r\n"
+                    } else {
+                        b"250 ok\r\n"
+                    };
+                    stream.write_all(reply).await.unwrap();
+                }
+            });
+        }
+    });
+    (port, log)
+}
+
+#[tokio::test]
+async fn a_news_account_keeps_a_mail_server_for_private_replies() {
+    let temp = tempfile::tempdir().unwrap();
+    let private = article("Ask me", "p1@example.org", "", "mail me").replacen(
+        "Subject:",
+        "Followup-To: poster\r\nSubject:",
+        1,
+    );
+    let shared = server_with(&[("test.group", vec![(1, private)])]);
+    let port = serve(Wire::Plain, shared.clone()).await;
+    let (smtp_port, smtp_log) = smtp_stub().await;
+    let core = start(temp.path()).await;
+    let mut account_args = args(port, "test.group", ConnectionSecurity::None);
+    account_args.smtp_host = "127.0.0.1".into();
+    account_args.smtp_port = smtp_port;
+    account_args.connection.smtp_security = ConnectionSecurity::None;
+    let refused = core
+        .add_account_password(account_args.clone())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("outgoing mail server"), "{refused}");
+    account_args.smtp_password = Some("mailpass".into());
+    let account = core
+        .add_account_password(account_args.clone())
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+    // Saved again without retyping: the mail password stays.
+    account_args.smtp_password = None;
+    core.add_account_password(account_args.clone())
+        .await
+        .unwrap();
+    // Another mail server does not get it.
+    let mut elsewhere = account_args.clone();
+    elsewhere.smtp_host = "localhost".into();
+    assert!(core.add_account_password(elsewhere).await.is_err());
+
+    let first = rows(&core)
+        .await
+        .into_iter()
+        .find(|r| r.subject == "Ask me")
+        .unwrap();
+    // The author asked for mail, so the reply is not given groups.
+    assert_eq!(core.news_reply_groups(first.id).await.unwrap(), None);
+    let id = core
+        .save_draft(SaveDraftArgs {
+            draft_id: None,
+            account_id: account.id,
+            from: None,
+            to: vec![Address {
+                name: None,
+                email: "someone@example.net".into(),
+            }],
+            cc: vec![],
+            bcc: vec![],
+            subject: "A private word".into(),
+            body_text: "only for you".into(),
+            body_html: None,
+            mode: "reply".into(),
+            in_reply_to_message_id: Some(first.id),
+            attachments: vec![],
+        })
+        .await
+        .unwrap();
+    core.queue_send(QueueSendArgs {
+        draft_id: id,
+        send_at: Some(chrono::Utc::now().timestamp_millis()),
+    })
+    .await
+    .unwrap();
+    let mut mailed = false;
+    for _ in 0..100 {
+        mailed = smtp_log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.starts_with("RCPT TO:<someone@example.net>"));
+        if mailed {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(mailed, "{:?}", smtp_log.lock().unwrap());
+    assert!(shared.lock().unwrap().posted.is_empty());
+}

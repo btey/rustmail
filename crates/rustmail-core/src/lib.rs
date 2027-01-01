@@ -1747,6 +1747,27 @@ impl Core {
         Ok((!groups.is_empty()).then(|| nntp::client::format_newsrc_marked(&groups)))
     }
 
+    /// The groups a reply to the stored article `message_id` is posted to.
+    /// `None` when it is not a news account's article, or its author asked for
+    /// replies by mail (`Followup-To: poster`).
+    pub async fn news_reply_groups(&self, message_id: i64) -> Result<Option<Vec<String>>> {
+        let news = self
+            .db
+            .read(move |conn| {
+                Ok(match repo::messages::get_row(conn, message_id)? {
+                    Some(row) => repo::accounts::get_config(conn, row.account_id)?
+                        .is_some_and(|c| c.mail_protocol == MailProtocol::News),
+                    None => false,
+                })
+            })
+            .await?;
+        if !news {
+            return Ok(None);
+        }
+        let raw = self.original_message(message_id).await?;
+        Ok(nntp::reply_groups(&raw))
+    }
+
     /// The news account of `email`, if there is one.
     async fn news_account(&self, email: &str) -> Result<Option<AccountConfig>> {
         let email = email.trim().to_owned();
@@ -1867,7 +1888,30 @@ impl Core {
         };
         self.check_news(&checked).await?;
         let (groups, _) = nntp::client::parse_group_list(&args.connection.news_groups);
+        // The mail server for private replies is optional.
+        let smtp_host = args.smtp_host.trim().to_owned();
+        if smtp_host.len() > 253 {
+            return Err(CoreError::Auth("an account field is too long".into()));
+        }
+        if !smtp_host.is_empty() && args.smtp_port == 0 {
+            return Err(CoreError::Auth("the SMTP port is required".into()));
+        }
+        let smtp_port = if smtp_host.is_empty() {
+            0
+        } else {
+            args.smtp_port
+        };
+        let smtp_password = args
+            .smtp_password
+            .clone()
+            .map(normalize_account_password)
+            .filter(|value| !value.is_empty() && !smtp_host.is_empty());
         let mut connection = args.connection.clone();
+        // A mail server is usually signed in to with the address, not with the
+        // news server's user name.
+        if !smtp_host.is_empty() && connection.smtp_username.trim().is_empty() {
+            connection.smtp_username = email.clone();
+        }
         connection.news = true;
         connection.news_groups = groups.join("\n");
         // Read ranges of a pasted `.newsrc`, for the groups that stay.
@@ -1901,6 +1945,39 @@ impl Core {
         let a_host = host.clone();
         let a_port = args.imap_port;
         let a_connection = connection.clone();
+        let a_smtp = smtp_host.clone();
+        // A stored mail password is kept only for the same mail server; the
+        // news password is never offered to it.
+        let previous = self.news_account(&email).await?;
+        let same_smtp = previous.as_ref().is_some_and(|config| {
+            let (old, new) = (&config.settings.connection, &connection);
+            config.smtp_host.eq_ignore_ascii_case(&smtp_host)
+                && config.smtp_port == smtp_port
+                && old.smtp_security == new.smtp_security
+                && old.smtp_username == new.smtp_username
+                && old.trusted_certificate_pem == new.trusted_certificate_pem
+                && old.accept_invalid_certs == new.accept_invalid_certs
+        });
+        let keep_smtp_password = match previous.as_ref() {
+            Some(config) if same_smtp && !smtp_host.is_empty() && smtp_password.is_none() => {
+                secrets::load_async(self.credentials.clone(), config.id, Slot::SmtpPassword)
+                    .await
+                    .is_ok_and(|stored| !stored.is_empty())
+            }
+            _ => false,
+        };
+        if !smtp_host.is_empty()
+            && connection.smtp_auth != models::SmtpAuthMethod::None
+            && smtp_password.is_none()
+            && !keep_smtp_password
+        {
+            return Err(CoreError::Auth(
+                "enter the password of the outgoing mail server".into(),
+            ));
+        }
+        if smtp_password.is_some() {
+            secrets::check_available_async(self.credentials.clone()).await?;
+        }
         let is_new = exists.is_none();
         let id = if let Some(existing) = exists {
             if existing.mail_protocol != MailProtocol::News {
@@ -1936,8 +2013,8 @@ impl Core {
                             jmap_account_id: None,
                             imap_host: &a_host,
                             imap_port: a_port,
-                            smtp_host: "",
-                            smtp_port: 0,
+                            smtp_host: &a_smtp,
+                            smtp_port,
                         },
                     )?;
                     let mut settings = repo::accounts::get_config(&transaction, id)?
@@ -1976,8 +2053,8 @@ impl Core {
                             jmap_account_id: None,
                             imap_host: &a_host,
                             imap_port: a_port,
-                            smtp_host: "",
-                            smtp_port: 0,
+                            smtp_host: &a_smtp,
+                            smtp_port,
                         },
                         repo::accounts::CREDENTIAL_SETUP_STATE,
                     )?;
@@ -2000,6 +2077,21 @@ impl Core {
                 let _ = secrets::delete_async(self.credentials.clone(), id, Slot::Password).await;
                 Ok(())
             }
+        };
+        let stored = match stored {
+            Ok(()) => match smtp_password {
+                Some(secret) => {
+                    secrets::store_async(self.credentials.clone(), id, Slot::SmtpPassword, secret)
+                        .await
+                }
+                None if keep_smtp_password => Ok(()),
+                None => {
+                    let _ = secrets::delete_async(self.credentials.clone(), id, Slot::SmtpPassword)
+                        .await;
+                    Ok(())
+                }
+            },
+            error => error,
         };
         if let Err(error) = stored {
             if is_new {

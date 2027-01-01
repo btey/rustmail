@@ -755,7 +755,8 @@ export component SettingsDialog inherits Rectangle {
             root.imap_host != ""
             && root.imap_port != ""
             // A POP3 account may only receive; the others also need SMTP.
-            && (root.account_protocol == "news" || (root.account_protocol == "pop3"
+            // Its mail server, for private replies, is optional.
+            && ((root.account_protocol == "news" && (root.smtp_host == "" || root.smtp_port != "")) || (root.account_protocol == "pop3"
                 ? (root.smtp_host == "" || root.smtp_port != "")
                 : (root.smtp_host != "" && root.smtp_port != "")))));
     // Local folders need only a location; the password is for optional SMTP.

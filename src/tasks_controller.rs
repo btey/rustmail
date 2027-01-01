@@ -2372,6 +2372,35 @@ fn board_step(columns: &[Vec<i64>], cursor: i64, key: &str) -> Option<i64> {
     }
 }
 
+/// Where Shift and an arrow move the card under the cursor: `columns` are
+/// `(column id, cards)` of the columns shown open, left to right. Returns the
+/// `card-menu` action, or `None` when there is nowhere to go. A card moved
+/// sideways lands on top of the neighbouring column.
+fn board_shift(columns: &[(i64, Vec<i64>)], cursor: i64, key: &str) -> Option<String> {
+    let (col, row) = columns.iter().enumerate().find_map(|(ci, (_, cards))| {
+        cards.iter().position(|id| *id == cursor).map(|ri| (ci, ri))
+    })?;
+    let (column, cards) = &columns[col];
+    match key {
+        "move-up" => match row {
+            0 => None,
+            1 => Some(format!("move:{column}")),
+            _ => Some(format!("after:{column}:{}", cards[row - 2])),
+        },
+        "move-down" => cards
+            .get(row + 1)
+            .map(|next| format!("after:{column}:{next}")),
+        "move-left" => Some(format!("move:{}", columns.get(col.checked_sub(1)?)?.0)),
+        "move-right" => Some(format!("move:{}", columns.get(col + 1)?.0)),
+        _ => None,
+    }
+}
+
+thread_local! {
+    /// The card a first press of Delete named; a second press deletes it.
+    static DELETE_ARMED: std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
+}
+
 /// The bar a timeline key lands on: `bars` are `(task id, is a group row)`
 /// in row order, `current` the selected row (-1 = none). Group rows are
 /// skipped; at either end the selection stays; with nothing selected any
@@ -2434,7 +2463,32 @@ fn board_key(app: &AppWindow, ctx: &Rc<Ctx>, key: &str) {
         columns = vec![columns.into_iter().flatten().collect()];
     }
     let cursor = i64::from(ui.get_cursor());
+    // Any other key forgets a first press of Delete.
+    let armed = DELETE_ARMED.with(|armed| armed.replace(-1));
     match key {
+        "delete" => {
+            if !columns.iter().any(|cards| cards.contains(&cursor)) {
+                return;
+            }
+            if armed == cursor {
+                dispatch(ctx, "delete".to_owned(), vec![cursor.to_string(), String::new()]);
+            } else {
+                DELETE_ARMED.with(|armed| armed.set(cursor));
+                app.set_sync_status(crate::UiMessage::plain("Press Delete again to delete this task."));
+            }
+        }
+        "move-up" | "move-down" | "move-left" | "move-right" if !table => {
+            // Lists without real columns have negative ids and take no moves.
+            let open: Vec<(i64, Vec<i64>)> = rows
+                .iter()
+                .zip(&columns)
+                .filter(|(column, _)| !column.collapsed && column.id >= 0)
+                .map(|(column, cards)| (i64::from(column.id), cards.clone()))
+                .collect();
+            if let Some(action) = board_shift(&open, cursor, key) {
+                dispatch(ctx, "card-menu".to_owned(), vec![cursor.to_string(), action]);
+            }
+        }
         "open" | "toggle" => {
             let card = rows
                 .iter()
@@ -4076,6 +4130,17 @@ mod tests {
         assert_eq!(step(3, "home"), Some(1));
         // An empty board has no cursor.
         assert_eq!(super::board_step(&[vec![], vec![]], 1, "down"), None);
+
+        let open = [(10, vec![1, 2, 3]), (20, vec![])];
+        let shift = |cursor, key| super::board_shift(&open, cursor, key);
+        assert_eq!(shift(1, "move-up"), None);
+        assert_eq!(shift(2, "move-up").as_deref(), Some("move:10"));
+        assert_eq!(shift(3, "move-up").as_deref(), Some("after:10:1"));
+        assert_eq!(shift(1, "move-down").as_deref(), Some("after:10:2"));
+        assert_eq!(shift(3, "move-down"), None);
+        assert_eq!(shift(1, "move-right").as_deref(), Some("move:20"));
+        assert_eq!(shift(1, "move-left"), None);
+        assert_eq!(shift(99, "move-right"), None);
     }
 
     use super::*;

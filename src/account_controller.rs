@@ -557,7 +557,12 @@ pub(super) fn apply_connected_accounts(
                 },
                 imap_port: config.imap_port.to_string().into(),
                 smtp_host: config.smtp_host.clone().into(),
-                smtp_port: config.smtp_port.to_string().into(),
+                // No mail server yet: offer the usual port.
+                smtp_port: if config.smtp_host.is_empty() {
+                    "465".into()
+                } else {
+                    config.smtp_port.to_string().into()
+                },
                 mail_history: config.settings.mail_history.as_str().into(),
                 sent_copy_policy: config.settings.sent_copy_policy.as_str().into(),
                 local_copy_options: !config.settings.connection.is_local()

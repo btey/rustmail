@@ -137,6 +137,9 @@ class ReleaseTests(unittest.TestCase):
             for name in ("org.rustmail.mail.desktop", "org.rustmail.mail.metainfo.xml"):
                 self.assertEqual((root / "resources" / name).read_bytes(), (SCRIPTS.parent / "resources" / name).read_bytes())
 
+    # The fixtures are copies of this system's ELF programs, and the script
+    # under test builds Linux packages.
+    @unittest.skipUnless(sys.platform.startswith("linux"), "builds Linux packages")
     def test_linux_package_metadata(self):
         # Exercise the actual shell packager and dpkg with a tiny existing ELF,
         # so shell expansion bugs cannot hide behind Python-only asset tests.

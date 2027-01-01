@@ -47,10 +47,62 @@ fn is_tracking(parameter: &str) -> bool {
     name.starts_with("utm_") || TRACKING.contains(&name.as_str())
 }
 
-/// `url` without its tracking parameters, or `None` when it has none. The rest
-/// of the address is kept byte for byte.
+/// Redirect pages that only record the click: the host, the path and the
+/// parameter that holds the real address. Scanners that check a link when it is
+/// clicked (Outlook Safe Links, Proofpoint) are deliberately not listed.
+const REDIRECTS: &[(&str, &str, &[&str])] = &[
+    ("google.com", "/url", &["q", "url"]),
+    ("www.google.com", "/url", &["q", "url"]),
+    ("l.facebook.com", "/l.php", &["u"]),
+    ("lm.facebook.com", "/l.php", &["u"]),
+    ("l.instagram.com", "/", &["u"]),
+    ("www.youtube.com", "/redirect", &["q"]),
+    ("out.reddit.com", "", &["url"]),
+    ("slack-redir.net", "/link", &["url"]),
+    ("www.linkedin.com", "/redir/redirect", &["url"]),
+    ("www.linkedin.com", "/safety/go", &["url"]),
+];
+
+/// The web address a known redirect page sends to.
+fn redirect_target(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?;
+    let (_, _, names) = REDIRECTS
+        .iter()
+        .find(|(known, path, _)| host == *known && (path.is_empty() || parsed.path() == *path))?;
+    let target = names.iter().find_map(|name| {
+        parsed
+            .query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    })?;
+    // Only another web address; anything else stays behind the redirect page.
+    let next = url::Url::parse(&target).ok()?;
+    (matches!(next.scheme(), "http" | "https") && next.host_str().is_some())
+        .then(|| next.to_string())
+}
+
+/// `url` without a recording redirect page and without tracking parameters, or
+/// `None` when it has neither.
 pub fn strip_tracking(url: &str) -> Option<String> {
-    let url = url.trim();
+    let mut current = url.trim().to_owned();
+    let mut changed = false;
+    // A few layers at most, so a loop of redirects ends.
+    for _ in 0..3 {
+        let Some(next) = redirect_target(&current) else {
+            break;
+        };
+        current = next;
+        changed = true;
+    }
+    match strip_parameters(&current) {
+        Some(stripped) => Some(stripped),
+        None => changed.then_some(current),
+    }
+}
+
+/// The rest of the address is kept byte for byte.
+fn strip_parameters(url: &str) -> Option<String> {
     let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
     if !lower.starts_with("http://") && !lower.starts_with("https://") {
         return None;
@@ -194,6 +246,35 @@ mod tests {
             "https://x.org/#?utm_source=1",
             "mailto:a@x.org?utm_source=1",
             "é",
+        ] {
+            assert_eq!(strip_tracking(same), None, "{same}");
+        }
+    }
+
+    #[test]
+    fn known_redirect_pages_are_skipped() {
+        for (given, wanted) in [
+            (
+                "https://www.google.com/url?q=https%3A%2F%2Fx.org%2Fa%3Fid%3D1%26utm_source%3Dn&sa=D",
+                "https://x.org/a?id=1",
+            ),
+            (
+                "https://l.facebook.com/l.php?u=https%3A%2F%2Fx.org%2F&h=AT0",
+                "https://x.org/",
+            ),
+            (
+                "https://www.youtube.com/redirect?event=v&q=https%3A%2F%2Fx.org%2Fpage",
+                "https://x.org/page",
+            ),
+        ] {
+            assert_eq!(strip_tracking(given).as_deref(), Some(wanted), "{given}");
+        }
+        for same in [
+            // Not a web address behind it, another path, another host, a scanner.
+            "https://www.google.com/url?q=javascript%3Aalert(1)",
+            "https://www.google.com/search?q=https%3A%2F%2Fx.org",
+            "https://google.com.evil.test/url?q=https%3A%2F%2Fx.org",
+            "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fx.org",
         ] {
             assert_eq!(strip_tracking(same), None, "{same}");
         }

@@ -420,6 +420,8 @@ pub(super) fn register(
         ui.set_busy(false);
         ui.set_account_id(-1);
         ui.set_account_label("".into());
+        ui.set_alias_service("".into());
+        ui.set_alias_status("".into());
         ui.set_signatures(ModelRc::default());
         ui.set_signature_names(ModelRc::default());
         ui.set_default_names(ModelRc::default());
@@ -496,9 +498,23 @@ pub(super) fn register(
             },
         );
     });
-    let weak = app.as_weak();
     let state_refresh_identities = state.clone();
     let work = tasks.clone();
+    let weak_alias = app.as_weak();
+    ui.on_copy_alias(move || {
+        let Some(app) = weak_alias.upgrade() else { return };
+        let ui = app.global::<AccountMailPreferences>();
+        let alias = rustmail_core::risk::alias_for(&ui.get_account_label(), &ui.get_alias_service());
+        match alias {
+            // Shown also when the clipboard is not available, to copy by hand.
+            Some(alias) => {
+                crate::reader_clipboard::set_text(&alias);
+                ui.set_alias_status(alias.into());
+            }
+            None => ui.set_alias_status("".into()),
+        }
+    });
+    let weak = app.as_weak();
     ui.on_refresh_sender_identities(move || {
         let Some(app) = weak.upgrade() else { return };
         let ui = app.global::<AccountMailPreferences>();
@@ -1465,6 +1481,13 @@ fn register_composer(
                             .get(&account_id.to_string())
                             .cloned()
                             .unwrap_or_default();
+                        // A newsgroup post takes no Cc or Bcc; a private reply,
+                        // which has a To address, does.
+                        let auto = if news && app.get_compose_to().is_empty() {
+                            Default::default()
+                        } else {
+                            auto
+                        };
                         let (cc, bcc, added) = crate::auto_recipients::apply(
                             &app.get_compose_to(),
                             &app.get_compose_cc(),

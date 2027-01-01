@@ -105,6 +105,10 @@ export global AccountMailPreferences {
     in-out property <string> auto-cc;
     in-out property <string> auto-bcc;
     callback save-auto-recipients;
+    // A new `you+service@domain` address, copied to the clipboard.
+    in-out property <string> alias-service;
+    in-out property <string> alias-status;
+    callback copy-alias;
     callback composer-reset;
     callback composer-account-changed(int);
     callback composer-signature(int);
@@ -239,6 +243,16 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
                         if AccountMailPreferences.sender-form-editing : Button { text: @tr("Cancel"); enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.clear-sender-form(); } }
                     }
                 }
+                Rectangle { height: 1px; background: AppTheme.input-border; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("An address for one service"); color: AppTheme.heading; font-weight: 600; wrap: word-wrap; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Give a website its own address, such as you+shop@example.org. If somebody else writes to it, you are warned. Your mail provider must deliver addresses with a plus sign."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }
+                LineEdit { text <=> AccountMailPreferences.alias-service; input-label: @tr("Service name or website"); placeholder-text: @tr("Service name or website"); accepted => { AccountMailPreferences.copy-alias(); } }
+                HorizontalBox {
+                    padding: 0px;
+                    alignment: start;
+                    Button { text: @tr("Copy new address"); enabled: AccountMailPreferences.alias-service != ""; clicked => { AccountMailPreferences.copy-alias(); } }
+                }
+                if AccountMailPreferences.alias-status != "" : Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Copied: {}", AccountMailPreferences.alias-status); color: AppTheme.secondary; wrap: word-wrap; }
                 Rectangle { height: 1px; background: AppTheme.input-border; }
                 Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Automatic Cc and Bcc"); color: AppTheme.heading; font-weight: 600; wrap: word-wrap; }
                 Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Added to every message you write from this account, where you can see and remove them. Bcc your own address to keep a copy."); color: AppTheme.secondary; wrap: word-wrap; font-size: TypeScale.caption; }

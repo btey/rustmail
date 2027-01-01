@@ -915,6 +915,15 @@ enum Followup {
     Poster,
 }
 
+/// The groups a reply to the article `raw` goes to; `None` when its author
+/// asked for mail.
+pub(crate) fn reply_groups(raw: &[u8]) -> Option<Vec<String>> {
+    match followup_target(&raw[..raw.len().min(256 * 1024)]) {
+        Followup::Groups(groups) if !groups.is_empty() => Some(groups),
+        _ => None,
+    }
+}
+
 /// The groups of a reply (the article's `Followup-To`, falling back to its
 /// `Newsgroups`), or `Poster` when `Followup-To` says so.
 fn followup_target(head: &[u8]) -> Followup {

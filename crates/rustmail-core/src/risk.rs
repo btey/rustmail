@@ -197,6 +197,40 @@ fn folded(name: &str) -> String {
         .to_lowercase()
 }
 
+/// `you+shop@domain` for the service `shop` (a name or a web address), to give
+/// to that service only. The tag is the service's main name, which is what the
+/// leak warning compares with the sender's domain.
+pub fn alias_for(address: &str, service: &str) -> Option<String> {
+    let (local, host) = address.trim().split_once('@')?;
+    let local = local.split_once('+').map_or(local, |(base, _)| base);
+    let service = service.trim().to_lowercase();
+    let service = service
+        .split_once("://")
+        .map_or(service.as_str(), |(_, rest)| rest);
+    let service = service
+        .split(['/', '?', '#', ':'])
+        .next()
+        .unwrap_or_default();
+    // Of `www.shop.co.uk` or `news@shop.example`, only `shop` names it.
+    let service = service.rsplit('@').next().unwrap_or_default();
+    let name = if service.contains('.') && !service.contains(char::is_whitespace) {
+        crate::autoconfig::base_domain(service)?
+            .split('.')
+            .next()?
+            .to_owned()
+    } else {
+        service.to_owned()
+    };
+    let tag: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(32)
+        .collect();
+    let tag = tag.trim_matches('-');
+    (!local.is_empty() && !host.is_empty() && !tag.is_empty())
+        .then(|| format!("{local}+{tag}@{host}"))
+}
+
 /// `me+shop@x` given to `shop.example` is the shop's whichever of its domains
 /// writes.
 fn tag_names(alias: &str, domain: &str) -> bool {
@@ -514,5 +548,26 @@ mod tests {
         input.mailing_list = true;
         input.first_time = false;
         assert!(kinds(&input).is_empty());
+    }
+
+    #[test]
+    fn an_alias_is_named_after_the_service() {
+        for (service, wanted) in [
+            (
+                "https://www.shop.example.co.uk/join?x=1",
+                "ann+example@x.org",
+            ),
+            ("Example Shop", "ann+exampleshop@x.org"),
+            ("news@shop.example", "ann+shop@x.org"),
+        ] {
+            assert_eq!(
+                alias_for("ann+old@x.org", service).as_deref(),
+                Some(wanted),
+                "{service}"
+            );
+        }
+        assert_eq!(alias_for("ann@x.org", " -- "), None);
+        assert_eq!(alias_for("not an address", "shop"), None);
+        assert!(tag_names("ann+shop@x.org", "shop.example"));
     }
 }
