@@ -2,6 +2,7 @@ use crate::favicon::domain_from_address;
 use crate::mail_scope::{LabelKind, Scope, StandardMailbox, TaskFolder};
 use chrono::{DateTime, Datelike, Local, Utc};
 use rustmail_core::{
+    compose_cache,
     Core,
     config::Paths,
     events::CoreEvent,
@@ -288,6 +289,8 @@ pub struct ComposeSource {
     pub from: Address,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
+    /// Where the sender wants answers, when not `from`.
+    pub reply_to: Vec<Address>,
     pub subject: String,
     pub date: i64,
     pub text_body: String,
@@ -295,6 +298,19 @@ pub struct ComposeSource {
     pub html_body: Option<String>,
     /// Its attachments (not the pictures inside the text), for a forward.
     pub attachments: Vec<rustmail_core::models::AttachmentMeta>,
+}
+
+/// The text a reply or forward quotes. A text made from HTML has lost where
+/// the links go, so it is made again with the addresses.
+fn quotable_text(text: Option<&str>, html: Option<&str>) -> Option<String> {
+    let text = text.filter(|text| !text.trim().is_empty());
+    let linked = html
+        .filter(|_| text.is_none_or(|text| !text.contains("http")))
+        .and_then(rustmail_core::mime::text_with_links);
+    linked.or_else(|| text.map(str::to_owned)).or_else(|| {
+        html.map(crate::email_document::fallback)
+            .filter(|text| !text.trim().is_empty())
+    })
 }
 
 /// The text shown for an AI error. "ai_not_configured" is a token the screen
@@ -866,6 +882,28 @@ impl CoreMailSource {
         Ok(MailConversation { messages })
     }
 
+    /// Keep with this message the remote pictures the reader is about to
+    /// download for it, so a reply or forward can carry them. Call only when
+    /// the user allows remote images.
+    pub fn keep_remote_images(&self, message_id: i64, html: &str) {
+        let urls = compose_cache::remote_image_urls(html);
+        if urls.is_empty() {
+            return;
+        }
+        let core = Arc::clone(&self.core);
+        crate::remote::keep_downloads(
+            urls,
+            Arc::new(move |url, bytes| {
+                let core = Arc::clone(&core);
+                tokio::spawn(async move {
+                    if let Err(error) = core.keep_remote_image(message_id, url, bytes).await {
+                        tracing::warn!("could not keep a remote image: {error}");
+                    }
+                });
+            }),
+        );
+    }
+
     pub async fn load_compose_source(
         &self,
         row: &MailMessage,
@@ -907,7 +945,25 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())?
             .email;
 
+        let reply_to = self
+            .core
+            .message_reply_to(message.id)
+            .await
+            .map_err(|error| error.to_string())?;
+        // Pictures downloaded while remote images were allowed travel with the
+        // quote; any other remote picture is left out of it.
+        let kept = self
+            .core
+            .kept_remote_images(message.id)
+            .await
+            .map_err(|error| error.to_string())?;
+        let html_body = message
+            .html_body
+            .as_deref()
+            .map(|html| compose_cache::embed_images(html, &kept));
+
         Ok(ComposeSource {
+            reply_to,
             message_id: message.id,
             account_id: message.account_id,
             account_email,
@@ -918,19 +974,12 @@ impl CoreMailSource {
             cc: message.cc.clone(),
             subject: message.subject.clone(),
             date: message.date,
-            text_body: message
-                .text_body
-                .clone()
-                .filter(|body| !body.trim().is_empty())
-                .or_else(|| {
-                    message
-                        .html_body
-                        .as_deref()
-                        .map(crate::email_document::fallback)
-                        .filter(|body| !body.trim().is_empty())
-                })
-                .unwrap_or_else(|| message.snippet.clone()),
-            html_body: message.html_body.clone(),
+            text_body: quotable_text(
+                message.text_body.as_deref(),
+                message.html_body.as_deref(),
+            )
+            .unwrap_or_else(|| message.snippet.clone()),
+            html_body,
             attachments: message
                 .attachments
                 .iter()
@@ -5203,4 +5252,19 @@ pub(crate) struct QubesChoices {
     pub link_rules: String,
     pub vault_qube: String,
     pub tor_mode: bool,
+}
+
+#[cfg(test)]
+mod quotable_text_tests {
+    use super::quotable_text;
+
+    #[test]
+    fn html_only_mail_is_quoted_with_its_link_addresses() {
+        let html = "<p><a href=\"https://example.org/x\">the plan</a></p>";
+        let quoted = quotable_text(Some("the plan"), Some(html)).unwrap();
+        assert_eq!(quoted, "the plan <https://example.org/x>");
+        // Text that already names its addresses is quoted as written.
+        let own = "the plan: https://example.org/x";
+        assert_eq!(quotable_text(Some(own), Some(html)).unwrap(), own);
+    }
 }

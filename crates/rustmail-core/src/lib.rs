@@ -20,6 +20,7 @@ pub mod claws_actions;
 pub mod claws_addressbook;
 pub mod claws_filters;
 pub mod claws_templates;
+pub mod compose_cache;
 pub mod config;
 pub mod contacts_io;
 pub mod db;

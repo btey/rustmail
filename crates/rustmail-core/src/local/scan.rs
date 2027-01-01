@@ -944,6 +944,7 @@ pub(crate) fn insert_parsed_with(
         sender_verification: headers.sender_verification,
     };
     let message_id = repo::messages::insert(tx, &new, thread_id)?;
+    crate::compose_cache::set_reply_to(tx, message_id, &headers.reply_to)?;
     let cache_string = if keep_copy {
         let cache = m.cache_dir.join(format!("{message_id}.local.eml"));
         std::fs::write(&cache, m.raw)?;

@@ -34,7 +34,7 @@ component SidebarCountBadge inherits Rectangle {
 
     visible: root.count != "";
     width: min(52px, max(24px, count-label.preferred-width + 12px));
-    height: 20px;
+    height: max(20px, count-label.preferred-height);
     border-radius: 7px;
     background: root.selected
         ? root.accent-color.transparentize(0.78)

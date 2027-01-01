@@ -313,7 +313,7 @@ export component RadioButton inherits Rectangle {
     in property <bool> checked: false;
     callback clicked;
 
-    height: 28px;
+    height: max(28px, label.preferred-height);
     min-width: label.preferred-width + 28px;
     background: transparent;
 

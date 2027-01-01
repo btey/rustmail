@@ -826,8 +826,12 @@ export component AppWindow inherits Window {
     title: root.tasks_due_today > 0 ? "(" + root.tasks_due_today + ") " + @tr("Rustmail") : @tr("Rustmail");
     // 0 keeps the size the desktop reports; the others are sizes the layout
     // test (`text_fit`) checks.
-    default-font-size: WindowChrome.text-size == "large" ? 16px
-        : WindowChrome.text-size == "medium" ? 14.67px : 0px;
+    default-font-size: WindowChrome.text-size == "pt8" ? 10.67px
+        : WindowChrome.text-size == "pt9" ? 12px
+        : WindowChrome.text-size == "medium" ? 14.67px
+        : WindowChrome.text-size == "large" ? 16px
+        : WindowChrome.text-size == "pt13" ? 17.33px
+        : WindowChrome.text-size == "pt14" ? 18.67px : 0px;
     Timer {
         interval: 60s;
         running: true;
@@ -1667,7 +1671,7 @@ export component AppWindow inherits Window {
         accessible-label: I18n.loading-local-data();
 
         VerticalLayout {
-            width: 240px.min(parent.width - 32px);
+            width: max(240px, loading-label.preferred-width).min(parent.width - 32px);
             height: 92px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
@@ -1679,7 +1683,7 @@ export component AppWindow inherits Window {
                 font-weight: 600;
                 horizontal-alignment: center;
             }
-            Text {
+            loading-label := Text {
                 text: I18n.loading-local-data();
                 color: root.muted-text;
                 font-size: TypeScale.body;
@@ -2948,10 +2952,15 @@ export component AppWindow inherits Window {
         x: (root.width - self.width) / 2;
         y: root.height - self.height - 28px - (root.toast_text != "" ? 56px : 0px);
     }
+    // The sent-task card: one line for each thing that happened, and the
+    // distance between lines grows with the text.
+    private property <length> sent-line: max(22px, TypeScale.secondary * 1.75);
+    private property <length> sent-card-height: 52px + self.sent-line * (2 + (TaskComposeUi.sent-moved > 0 ? 1 : 0) + (TaskComposeUi.sent-follow-up-days > 0 ? 1 : 0) + (TaskComposeUi.sent-event ? 1 : 0));
+
     if TaskComposeUi.sent-title != "" : Rectangle {
         z: 45001;
         width: min(420px, root.width - 32px);
-        height: TaskComposeUi.card-height;
+        height: root.sent-card-height;
         x: (root.width - self.width) / 2;
         y: root.height - self.height - 28px - (root.toast_text != "" ? 56px : 0px);
         background: AppTheme.surface;
@@ -2974,7 +2983,7 @@ export component AppWindow inherits Window {
         }
         Text {
             x: 16px;
-            y: 34px;
+            y: 12px + root.sent-line;
             width: parent.width - 56px;
             text: TaskComposeUi.sent-title;
             overflow: elide;
@@ -2983,7 +2992,7 @@ export component AppWindow inherits Window {
         }
         if TaskComposeUi.sent-moved > 0 : Text {
             x: 16px;
-            y: 56px;
+            y: 12px + 2 * root.sent-line;
             width: parent.width - 56px;
             text: TaskComposeUi.sent-moved == 1 ? @tr("Task moved to Waiting for") : @tr("Task marked as done");
             overflow: elide;
@@ -2992,7 +3001,7 @@ export component AppWindow inherits Window {
         }
         if TaskComposeUi.sent-follow-up-days > 0 : Text {
             x: 16px;
-            y: TaskComposeUi.sent-moved > 0 ? 78px : 56px;
+            y: 12px + (TaskComposeUi.sent-moved > 0 ? 3 : 2) * root.sent-line;
             width: parent.width - 56px;
             text: @tr("Follow-up in {} days", TaskComposeUi.sent-follow-up-days);
             overflow: elide;
@@ -3001,7 +3010,7 @@ export component AppWindow inherits Window {
         }
         if TaskComposeUi.sent-event : Text {
             x: 16px;
-            y: 56px + 22px * ((TaskComposeUi.sent-moved > 0 ? 1 : 0) + (TaskComposeUi.sent-follow-up-days > 0 ? 1 : 0));
+            y: 12px + root.sent-line * (2 + (TaskComposeUi.sent-moved > 0 ? 1 : 0) + (TaskComposeUi.sent-follow-up-days > 0 ? 1 : 0));
             width: parent.width - 56px;
             text: @tr("Follow-up added to the calendar");
             overflow: elide;
@@ -3010,7 +3019,7 @@ export component AppWindow inherits Window {
         }
         Button {
             x: 16px;
-            y: TaskComposeUi.card-height - 40px;
+            y: root.sent-card-height - 40px;
             height: 30px;
             width: max(120px, self.content-width + 28px);
             text: @tr("Back to board");
@@ -3036,9 +3045,9 @@ export component AppWindow inherits Window {
     if TaskReplyUi.title != "" : Rectangle {
         z: 45002;
         width: min(420px, root.width - 32px);
-        height: 96px;
+        height: 52px + 2 * root.sent-line;
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 28px - (root.toast_text != "" ? 56px : 0px) - (TaskComposeUi.sent-title != "" ? TaskComposeUi.card-height + 12px : 0px);
+        y: root.height - self.height - 28px - (root.toast_text != "" ? 56px : 0px) - (TaskComposeUi.sent-title != "" ? root.sent-card-height + 12px : 0px);
         background: AppTheme.surface;
         border-radius: 10px;
         border-width: 1px;
@@ -3060,7 +3069,7 @@ export component AppWindow inherits Window {
         }
         Text {
             x: 16px;
-            y: 34px;
+            y: 12px + root.sent-line;
             width: parent.width - 56px;
             text: TaskReplyUi.title;
             overflow: elide;
@@ -3069,7 +3078,7 @@ export component AppWindow inherits Window {
         }
         Button {
             x: 16px;
-            y: 56px;
+            y: 12px + 2 * root.sent-line;
             height: 30px;
             width: max(120px, self.content-width + 28px);
             text: TaskReplyUi.due-today ? TaskReplyUi.notification-open-today : @tr("Open task");

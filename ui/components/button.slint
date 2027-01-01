@@ -24,7 +24,9 @@ export component Button inherits Rectangle {
     callback clicked;
 
     height: 32px;
-    min-width: 64px;
+    // In a layout the button is given room for its whole label, also at the
+    // larger text sizes; one that elides may be narrower.
+    min-width: root.label-overflow == TextOverflow.clip ? max(64px, label-row.preferred-width) : 64px;
     border-radius: LayoutMetrics.corner-radius - 2px;
     forward-focus: keyboard;
     border-width: keyboard.focus-visible ? 2px : root.primary || root.destructive ? 0px : 1px;

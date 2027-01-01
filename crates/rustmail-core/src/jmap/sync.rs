@@ -515,6 +515,7 @@ fn header_properties() -> Vec<EmailProperty> {
         EmailProperty::To,
         EmailProperty::Cc,
         EmailProperty::Bcc,
+        EmailProperty::ReplyTo,
         EmailProperty::Subject,
         EmailProperty::SentAt,
         EmailProperty::HasAttachment,
@@ -911,6 +912,11 @@ async fn persist_emails(ctx: &SyncCtx, config: &AccountConfig, emails: Vec<Email
                         sender_verification: crate::models::SenderVerification::None,
                     };
                     local_id = repo::messages::insert(&tx, &new, thread_id)?;
+                    crate::compose_cache::set_reply_to(
+                        &tx,
+                        local_id,
+                        &addresses(email.reply_to()),
+                    )?;
                     repo::messages::set_jmap_remote(
                         &tx,
                         local_id,

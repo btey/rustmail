@@ -552,6 +552,13 @@ pub(super) fn render_current(
                 });
         }
         apply_selected_favicon(app, favicon_icons.get(&display_email.domain));
+        if allow_remote_images
+            && display_email.message_id > 0
+            && let Some(html) = display_email.html.as_deref()
+            && let Some(core) = state.borrow().core.as_ref()
+        {
+            core.keep_remote_images(display_email.message_id, html);
+        }
         apply_email(
             app,
             display_email,

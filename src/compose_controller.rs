@@ -430,7 +430,15 @@ pub(super) fn prepare_message_compose(
             .chain(std::iter::once(&source.from)),
     )
     .unwrap_or_else(|| source.default_sender_email.clone());
-    let candidates = std::iter::once(&source.from)
+    // The sender's `Reply-To` takes the place of `From`, except on the user's
+    // own mail, where it names the user again.
+    let answer_to = if source.reply_to.is_empty() || is_own(&source.from.email) {
+        std::slice::from_ref(&source.from)
+    } else {
+        source.reply_to.as_slice()
+    };
+    let candidates = answer_to
+        .iter()
         .filter(|address| !is_own(&address.email))
         .chain(source.to.iter())
         .chain(source.cc.iter().filter(|_| action == "reply_all"));
@@ -1092,6 +1100,7 @@ mod tests {
 
     fn source() -> ComposeSource {
         ComposeSource {
+            reply_to: Vec::new(),
             message_id: 91,
             account_id: 7,
             account_email: "alex@example.com".to_owned(),
@@ -1404,6 +1413,37 @@ mod tests {
             let html = html_to_send(&document, &prepared.intent, bad).unwrap();
             assert!(!html.contains("<img src=\"data:image/png") && !html.contains("track.example"), "{html}");
         }
+    }
+
+    #[test]
+    fn a_reply_goes_to_the_reply_to_address() {
+        let mut original = source();
+        original.reply_to = vec![address("Team", "team@example.com")];
+        let reply = prepare_message_compose(&original, "reply", "").unwrap();
+        assert_eq!(reply.to, "Team <team@example.com>");
+        let all = prepare_message_compose(&original, "reply_all", "").unwrap();
+        assert_eq!(all.to, "Team <team@example.com>");
+        assert!(!all.cc.contains("maya@example.com"), "{}", all.cc);
+        // On the user's own mail the header names the user again.
+        original.from = address("Alex", "alex@example.com");
+        let own = prepare_message_compose(&original, "reply", "").unwrap();
+        assert_eq!(own.to, "Jon <jon@example.com>");
+    }
+
+    #[test]
+    fn a_kept_picture_travels_with_the_quote() {
+        let mut original = styled_source();
+        let kept = std::collections::HashMap::from([(
+            "https://tracker.example/p.gif".to_owned(),
+            ("image/gif".to_owned(), b"GIF89a".to_vec()),
+        )]);
+        original.html_body = original
+            .html_body
+            .map(|html| rustmail_core::compose_cache::embed_images(&html, &kept));
+        let prepared = prepare_message_compose(&original, "reply", "").unwrap();
+        let quoted = format!("{:?}", prepared.intent);
+        assert!(quoted.contains("data:image/gif;base64,"), "{quoted}");
+        assert!(!quoted.contains("tracker.example"), "{quoted}");
     }
 
     #[test]

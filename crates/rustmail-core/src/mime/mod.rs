@@ -22,6 +22,8 @@ pub struct ParsedHeaders {
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
     pub bcc: Vec<Address>,
+    /// Where the sender wants answers, when not `from`.
+    pub reply_to: Vec<Address>,
     pub date_ms: Option<i64>,
     pub references: Vec<String>,
     pub is_automated: bool,
@@ -2273,6 +2275,7 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
         to: collect_addrs(msg.to()),
         cc: collect_addrs(msg.cc()),
         bcc: collect_addrs(msg.bcc()),
+        reply_to: collect_addrs(msg.reply_to()),
         date_ms: msg.date().map(|d| d.to_timestamp() * 1000),
         references: refs,
         is_automated,
@@ -2935,6 +2938,32 @@ fn styled_quote(original: &str, body_attributes: &str, inner: &str) -> String {
     out.push_str(inner);
     out.push_str("</div>");
     out
+}
+
+/// The text of `html` with each link's address after its words; `None` when it
+/// has no web links, so the text the message came with is as good.
+pub fn text_with_links(html: &str) -> Option<String> {
+    static DROP: Lazy<regex::Regex> = Lazy::new(|| {
+        regex::Regex::new(r"(?is)<(style|title)\b[^>]*>.*?</(style|title)\s*>").unwrap()
+    });
+    static LINK: Lazy<regex::Regex> = Lazy::new(|| {
+        regex::Regex::new(r#"(?is)<a\b[^>]*?\shref\s*=\s*"(https?://[^"]*)"[^>]*>(.*?)</a\s*>"#)
+            .unwrap()
+    });
+    if !LINK.is_match(html) {
+        return None;
+    }
+    let html = DROP.replace_all(html, "");
+    let marked = LINK.replace_all(&html, |found: &regex::Captures<'_>| {
+        let (address, words) = (&found[1], &found[2]);
+        if words.trim() == address {
+            words.to_owned()
+        } else {
+            format!("{words} &lt;{address}&gt;")
+        }
+    });
+    let text = mail_parser::decoders::html::html_to_text(&marked);
+    (!text.trim().is_empty()).then(|| text.trim().to_owned())
 }
 
 /// The picture type of `bytes` from its first bytes, for the types mail
@@ -4071,5 +4100,21 @@ mod inline_picture_strip_tests {
         assert!(!String::from_utf8_lossy(&images[0].bytes).contains("SecretCamera"));
         assert!(images[0].bytes.ends_with(&[0x12, 0x34, 0xFF, 0xD9]));
         crate::qubes::apply(&crate::models::Settings::default());
+    }
+}
+
+#[cfg(test)]
+mod link_text_tests {
+    #[test]
+    fn links_keep_their_addresses_in_plain_text() {
+        let text = super::text_with_links(
+            "<style>a{}</style><p>See <a href=\"https://example.org/x\">the plan</a> or \
+             <a href=\"https://example.org/y\">https://example.org/y</a>.</p>",
+        )
+        .unwrap();
+        assert!(text.contains("the plan <https://example.org/x>"), "{text}");
+        assert_eq!(text.matches("https://example.org/y").count(), 1, "{text}");
+        assert!(!text.contains("a{}"), "{text}");
+        assert_eq!(super::text_with_links("<p>No links</p>"), None);
     }
 }

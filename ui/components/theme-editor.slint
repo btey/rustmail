@@ -660,13 +660,11 @@ export component ThemeEditor inherits Rectangle {
                 vertical-alignment: center;
             }
             RadioButton {
-                height: 26px;
                 text: @tr("Light");
                 checked: !root.editing-dark;
                 clicked => { root.editing-dark = false; }
             }
             RadioButton {
-                height: 26px;
                 text: @tr("Dark");
                 checked: root.editing-dark;
                 clicked => { root.editing-dark = true; }

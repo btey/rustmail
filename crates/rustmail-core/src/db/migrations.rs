@@ -43,6 +43,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/038_server_missing.sql"),
     include_str!("migrations/039_exchange_refresh.sql"),
     include_str!("migrations/040_sender_index.sql"),
+    include_str!("migrations/041_compose_cache.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -203,6 +204,7 @@ mod tests {
             "message_folders",
             "message_labels",
             "message_refs",
+            "message_reply_to",
             "messages",
             "messages_fts",
             "nntp_articles",
@@ -210,6 +212,7 @@ mod tests {
             "notification_outbox",
             "pending_actions",
             "pop3_seen",
+            "remote_images",
             "returned_receipts",
             "route_cache",
             "saved_searches",

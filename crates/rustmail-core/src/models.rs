@@ -2241,9 +2241,9 @@ pub struct Settings {
     /// Turn off the interface's animations and transitions.
     #[serde(default)]
     pub reduce_motion: bool,
-    /// Interface text size: `"system"` follows the desktop's font size,
-    /// `"medium"` is 11 pt and `"large"` is 12 pt (the sizes the layout test
-    /// checks).
+    /// Interface text size: `"system"` follows the desktop's font size; the
+    /// others are `"pt8"`, `"pt9"`, `"medium"` (11 pt), `"large"` (12 pt),
+    /// `"pt13"` and `"pt14"`, the sizes the layout test checks.
     #[serde(default = "default_text_size")]
     pub text_size: String,
     /// Dropping mail on a Local folders account's folder moves it there (the

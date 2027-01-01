@@ -630,11 +630,13 @@ component TimelineEventAgenda inherits Rectangle {
             spacing: 0px;
             for event in TasksUi.timeline-events : Rectangle {
                 visible: event.last-day >= root.first-day && event.first-day <= root.last-day;
-                height: self.visible ? 42px : 0px;
+                private property <length> title-line: max(20px, TypeScale.caption * 1.6);
+                private property <length> date-line: max(18px, TypeScale.micro * 1.7);
+                height: self.visible ? self.title-line + self.date-line + 4px : 0px;
                 horizontal-stretch: 1;
                 if self.visible : Rectangle {
                     y: 1px;
-                    height: 40px;
+                    height: parent.height - 2px;
                     border-radius: 4px;
                     background: (event.coloured ? event.colour : AppTheme.accent).with-alpha(0.08);
                     Rectangle {
@@ -647,7 +649,7 @@ component TimelineEventAgenda inherits Rectangle {
                         x: 8px;
                         y: 1px;
                         width: parent.width - 16px;
-                        height: 20px;
+                        height: max(20px, TypeScale.caption * 1.6);
                         text: event.label;
                         color: AppTheme.heading;
                         font-size: TypeScale.caption;
@@ -657,9 +659,9 @@ component TimelineEventAgenda inherits Rectangle {
                     }
                     Text {
                         x: 8px;
-                        y: 21px;
+                        y: 1px + max(20px, TypeScale.caption * 1.6);
                         width: parent.width - 16px;
-                        height: 18px;
+                        height: max(18px, TypeScale.micro * 1.7);
                         text: event.date;
                         color: AppTheme.secondary;
                         font-size: TypeScale.micro;
@@ -735,12 +737,13 @@ component TasksTimeline inherits Rectangle {
     // Read-only calendar events lane above the tasks.
     in-out property <bool> show-events <=> TasksUi.timeline-show-events;
     private property <length> lane-height: root.show-events ? 128px : 0px;
-    private property <length> day-width: root.zoom == "day" ? 44px : root.zoom == "week" ? 22px : 9px;
+    private property <length> day-width: root.zoom == "day" ? 44px : root.zoom == "week" ? max(22px, TypeScale.caption * 1.9) : 9px;
     private property <length> row-height: 32px;
     private property <length> toolbar-height: 40px;
     private property <length> header-height: 44px;
     private property <length> legend-height: 28px;
-    private property <bool> compact-toolbar: root.width < 900px;
+    // Larger text needs the short toolbar sooner.
+    private property <bool> compact-toolbar: root.width < max(900px, TypeScale.body * 52);
     private property <length> date-column-width: max(96px, 6rem);
     // The task grid on the left is dropped when the window is narrow.
     private property <length> left-width: root.width < 720px ? 0px : max(416px, 2 * root.date-column-width + 224px);
@@ -1031,7 +1034,7 @@ component TasksTimeline inherits Rectangle {
             Text { x: 8px; width: parent.width - 2 * root.date-column-width - 94px; height: parent.height; text: @tr("TASK"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
             Text { x: parent.width - 2 * root.date-column-width - 86px; width: root.date-column-width; height: parent.height; text: @tr("START"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
             Text { x: parent.width - root.date-column-width - 86px; width: root.date-column-width; height: parent.height; text: @tr("DUE"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
-            Text { x: parent.width - 82px; width: 76px; height: parent.height; text: @tr("LINKS"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
+            Text { x: parent.width - self.width - 6px; width: max(76px, self.preferred-width); height: parent.height; text: @tr("LINKS"); color: AppTheme.secondary; font-size: TypeScale.caption; font-weight: 700; vertical-alignment: center; }
         }
         Rectangle {
             x: 0px;
@@ -1177,7 +1180,7 @@ component TasksTimeline inherits Rectangle {
                 x: i * root.day-width + 2px;
                 y: 2px;
                 width: root.day-width * 7 - 4px;
-                height: 18px;
+                height: max(18px, TypeScale.micro * 1.6);
                 if hweek.day.week != "" : Text {
                     width: parent.width;
                     height: parent.height;
@@ -1467,7 +1470,7 @@ component TasksTimeline inherits Rectangle {
                 x: event.first-day * root.day-width + 1px;
                 y: 8px + event.lane * 24px;
                 width: (event.last-day - event.first-day + 1) * root.day-width - 2px;
-                height: 22px;
+                height: max(22px, TypeScale.caption * 1.6);
                 if event.last-day + 2 >= root.first-day && event.first-day <= root.first-day + root.shown-days + 2 : Rectangle {
                     border-radius: 5px;
                     border-width: 1px;
@@ -1523,7 +1526,8 @@ component TasksTimeline inherits Rectangle {
             if root.selected-index >= 0 && root.selected-index < TasksUi.timeline-bars.length
                 && TasksUi.timeline-bars[root.selected-index].id == root.selected-id : card := Rectangle {
                 private property <TimelineBarRow> sel: TasksUi.timeline-bars[root.selected-index];
-                private property <length> card-height: 192px + 22px * self.sel.links.length;
+                private property <length> link-line: max(22px, TypeScale.secondary * 1.5);
+                private property <length> card-height: 192px + self.link-line * self.sel.links.length;
                 width: 360px;
                 height: self.card-height;
                 x: max(-chart.content-x + 8px, min(-chart.content-x + chart.visible-width - self.width - 8px,
@@ -1544,7 +1548,7 @@ component TasksTimeline inherits Rectangle {
                     x: 14px;
                     y: 10px;
                     width: parent.width - 56px;
-                    height: 26px;
+                    height: max(26px, self.preferred-height);
                     text: card.sel.title;
                     color: AppTheme.heading;
                     font-size: TypeScale.body;
@@ -1587,7 +1591,7 @@ component TasksTimeline inherits Rectangle {
                     x: 14px;
                     y: 72px;
                     width: parent.width - 28px;
-                    height: 22px;
+                    height: max(22px, self.preferred-height);
                     text: card.sel.milestone ? (card.sel.start-text != "" ? card.sel.start-text : card.sel.due-text)
                         : card.sel.start-text + " – " + card.sel.due-text + " · " + @tr("{} days", card.sel.day-count);
                     color: AppTheme.secondary;
@@ -1597,9 +1601,9 @@ component TasksTimeline inherits Rectangle {
                 }
                 for link[k] in card.sel.links : Rectangle {
                     x: 14px;
-                    y: 98px + k * 22px;
+                    y: 98px + k * card.link-line;
                     width: parent.width - 28px;
-                    height: 22px;
+                    height: card.link-line;
                     Image {
                         x: 0px;
                         y: (parent.height - 14px) / 2;
@@ -1669,7 +1673,7 @@ component TasksTimeline inherits Rectangle {
         HorizontalLayout {
             x: 12px;
             width: parent.width - 24px;
-            spacing: 18px;
+            spacing: root.compact-toolbar ? 10px : 18px;
             alignment: start;
             HorizontalLayout {
                 spacing: 6px;

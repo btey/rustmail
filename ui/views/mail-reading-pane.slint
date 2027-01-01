@@ -988,7 +988,7 @@ export component MailReadingPane inherits Rectangle {
                                             spacing: 8px;
 
                                             Text {
-                                                height: 28px;
+                                                height: max(28px, self.preferred-height);
                                                 text: @tr("Labels");
                                                 color: root.title-color;
                                                 font-size: TypeScale.subtitle;

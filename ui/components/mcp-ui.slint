@@ -64,6 +64,11 @@ export component McpSettingsFields inherits VerticalBox {
         spacing: 8px;
         Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("Save agent access"); enabled: root.enabled; clicked => { McpUi.save(); } }
         Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("Show access token"); enabled: root.enabled; clicked => { McpUi.show-token(); } }
+    }
+    HorizontalBox {
+        padding: 0px;
+        spacing: 8px;
+        alignment: start;
         Button { height: 32px; width: max(120px, self.content-width + 28px); text: @tr("New access token"); enabled: root.enabled; clicked => { McpUi.reset-token(); } }
     }
     HorizontalBox {

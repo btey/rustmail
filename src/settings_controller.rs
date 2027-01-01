@@ -853,7 +853,7 @@ pub(super) fn register_settings_preference_callbacks(
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        let size = if ["system", "medium", "large"].contains(&size.as_str()) {
+        let size = if ["system", "pt8", "pt9", "medium", "large", "pt13", "pt14"].contains(&size.as_str()) {
             size.to_string()
         } else {
             "system".to_owned()

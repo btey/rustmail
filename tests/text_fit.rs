@@ -48,7 +48,16 @@ use std::rc::Rc;
 use std::time::Duration;
 
 // Slint's fallback, then KDE 10pt, GNOME 11pt and a 12pt desktop font.
-const BASE_FONT_SIZES: [f32; 4] = [12.0, 40.0 / 3.0, 44.0 / 3.0, 16.0];
+// The first is the size the others are compared against.
+const BASE_FONT_SIZES: [f32; 7] = [
+    12.0,
+    40.0 / 3.0,
+    44.0 / 3.0,
+    16.0,
+    32.0 / 3.0,
+    52.0 / 3.0,
+    56.0 / 3.0,
+];
 // The app targets desktops only; phone widths are not checked.
 const WINDOWS: [(&str, u32, u32); 1] = [("desktop", 1320, 800)];
 // Catalogs the bundled font covers, at the fallback and the largest size;
@@ -2661,7 +2670,9 @@ fn text_fits_at_desktop_font_sizes() {
     let context = WindowInner::from_pub(app.window()).context().clone();
     let runs = BASE_FONT_SIZES.map(|base| ("", base)).into_iter().chain(
         TRANSLATIONS.into_iter().flat_map(|language| {
-            [BASE_FONT_SIZES[0], BASE_FONT_SIZES[3]].map(|base| (language, base))
+            [0, 3, 4, 6]
+                .map(|index| BASE_FONT_SIZES[index])
+                .map(|base| (language, base))
         }),
     );
     for (language, base) in runs {

@@ -253,7 +253,7 @@ export component FunctionalCalendarSidebar inherits CollapsibleWorkspaceSidebar 
                     x: 12px;
                     y: 3px;
                     width: parent.width - 24px;
-                    height: 18px;
+                    height: max(18px, self.preferred-height);
                     text: calendar.email != "" ? calendar.email : calendar.account-name;
                     color: root.muted-color;
                     font-size: TypeScale.micro;
@@ -739,7 +739,7 @@ export component FunctionalCalendarView inherits Rectangle {
                 border-width: 1px;
                 border-color: root.subtle-border-color;
                 background: day.is-selected ? root.accent-background : root.surface-color;
-                Text { x: 9px; y: 6px; width: 28px; height: 24px; text: day.day; color: day.is-today ? root.accent-color : day.outside-month ? root.muted-color : root.body-color; font-size: TypeScale.secondary; font-weight: day.is-today ? 700 : 500; }
+                Text { x: 9px; y: 6px; width: max(28px, self.preferred-width); height: max(24px, self.preferred-height); text: day.day; color: day.is-today ? root.accent-color : day.outside-month ? root.muted-color : root.body-color; font-size: TypeScale.secondary; font-weight: day.is-today ? 700 : 500; }
                 Rectangle { visible: day.is-today; x: 7px; y: 5px; width: 25px; height: 25px; border-radius: 13px; border-width: 1px; border-color: root.accent-color; background: transparent; }
                 TouchArea { accessible-role: button; accessible-label: @tr("Select {}", day.iso-date); accessible-checked: day.is-selected; accessible-action-default => { root.select-date(day.iso-date); } clicked => { root.select-date(day.iso-date); } mouse-cursor: pointer; }
             }

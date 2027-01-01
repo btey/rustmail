@@ -113,6 +113,36 @@ pub fn email_image_provider_tracked(
     email_image_provider_prioritized(waker, allow_remote, ledger, ResourcePriorities::default())
 }
 
+/// What to do with a picture once it has been downloaded.
+type Keep = Arc<dyn Fn(String, Vec<u8>) + Send + Sync>;
+
+/// Past this many addresses the list starts again.
+const MAX_KEPT_ADDRESSES: usize = 2_000;
+
+static KEEPERS: std::sync::LazyLock<Mutex<HashMap<String, Keep>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Hand each of these pictures to `keep` when the reader downloads it. Nothing
+/// is fetched because of this; `keep` runs on the async runtime.
+pub fn keep_downloads(urls: Vec<String>, keep: Keep) {
+    let Ok(mut keepers) = KEEPERS.lock() else {
+        return;
+    };
+    if keepers.len() + urls.len() > MAX_KEPT_ADDRESSES {
+        keepers.clear();
+    }
+    for url in urls.into_iter().take(MAX_KEPT_ADDRESSES) {
+        keepers.insert(url, Arc::clone(&keep));
+    }
+}
+
+fn downloaded(url: &str, bytes: &[u8]) {
+    let keep = KEEPERS.lock().ok().and_then(|keepers| keepers.get(url).cloned());
+    if let Some(keep) = keep {
+        keep(url.to_owned(), bytes.to_vec());
+    }
+}
+
 pub fn email_image_provider_prioritized(
     waker: Arc<dyn NetWaker>,
     allow_remote: bool,
@@ -219,6 +249,9 @@ impl NetProvider for LimitedImageProvider {
                     waker.wake(document_id);
                     return None;
                 };
+                if !embedded {
+                    downloaded(request.url.as_str(), &bytes);
+                }
                 // The byte permit is acquired before the image decoder can
                 // allocate pixels. A cancelled waiter releases its slot; once
                 // spawned, the blocking worker owns both permits until done.
@@ -675,6 +708,22 @@ fn safe_remote_ip(ip: IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_reaches_whoever_asked_to_keep_it() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        keep_downloads(
+            vec!["https://example.org/kept.png".to_owned()],
+            Arc::new(move |url, bytes| sink.lock().unwrap().push((url, bytes))),
+        );
+        downloaded("https://example.org/other.png", b"no");
+        downloaded("https://example.org/kept.png", b"yes");
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [("https://example.org/kept.png".to_owned(), b"yes".to_vec())]
+        );
+    }
 
     #[cfg(feature = "remote-content")]
     #[test]

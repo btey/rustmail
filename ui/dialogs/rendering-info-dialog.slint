@@ -49,11 +49,14 @@ export component RenderingInfoDialog inherits Rectangle {
     // Escape dismisses it, so an accidental scrim click does not lose context.
     TouchArea { enabled: root.open; }
 
+    private property <length> actions-width: close-action.content-width + copy-action.content-width + report-action.content-width + 32px;
+    private property <bool> stacked: panel.width - (root.compact ? 40px : 48px) < root.actions-width;
+
     panel := Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         // Wide enough for the actions, which longer translations widen.
-        width: min(max(540px, rendering-actions.preferred-width + (root.compact ? 40px : 48px)), parent.width - 32px);
+        width: min(max(540px, TypeScale.body * 33, root.actions-width + (root.compact ? 40px : 48px)), parent.width - 32px);
         height: max(root.compact ? 368px : 312px, rendering-content.preferred-height);
         border-radius: root.compact ? 12px : 14px;
         border-width: 1px;
@@ -91,7 +94,7 @@ export component RenderingInfoDialog inherits Rectangle {
                 spacing: 14px;
 
                 HorizontalBox {
-                    height: 48px;
+                    height: max(48px, TypeScale.heading-large * 1.5 + 16px);
                     spacing: 12px;
                     Rectangle {
                         width: 44px;
@@ -149,18 +152,24 @@ export component RenderingInfoDialog inherits Rectangle {
 
                 Rectangle { vertical-stretch: 1; }
 
-                rendering-actions := HorizontalBox {
-                    height: 36px;
+                // One row, or one button under another where the pane is too
+                // narrow for the labels.
+                GridLayout {
+                    height: root.stacked ? 124px : 36px;
                     spacing: 8px;
-                    Button {
+                    close-action := Button {
+                        row: 0;
+                        col: 0;
                         width: max(root.compact ? 64px : 76px, self.content-width);
                         height: 36px;
                         text: @tr("Close");
                         selected: root.selected-action == 0;
                         clicked => { root.close(); }
                     }
-                    Rectangle { horizontal-stretch: 1; }
-                    Button {
+                    Rectangle { row: 0; col: 1; horizontal-stretch: root.stacked ? 0 : 1; }
+                    copy-action := Button {
+                        row: root.stacked ? 1 : 0;
+                        col: root.stacked ? 0 : 2;
                         width: max(root.compact ? 104px : 112px, self.content-width);
                         height: 36px;
                         text: @tr("Copy source");
@@ -170,7 +179,9 @@ export component RenderingInfoDialog inherits Rectangle {
                             root.copy-source();
                         }
                     }
-                    Button {
+                    report-action := Button {
+                        row: root.stacked ? 2 : 0;
+                        col: root.stacked ? 0 : 3;
                         width: max(root.compact ? 118px : 112px, self.content-width);
                         height: 36px;
                         text: @tr("Report issue");

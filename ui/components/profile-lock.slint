@@ -41,6 +41,7 @@ export component ProfileLockSettings inherits VerticalBox {
             color: AppTheme.secondary;
             font-size: TypeScale.caption;
             wrap: word-wrap;
+            height: self.preferred-height;
         }
         first := LineEdit { input-type: password; input-label: @tr("Passphrase"); placeholder-text: @tr("Passphrase"); }
         second := LineEdit { input-type: password; input-label: @tr("Repeat passphrase"); placeholder-text: @tr("Repeat passphrase"); }

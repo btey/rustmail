@@ -442,7 +442,7 @@ fn import_account_backup_document(
             if let Some(size) = preferences
                 .get("textSize")
                 .and_then(|value| value.as_str())
-                .filter(|value| ["system", "medium", "large"].contains(value))
+                .filter(|value| ["system", "pt8", "pt9", "medium", "large", "pt13", "pt14"].contains(value))
             {
                 settings.text_size = size.to_owned();
             }

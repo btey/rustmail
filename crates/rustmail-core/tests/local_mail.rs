@@ -1049,3 +1049,77 @@ async fn a_read_receipt_the_sender_asked_for_is_remembered_for_local_mail() {
         ]
     );
 }
+
+#[tokio::test]
+async fn reply_to_and_kept_pictures_stay_with_the_message() {
+    let temp = tempfile::tempdir().unwrap();
+    let mail = temp.path().join("mail");
+    make_maildir(&mail);
+    std::fs::write(
+        mail.join("new").join("1.host"),
+        format!(
+            "Reply-To: Team <team@example.org>\r\n{}",
+            message("asked", "asked", "Hi")
+        ),
+    )
+    .unwrap();
+    let core = start(temp.path()).await;
+    let account = core
+        .add_account_password(args(&mail, LocalFormat::Maildir))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+
+    let id: i64 = core
+        .db
+        .read(|conn| Ok(conn.query_row("SELECT id FROM messages", [], |row| row.get(0))?))
+        .await
+        .unwrap();
+    let reply_to = core.message_reply_to(id).await.unwrap();
+    assert_eq!(reply_to.len(), 1);
+    assert_eq!(reply_to[0].email, "team@example.org");
+
+    let png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
+    let url = "https://example.org/a.png".to_owned();
+    core.keep_remote_image(id, url.clone(), png.clone())
+        .await
+        .unwrap();
+    // Not a picture, and too large for one.
+    core.keep_remote_image(id, "https://example.org/page".into(), b"<html>".to_vec())
+        .await
+        .unwrap();
+    let mut huge = png.clone();
+    huge.resize(6 * 1024 * 1024, 0);
+    core.keep_remote_image(id, "https://example.org/huge.png".into(), huge)
+        .await
+        .unwrap();
+    let kept = core.kept_remote_images(id).await.unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[&url], ("image/png".to_owned(), png.clone()));
+
+    // A message takes only so many bytes of pictures.
+    let mut large = png.clone();
+    large.resize(4 * 1024 * 1024, 0);
+    for index in 0..5 {
+        core.keep_remote_image(
+            id,
+            format!("https://example.org/{index}.png"),
+            large.clone(),
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(core.kept_remote_images(id).await.unwrap().len(), 4);
+
+    // Both go with the message, and a late download keeps nothing.
+    core.db
+        .write(move |conn| {
+            conn.execute("DELETE FROM messages WHERE id = ?1", [id])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    core.keep_remote_image(id, url, png).await.unwrap();
+    assert!(core.kept_remote_images(id).await.unwrap().is_empty());
+    assert!(core.message_reply_to(id).await.unwrap().is_empty());
+}

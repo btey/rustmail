@@ -200,7 +200,7 @@ export component WorkspaceMiniHeading inherits Text {
     in property <string> label;
     in property <color> label-color: AppTheme.muted;
 
-    height: 18px;
+    height: max(18px, self.preferred-height);
     text: root.label;
     color: root.label-color;
     font-size: TypeScale.micro;

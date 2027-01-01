@@ -1110,7 +1110,7 @@ fn flags_of(fetch: &async_imap::types::Fetch) -> FetchedFlags {
     f
 }
 
-const HEADER_FIELDS: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID X-RUSTMAIL-SUBMISSION-ID IN-REPLY-TO REFERENCES SUBJECT FROM TO CC BCC DATE LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS IMPORTANCE X-PRIORITY X-MSMAIL-PRIORITY)]";
+const HEADER_FIELDS: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID X-RUSTMAIL-SUBMISSION-ID IN-REPLY-TO REFERENCES SUBJECT FROM TO CC BCC REPLY-TO DATE LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS IMPORTANCE X-PRIORITY X-MSMAIL-PRIORITY)]";
 
 /// Fetch envelope headers + flags for a UID set (e.g. "100:200" or "5,7,9").
 pub async fn fetch_headers(session: &mut Session, uid_set: &str) -> Result<Vec<FetchedHeader>> {
@@ -2529,5 +2529,13 @@ mod transport_option_tests {
         };
         assert_eq!(auth.process(b""), b"\0me\0pw");
         assert!(auth.process(b"").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod header_field_tests {
+    #[test]
+    fn reply_to_is_fetched_with_the_headers() {
+        assert!(super::HEADER_FIELDS.contains(" REPLY-TO "));
     }
 }

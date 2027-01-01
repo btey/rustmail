@@ -1818,6 +1818,11 @@ async fn store_resources(
                     id
                 };
 
+                crate::compose_cache::set_reply_to(
+                    &tx,
+                    local_message_id,
+                    &resource.headers.reply_to,
+                )?;
                 repo::gmail::set_message_folders(&tx, local_message_id, &folder_ids)?;
                 for local_id in &provider_local_labels {
                     if !present_local_labels.contains(local_id) {

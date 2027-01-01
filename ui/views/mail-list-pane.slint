@@ -1240,9 +1240,9 @@ export component MailListPane inherits Rectangle {
                                     Rectangle {
                                         visible: root.dense;
                                         x: message-content.dense-account-x;
-                                        y: 11px;
+                                        y: (44px - self.height) / 2;
                                         width: 48px;
-                                        height: 22px;
+                                        height: root.sender-line;
                                         background: transparent;
                                         accessible-role: text;
                                         accessible-label: @tr("Account: {}", mail-data.account);

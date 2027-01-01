@@ -161,12 +161,23 @@ their real-server, native-speaker or Qubes checks have been performed.
 - [x] Typed text keeps its spacing and tabs and goes out with a font; a blank
   line separates it from the quote; formatted quote lines are `>` in the text
   part; the quote preview shows plain text in plain mode.
-- [ ] Remote pictures are left out of quotes, on purpose (recipients would fetch
-  them). Newsletters lose pictures when forwarded.
-- [ ] Reply and reply all answer `From`, not `Reply-To`: the composer is not
-  given that header.
-- [ ] The text part of a reply to HTML-only mail loses link addresses.
+- [x] A quote keeps the remote pictures the reader downloaded while remote
+  images were allowed (global setting or for one message). They are stored with
+  the message and sent as parts of the reply or forward. Pictures never
+  downloaded are still left out, and composing fetches nothing. Limits: only
+  messages viewed since this change have them (5 MB a picture, 15 MB and 64
+  pictures a message); the stored copies are not used to show the message
+  offline; a message that gets a new row after a move loses them.
+- [x] Reply and reply all answer `Reply-To` when there is one. Limit: IMAP,
+  Gmail and JMAP mail synced before this change has it only if the whole
+  message is cached; otherwise the reply goes to `From`.
+- [x] A reply in plain text to HTML-only mail writes each link's address after
+  its words.
 Not checked in the running app or against another mail program.
+
+## Settings: text size
+- [x] Seven sizes: 8, 9, desktop default, 11, 12, 13 and 14 pt. The layout test
+  covers all of them at desktop widths; not looked over on screen.
 
 ## Phase 0: fork and rebrand — done
 - [x] Copy from Flectar Mail, rename to Rustmail (`org.rustmail.mail`)

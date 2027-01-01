@@ -2639,6 +2639,7 @@ async fn store_headers(
                     sender_verification: crate::sender_trust::checked(&parsed, &own_domains),
                 };
                 let msg_id = repo::messages::insert(&tx, &nm, thread_id)?;
+                crate::compose_cache::set_reply_to(&tx, msg_id, &parsed.reply_to)?;
                 // The same message came back (moved by another program, or
                 // restored): a copy kept here for it is no longer needed.
                 if let Some(mid) = nm.message_id.as_deref() {
