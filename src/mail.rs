@@ -16,9 +16,6 @@ use rustmail_core::{
         ThreadSummary, View, normalized_workspace_list_pane_width,
     },
 };
-#[cfg(test)]
-use pulldown_cmark::{Event, Tag, TagEnd};
-use pulldown_cmark::{Options, Parser, html};
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -925,6 +922,13 @@ impl CoreMailSource {
                 .text_body
                 .clone()
                 .filter(|body| !body.trim().is_empty())
+                .or_else(|| {
+                    message
+                        .html_body
+                        .as_deref()
+                        .map(crate::email_document::fallback)
+                        .filter(|body| !body.trim().is_empty())
+                })
                 .unwrap_or_else(|| message.snippet.clone()),
             html_body: message.html_body.clone(),
             attachments: message
@@ -2858,10 +2862,9 @@ fn compose_args_for(
         return Err("enter at least one recipient".to_owned());
     }
     let body_text = message.body.to_owned();
-    let body_html = message
-        .body_html
-        .map(str::to_owned)
-        .or_else(|| (!message.body.trim().is_empty()).then(|| markdown_to_html(message.body)));
+    // No HTML means the writer chose plain text: send the text alone, never
+    // HTML made up from it.
+    let body_html = message.body_html.map(str::to_owned);
     Ok(SaveDraftArgs {
         draft_id: message.draft_id,
         account_id: message.account_id,
@@ -3941,63 +3944,6 @@ fn text_to_html(text: &str) -> String {
     html
 }
 
-fn markdown_options() -> Options {
-    Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_SMART_PUNCTUATION
-}
-
-/// Render the compose document to safe email HTML. CommonMark is the native
-/// editor format; sanitizing the generated fragment keeps manually typed HTML
-/// inert while retaining email-safe links, underline tags, and formatting.
-fn markdown_to_html(markdown: &str) -> String {
-    let mut fragment = String::new();
-    html::push_html(&mut fragment, Parser::new_ext(markdown, markdown_options()));
-    let fragment = rustmail_core::mime::sanitize_html(&fragment);
-    format!(
-        "<html><body style=\"margin:0;padding:0;font-family:Inter,sans-serif;font-size:14px;line-height:1.55;color:#202124\">{fragment}</body></html>"
-    )
-}
-
-/// Produce the text/plain MIME alternative without leaking CommonMark tokens
-/// such as `**` or link destinations into clients that prefer plain text.
-#[cfg(test)]
-fn markdown_to_plain_text(markdown: &str) -> String {
-    fn ensure_break(output: &mut String) {
-        if !output.ends_with('\n') {
-            output.push('\n');
-        }
-    }
-
-    let mut output = String::new();
-    for event in Parser::new_ext(markdown, markdown_options()) {
-        match event {
-            Event::Text(text)
-            | Event::Code(text)
-            | Event::InlineMath(text)
-            | Event::DisplayMath(text) => output.push_str(&text),
-            Event::SoftBreak | Event::HardBreak => ensure_break(&mut output),
-            Event::Rule => {
-                ensure_break(&mut output);
-                output.push_str("---\n");
-            }
-            Event::TaskListMarker(done) => output.push_str(if done { "[x] " } else { "[ ] " }),
-            Event::Start(Tag::Item) => output.push_str("• "),
-            Event::End(
-                TagEnd::Paragraph
-                | TagEnd::Heading(_)
-                | TagEnd::BlockQuote(_)
-                | TagEnd::CodeBlock
-                | TagEnd::Item,
-            ) => ensure_break(&mut output),
-            Event::Start(_)
-            | Event::End(_)
-            | Event::Html(_)
-            | Event::InlineHtml(_)
-            | Event::FootnoteReference(_) => {}
-        }
-    }
-    output.trim_end().to_owned()
-}
-
 /// Fixture rows with one stable id per fixture account, in first-seen order.
 #[cfg(test)]
 pub fn fixture_messages() -> Vec<MailMessage> {
@@ -4033,12 +3979,12 @@ pub fn fixtures() -> Vec<EmailFixture> {
         email.to.clone_from(&data.selected_to);
         // Renderer tests need an HTML document; screenshots render the shared
         // demo-email.html instead. Build test HTML from the same rows.
-        email.html = markdown_to_html(&format!(
-            "# {}\n\n{}\n\n[Open message](https://{}) · [Rustmail](https://rustmail.org)",
+        email.html = format!(
+            "<h1>{}</h1><p>{}</p><p><a href=\"https://{}\">Open message</a> · <a href=\"https://rustmail.org\">Rustmail</a></p>",
             email.subject,
             email.preview,
             domain_from_address(&email.address).unwrap_or_default()
-        ));
+        );
     }
     data.emails
 }
@@ -4046,8 +3992,8 @@ pub fn fixtures() -> Vec<EmailFixture> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ComposeMessage, MAX_LINK_BYTES, append_text_with_links, compose_args, display_thread_subject, mailbox_entries, markdown_to_html,
-        markdown_to_plain_text, readable_message_html, relative_time_at, resolve_scope,
+        ComposeMessage, MAX_LINK_BYTES, append_text_with_links, compose_args, display_thread_subject, mailbox_entries,
+        readable_message_html, relative_time_at, resolve_scope,
         summary_to_message, validated_startup_scope,
     };
     use crate::mail_scope::{LabelKind, Scope, StandardMailbox};
@@ -4357,24 +4303,29 @@ mod tests {
     }
 
     #[test]
-    fn compose_markdown_generates_rich_and_plain_mime_bodies() {
-        let source = "Hello **Maya** — see [the plan](https://example.com).\n\n<u>Important</u>";
-        let html = markdown_to_html(source);
-        let plain = markdown_to_plain_text(source);
+    fn a_plain_text_message_is_not_given_html() {
+        let typed = "Hello,\n    indented\nline one\nline two\n\n> quoted\n> more\n-- \nSig";
+        let draft = compose_args(
+            ComposeMessage {
+                draft_id: None,
+                account_id: 7,
+                sender_email: None,
+                to: "maya@example.com",
+                cc: "",
+                bcc: "",
+                subject: "s",
+                body: typed,
+                body_html: None,
+                attachments: &[],
+                mode: "reply",
+                in_reply_to_message_id: None,
+            },
+            true,
+        )
+        .unwrap();
 
-        assert!(html.contains("<strong>Maya</strong>"));
-        assert!(html.contains("href=\"https://example.com\""));
-        assert!(html.contains("<u>Important</u>"));
-        assert_eq!(plain, "Hello Maya — see the plan.\nImportant");
-    }
-
-    #[test]
-    fn compose_html_strips_executable_markup() {
-        let html = markdown_to_html("Safe<script>alert('no')</script> text");
-
-        assert!(!html.contains("<script"));
-        assert!(!html.contains("alert('no')"));
-        assert!(html.contains("Safe"));
+        assert_eq!(draft.body_html, None);
+        assert_eq!(draft.body_text, typed);
     }
 
     #[test]

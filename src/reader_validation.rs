@@ -149,6 +149,8 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
         app.get_selected_plain_text()
             .contains("Reader verification 1")
     );
+    // Showing a message highlights nothing, so a reply quotes all of it.
+    assert_eq!(highlighted_to_quote(&app, i64::from(ids[1])), "");
     let draw = |name: &str, width: u32, height: u32| {
         app.window()
             .set_size(slint::PhysicalSize::new(width, height));
@@ -325,6 +327,15 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
     assert!(
         clipboard.borrow().contains("Reader verification"),
         "The hidden clipboard bridge must remain functional"
+    );
+    assert!(
+        highlighted_to_quote(&app, i64::from(ids[1])).contains("Reader verification"),
+        "highlighted text is what a reply quotes"
+    );
+    assert_eq!(
+        highlighted_to_quote(&app, i64::from(ids[1]) + 1),
+        "",
+        "a highlight in one message is not quoted when answering another"
     );
     let activated = Rc::new(RefCell::new(String::new()));
     let target = activated.clone();

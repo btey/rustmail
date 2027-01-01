@@ -7790,10 +7790,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         } else {
             None
         };
+        // The reader knows a lone message by its row id and one of a
+        // conversation by its message id.
+        let shown_id = conversation_message_id.unwrap_or_else(|| i64::from(row.id));
         let mut prepared = match prepare_message_compose(
             &source,
             action.as_str(),
-            app.get_selected_plain_text().as_str(),
+            highlighted_to_quote(&app, shown_id).as_str(),
         ) {
             Ok(prepared) => prepared,
             Err(error) => {

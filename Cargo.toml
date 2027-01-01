@@ -84,7 +84,6 @@ style_traits = { package = "stylo_traits", version = "=0.25.0" }
 unicode-segmentation = "1.13"
 # Parley 0.14 includes the upstream emoji presentation fix.
 parley = "=0.14.0"
-pulldown-cmark = "0.13.4"
 vello = { version = "0.12.1", optional = true }
 # This native shell currently exposes keyword/FTS search, not local semantic
 # search. Do not link Candle, tokenizers, or Hugging Face into every AppImage.

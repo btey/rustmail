@@ -306,19 +306,30 @@ pub(super) struct PreparedMessageCompose {
     pub intent: ComposeIntent,
 }
 
+/// The text the writer highlighted in the message on screen, when that is the
+/// message being answered; empty otherwise, so the whole original is quoted.
+/// Not `selected_plain_text`, which is the whole text of the selected message.
+pub(super) fn highlighted_to_quote(app: &AppWindow, message_id: i64) -> slint::SharedString {
+    if i64::from(app.global::<EmailReader>().get_message_id()) == message_id {
+        app.get_selected_text()
+    } else {
+        Default::default()
+    }
+}
+
 pub(super) fn prepare_message_compose(
     source: &ComposeSource,
     action: &str,
-    rendered_plain_text: &str,
+    highlighted_text: &str,
 ) -> Result<PreparedMessageCompose, String> {
     if !matches!(action, "reply" | "reply_all" | "forward") {
         return Err(format!("unsupported compose action: {action}"));
     }
 
-    let original_body = if rendered_plain_text.trim().is_empty() {
+    let original_body = if highlighted_text.trim().is_empty() {
         source.text_body.as_str()
     } else {
-        rendered_plain_text
+        highlighted_text
     };
     let sender = format_address(&source.from);
     let sent_at = chrono::Local
@@ -361,7 +372,7 @@ pub(super) fn prepare_message_compose(
         let html = source
             .html_body
             .as_deref()
-            .filter(|_| rendered_plain_text.trim().is_empty())
+            .filter(|_| highlighted_text.trim().is_empty())
             .map(rustmail_core::mime::quotable_html)
             .filter(|html| !html.is_empty())
             .unwrap_or_else(|| plain_quote_html(original_body));
@@ -444,7 +455,7 @@ pub(super) fn prepare_message_compose(
     let html = source
         .html_body
         .as_deref()
-        .filter(|_| rendered_plain_text.trim().is_empty())
+        .filter(|_| highlighted_text.trim().is_empty())
         .map(rustmail_core::mime::quotable_html)
         .filter(|html| !html.is_empty())
         .unwrap_or_else(|| plain_quote_html(text));

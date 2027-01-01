@@ -150,6 +150,20 @@ their real-server, native-speaker or Qubes checks have been performed.
 - Prepared version 0.1.0-beta.25 for the README and settings layout changes;
   tagged release builds and publication depend on GitHub Actions succeeding.
 
+## Replies, forwards and plain-text mail
+- [x] Reply and forward keep the original's formatting. The whole message text
+  was taken for a highlighted selection, so every quote went out as plain text.
+  Only highlighted text is now quoted as text.
+- [x] Plain-text mode sends `text/plain` only. It used to add HTML read from the
+  text as Markdown, which merged lines and lost indentation.
+- [ ] Quotes still drop the original's `<style>` rules and `cid:` pictures.
+  Remote pictures are left out on purpose.
+- [ ] Typed text goes out with no explicit font, and HTML collapses repeated
+  spaces and indentation (seen in the code, not tested).
+- [ ] In plain-text mode the quote preview still shows the original formatted,
+  though `>` text is what is sent.
+Not checked in the running app or against another mail program.
+
 ## Phase 0: fork and rebrand — done
 - [x] Copy from Flectar Mail, rename to Rustmail (`org.rustmail.mail`)
 - [x] Replace legal documents, add origin and attribution notices
