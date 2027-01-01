@@ -641,6 +641,10 @@ struct InboxState {
     /// Conversation to select once the next replacing page arrives, for a
     /// tab restored without cached rows.
     pending_selection: Option<i32>,
+    /// `pending_selection` must be shown even if the loaded page lacks it.
+    pin_pending: bool,
+    /// A row added to the list for that reason; it stays while selected.
+    pinned_row: Option<MailMessage>,
     /// A reply to start once `pending_selection` has loaded (Reply from task).
     pending_reply: bool,
     /// The task the next reply is written for, so its sent mail is linked.
@@ -1282,6 +1286,8 @@ impl InboxState {
             next_cursor: None,
             selected_id: None,
             pending_selection: None,
+            pin_pending: false,
+            pinned_row: None,
             pending_reply: false,
             pending_reply_task: None,
             checked_ids: HashSet::new(),
@@ -1312,6 +1318,19 @@ impl InboxState {
             mark_read_on_open: true,
             last_mail_sync_ms: None,
             warm_start_cache,
+        }
+    }
+
+    /// Put the pinned row back on top of `messages`, a fresh page, while it is
+    /// the selected one; otherwise let go of it.
+    fn keep_pinned(&mut self, messages: &mut Vec<MailMessage>) {
+        match &self.pinned_row {
+            Some(pinned) if self.selected_id == Some(pinned.id) => {
+                if !messages.iter().any(|row| row.id == pinned.id) {
+                    messages.insert(0, pinned.clone());
+                }
+            }
+            _ => self.pinned_row = None,
         }
     }
 

@@ -217,8 +217,38 @@ pub(super) fn register(
             }
             let (replace, moved) = projection.unwrap();
             if replace {
+                // A conversation that was asked for by id and is not in the
+                // page is read on its own.
+                let wanted = {
+                    let mut state = page_state.borrow_mut();
+                    let pin = std::mem::take(&mut state.pin_pending);
+                    state
+                        .pending_selection
+                        .filter(|id| {
+                            pin && !page.messages.iter().any(|row| {
+                                row.id == *id
+                                    || (row.message_id != 0
+                                        && row.thread_id == Some(i64::from(*id)))
+                            })
+                        })
+                        .and_then(|id| state.core.clone().map(|core| (core, id)))
+                };
+                let pinned = wanted.and_then(|(core, id)| {
+                    page_runtime
+                        .block_on(core.thread_row(id))
+                        .inspect_err(|error| tracing::debug!(%error, "linked mail not read"))
+                        .ok()
+                        .flatten()
+                });
+                let mut messages = page.messages;
                 let mut state = page_state.borrow_mut();
-                state.messages = page.messages;
+                if let Some(row) = pinned {
+                    messages.insert(0, row.clone());
+                    state.pinned_row = Some(row);
+                } else {
+                    state.keep_pinned(&mut messages);
+                }
+                state.messages = messages;
                 state.labels = page.labels;
                 state.next_cursor = page.next_cursor;
                 // A restored tab reopens its conversation if it is still in

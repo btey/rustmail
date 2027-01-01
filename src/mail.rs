@@ -957,10 +957,20 @@ impl CoreMailSource {
             .kept_remote_images(message.id)
             .await
             .map_err(|error| error.to_string())?;
-        let html_body = message
+        let mut html_body = message
             .html_body
             .as_deref()
             .map(|html| compose_cache::embed_images(html, &kept));
+        let mut text_body = quotable_text(
+            message.text_body.as_deref(),
+            message.html_body.as_deref(),
+        )
+        .unwrap_or_else(|| message.snippet.clone());
+        // The quote does not pass the sender's tracking on to others.
+        if crate::risk_controller::clean_links() {
+            html_body = html_body.map(|html| rustmail_core::privacy::clean_html_links(&html));
+            text_body = rustmail_core::privacy::clean_text_links(&text_body);
+        }
 
         Ok(ComposeSource {
             reply_to,
@@ -974,11 +984,7 @@ impl CoreMailSource {
             cc: message.cc.clone(),
             subject: message.subject.clone(),
             date: message.date,
-            text_body: quotable_text(
-                message.text_body.as_deref(),
-                message.html_body.as_deref(),
-            )
-            .unwrap_or_else(|| message.snippet.clone()),
+            text_body,
             html_body,
             attachments: message
                 .attachments
@@ -987,6 +993,22 @@ impl CoreMailSource {
                 .cloned()
                 .collect(),
         })
+    }
+
+    /// The list row of one conversation, for showing it where the list being
+    /// shown does not have it.
+    pub async fn thread_row(&self, thread_id: i32) -> Result<Option<MailMessage>, String> {
+        let summary = self
+            .core
+            .thread_summary(i64::from(thread_id))
+            .await
+            .map_err(|error| error.to_string())?;
+        let accounts = self
+            .core
+            .list_accounts()
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(summary.and_then(|summary| summary_to_message(summary, &accounts, "Inbox")))
     }
 
     pub async fn load_draft(&self, row: &MailMessage) -> Result<SaveDraftArgs, String> {

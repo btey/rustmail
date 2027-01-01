@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-01 18:41+0000\n"
+"POT-Creation-Date: 2027-01-01 20:16+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -6007,18 +6007,24 @@ msgid ""
 msgstr ""
 
 #: ui/components/sender-risk.slint:51
+msgid ""
+"{} now signs with a different key than before. Confirm it with them in "
+"another way."
+msgstr ""
+
+#: ui/components/sender-risk.slint:52
 msgid "This is the first message from {}."
 msgstr ""
 
-#: ui/components/sender-risk.slint:63
+#: ui/components/sender-risk.slint:64
 msgid "Hidden images that tell the sender the message was opened: {}"
 msgstr ""
 
-#: ui/components/sender-risk.slint:70
+#: ui/components/sender-risk.slint:71
 msgid "Links with tracking parameters, removed when opened or copied: {}"
 msgstr ""
 
-#: ui/components/sender-risk.slint:71
+#: ui/components/sender-risk.slint:72
 msgid "Links with tracking parameters: {}"
 msgstr ""
 

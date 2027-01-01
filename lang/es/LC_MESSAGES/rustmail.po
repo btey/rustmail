@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-01 18:41+0000\n"
+"POT-Creation-Date: 2027-01-01 20:16+0000\n"
 "PO-Revision-Date: 2026-09-20 23:21+0000\n"
 "Last-Translator: Admin <admin@rustmail.org>\n"
 "Language-Team: Spanish <https://translate.rustmail.org/projects/rustmail/"
@@ -2295,7 +2295,9 @@ msgstr "Borrador guardado localmente (#{})."
 msgid ""
 "A newsgroup post is not sent by email. Clear To, Cc and Bcc to post it, or "
 "clear Groups to reply by email."
-msgstr "Una publicación en grupos de noticias no se envía por correo. Vacía Para, Cc y CCO para publicarla, o vacía Grupos para responder por correo."
+msgstr ""
+"Una publicación en grupos de noticias no se envía por correo. Vacía Para, Cc "
+"y CCO para publicarla, o vacía Grupos para responder por correo."
 
 #: ui/app.slint:770
 msgid "Press Delete again to delete this task."
@@ -3000,7 +3002,10 @@ msgid ""
 "Give a website its own address, such as you+shop@example.org. If somebody "
 "else writes to it, you are warned. Your mail provider must deliver addresses "
 "with a plus sign."
-msgstr "Da a un sitio web su propia dirección, como tu+tienda@example.org. Si otra persona escribe a ella, recibirás un aviso. Tu proveedor debe entregar direcciones con signo más."
+msgstr ""
+"Da a un sitio web su propia dirección, como tu+tienda@example.org. Si otra "
+"persona escribe a ella, recibirás un aviso. Tu proveedor debe entregar "
+"direcciones con signo más."
 
 #: ui/components/account-mail-preferences.slint:249
 msgid "Service name or website"
@@ -3629,7 +3634,9 @@ msgstr ""
 #: ui/components/account-setup-form.slint:421
 msgid ""
 "Optional: a mail server, for replies that an author asks to get by email."
-msgstr "Opcional: un servidor de correo, para las respuestas que un autor pide recibir por correo."
+msgstr ""
+"Opcional: un servidor de correo, para las respuestas que un autor pide "
+"recibir por correo."
 
 #: ui/components/account-setup-form.slint:435
 msgid "SMTP user name"
@@ -6156,19 +6163,25 @@ msgstr ""
 "haberse filtrado."
 
 #: ui/components/sender-risk.slint:51
+msgid ""
+"{} now signs with a different key than before. Confirm it with them in "
+"another way."
+msgstr "{} ahora firma con una clave distinta a la anterior. Confírmalo con esa persona por otro medio."
+
+#: ui/components/sender-risk.slint:52
 msgid "This is the first message from {}."
 msgstr "Este es el primer mensaje de {}."
 
-#: ui/components/sender-risk.slint:63
+#: ui/components/sender-risk.slint:64
 msgid "Hidden images that tell the sender the message was opened: {}"
 msgstr "Imágenes ocultas que avisan al remitente de que abriste el mensaje: {}"
 
-#: ui/components/sender-risk.slint:70
+#: ui/components/sender-risk.slint:71
 msgid "Links with tracking parameters, removed when opened or copied: {}"
 msgstr ""
 "Enlaces con parámetros de seguimiento, que se quitan al abrir o copiar: {}"
 
-#: ui/components/sender-risk.slint:71
+#: ui/components/sender-risk.slint:72
 msgid "Links with tracking parameters: {}"
 msgstr "Enlaces con parámetros de seguimiento: {}"
 

@@ -11,11 +11,14 @@ static CLEAN_LINKS: AtomicBool = AtomicBool::new(true);
 
 /// `url` as it should be opened or copied.
 pub(crate) fn cleaned_link(url: &str) -> String {
-    CLEAN_LINKS
-        .load(Ordering::Relaxed)
+    clean_links()
         .then(|| rustmail_core::privacy::strip_tracking(url))
         .flatten()
         .unwrap_or_else(|| url.to_owned())
+}
+
+pub(crate) fn clean_links() -> bool {
+    CLEAN_LINKS.load(Ordering::Relaxed)
 }
 
 pub(crate) fn show_settings(app: &AppWindow, clean_links: bool, send_guard: bool) {
@@ -25,7 +28,7 @@ pub(crate) fn show_settings(app: &AppWindow, clean_links: bool, send_guard: bool
     ui.set_send_guard(send_guard);
 }
 
-fn row(signal: RiskSignal) -> RiskRow {
+pub(crate) fn row(signal: RiskSignal) -> RiskRow {
     RiskRow {
         kind: match signal.kind {
             RiskKind::LookalikeDomain => 1,
@@ -36,6 +39,7 @@ fn row(signal: RiskSignal) -> RiskRow {
             RiskKind::ReplyToElsewhere => 6,
             RiskKind::FirstTimeSender => 7,
             RiskKind::AliasLeak => 8,
+            RiskKind::KeyChanged => 9,
         },
         detail: signal.detail.into(),
         other: signal.other.into(),

@@ -101,6 +101,160 @@ pub fn strip_tracking(url: &str) -> Option<String> {
     }
 }
 
+/// Where a web address written in running text ends.
+fn address_end(text: &str, html: bool) -> usize {
+    let mut end = text
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`'))
+        .unwrap_or(text.len());
+    if html {
+        for entity in ["&lt;", "&gt;", "&quot;", "&nbsp;", "&#"] {
+            end = text[..end].find(entity).unwrap_or(end);
+        }
+    }
+    let trimmed = text[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '\'']);
+    trimmed.len()
+}
+
+/// `url` as written in HTML, cleaned and written the same way.
+fn clean_written(url: &str) -> Option<String> {
+    // Other entities could stand for a separator, so such an address stays.
+    if url.replace("&#38;", "&").contains("&#") {
+        return None;
+    }
+    let decoded = url.replace("&amp;", "&").replace("&#38;", "&");
+    let cleaned = strip_tracking(&decoded)?;
+    Some(
+        cleaned
+            .replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('\'', "&#39;")
+            .replace('<', "&lt;"),
+    )
+}
+
+fn clean_run(text: &str, html: bool, out: &mut String) {
+    let mut rest = text;
+    while let Some(at) = rest.find("http") {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if !(rest.starts_with("http://") || rest.starts_with("https://")) {
+            out.push_str("http");
+            rest = &rest[4..];
+            continue;
+        }
+        let (url, after) = rest.split_at(address_end(rest, html));
+        let cleaned = if html {
+            clean_written(url)
+        } else {
+            strip_tracking(url)
+        };
+        out.push_str(cleaned.as_deref().unwrap_or(url));
+        rest = after;
+    }
+    out.push_str(rest);
+}
+
+/// Plain text with the tracking removed from the addresses in it.
+pub fn clean_text_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    clean_run(text, false, &mut out);
+    out
+}
+
+/// Where the tag that starts `html` ends (after its `>`), quotes respected.
+fn tag_end(html: &str) -> usize {
+    let mut quote = None;
+    let mut previous = ' ';
+    for (at, c) in html.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '>' => return at + 1,
+            None if matches!(c, '"' | '\'') && previous == '=' => quote = Some(c),
+            None => {}
+        }
+        if !c.is_whitespace() {
+            previous = c;
+        }
+    }
+    html.len()
+}
+
+/// One `<a …>` or `<area …>` tag with its `href` cleaned.
+fn clean_tag(tag: &str, out: &mut String) {
+    let lower = tag.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("href") {
+        let name = at + found;
+        at = name + 4;
+        if !bytes[name - 1].is_ascii_whitespace() && !matches!(bytes[name - 1], b'"' | b'\'') {
+            continue;
+        }
+        let Some(value) = tag[at..]
+            .trim_start()
+            .strip_prefix('=')
+            .map(str::trim_start)
+        else {
+            continue;
+        };
+        let (value, end) = match value.chars().next() {
+            Some(q @ ('"' | '\'')) => (&value[1..], value[1..].find(q)),
+            _ => (value, value.find(|c: char| c.is_whitespace() || c == '>')),
+        };
+        let Some(end) = end else { break };
+        let start = tag.len() - value.len();
+        match clean_written(value[..end].trim()) {
+            Some(cleaned) => {
+                out.push_str(&tag[..start]);
+                out.push_str(&cleaned);
+                out.push_str(&tag[start + end..]);
+            }
+            None => out.push_str(tag),
+        }
+        return;
+    }
+    out.push_str(tag);
+}
+
+/// HTML with the tracking removed from link targets and from addresses written
+/// in the text. Everything else is kept byte for byte.
+pub fn clean_html_links(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        clean_run(&rest[..at], true, &mut out);
+        rest = &rest[at..];
+        let end = if rest.starts_with("<!--") {
+            rest.find("-->").map_or(rest.len(), |i| i + 3)
+        } else if rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!') {
+            tag_end(rest)
+        } else {
+            1
+        };
+        let (tag, after) = rest.split_at(end);
+        let name: String = tag[1..]
+            .chars()
+            .take_while(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        match name.as_str() {
+            "a" | "area" => clean_tag(tag, &mut out),
+            _ => out.push_str(tag),
+        }
+        rest = after;
+        // Style and script text is not prose.
+        if matches!(name.as_str(), "style" | "script") {
+            let close = format!("</{name}");
+            let skip = rest.to_ascii_lowercase().find(&close).unwrap_or(rest.len());
+            out.push_str(&rest[..skip]);
+            rest = &rest[skip..];
+        }
+    }
+    clean_run(rest, true, &mut out);
+    out
+}
+
 /// The rest of the address is kept byte for byte.
 fn strip_parameters(url: &str) -> Option<String> {
     let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
@@ -227,6 +381,27 @@ pub fn report(html: &str) -> PrivacyReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_links_lose_tracking_and_nothing_else_changes() {
+        let html = concat!(
+            "<div class=\"a>b\" style='color:red'><!-- http://x.org/?utm_source=c -->",
+            "<a data-href=\"keep\" href=\"https://x.org/p?a=1&amp;utm_source=m&amp;b=2\">",
+            "https://x.org/p?a=1&amp;fbclid=9</a>, see (https://x.org/?gclid=1). ",
+            "<img src=\"https://x.org/i?utm_id=1\"><A HREF='https://x.org/?a=&#39;1'>t</A> 1 < 2</div>"
+        );
+        let expected = concat!(
+            "<div class=\"a>b\" style='color:red'><!-- http://x.org/?utm_source=c -->",
+            "<a data-href=\"keep\" href=\"https://x.org/p?a=1&amp;b=2\">",
+            "https://x.org/p?a=1</a>, see (https://x.org/). ",
+            "<img src=\"https://x.org/i?utm_id=1\"><A HREF='https://x.org/?a=&#39;1'>t</A> 1 < 2</div>"
+        );
+        assert_eq!(clean_html_links(html), expected);
+        assert_eq!(
+            clean_text_links("> <https://x.org/?utm_source=a&q=1>, http and httpx://y"),
+            "> <https://x.org/?q=1>, http and httpx://y"
+        );
+    }
 
     #[test]
     fn only_tracking_parameters_are_removed() {

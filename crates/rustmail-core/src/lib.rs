@@ -5081,6 +5081,17 @@ impl Core {
         self.load_body(id, Some(thread_id)).await
     }
 
+    /// The list row of the conversation `thread_id`, if it still exists.
+    pub async fn thread_summary(&self, thread_id: i64) -> Result<Option<ThreadSummary>> {
+        self.db
+            .read(move |conn| {
+                Ok(repo::threads::get_summaries(conn, &[thread_id])?
+                    .into_iter()
+                    .next())
+            })
+            .await
+    }
+
     /// Why the received message `id` (or, with `whole_thread`, any of the
     /// received messages of the conversation `id`) deserves a second look.
     pub async fn message_risks(
@@ -5136,7 +5147,9 @@ impl Core {
                     .into_iter()
                     .map(|m| {
                         let alias = first_use_of_alias(conn, &own, &[&m.5, &m.6])?;
-                        Ok((m, alias))
+                        let now = chrono::Utc::now().timestamp_millis();
+                        let key_changed = contact_keys::changed(conn, &m.1, now)?;
+                        Ok((m, alias, key_changed))
                     })
                     .collect::<Result<Vec<_>>>()?;
                 Ok((messages, contacts, own))
@@ -5151,7 +5164,11 @@ impl Core {
         own.dedup();
 
         let mut found: Vec<risk::RiskSignal> = Vec::new();
-        for ((name, address, raw_path, html, has_unsubscribe, _, _, first_time), alias) in messages
+        for (
+            (name, address, raw_path, html, has_unsubscribe, _, _, first_time),
+            alias,
+            key_changed,
+        ) in messages
         {
             // Reply-To is only in the headers of the stored message.
             let headers = match raw_path {
@@ -5187,6 +5204,7 @@ impl Core {
                 contacts: &contacts,
                 first_time: first_time && !written_to,
                 alias: alias.as_ref().map(|(a, d)| (a.as_str(), d.as_str())),
+                key_changed,
             }) {
                 if !found.contains(&signal) {
                     found.push(signal);

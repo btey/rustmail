@@ -31,6 +31,7 @@ fn show(
     app: slint::Weak<AppWindow>,
     target: Target,
     text: rustmail_core::message_window::MessageText,
+    risks: Vec<rustmail_core::risk::RiskSignal>,
 ) {
     let Ok(window) = MessageWindow::new() else {
         return;
@@ -47,6 +48,10 @@ fn show(
     window.set_date(date.into());
     window.set_attachments(text.attachments.join(", ").into());
     window.set_body(text.body.into());
+    let rows: Vec<RiskRow> = risks.into_iter().map(crate::risk_controller::row).collect();
+    window
+        .global::<RiskUi>()
+        .set_rows(ModelRc::new(VecModel::from(rows)));
     window.on_act(move |action| {
         let Some(app) = app.upgrade() else {
             return;
@@ -116,14 +121,20 @@ pub(super) fn register(
                     .load_compose_source(&row, conversation_message_id)
                     .await
                     .map_err(|error| error.to_string())?;
-                engine
+                let text = engine
                     .message_text(source.message_id)
                     .await
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| error.to_string())?;
+                // A failed check leaves the window without warnings.
+                let risks = engine
+                    .message_risks(source.message_id, false)
+                    .await
+                    .unwrap_or_default();
+                Ok::<_, String>((text, risks))
             }
             .await;
             let _ = weak.upgrade_in_event_loop(move |app| match text {
-                Ok(text) => show(app.as_weak(), target, text),
+                Ok((text, risks)) => show(app.as_weak(), target, text, risks),
                 Err(error) => app.set_render_status(UiMessage::detail(
                     "Could not open the message: {}",
                     error,

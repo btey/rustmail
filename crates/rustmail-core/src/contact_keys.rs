@@ -51,6 +51,22 @@ pub(crate) fn record(
     Ok(earlier)
 }
 
+/// Whether `address` started to use a new key in the last [`NEW_KEY_DAYS`]
+/// days.
+pub(crate) fn changed(conn: &Connection, address: &str, now: i64) -> Result<bool> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM contact_keys this
+             JOIN contact_keys other ON other.address = this.address
+              AND other.system = this.system AND other.first_seen < this.first_seen
+             WHERE this.address = ?1 AND ?2 - this.first_seen < ?3)",
+        )?
+        .query_row(
+            params![address.trim().to_lowercase(), now, NEW_KEY_DAYS * DAY_MS],
+            |row| row.get(0),
+        )?)
+}
+
 /// The addresses known to have a key.
 pub(crate) fn addresses(conn: &Connection) -> Result<Vec<String>> {
     Ok(conn
@@ -83,5 +99,8 @@ mod tests {
             None
         );
         assert_eq!(addresses(&conn).unwrap(), ["ann@x.org"]);
+        assert!(changed(&conn, "Ann@x.org", day(5)).unwrap());
+        assert!(!changed(&conn, "ann@x.org", day(3 + NEW_KEY_DAYS)).unwrap());
+        assert!(!changed(&conn, "bob@x.org", day(5)).unwrap());
     }
 }

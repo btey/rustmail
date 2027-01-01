@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-01 18:41+0000\n"
+"POT-Creation-Date: 2027-01-01 20:16+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -2243,7 +2243,9 @@ msgstr "Taslak yerel olarak kaydedildi (#{})."
 msgid ""
 "A newsgroup post is not sent by email. Clear To, Cc and Bcc to post it, or "
 "clear Groups to reply by email."
-msgstr "Haber grubu iletisi e-postayla gönderilmez. Yayımlamak için Kime, Bilgi ve Gizli alanlarını, e-postayla yanıtlamak için Gruplar alanını boşaltın."
+msgstr ""
+"Haber grubu iletisi e-postayla gönderilmez. Yayımlamak için Kime, Bilgi ve "
+"Gizli alanlarını, e-postayla yanıtlamak için Gruplar alanını boşaltın."
 
 #: ui/app.slint:770
 msgid "Press Delete again to delete this task."
@@ -2935,7 +2937,10 @@ msgid ""
 "Give a website its own address, such as you+shop@example.org. If somebody "
 "else writes to it, you are warned. Your mail provider must deliver addresses "
 "with a plus sign."
-msgstr "Bir web sitesine kendi adresini verin, örneğin siz+magaza@example.org. Başka biri bu adrese yazarsa uyarılırsınız. E-posta sağlayıcınız artı işaretli adresleri teslim etmelidir."
+msgstr ""
+"Bir web sitesine kendi adresini verin, örneğin siz+magaza@example.org. Başka "
+"biri bu adrese yazarsa uyarılırsınız. E-posta sağlayıcınız artı işaretli "
+"adresleri teslim etmelidir."
 
 #: ui/components/account-mail-preferences.slint:249
 msgid "Service name or website"
@@ -3559,7 +3564,9 @@ msgstr ""
 #: ui/components/account-setup-form.slint:421
 msgid ""
 "Optional: a mail server, for replies that an author asks to get by email."
-msgstr "İsteğe bağlı: yazarın e-postayla almak istediği yanıtlar için bir posta sunucusu."
+msgstr ""
+"İsteğe bağlı: yazarın e-postayla almak istediği yanıtlar için bir posta "
+"sunucusu."
 
 #: ui/components/account-setup-form.slint:435
 msgid "SMTP user name"
@@ -6073,19 +6080,25 @@ msgstr ""
 "olabilir."
 
 #: ui/components/sender-risk.slint:51
+msgid ""
+"{} now signs with a different key than before. Confirm it with them in "
+"another way."
+msgstr "{} artık eskisinden farklı bir anahtarla imzalıyor. Bunu kendisiyle başka bir yoldan doğrulayın."
+
+#: ui/components/sender-risk.slint:52
 msgid "This is the first message from {}."
 msgstr "Bu, {} adresinden gelen ilk ileti."
 
-#: ui/components/sender-risk.slint:63
+#: ui/components/sender-risk.slint:64
 msgid "Hidden images that tell the sender the message was opened: {}"
 msgstr "İletinin açıldığını gönderene bildiren gizli görseller: {}"
 
-#: ui/components/sender-risk.slint:70
+#: ui/components/sender-risk.slint:71
 msgid "Links with tracking parameters, removed when opened or copied: {}"
 msgstr ""
 "İzleme parametreli bağlantılar (açarken veya kopyalarken kaldırılır): {}"
 
-#: ui/components/sender-risk.slint:71
+#: ui/components/sender-risk.slint:72
 msgid "Links with tracking parameters: {}"
 msgstr "İzleme parametreli bağlantılar: {}"
 

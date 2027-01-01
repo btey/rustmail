@@ -115,6 +115,7 @@ pub(super) fn apply_background_mail_page(
     let selection_removed = {
         let mut state = state.borrow_mut();
         state.labels = labels;
+        state.keep_pinned(&mut messages);
         let mut old_messages = std::mem::take(&mut state.messages);
         let old_order = filtered_messages(
             &old_messages,

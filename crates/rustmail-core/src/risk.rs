@@ -73,6 +73,8 @@ pub enum RiskKind {
     /// The tagged address `detail` was first written to by `other`'s domain;
     /// this sender is someone else.
     AliasLeak,
+    /// `detail` signed with another key than the one seen before.
+    KeyChanged,
     /// Nothing from `detail` was seen before. Information, not a warning.
     FirstTimeSender,
 }
@@ -100,6 +102,8 @@ pub struct RiskInput<'a> {
     /// A tagged address (`name+tag@`) of the user this message was sent to,
     /// with the domain that used it first.
     pub alias: Option<(&'a str, &'a str)>,
+    /// The sender's signing key changed recently.
+    pub key_changed: bool,
 }
 
 /// The reasons to look twice, warnings first.
@@ -168,6 +172,10 @@ pub fn assess(input: &RiskInput<'_>) -> Vec<RiskSignal> {
         && !tag_names(alias, domain)
     {
         push(RiskKind::AliasLeak, alias, first);
+    }
+
+    if input.key_changed && !address.is_empty() {
+        push(RiskKind::KeyChanged, &address, "");
     }
 
     if input.first_time && !address.is_empty() {

@@ -2260,10 +2260,9 @@ fn open_linked_event(ctx: &Rc<Ctx>, uid: &str) {
     });
 }
 
-/// Open a linked conversation in Mail. The list is searched for its subject
-/// in every mailbox's unified inbox view, so a thread that is not in the
-/// inbox may not be listed; the reader then stays empty rather than showing
-/// an unrelated message.
+/// Open a linked conversation in Mail. The list is searched for its subject;
+/// when the search does not list the conversation (many with that subject, a
+/// subject read as search syntax), its row is added to the list by id.
 fn open_linked_mail(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
@@ -2302,6 +2301,7 @@ fn open_linked_mail(
         state.query = subject.to_owned();
         state.search_filter = "All mail".to_owned();
         state.pending_selection = Some(thread_id);
+        state.pin_pending = true;
         state.mail_groups.clear();
         state.page = 1;
         state.next_cursor = None;

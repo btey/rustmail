@@ -2,6 +2,7 @@ import { AppTheme } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
 import { TextEdit } from "../components/controls.slint";
 import { Button } from "../components/button.slint";
+import { RiskUi, SenderRiskBanner } from "../components/sender-risk.slint";
 import { HorizontalBox } from "std-widgets.slint";
 
 // A message in a window of its own: its header lines and its text, as plain
@@ -46,9 +47,23 @@ export component MessageWindow inherits Window {
             }
         }
 
+        warnings := Rectangle {
+            x: 16px;
+            y: header.y + header.height + (RiskUi.rows.length > 0 ? 8px : 0px);
+            width: parent.width - 32px;
+            height: RiskUi.rows.length > 0 ? banner.preferred-height : 0px;
+            banner := SenderRiskBanner {
+                visible: RiskUi.rows.length > 0;
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: self.preferred-height;
+            }
+        }
+
         actions := HorizontalBox {
             x: 16px;
-            y: header.y + header.height + 8px;
+            y: warnings.y + warnings.height + 8px;
             width: parent.width - 32px;
             height: 36px;
             padding: 0px;
