@@ -79,6 +79,7 @@ pub(super) fn register_renderer_input_callbacks(
     renderer: &Rc<RefCell<GpuEmailRenderer>>,
     gpu: bool,
     opener: ExternalUrlOpener,
+    trust: impl Fn(i64) -> Result<Option<rustmail_core::qubes::LinkTarget>, String> + 'static,
 ) {
     let weak = app.as_weak();
     let appearance_renderer = renderer.clone();
@@ -118,7 +119,10 @@ pub(super) fn register_renderer_input_callbacks(
         if crate::mailto::open(&app, &url) {
             return;
         }
-        if let Err(error) = open_email_link(&opener, &url) {
+        let shown = app.global::<EmailReader>().get_stub_message_id();
+        if let Err(error) = trust(i64::from(shown))
+            .and_then(|profile| open_email_link(&opener, &url, profile))
+        {
             app.set_render_status(UiMessage::detail("Could not open link: {}", error));
         }
     });

@@ -1305,6 +1305,8 @@ fn register_composer(
             ui.set_composer_signature_names(ModelRc::default());
             ui.set_composer_signature_index(0);
             ui.set_composer_signature_picture("".into());
+            app.global::<crate::ComposeNews>().set_newsgroups("".into());
+            app.global::<crate::ComposeNews>().set_news_account(false);
             ui.set_composer_sender_identities(ModelRc::default());
             ui.set_composer_sender_names(ModelRc::default());
             ui.set_composer_sender_index(0);
@@ -1413,6 +1415,21 @@ fn register_composer(
                             })
                             .or_else(|| identities.iter().position(|identity| identity.is_primary))
                             .unwrap_or(0);
+                        let news = config.mail_protocol == rustmail_core::models::MailProtocol::News;
+                        let groups = app.global::<crate::ComposeNews>();
+                        groups.set_news_account(news);
+                        // A reply or a saved draft names its groups as
+                        // addresses; they belong in their own field.
+                        if news {
+                            let (to, found) = crate::composer_news::split(&app.get_compose_to());
+                            if !found.is_empty() {
+                                let typed = groups.get_newsgroups();
+                                groups.set_newsgroups(
+                                    crate::composer_news::merge(&typed, &found).into(),
+                                );
+                                app.set_compose_to(to.into());
+                            }
+                        }
                         ui.set_composer_preferences_ready(true);
                         ui.invoke_composer_sender(i32::try_from(sender_index).unwrap_or(0));
                         let signatures = choices(&settings, i64::from(account_id));
@@ -1436,7 +1453,9 @@ fn register_composer(
                             }
                             .into(),
                         );
-                        if app.get_compose_mode() == "draft" {
+                        // A draft, and an article being replaced, already hold
+                        // their recipients and signature.
+                        if app.get_compose_mode() == "draft" || app.get_compose_mode() == "supersede" {
                             *managed.borrow_mut() = None;
                             ui.set_composer_signature_index(0);
                             return;

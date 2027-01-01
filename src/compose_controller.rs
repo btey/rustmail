@@ -973,6 +973,30 @@ pub(super) fn complete_compose_recipient(
     }
 }
 
+/// The composer for the article that replaces one of your own: the same
+/// groups, subject and text.
+pub(super) fn prepare_supersede(
+    source: rustmail_core::SupersedeSource,
+) -> PreparedMessageCompose {
+    let groups: Vec<String> = source
+        .groups
+        .iter()
+        .map(|group| format!("{group}@news"))
+        .collect();
+    PreparedMessageCompose {
+        account_id: source.account_id,
+        sender_email: source.sender_email,
+        to: groups.join(", "),
+        cc: String::new(),
+        subject: source.subject,
+        body: source.body,
+        intent: ComposeIntent {
+            mode: "supersede".to_owned(),
+            ..ComposeIntent::default()
+        },
+    }
+}
+
 pub(super) fn clear_compose(
     app: &AppWindow,
     files: &Rc<RefCell<Vec<ComposeFile>>>,

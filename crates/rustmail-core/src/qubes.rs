@@ -40,6 +40,11 @@ static FEATURES_ON: AtomicBool = AtomicBool::new(false);
 static TOR_MODE: AtomicBool = AtomicBool::new(false);
 static LINK_RULES: Mutex<Vec<(String, LinkTarget)>> = Mutex::new(Vec::new());
 
+static SENDER_RULES: Mutex<Vec<(String, LinkTarget)>> = Mutex::new(Vec::new());
+
+/// The key of the rule for senders you have never written to.
+const UNKNOWN_SENDER: &str = "unknown";
+
 /// Where one site's links go, when a rule names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkTarget {
@@ -93,6 +98,88 @@ pub fn rule_for_host(rules: &[(String, LinkTarget)], host: &str) -> Option<LinkT
         .filter(|(site, _)| host == *site || host.ends_with(&format!(".{site}")))
         .max_by_key(|(site, _)| site.len())
         .map(|(_, target)| target.clone())
+}
+
+/// Rules like `bob@example.org=work; bank.example=banking; unknown=@dispvm`.
+/// A key is an address, a domain (with its subdomains) or `unknown`; targets
+/// are as for links. Lines that are not understood are left out; 64 are kept.
+pub fn parse_sender_rules(text: &str) -> Vec<(String, LinkTarget)> {
+    text.split([';', ',', '\n'])
+        .filter_map(|part| {
+            let (who, target) = part.split_once('=')?;
+            let who = who.trim().to_ascii_lowercase();
+            let (key, site) = match who.split_once('@') {
+                Some(("", domain)) => (domain.to_owned(), domain),
+                Some((local, domain))
+                    if local.len() <= 64
+                        && !local.contains(char::is_whitespace)
+                        && !local.chars().any(char::is_control) =>
+                {
+                    (who.clone(), domain)
+                }
+                Some(_) => return None,
+                None => (who.clone(), who.as_str()),
+            };
+            if site == UNKNOWN_SENDER && key == UNKNOWN_SENDER {
+                let (_, target) = parse_link_rules(&format!("unknown.invalid={target}")).pop()?;
+                return Some((key, target));
+            }
+            // The domain part and the target follow the rules for links.
+            let (_, target) = parse_link_rules(&format!("{site}={target}")).pop()?;
+            Some((key, target))
+        })
+        .take(64)
+        .collect()
+}
+
+/// Where the links and attachments of one sender's message go, or `None` for
+/// the usual settings. An address rule wins over a domain rule. A message with
+/// a warning against it gets no trust: it is treated like one from a stranger,
+/// who goes to a new disposable qube unless the `unknown` rule says otherwise.
+pub fn sender_target(
+    rules: &[(String, LinkTarget)],
+    address: &str,
+    known: bool,
+    suspicious: bool,
+) -> Option<LinkTarget> {
+    if rules.is_empty() {
+        return None;
+    }
+    if !suspicious {
+        let address = address.trim().to_ascii_lowercase();
+        if let Some((_, target)) = rules.iter().find(|(key, _)| *key == address) {
+            return Some(target.clone());
+        }
+        let domains: Vec<_> = rules
+            .iter()
+            .filter(|(key, _)| !key.contains('@') && key != UNKNOWN_SENDER)
+            .cloned()
+            .collect();
+        let host = address.rsplit_once('@').map_or("", |(_, host)| host);
+        if let Some(target) = rule_for_host(&domains, host) {
+            return Some(target);
+        }
+        if known {
+            return None;
+        }
+    }
+    Some(
+        rules
+            .iter()
+            .find(|(key, _)| key == UNKNOWN_SENDER)
+            .map_or_else(
+                || LinkTarget::Qube(DEFAULT_QUBE.to_owned()),
+                |(_, target)| target.clone(),
+            ),
+    )
+}
+
+/// The trust profiles in use (none unless the Qubes features are on).
+pub fn sender_rules() -> Vec<(String, LinkTarget)> {
+    SENDER_RULES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// Tests change the process-wide switches, so they take turns.
@@ -157,6 +244,11 @@ pub fn apply(settings: &Settings) {
     );
     FEATURES_ON.store(on, Ordering::Relaxed);
     TOR_MODE.store(on && settings.qubes_tor_mode, Ordering::Relaxed);
+    *SENDER_RULES.lock().unwrap_or_else(|e| e.into_inner()) = if on {
+        parse_sender_rules(&settings.qubes_sender_rules)
+    } else {
+        Vec::new()
+    };
     *LINK_RULES.lock().unwrap_or_else(|e| e.into_inner()) = if on {
         parse_link_rules(&settings.qubes_link_rules)
     } else {
@@ -353,14 +445,22 @@ pub fn link_command(qube: &str, url: &str) -> Result<(String, Vec<String>), Stri
 /// qube (the caller then opens it as before). When they are, a failure is an
 /// error: the link is never opened in this qube instead.
 pub fn open_link(url: &str) -> Option<Result<(), String>> {
+    open_link_for(url, None)
+}
+
+/// [`open_link`] for a link in a message whose sender has a trust profile,
+/// which wins over the choices per site.
+pub fn open_link_for(url: &str, profile: Option<LinkTarget>) -> Option<Result<(), String>> {
     // Other schemes (mailto, tel) are handled here as before.
     let parsed = url::Url::parse(url.trim()).ok()?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return None;
     }
-    let rule = parsed.host_str().and_then(|host| {
-        let rules = LINK_RULES.lock().unwrap_or_else(|e| e.into_inner());
-        rule_for_host(&rules, host)
+    let rule = profile.or_else(|| {
+        parsed.host_str().and_then(|host| {
+            let rules = LINK_RULES.lock().unwrap_or_else(|e| e.into_inner());
+            rule_for_host(&rules, host)
+        })
     });
     let qube = match rule {
         // A rule for this site wins over the general choice.
@@ -630,6 +730,43 @@ pub fn setup_report(facts: &SetupFacts<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sender_profile_needs_an_unsuspicious_sender() {
+        let rules = parse_sender_rules(
+            "Bob@Example.org=work; @bank.example=banking; friends.example=here; \
+             bad line; x y@a.example=work; unknown=@dispvm:strangers",
+        );
+        assert_eq!(rules.len(), 4, "{rules:?}");
+        let qube = |name: &str| Some(LinkTarget::Qube(name.to_owned()));
+        let target = |address, known, suspicious| sender_target(&rules, address, known, suspicious);
+        assert_eq!(target("bob@example.org", false, false), qube("work"));
+        assert_eq!(target("a@mail.bank.example", false, false), qube("banking"));
+        assert_eq!(
+            target("a@friends.example", false, false),
+            Some(LinkTarget::Here)
+        );
+        assert_eq!(target("known@else.example", true, false), None);
+        assert_eq!(
+            target("new@else.example", false, false),
+            qube("@dispvm:strangers")
+        );
+        // A forged-looking message gets no trust from its From line.
+        assert_eq!(
+            target("bob@example.org", true, true),
+            qube("@dispvm:strangers")
+        );
+        assert_eq!(sender_target(&[], "bob@example.org", false, true), None);
+        assert_eq!(
+            sender_target(
+                &parse_sender_rules("a@b.example=work"),
+                "n@c.example",
+                false,
+                false
+            ),
+            qube(DEFAULT_QUBE)
+        );
+    }
 
     #[test]
     fn qubes_is_found_by_the_marker_unless_the_variable_says_otherwise() {

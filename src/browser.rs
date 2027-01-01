@@ -28,10 +28,16 @@ impl ExternalUrlOpener {
         }
     }
 
-    pub(super) fn open_external(&self, url: &str) -> Result<(), String> {
+    /// Opens a mail link. `profile` is the trust profile of the message's
+    /// sender (Qubes OS), when one applies.
+    pub(super) fn open_external_for(
+        &self,
+        url: &str,
+        profile: Option<rustmail_core::qubes::LinkTarget>,
+    ) -> Result<(), String> {
         match &self.handler {
             Some(opener) => opener(url),
-            None => match rustmail_core::qubes::open_link(url) {
+            None => match rustmail_core::qubes::open_link_for(url, profile) {
                 // Links go to another qube when the person chose that; a
                 // failure is shown, never answered by opening it here.
                 Some(result) => result,
@@ -172,7 +178,7 @@ mod dispatch_tests {
             "tel:+123456789",
         ];
         for url in allowed {
-            open_email_link(&opener, &format!("  {url}\n")).unwrap();
+            open_email_link(&opener, &format!("  {url}\n"), None).unwrap();
         }
         for url in [
             "",
@@ -185,7 +191,7 @@ mod dispatch_tests {
             "file:///tmp/message.html",
             "intent://example.com",
         ] {
-            assert!(open_email_link(&opener, url).is_err(), "{url}");
+            assert!(open_email_link(&opener, url, None).is_err(), "{url}");
         }
         assert_eq!(*addresses.lock().unwrap(), allowed);
     }
@@ -217,7 +223,7 @@ mod dispatch_tests {
             recorded.lock().unwrap().push(url.to_owned());
             Ok(())
         });
-        open_email_link(&opener, "https://example.com/mail").unwrap();
+        open_email_link(&opener, "https://example.com/mail", None).unwrap();
         let worker_opener = opener.clone();
         std::thread::spawn(move || {
             worker_opener
@@ -244,7 +250,7 @@ mod dispatch_tests {
             (second, "second host unavailable"),
         ] {
             assert_eq!(
-                open_email_link(&opener, "https://example.com/"),
+                open_email_link(&opener, "https://example.com/", None),
                 Err(expected.to_owned())
             );
             assert_eq!(

@@ -28,6 +28,8 @@ export global QubesUi {
     in-out property <int> clipboard-choice: 1;
     // `bank.example=banking; news.example=here`: a choice per site for links.
     in-out property <string> link-rules;
+    // `bob@example.org=work; unknown=@dispvm`: trust profiles by sender.
+    in-out property <string> sender-rules;
     // Rust reads the properties above and saves them.
     callback save();
     // A sentence when this is a template or a disposable qube.

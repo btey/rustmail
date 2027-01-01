@@ -56,6 +56,7 @@ pub mod network_proxy;
 pub mod network_proxy_system;
 pub mod new_mail;
 mod news_cancel;
+pub use news_cancel::SupersedeSource;
 pub mod nntp;
 pub mod oauth;
 pub mod pine_addressbook;
@@ -1746,6 +1747,48 @@ impl Core {
         Ok((!groups.is_empty()).then(|| nntp::client::format_newsrc_marked(&groups)))
     }
 
+    /// The news account of `email`, if there is one.
+    async fn news_account(&self, email: &str) -> Result<Option<AccountConfig>> {
+        let email = email.trim().to_owned();
+        self.db
+            .read(move |conn| {
+                Ok(match repo::accounts::find_by_email(conn, &email)? {
+                    Some(account) => repo::accounts::get_config(conn, account.id)?
+                        .filter(|config| config.mail_protocol == MailProtocol::News),
+                    None => None,
+                })
+            })
+            .await
+    }
+
+    /// The stored password of an existing news account, for a form that left
+    /// the field empty. Only for the same server, user and connection safety:
+    /// a stored password is never sent anywhere new.
+    async fn stored_news_password(&self, args: &AddPasswordAccountArgs) -> Result<Option<String>> {
+        if !args.password.is_empty() || args.username.trim().is_empty() {
+            return Ok(None);
+        }
+        let Some(config) = self.news_account(&args.email).await? else {
+            return Ok(None);
+        };
+        let (old, new) = (&config.settings.connection, &args.connection);
+        let same = config.imap_host.eq_ignore_ascii_case(args.imap_host.trim())
+            && config.imap_port == args.imap_port
+            && config.username == args.username.trim()
+            && old.imap_security == new.imap_security
+            && old.trusted_certificate_pem == new.trusted_certificate_pem
+            && old.accept_invalid_certs == new.accept_invalid_certs;
+        if !same {
+            return Ok(None);
+        }
+        Ok(
+            secrets::load_async(self.credentials.clone(), config.id, Slot::Password)
+                .await
+                .ok()
+                .filter(|password| !password.is_empty()),
+        )
+    }
+
     /// Newsgroups the server offers (`LIST ACTIVE` with descriptions from
     /// `LIST NEWSGROUPS` when available), for choosing subscriptions. `pattern`
     /// is an optional wildmat such as `comp.lang.*`. At most 5000 are returned.
@@ -1755,9 +1798,13 @@ impl Core {
         pattern: Option<&str>,
     ) -> Result<Vec<(String, String)>> {
         let username = args.username.trim();
+        let password = self
+            .stored_news_password(args)
+            .await?
+            .unwrap_or_else(|| args.password.clone());
         let login = (!username.is_empty()).then(|| nntp::client::Login {
             user: username.to_owned(),
-            password: args.password.clone(),
+            password,
         });
         let mut client = nntp::client::NntpClient::connect(
             args.imap_host.trim(),
@@ -1790,7 +1837,18 @@ impl Core {
             .ok_or_else(|| CoreError::Auth("enter a valid email address".into()))?;
         let host = args.imap_host.trim().to_owned();
         let username = args.username.trim().to_owned();
-        let password = normalize_account_password(args.password.clone());
+        // An existing account saved again without retyping the password keeps
+        // it, so its subscriptions can be changed.
+        let password = match self
+            .stored_news_password(&AddPasswordAccountArgs {
+                email: email.clone(),
+                ..args.clone()
+            })
+            .await?
+        {
+            Some(stored) => stored,
+            None => normalize_account_password(args.password.clone()),
+        };
         if username.len() > 512 {
             return Err(CoreError::Auth("an account field is too long".into()));
         }
@@ -1857,6 +1915,9 @@ impl Core {
                 handle.abort();
             }
             let id = existing.id;
+            let moved = !self.news_account(&email).await?.is_some_and(|config| {
+                config.imap_host.eq_ignore_ascii_case(&host) && config.imap_port == args.imap_port
+            });
             self.db
                 .write(move |conn| {
                     let transaction = conn.transaction()?;
@@ -1885,11 +1946,13 @@ impl Core {
                     settings.connection = a_connection;
                     repo::accounts::set_settings(&transaction, id, &settings)?;
                     // A different server numbers its articles differently.
-                    transaction.execute(
-                        "UPDATE nntp_groups SET last_seen = 0 WHERE folder_id IN
-                           (SELECT id FROM folders WHERE account_id = ?1)",
-                        rusqlite::params![id],
-                    )?;
+                    if moved {
+                        transaction.execute(
+                            "UPDATE nntp_groups SET last_seen = 0 WHERE folder_id IN
+                               (SELECT id FROM folders WHERE account_id = ?1)",
+                            rusqlite::params![id],
+                        )?;
+                    }
                     transaction.commit()?;
                     Ok(())
                 })
@@ -5041,6 +5104,73 @@ impl Core {
         found.sort_by_key(|s| s.kind == risk::RiskKind::FirstTimeSender);
         found.truncate(5);
         Ok(found)
+    }
+
+    /// Where links and attachments of the received message `id` should open by
+    /// its sender's trust profile; `None` for the usual settings. An unknown
+    /// message counts as a stranger's.
+    pub async fn trust_target(&self, id: i64) -> Result<Option<qubes::LinkTarget>> {
+        let rules = qubes::sender_rules();
+        if rules.is_empty() {
+            return Ok(None);
+        }
+        let found = self
+            .db
+            .read(move |conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT COALESCE(m.from_addr, ''), m.is_outgoing OR m.is_draft,
+                                EXISTS (SELECT 1 FROM contacts c
+                                    WHERE c.email = m.from_addr COLLATE NOCASE
+                                      AND c.send_count > 0)
+                         FROM messages m WHERE m.id = ?1",
+                        [id],
+                        |r| {
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                r.get::<_, bool>(1)?,
+                                r.get::<_, bool>(2)?,
+                            ))
+                        },
+                    )
+                    .optional()?)
+            })
+            .await?;
+        let Some((address, own, known)) = found else {
+            return Ok(qubes::sender_target(&rules, "", false, true));
+        };
+        if own {
+            return Ok(None);
+        }
+        let suspicious = self
+            .message_risks(id, false)
+            .await?
+            .iter()
+            .any(|risk| risk.kind != risk::RiskKind::FirstTimeSender);
+        Ok(qubes::sender_target(&rules, &address, known, suspicious))
+    }
+
+    /// [`Core::trust_target`] for the message an attachment belongs to.
+    pub async fn attachment_trust_target(
+        &self,
+        attachment_id: i64,
+    ) -> Result<Option<qubes::LinkTarget>> {
+        if qubes::sender_rules().is_empty() {
+            return Ok(None);
+        }
+        let message = self
+            .db
+            .read(move |conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT message_id FROM attachments WHERE id = ?1",
+                        [attachment_id],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()?)
+            })
+            .await?;
+        self.trust_target(message.unwrap_or(0)).await
     }
 
     /// What the shown message, or conversation, would tell its senders.

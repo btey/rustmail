@@ -404,13 +404,17 @@ pub(super) fn apply_cpu_frame(app: &AppWindow, rendered: RenderedEmail) {
     }
 }
 
-pub(super) fn open_email_link(opener: &ExternalUrlOpener, url: &str) -> Result<(), String> {
+pub(super) fn open_email_link(
+    opener: &ExternalUrlOpener,
+    url: &str,
+    profile: Option<rustmail_core::qubes::LinkTarget>,
+) -> Result<(), String> {
     let Some((scheme, _)) = url.trim().split_once(':') else {
         return Err("only absolute links can be opened".into());
     };
     match scheme.to_ascii_lowercase().as_str() {
         "http" | "https" | "mailto" | "tel" => {
-            opener.open_external(&crate::risk_controller::cleaned_link(url.trim()))?;
+            opener.open_external_for(&crate::risk_controller::cleaned_link(url.trim()), profile)?;
             Ok(())
         }
         _ => Err("unsupported link type".into()),

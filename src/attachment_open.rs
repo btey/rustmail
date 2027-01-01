@@ -367,7 +367,16 @@ pub(crate) async fn open(
             .map_err(|error| error.to_string())?;
         let general =
             Target::from_settings(settings.attachment_open_mode, &settings.attachment_open_qube)?;
-        let target = target_for(&file_name, &settings.attachment_open_rules, general);
+        // The sender's trust profile wins over the choice for the file type.
+        let profile = core
+            .attachment_trust_target(attachment_id)
+            .await
+            .map_err(|error| error.to_string())?;
+        let target = match profile {
+            Some(rustmail_core::qubes::LinkTarget::Qube(qube)) => Target::Qube(qube),
+            Some(rustmail_core::qubes::LinkTarget::Here) => Target::System,
+            None => target_for(&file_name, &settings.attachment_open_rules, general),
+        };
         if target == Target::System && runs_code(&file_name) {
             return Err(
                 "This type of file would run on this computer. Save it, or open it in a qube."

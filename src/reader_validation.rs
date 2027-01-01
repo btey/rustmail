@@ -103,6 +103,7 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
             recorded_urls.lock().unwrap().push(url.to_owned());
             Err("test host unavailable".into())
         }),
+        |_| Ok(None),
     );
     app.invoke_open_email_link("https://example.com/external".into());
     assert_eq!(
@@ -853,6 +854,7 @@ fn tall_messages_paint_with_the_software_renderer() {
         &renderer,
         false,
         ExternalUrlOpener::new(|_| Err("test host unavailable".into())),
+        |_| Ok(None),
     );
     let state = Rc::new(RefCell::new(state));
     let mut pixels = vec![Rgb8Pixel::default(); (width * height) as usize];

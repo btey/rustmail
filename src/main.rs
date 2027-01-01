@@ -17,6 +17,7 @@ mod calendar_save;
 mod compose_controller;
 mod compose_editor;
 mod auto_recipients;
+mod composer_news;
 mod contacts;
 mod data_controller;
 mod document_preview;
@@ -6686,8 +6687,19 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             };
             let result = runtime_for_unsubscribe.block_on(async {
                 let source = core.load_compose_source(&row, conversation_message_id).await?;
-                core.unsubscribe_message(source.message_id).await
+                let profile = core
+                    .file_core()
+                    .trust_target(source.message_id)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                core.unsubscribe_message(source.message_id)
+                    .await
+                    .map(|outcome| (outcome, profile))
             });
+            let (result, profile) = match result {
+                Ok((outcome, profile)) => (Ok(outcome), profile),
+                Err(error) => (Err(error), None),
+            };
             match result {
                 Ok(rustmail_core::models::UnsubscribeOutcome::OneClick) => app.set_sync_status(
                     UiMessage::plain("Unsubscribed: the sender accepted the request."),
@@ -6696,7 +6708,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     UiMessage::plain("Unsubscribe request sent by email to the sender."),
                 ),
                 Ok(rustmail_core::models::UnsubscribeOutcome::NeedsBrowser { url }) => {
-                    match opener.open_external(&url) {
+                    match opener.open_external_for(&url, profile) {
                         Ok(()) => app.set_sync_status(UiMessage::plain(
                             "Opening the sender's unsubscribe page in your browser.",
                         )),
@@ -7804,11 +7816,24 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         // The reader knows a lone message by its row id and one of a
         // conversation by its message id.
         let shown_id = conversation_message_id.unwrap_or_else(|| i64::from(row.id));
-        let mut prepared = match prepare_message_compose(
-            &source,
-            action.as_str(),
-            highlighted_to_quote(&app, shown_id).as_str(),
-        ) {
+        let prepared = if action == "supersede" {
+            runtime_for_message_compose
+                .block_on(core.file_core().news_supersede_source(source.message_id))
+                .map(compose_controller::prepare_supersede)
+                .map_err(|error| error.to_string())
+                .map(|mut prepared| {
+                    prepared.intent.in_reply_to_message_id = Some(source.message_id);
+                    prepared
+                })
+        } else {
+            prepare_message_compose(
+                &source,
+                action.as_str(),
+                highlighted_to_quote(&app, shown_id).as_str(),
+            )
+            .map_err(|error| error.to_string())
+        };
+        let mut prepared = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
                 app.set_render_status(UiMessage::detail("Could not open composer: {}", error));
@@ -8601,6 +8626,23 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         .as_str(),
                 )
             }
+        };
+        // A news account's Newsgroups field is sent as group addresses.
+        let news = app.global::<ComposeNews>();
+        let to: slint::SharedString = if news.get_news_account() {
+            match composer_news::with_groups(&to, &news.get_newsgroups()) {
+                Ok(to) => to.into(),
+                Err(group) => {
+                    app.set_compose_notice(UiMessage::detail(
+                        "\"{}\" is not a newsgroup name.",
+                        group,
+                    ));
+                    app.set_compose_notice_is_error(true);
+                    return;
+                }
+            }
+        } else {
+            to
         };
         let intent = intent_for_save.borrow().clone();
         // The invisible alignment marks belong to the editor, not to the text;
@@ -10040,11 +10082,23 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         &calendar_state,
     );
 
+    let state_for_trust = Rc::clone(&state);
+    let runtime_for_trust = Rc::clone(&runtime);
     register_renderer_input_callbacks(
         &app,
         &email_renderer,
         use_wgpu,
         platform.external_urls.clone(),
+        move |message_id| {
+            let core = state_for_trust.borrow().core.clone();
+            match core {
+                // A failure to look the sender up must not open the link here.
+                Some(core) => runtime_for_trust
+                    .block_on(core.file_core().trust_target(message_id))
+                    .map_err(|error| error.to_string()),
+                None => Ok(None),
+            }
+        },
     );
 
     let app_weak = app.as_weak();

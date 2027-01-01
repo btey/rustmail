@@ -15,6 +15,12 @@ export global ComposerWindowUi {
     callback toggle();
 }
 
+// The newsgroups a news account posts to. One per window, like the global above.
+export global ComposeNews {
+    in-out property <bool> news-account;
+    in-out property <string> newsgroups;
+}
+
 export component ComposerHeader inherits Rectangle {
     in property <bool> compact: false;
     in property <string> mode: "new";
@@ -48,6 +54,7 @@ export component ComposerHeader inherits Rectangle {
                     : root.mode == "reply_all" ? @tr("Reply all")
                     : root.mode == "forward" ? @tr("Forward")
                     : root.mode == "draft" ? @tr("Edit draft")
+                    : root.mode == "supersede" ? @tr("Supersede article")
                     : TaskComposeUi.active ? @tr("New email from task")
                     : @tr("New message");
                 color: root.title-color;
@@ -332,6 +339,7 @@ export component ComposerRecipients inherits Rectangle {
     changed cc => { if root.cc != "" { root.show-cc = true; } }
     changed bcc => { if root.bcc != "" { root.show-bcc = true; } }
     private property <bool> suggestions-dismissed: false;
+    private property <length> groups-height: ComposeNews.news-account ? 40px : 0px;
     // Suggestion rows hold a name and an address that grow with the platform font.
     private property <length> suggestion-pitch: 13px + max(18px, suggestion-name-probe.preferred-height)
         + max(15px, suggestion-email-probe.preferred-height);
@@ -360,7 +368,7 @@ export component ComposerRecipients inherits Rectangle {
         }
     }
 
-            height: 40px + (root.show-cc ? 40px : 0px) + (root.show-bcc ? 40px : 0px);
+            height: 40px + root.groups-height + (root.show-cc ? 40px : 0px) + (root.show-bcc ? 40px : 0px);
             background: root.background-color;
 
             to-row := RecipientRow {
@@ -422,9 +430,23 @@ export component ComposerRecipients inherits Rectangle {
                 }
             }
 
-            if root.show-cc : RecipientRow {
+            if ComposeNews.news-account : RecipientRow {
                 x: 0px;
                 y: 40px;
+                width: parent.width;
+                label: @tr("Groups");
+                placeholder-text: @tr("Newsgroups, for example comp.lang.rust");
+                text <=> ComposeNews.newsgroups;
+                background-color: root.background-color;
+                label-color: root.muted-color;
+                text-color: root.body-color;
+                placeholder-color: root.muted-color;
+                focus-color: root.accent-color;
+            }
+
+            if root.show-cc : RecipientRow {
+                x: 0px;
+                y: 40px + root.groups-height;
                 width: parent.width;
                 label: @tr("Cc");
                 placeholder-text: @tr("Carbon copy");
@@ -438,7 +460,7 @@ export component ComposerRecipients inherits Rectangle {
 
             if root.show-bcc : RecipientRow {
                 x: 0px;
-                y: 40px + (root.show-cc ? 40px : 0px);
+                y: 40px + root.groups-height + (root.show-cc ? 40px : 0px);
                 width: parent.width;
                 label: @tr("Bcc");
                 placeholder-text: @tr("Blind carbon copy");

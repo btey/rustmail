@@ -661,6 +661,13 @@ fn import_account_backup_bytes(
             {
                 settings.qubes_link_rules = rules.to_owned();
             }
+            if let Some(rules) = preferences
+                .get("qubesSenderRules")
+                .and_then(|value| value.as_str())
+                .filter(|value| value.chars().count() <= 2000)
+            {
+                settings.qubes_sender_rules = rules.to_owned();
+            }
             if let Some(on) = preferences
                 .get("qubesPreviewDisposable")
                 .and_then(|value| value.as_bool())
@@ -1185,6 +1192,7 @@ pub(super) fn register_data_management_callbacks(
                     "qubesClearClipboard": settings.qubes_clear_clipboard,
                     "qubesClipboardSeconds": settings.qubes_clipboard_seconds,
                     "qubesLinkRules": settings.qubes_link_rules,
+                    "qubesSenderRules": settings.qubes_sender_rules,
                     "attachmentOpenMode": settings.attachment_open_mode,
                     "attachmentOpenQube": settings.attachment_open_qube,
                     "gpgKeyserver": settings.gpg_keyserver,

@@ -746,16 +746,18 @@ export component SettingsDialog inherits Rectangle {
         );
     }
 
-    // Exchange signs in with OAuth: no password, no server fields.
+    // Exchange signs in with OAuth: no password, no server fields. News
+    // servers may need no login, have no SMTP fields, and keep a stored
+    // password when it is left empty.
     private property <bool> imap_form_valid: root.account_email != ""
-        && (root.account_protocol == "exchange" || root.account_password != "")
+        && (root.account_protocol == "exchange" || root.account_protocol == "news" || root.account_password != "")
         && (root.account_protocol == "jmap" || root.account_protocol == "exchange" || root.account_protocol == "activesync" || (
             root.imap_host != ""
             && root.imap_port != ""
             // A POP3 account may only receive; the others also need SMTP.
-            && (root.account_protocol == "pop3"
+            && (root.account_protocol == "news" || (root.account_protocol == "pop3"
                 ? (root.smtp_host == "" || root.smtp_port != "")
-                : (root.smtp_host != "" && root.smtp_port != ""))));
+                : (root.smtp_host != "" && root.smtp_port != "")))));
     // Local folders need only a location; the password is for optional SMTP.
     private property <bool> local_form_valid: root.account_email != ""
         && root.advanced.local_path != ""
@@ -1721,6 +1723,23 @@ export component SettingsDialog inherits Rectangle {
                                             accepted(text) => { QubesUi.link-rules = text; QubesUi.save(); }
                                         }
                                         Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
+                                    }
+                                    if QubesUi.enabled : HorizontalBox {
+                                        spacing: 8px;
+                                        LineEdit {
+                                            text: QubesUi.sender-rules;
+                                            input-label: @tr("Choice per sender");
+                                            placeholder-text: @tr("Per sender, e.g. ann@example.org=work; unknown=@dispvm");
+                                            edited(text) => { QubesUi.sender-rules = text; }
+                                            accepted(text) => { QubesUi.sender-rules = text; QubesUi.save(); }
+                                        }
+                                        Button { text: @tr("Save"); width: max(80px, self.content-width + 28px); clicked => { QubesUi.save(); } }
+                                    }
+                                    if QubesUi.enabled : Text {
+                                        text: @tr("A sender's choice applies to the links and attachments of their messages and wins over the choices above. Senders you have never written to, and messages with a warning, go to a new disposable qube unless the rule \"unknown\" says otherwise.");
+                                        color: root.faint-text;
+                                        font-size: TypeScale.caption;
+                                        wrap: word-wrap;
                                     }
                                     if QubesUi.enabled : HorizontalBox {
                                         spacing: 8px;

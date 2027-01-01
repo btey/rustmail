@@ -76,6 +76,10 @@ fn links() -> Vec<Link> {
         get_custom_dark_border / set_custom_dark_border,
     );
     links.extend(global_values!(CornerUi: get_index / set_index));
+    links.extend(global_values!(ComposeNews:
+        get_news_account / set_news_account,
+        get_newsgroups / set_newsgroups,
+    ));
     links.extend(global_values!(WindowChrome:
         get_text_size / set_text_size,
         get_send_plain_text / set_send_plain_text,

@@ -1558,6 +1558,7 @@ impl CoreMailSource {
         settings.qubes_clipboard_seconds =
             rustmail_core::qubes::allowed_clipboard_seconds(choices.clipboard_seconds) as u32;
         settings.qubes_link_rules = choices.link_rules.trim().chars().take(2000).collect();
+        settings.qubes_sender_rules = choices.sender_rules.trim().chars().take(2000).collect();
         settings.qubes_vault_qube = choices.vault_qube.trim().chars().take(64).collect();
         settings.qubes_tor_mode = choices.tor_mode;
         self.core
@@ -5262,6 +5263,7 @@ pub(crate) struct QubesChoices {
     pub clear_clipboard: bool,
     pub clipboard_seconds: u32,
     pub link_rules: String,
+    pub sender_rules: String,
     pub vault_qube: String,
     pub tor_mode: bool,
 }

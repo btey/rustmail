@@ -2356,6 +2356,11 @@ pub struct Settings {
     /// Per-site choices for web links: `bank.example=banking; news.example=here`.
     #[serde(default)]
     pub qubes_link_rules: String,
+    /// Trust profiles by sender: `bob@example.org=work; bank.example=banking;
+    /// unknown=@dispvm`. They decide where links and attachments of that
+    /// sender's messages open.
+    #[serde(default)]
+    pub qubes_sender_rules: String,
     /// The vault qube that keeps passwords and tokens (empty: this qube's own
     /// keychain). Used only while the master switch is on.
     #[serde(default)]
@@ -2875,6 +2880,7 @@ impl Default for Settings {
             qubes_clear_clipboard: false,
             qubes_clipboard_seconds: 30,
             qubes_link_rules: String::new(),
+            qubes_sender_rules: String::new(),
             attachment_open_mode: 0,
             attachment_open_qube: String::new(),
             gpg_keyserver: String::new(),

@@ -4,7 +4,7 @@ import { AccountMailPreferences } from "account-mail-preferences.slint";
 import { SettingsSelectRow } from "settings-components.slint";
 import { ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountRow, ComposeAttachment, ComposeContact, ComposeEditorTile, EmailTemplateRow } from "../models.slint";
-import { ComposerChoiceRow, ComposerFromRow, ComposerHeader, ComposerRecipients, ComposerSubject } from "composer-fields.slint";
+import { ComposerChoiceRow, ComposerFromRow, ComposerHeader, ComposerRecipients, ComposerSubject, ComposeNews } from "composer-fields.slint";
 import { ComposeMode, ComposerAttachments, ComposerFooter, ComposerNotice, TaskLinkBanner, ComposerToolbar, DiscardConfirmation, LinkEditor } from "composer-actions.slint";
 import { EmailTemplates } from "email-templates.slint";
 import { TypeScale } from "../typography.slint";
@@ -122,9 +122,10 @@ export component EmailComposer inherits Rectangle {
     private property <bool> shift-stale: false;
     private property <length> input-caret-x: 0px;
     private property <length> input-caret-y: 0px;
-    private property <bool> has-content: root.to != "" || root.cc != "" || root.bcc != ""
+    private property <bool> has-groups: ComposeNews.news-account && ComposeNews.newsgroups != "";
+    private property <bool> has-content: root.has-groups || root.to != "" || root.cc != "" || root.bcc != ""
         || root.subject != "" || root.body != "" || root.attachments.length > 0;
-    private property <bool> can-send: !root.sending && root.selected-account-id > 0 && root.to != "" && root.body != "" && AccountMailPreferences.composer-preferences-ready;
+    private property <bool> can-send: !root.sending && root.selected-account-id > 0 && (root.to != "" || root.has-groups) && root.body != "" && AccountMailPreferences.composer-preferences-ready;
 
     function apply-format(kind: string) {
         if (kind == "link") {

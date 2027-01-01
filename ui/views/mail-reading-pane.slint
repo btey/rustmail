@@ -1159,7 +1159,7 @@ export component MailReadingPane inherits Rectangle {
                                 enabled: root.has_selected;
                                 callback perform(string);
                                 perform(action) => {
-                                    if action == "edit_draft" || action == "reply" || action == "reply_all" || action == "forward" || action == "forward_attachment" {
+                                    if action == "edit_draft" || action == "supersede" || action == "reply" || action == "reply_all" || action == "forward" || action == "forward_attachment" {
                                         root.compose_message_action(action);
                                     } else if action == "star" {
                                         root.message_action(root.selected_starred ? "unstar" : "star");
@@ -1257,6 +1257,7 @@ export component MailReadingPane inherits Rectangle {
                                     if !root.selected_is_draft : MenuItem { title: @tr("Copy to local folder…"); activated => { message-more-menu.perform("copy_local"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Move to local folder…"); activated => { message-more-menu.perform("move_local"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Move to spam"); activated => { message-more-menu.perform("spam"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Supersede article…"); enabled: EmailReader.news-account && EmailReader.stub-message-id > 0; activated => { message-more-menu.perform("supersede"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Cancel article…"); enabled: EmailReader.news-account && EmailReader.stub-message-id > 0; activated => { message-more-menu.perform("cancel_article"); } }
                                     MenuItem { title: root.trash_view ? @tr("Delete permanently…") : @tr("Move to trash"); activated => { message-more-menu.perform(root.trash_view ? "delete_permanently" : "trash"); } }
                                 }

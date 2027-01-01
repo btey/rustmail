@@ -761,35 +761,39 @@ async fn send_action(
     };
     tracing::info!(account_id = config.id, draft_id, "smtp send: starting");
 
-    let (detail, references) = ctx
-        .db
-        .read(move |conn| {
-            let detail = repo::messages::detail(conn, draft_id)?;
-            let irt: Option<i64> = conn
+    let (detail, references, superseded) =
+        ctx.db
+            .read(move |conn| {
+                let detail = repo::messages::detail(conn, draft_id)?;
+                let (irt, mode): (Option<i64>, String) = conn
                 .query_row(
-                    "SELECT in_reply_to_message_id FROM drafts_meta WHERE message_id = ?1",
+                    "SELECT in_reply_to_message_id, mode FROM drafts_meta WHERE message_id = ?1",
                     rusqlite::params![draft_id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())),
                 )
-                .unwrap_or(None);
-            let mut refs: Vec<String> = Vec::new();
-            let mut in_reply_to: Option<String> = None;
-            if let Some(parent_id) = irt {
-                let mut stmt =
-                    conn.prepare("SELECT ref_message_id FROM message_refs WHERE message_id = ?1")?;
-                refs = stmt
-                    .query_map(rusqlite::params![parent_id], |r| r.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                if let Some(parent) = repo::messages::get_row(conn, parent_id)?
-                    && let Some(pmid) = parent.message_id
-                {
-                    refs.push(pmid.clone());
-                    in_reply_to = Some(pmid);
+                .unwrap_or_default();
+                // An article that replaces another is not a reply to it.
+                let superseded = (mode == "supersede").then_some(irt);
+                let mut refs: Vec<String> = Vec::new();
+                let mut in_reply_to: Option<String> = None;
+                if let Some(parent_id) = irt {
+                    let mut stmt = conn
+                        .prepare("SELECT ref_message_id FROM message_refs WHERE message_id = ?1")?;
+                    refs = stmt
+                        .query_map(rusqlite::params![parent_id], |r| r.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    if superseded.is_some() {
+                        in_reply_to = refs.last().cloned();
+                    } else if let Some(parent) = repo::messages::get_row(conn, parent_id)?
+                        && let Some(pmid) = parent.message_id
+                    {
+                        refs.push(pmid.clone());
+                        in_reply_to = Some(pmid);
+                    }
                 }
-            }
-            Ok((detail, (refs, in_reply_to)))
-        })
-        .await?;
+                Ok((detail, (refs, in_reply_to), superseded))
+            })
+            .await?;
 
     let (refs, in_reply_to) = references;
     let account_id = config.id;
@@ -889,11 +893,19 @@ async fn send_action(
     // for a private reply: the article it answers says `Followup-To: poster`, and
     // the message is addressed only to real addresses, with an outgoing mail
     // server set. A reply to any other article is still posted.
+    // Checked again here: only your own article of this account is replaced.
+    let superseded = match superseded {
+        Some(original) => {
+            Some(crate::news_cancel::superseded_target(&ctx.db, config, original).await?)
+        }
+        None => None,
+    };
     let news = config.mail_protocol == crate::models::MailProtocol::News
-        && !(is_private_news_reply(
-            &config.smtp_host,
-            detail.to.iter().chain(detail.cc.iter()).chain(bcc.iter()),
-        ) && crate::nntp::replies_go_to_the_poster(ctx, draft_id).await);
+        && (superseded.is_some()
+            || !(is_private_news_reply(
+                &config.smtp_host,
+                detail.to.iter().chain(detail.cc.iter()).chain(bcc.iter()),
+            ) && crate::nntp::replies_go_to_the_poster(ctx, draft_id).await));
     let news_groups = if news {
         let addressed: Vec<Address> = detail.to.iter().chain(detail.cc.iter()).cloned().collect();
         let groups = crate::nntp::resolve_groups(ctx, draft_id, &addressed).await?;
@@ -939,6 +951,12 @@ async fn send_action(
         action.payload["importance"].as_str().unwrap_or_default(),
     );
     let raw = crate::mime::insert_headers(raw, &importance.headers());
+    let raw = match &superseded {
+        Some(target) => {
+            crate::mime::insert_headers(raw, &[("Supersedes".to_owned(), target.clone())])
+        }
+        None => raw,
+    };
     // Persist the exact protected MIME before SMTP. It gives retries a stable
     // Message-ID and lets Sent filing run independently after delivery without
     // retaining composer attachments or rebuilding encrypted content.
@@ -976,6 +994,16 @@ async fn send_action(
         // Sent copy.
         crate::file_io::write_atomic(&raw_path, &posted, "outgoing MIME snapshot").await?;
         tracing::info!(account_id = config.id, "news post: accepted by server");
+        if let Some(target) = &superseded {
+            match crate::news_cancel::delete_local_copies(&ctx.db, config.id, target).await {
+                Ok(thread_ids) if !thread_ids.is_empty() => ctx
+                    .bus
+                    .emit(crate::events::CoreEvent::MailUpdated { thread_ids }),
+                Ok(_) => {}
+                // The post went out; failing the send here would post it twice.
+                Err(error) => tracing::warn!(%error, "superseded article kept locally"),
+            }
+        }
     } else if config.mail_protocol == crate::models::MailProtocol::Exchange {
         if detail.to.is_empty() && detail.cc.is_empty() && bcc.is_empty() {
             return Err(CoreError::Other("no recipients".into()));

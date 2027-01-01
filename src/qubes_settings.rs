@@ -32,6 +32,7 @@ pub(super) fn show(ui: &QubesUi<'_>, settings: &rustmail_core::models::Settings)
             .unwrap_or(1) as i32,
     );
     ui.set_link_rules(settings.qubes_link_rules.clone().into());
+    ui.set_sender_rules(settings.qubes_sender_rules.clone().into());
     ui.set_copy_found(rustmail_core::qubes::tool_found("qvm-copy"));
     ui.set_whonix(match rustmail_core::qubes::whonix() {
         rustmail_core::qubes::Whonix::No => 0,
@@ -50,6 +51,7 @@ pub(super) fn targets(
     attach: &str,
     rules: &str,
     site_rules: &str,
+    sender_rules: &str,
 ) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut add = |name: &str| {
@@ -70,7 +72,10 @@ pub(super) fn targets(
             add(&name);
         }
     }
-    for (_, target) in rustmail_core::qubes::parse_link_rules(site_rules) {
+    for (_, target) in rustmail_core::qubes::parse_link_rules(site_rules)
+        .into_iter()
+        .chain(rustmail_core::qubes::parse_sender_rules(sender_rules))
+    {
         if let rustmail_core::qubes::LinkTarget::Qube(name) = target {
             add(&name);
         }
@@ -225,6 +230,7 @@ pub(super) fn register(
             &attach,
             open.get_rules().as_str(),
             ui.get_link_rules().as_str(),
+            ui.get_sender_rules().as_str(),
         );
         use rustmail_core::mail_security::split_gpg::{self, Role};
         let vault = ui.get_vault_qube().trim().to_owned();
@@ -489,6 +495,7 @@ pub(super) fn register(
                 .and_then(|i| rustmail_core::qubes::CLIPBOARD_CHOICES.get(i).copied())
                 .unwrap_or(30),
             link_rules: ui.get_link_rules().to_string(),
+            sender_rules: ui.get_sender_rules().to_string(),
             vault_qube: vault,
             tor_mode: ui.get_tor_mode(),
         };
@@ -511,14 +518,14 @@ mod tests {
     fn the_setup_check_covers_each_qube_once_and_skips_bad_names() {
         use super::targets;
         assert_eq!(
-            targets(1, "viewer", "", "pdf=viewer; doc=office; png=system; x=-bad", ""),
+            targets(1, "viewer", "", "pdf=viewer; doc=office; png=system; x=-bad", "", ""),
             ["viewer", "office"]
         );
-        assert_eq!(targets(0, "viewer", "", "", ""), Vec::<String>::new());
-        assert_eq!(targets(1, "", "work", "", "bank.example=banking; a.example=here"),
+        assert_eq!(targets(0, "viewer", "", "", "", ""), Vec::<String>::new());
+        assert_eq!(targets(1, "", "work", "", "bank.example=banking; a.example=here", ""),
             ["@dispvm", "work", "banking"]
         );
-        assert!(targets(1, "a b", "", "", "").is_empty());
+        assert!(targets(1, "a b", "", "", "", "").is_empty());
     }
 
     #[test]

@@ -206,7 +206,9 @@ pub(super) fn register(
                     return;
                 };
                 let args = AddPasswordAccountArgs {
-                    email: String::new(),
+                    // An existing account's stored login is used when the
+                    // password field is left empty.
+                    email: app.get_account_email().to_string(),
                     display_name: None,
                     username: app.get_account_username().to_string(),
                     password: app.get_account_password().to_string(),
