@@ -28,6 +28,8 @@ fn decode_entities(text: &str) -> Option<String> {
             "&gt;" => ">",
             "&quot;" => "\"",
             "&#39;" => "'",
+            "&nbsp;" => " ",
+            "&emsp;" => "\t",
             _ => return None,
         });
         rest = &rest[end + 1..];
@@ -370,6 +372,11 @@ impl RichComposeDocument {
     /// describes. `None`, with the document untouched, when `html` is anything
     /// else.
     pub(crate) fn load_html(&mut self, html: &str) -> Option<ComposeSelection> {
+        // The font block the message went out in is not part of the text.
+        let html = html
+            .strip_prefix(TYPED_OPEN)
+            .and_then(|inner| inner.strip_suffix("</div>"))
+            .unwrap_or(html);
         let mut reader = Reader {
             tokens: tokenize(html)?,
             at: 0,
@@ -494,7 +501,7 @@ mod tests {
             "<div><span style=\"color:#123456;\">unknown colour</span></div>",
             "<div><a href=\"x\" onclick=\"y\">x</a></div>",
             "<blockquote type=\"cite\">a reply's quote</blockquote>",
-            "<div>&nbsp;</div>",
+            "<div>&copy;</div>",
             "<div><strong>unclosed</div>",
             "<div><img src=\"https://track.example/p.png\" alt=\"\"></div>",
             "<div><img src=\"data:image/png;base64,bm90IGEgcGljdHVyZQ==\" alt=\"x\"></div>",

@@ -102,6 +102,23 @@ pub(crate) fn line_alignment(line: &str) -> (LineAlign, usize) {
     }
 }
 
+/// `text` as the plain-text part of a message says it: without the alignment
+/// marks, and with quoted lines marked the way mail marks them.
+pub(crate) fn plain_text_of(text: &str) -> String {
+    let text = without_alignment_marks(text);
+    text.split('\n')
+        .map(|line| match line.strip_prefix("│ ") {
+            Some(quoted) => Cow::Owned(format!("> {quoted}")),
+            None => Cow::Borrowed(line),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The block that gives typed text its font where the message is read.
+pub(crate) const TYPED_OPEN: &str =
+    "<div style=\"font-family:Inter,Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5\">";
+
 /// `text` without the alignment marks, for the plain-text part of a message.
 pub(crate) fn without_alignment_marks(text: &str) -> Cow<'_, str> {
     if text.contains([CENTER_MARK, RIGHT_MARK]) {
@@ -1664,17 +1681,24 @@ fn append_inline_html(
     range: Range<usize>,
 ) {
     let first = styles.partition_point(|run| run.range.end <= range.start);
+    // HTML would show one space for several and none at the start of a line.
+    let mut after_space = true;
     for run in styles[first..]
         .iter()
         .take_while(|run| run.range.start < range.end)
     {
         let start = run.range.start.max(range.start);
         let end = run.range.end.min(range.end);
-        append_html_run(output, &text[start..end], &run.style);
+        append_html_run(output, &text[start..end], &run.style, &mut after_space);
     }
 }
 
-fn append_html_run(output: &mut String, text: &str, style: &CharacterStyle) {
+fn append_html_run(
+    output: &mut String,
+    text: &str,
+    style: &CharacterStyle,
+    after_space: &mut bool,
+) {
     if text.is_empty() {
         return;
     }
@@ -1691,6 +1715,7 @@ fn append_html_run(output: &mut String, text: &str, style: &CharacterStyle) {
             append_html_char(output, character);
         }
         output.push_str("\">");
+        *after_space = false;
         return;
     }
     if let Some(url) = style.link.as_deref() {
@@ -1729,7 +1754,13 @@ fn append_html_run(output: &mut String, text: &str, style: &CharacterStyle) {
         }
     }
     for character in text.chars() {
-        append_html_char(output, character);
+        match character {
+            ' ' if *after_space => output.push_str("&nbsp;"),
+            // Drawn wide by every mail program, and read back as a tab.
+            '\t' => output.push_str("&emsp;"),
+            _ => append_html_char(output, character),
+        }
+        *after_space = character == ' ';
     }
     for (mark, tag) in tags.into_iter().rev() {
         if style.marks & mark != 0 {

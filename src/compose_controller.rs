@@ -49,6 +49,9 @@ pub(super) fn html_to_send(
         .unwrap_or_default();
     let mut html = document.body_html().unwrap_or_default();
     html.push_str(&picture);
+    if !html.is_empty() {
+        html = format!("{}{html}</div>", rich_compose::TYPED_OPEN);
+    }
     if let Some(quote) = intent.quote.as_ref().filter(|quote| !quote.html.trim().is_empty()) {
         if quote.forward {
             // A forwarded message is not indented: its heading, then the
@@ -60,7 +63,7 @@ pub(super) fn html_to_send(
             html.push_str(&quote.html);
             html.push_str("</div></div>");
         } else {
-            html.push_str("<div>");
+            html.push_str(ATTRIBUTION_OPEN);
             html.push_str(&escape_html(&quote.attribution));
             html.push_str("</div>");
             html.push_str(QUOTE_OPEN);
@@ -83,6 +86,9 @@ pub(super) fn text_to_send(typed: &str, intent: &ComposeIntent) -> String {
 /// The quote's opening tag as `html_to_send` writes it.
 const QUOTE_OPEN: &str = "<blockquote type=\"cite\" style=\"margin:0 0 0 0.8ex;padding-left:1ex;border-left:1px solid #ccc\">";
 
+/// The line above a reply's quote, a blank line below what was typed.
+const ATTRIBUTION_OPEN: &str = "<div style=\"margin-top:1em\">";
+
 /// The opening of a forwarded message, and where its heading ends.
 const FORWARD_OPEN: &str = "<div class=\"forwarded-message\" style=\"margin-top:1em\">";
 const FORWARD_BODY: &str = "</div><div style=\"margin-top:0.8em\">";
@@ -91,14 +97,22 @@ const FORWARD_BODY: &str = "</div><div style=\"margin-top:0.8em\">";
 /// the original it answers or forwards. `None` unless `html` is exactly what
 /// `html_to_send` writes, so a draft is never changed by being opened.
 pub(super) fn split_quoted_draft(html: &str, body_text: &str) -> Option<(String, OriginalQuote)> {
-    if let Some(open) = html.find(FORWARD_OPEN) {
+    // The first of the two is ours; the other can be inside what is quoted.
+    let reply = html.find(QUOTE_OPEN);
+    if let Some(open) = html.find(FORWARD_OPEN)
+        && reply.is_none_or(|reply| open < reply)
+    {
         return split_forward_draft(html, open, body_text);
     }
-    let open = html.find(QUOTE_OPEN)?;
+    let open = reply?;
     let quote_html = html[open + QUOTE_OPEN.len()..].strip_suffix("</blockquote>")?;
     let before = &html[..open];
-    let attribution_div = before.rfind("<div>")?;
-    let attribution = before[attribution_div + "<div>".len()..].strip_suffix("</div>")?;
+    // Drafts saved before the blank line have a bare `<div>`.
+    let (attribution_div, opening) = [ATTRIBUTION_OPEN, "<div>"]
+        .into_iter()
+        .filter_map(|opening| Some((before.rfind(opening)?, opening)))
+        .max_by_key(|found| found.0)?;
+    let attribution = before[attribution_div + opening.len()..].strip_suffix("</div>")?;
     let typed_html = &before[..attribution_div];
     // The attribution as written has no markup of its own.
     if attribution.contains('<') || !attribution.ends_with("wrote:") {
@@ -1103,6 +1117,126 @@ mod tests {
         }
     }
 
+    /// A message with the things that make up a look: a style sheet, classes,
+    /// `<body>` styling, a table, an embedded picture (as the core hands a
+    /// `cid:` one over) and a remote one.
+    fn styled_source() -> ComposeSource {
+        let stored = rustmail_core::mime::sanitize_html(
+            "<html><head><style>body{background:#fafafa} p.MsoNormal{margin:0;color:#1f497d} \
+             table.t td{border:1px solid #999}</style></head><body class=\"doc\" dir=\"ltr\" \
+             style=\"font-family:Aptos\"><p class=\"MsoNormal\">Styled line</p>\
+             <table class=\"t\" cellpadding=\"4\"><tr><td bgcolor=\"#eeeeee\">cell</td></tr></table>\
+             <img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"logo\" width=\"20\">\
+             <img src=\"https://tracker.example/p.gif\"></body></html>",
+        );
+        let mut original = source();
+        original.text_body = "Styled line\ncell".to_owned();
+        original.html_body = Some(stored);
+        original
+    }
+
+    /// The bytes that would leave, for a message with this text and HTML.
+    fn sent(text: &str, html: Option<&str>) -> Vec<u8> {
+        let to = [Address {
+            name: None,
+            email: "to@example.com".to_owned(),
+        }];
+        rustmail_core::mime::build_message(&rustmail_core::mime::OutgoingMessage {
+            from: to[0].clone(),
+            reply_to: None,
+            to: &to,
+            cc: &[],
+            bcc: &[],
+            subject: "s",
+            body_text: text,
+            body_html: html,
+            in_reply_to: None,
+            references: &[],
+            message_id: None,
+            message_id_domain: "example.com",
+            attachments: Vec::new(),
+        })
+        .unwrap()
+        .1
+    }
+
+    #[test]
+    fn a_sent_reply_or_forward_keeps_the_look_of_the_original() {
+        for action in ["reply", "forward"] {
+            let prepared = prepare_message_compose(&styled_source(), action, "").unwrap();
+            let mut document = RichComposeDocument::default();
+            document.synchronize("Mine", 4, 4);
+            let html = html_to_send(&document, &prepared.intent, "").unwrap();
+            let received = rustmail_core::mime::parse_message(&sent("Mine", Some(&html))).unwrap();
+            let body = received.html.unwrap();
+            let scope = &body[body.find("rmq-").expect(&body)..][..12];
+            for wanted in [
+                format!(".{scope}{{background:#fafafa}}"),
+                format!(".{scope} p.MsoNormal{{margin:0;color:#1f497d}}"),
+                format!(".{scope} table.t td{{border:1px solid #999}}"),
+                format!("class=\"{scope} doc\""),
+                "font-family:Aptos".to_owned(),
+                "class=\"MsoNormal\"".to_owned(),
+                "bgcolor=\"#eeeeee\"".to_owned(),
+                "cellpadding=\"4\"".to_owned(),
+                "src=\"cid:".to_owned(),
+            ] {
+                assert!(body.contains(&wanted), "{action}: {wanted} not in {body}");
+            }
+            assert!(!body.contains("tracker.example"), "{body}");
+            assert_eq!(received.attachments.len(), 1, "{action}: the picture travels");
+            assert!(received.attachments[0].is_inline);
+        }
+    }
+
+    #[test]
+    fn a_plain_text_reply_or_forward_leaves_as_text_only() {
+        for action in ["reply", "forward"] {
+            let prepared = prepare_message_compose(&styled_source(), action, "").unwrap();
+            let text = text_to_send("Mine\n    indented", &prepared.intent);
+            let raw = String::from_utf8(sent(&text, None)).unwrap();
+            assert!(!raw.contains("text/html") && !raw.contains("multipart"), "{raw}");
+            assert!(raw.contains("    indented"), "{raw}");
+        }
+    }
+
+    #[test]
+    fn typed_spacing_reaches_the_reader_and_comes_back_from_a_draft() {
+        let typed = "  two  spaces\n\tafter a tab\n│ quoted  here";
+        let mut document = RichComposeDocument::default();
+        document.synchronize(typed, 0, 0);
+        let prepared = prepare_message_compose(&styled_source(), "reply", "").unwrap();
+        let html = html_to_send(&document, &prepared.intent, "").unwrap();
+        assert!(html.starts_with(rich_compose::TYPED_OPEN), "{html}");
+        assert!(html.contains("<div>&nbsp;&nbsp;two &nbsp;spaces</div><div>&emsp;after a tab</div>"), "{html}");
+        let text = text_to_send(&rich_compose::plain_text_of(typed), &prepared.intent);
+        assert!(text.contains("\n> quoted  here"), "{text}");
+        let (typed_html, quote) = split_quoted_draft(&html, &text).expect("the draft splits");
+        assert_eq!(quote.html, prepared.intent.quote.unwrap().html);
+        let mut reopened = RichComposeDocument::default();
+        reopened.load_html(&typed_html).expect("the typed part loads");
+        assert_eq!(reopened.text(), typed);
+    }
+
+    #[test]
+    fn a_reply_to_a_forwarded_message_reopens_as_a_reply() {
+        let mut original = source();
+        original.html_body = Some(
+            "<div class=\"forwarded-message\" style=\"margin-top:1em\"><div>x</div></div><p>tail</p>"
+                .to_owned(),
+        );
+        let prepared = prepare_message_compose(&original, "reply", "").unwrap();
+        let html = html_to_send(&RichComposeDocument::default(), &prepared.intent, "").unwrap();
+        let text = text_to_send("", &prepared.intent);
+        let (_, quote) = split_quoted_draft(&html, &text).expect("the draft splits");
+        assert!(!quote.forward);
+    }
+
+    /// `html` in the block that gives typed text its font.
+    fn typed_block(html: String) -> String {
+        format!("{}{html}</div>", rich_compose::TYPED_OPEN)
+    }
+
     #[test]
     fn a_reply_goes_out_with_what_was_typed_then_the_original_in_its_own_formatting() {
         let prepared = prepare_message_compose(&source(), "reply", "").unwrap();
@@ -1112,7 +1246,7 @@ mod tests {
         let mut document = RichComposeDocument::default();
         document.synchronize("Thanks, will do.", 0, 0);
         let html = html_to_send(&document, &prepared.intent, "").unwrap();
-        assert!(html.starts_with("<div>Thanks, will do.</div>"), "{html}");
+        assert!(html.contains("<div>Thanks, will do.</div></div><div style="), "{html}");
         assert!(html.contains("<p>First <b>line</b></p>"), "{html}");
         assert!(html.contains("wrote:</div><blockquote type=\"cite\""), "{html}");
         assert!(!html.contains("> First line"), "{html}");
@@ -1144,15 +1278,10 @@ mod tests {
         // A removed quote is not sent; a new message has none to begin with.
         let mut removed = prepared.intent.clone();
         removed.removed_quote = removed.quote.take();
-        assert_eq!(
-            html_to_send(&document, &removed, ""),
-            document.body_html()
-        );
+        let alone = document.body_html().map(typed_block);
+        assert_eq!(html_to_send(&document, &removed, ""), alone);
         assert_eq!(text_to_send("Thanks", &removed), "Thanks");
-        assert_eq!(
-            html_to_send(&document, &ComposeIntent::default(), ""),
-            document.body_html()
-        );
+        assert_eq!(html_to_send(&document, &ComposeIntent::default(), ""), alone);
     }
 
     #[test]
@@ -1163,7 +1292,7 @@ mod tests {
         let html = html_to_send(&document, &prepared.intent, "").unwrap();
         let text = text_to_send("Thanks & see you", &prepared.intent);
         let (typed_html, mut quote) = split_quoted_draft(&html, &text).unwrap();
-        assert_eq!(typed_html, "<div>Thanks &amp; see you</div>");
+        assert_eq!(typed_html, typed_block("<div>Thanks &amp; see you</div>".into()));
         quote.text = reply_quote_text(&text, "Thanks & see you", &quote.attribution).unwrap();
         let original = prepared.intent.quote.clone().unwrap();
         assert_eq!(quote, original);
@@ -1232,7 +1361,8 @@ mod tests {
         let mut document = RichComposeDocument::default();
         document.synchronize("FYI & see below", 0, 0);
         let html = html_to_send(&document, &prepared.intent, "").unwrap();
-        assert!(html.starts_with("<div>FYI &amp; see below</div><div class=\"forwarded-message\""), "{html}");
+        let typed = typed_block("<div>FYI &amp; see below</div>".into());
+        assert!(html.starts_with(&format!("{typed}<div class=\"forwarded-message\"")), "{html}");
         // The heading keeps its lines; the message is not indented as a quote.
         assert!(html.contains("Forwarded message ----------<br>From: "), "{html}");
         assert!(html.contains("<p>First <b>line</b></p>"), "{html}");
@@ -1243,7 +1373,7 @@ mod tests {
 
         // A saved forward opens again as what was typed and the message under it.
         let (typed_html, mut again) = split_quoted_draft(&html, &text).unwrap();
-        assert_eq!(typed_html, "<div>FYI &amp; see below</div>");
+        assert_eq!(typed_html, typed);
         again.text = reply_quote_text(&text, "FYI & see below", &again.attribution).unwrap();
         assert_eq!(again, quote);
 
@@ -1260,7 +1390,7 @@ mod tests {
         let mut document = RichComposeDocument::default();
         document.synchronize("Hello\n\n-- \nMe", 0, 0);
         let html = html_to_send(&document, &ComposeIntent::default(), &uri).unwrap();
-        assert!(html.ends_with(&format!("<div>Me</div><div><img src=\"{uri}\" alt=\"\"></div>")), "{html}");
+        assert!(html.ends_with(&format!("<div>Me</div><div><img src=\"{uri}\" alt=\"\"></div></div>")), "{html}");
         // A reply: between the typed text and the quote.
         let prepared = prepare_message_compose(&source(), "reply", "").unwrap();
         let mut document = RichComposeDocument::default();

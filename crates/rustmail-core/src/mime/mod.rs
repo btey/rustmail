@@ -8,6 +8,7 @@ use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 
 pub mod flowed;
+mod quote_style;
 
 /// Retains our submission identity when a provider replaces Message-ID.
 pub const SUBMISSION_ID_HEADER: &str = "X-Rustmail-Submission-ID";
@@ -1237,6 +1238,7 @@ static SANITIZER: Lazy<ammonia::Builder<'static>> = Lazy::new(|| {
         "cellspacing",
         "bgcolor",
         "color",
+        "dir",
     ])
     .add_tags([
         "html", "head", "body", "meta", "title", "table", "thead", "tbody", "tfoot", "tr", "td",
@@ -2834,11 +2836,15 @@ pub(crate) fn rand_token() -> String {
         .collect()
 }
 
-/// An original message's HTML made fit to sit inside a reply as a quote: only
-/// what is inside `<body>`, without style sheets, scripts, forms or frames, and
-/// with every picture that is not embedded in the message itself left out (a
-/// remote or `cid:` picture would fetch from, or point at, someone else's
-/// server). The text was already sanitized when the message was stored.
+static BODY_ATTR: Lazy<regex::Regex> =
+    Lazy::new(|| regex::Regex::new(r#"([a-zA-Z-]+)\s*=\s*"([^"]*)""#).unwrap());
+
+/// An original message's HTML made fit to sit inside a reply as a quote: what
+/// is inside `<body>`, without scripts, forms or frames, and with every picture
+/// that is not embedded in the message itself left out (a remote or `cid:`
+/// picture would fetch from, or point at, someone else's server). Its style
+/// sheets and the look of its `<body>` come along, limited to the quote. The
+/// text was already sanitized when the message was stored.
 pub fn quotable_html(html: &str) -> String {
     static DROP: Lazy<regex::Regex> = Lazy::new(|| {
         regex::Regex::new(
@@ -2848,7 +2854,10 @@ pub fn quotable_html(html: &str) -> String {
     });
     static IMG: Lazy<regex::Regex> =
         Lazy::new(|| regex::Regex::new(r#"(?is)<img\b[^>]*>"#).unwrap());
-    let inner = html_document_section(html, "body").map_or(html, |section| section.content);
+    let body = html_document_section(html, "body");
+    let inner = body.map_or(html, |section| section.content);
+    static STYLE_ATTR: Lazy<regex::Regex> =
+        Lazy::new(|| regex::Regex::new(r#"(?is)\sstyle\s*=\s*"[^"]*""#).unwrap());
     let cleaned = DROP.replace_all(inner, "");
     let cleaned = IMG.replace_all(&cleaned, |caps: &regex::Captures<'_>| {
         let tag = &caps[0];
@@ -2864,7 +2873,68 @@ pub fn quotable_html(html: &str) -> String {
             String::new()
         }
     });
-    cleaned.trim().to_owned()
+    let cleaned = STYLE_ATTR.replace_all(&cleaned, |found: &regex::Captures<'_>| {
+        quote_style::without_remote_urls(&found[0]).into_owned()
+    });
+    styled_quote(
+        html,
+        body.map_or("", |section| section.attributes),
+        cleaned.trim(),
+    )
+}
+
+/// `inner` in a block of its own that carries the original's style sheets and
+/// the look of its `<body>`; `inner` alone when the original had neither.
+fn styled_quote(original: &str, body_attributes: &str, inner: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    original.hash(&mut hasher);
+    let scope = format!("rmq-{:08x}", hasher.finish() as u32);
+    let sheets = quote_style::scoped_sheets(original, &scope);
+    let attribute = |name: &str| {
+        BODY_ATTR
+            .captures_iter(body_attributes)
+            .find(|found| found[1].eq_ignore_ascii_case(name))
+            .map(|found| found[2].to_owned())
+    };
+    let mut style = String::new();
+    if let Some(color) = attribute("bgcolor") {
+        style.push_str(&format!("background-color:{color};"));
+    }
+    if let Some(color) = attribute("text") {
+        style.push_str(&format!("color:{color};"));
+    }
+    if let Some(own) = attribute("style") {
+        style.push_str(&quote_style::without_remote_urls(&own));
+    }
+    let class = attribute("class");
+    let dir = attribute("dir");
+    if inner.is_empty()
+        || (sheets.is_empty() && style.is_empty() && class.is_none() && dir.is_none())
+    {
+        return inner.to_owned();
+    }
+    let mut out = format!("<div class=\"{scope}");
+    if let Some(class) = class {
+        out.push(' ');
+        out.push_str(&class);
+    }
+    out.push('"');
+    if let Some(dir) = dir {
+        out.push_str(&format!(" dir=\"{dir}\""));
+    }
+    if !style.is_empty() {
+        out.push_str(&format!(" style=\"{style}\""));
+    }
+    out.push('>');
+    if !sheets.is_empty() {
+        out.push_str("<style>");
+        out.push_str(&sheets);
+        out.push_str("</style>");
+    }
+    out.push_str(inner);
+    out.push_str("</div>");
+    out
 }
 
 /// The picture type of `bytes` from its first bytes, for the types mail
@@ -3332,15 +3402,14 @@ mod tests {
     }
 
     #[test]
-    fn a_quoted_original_keeps_its_formatting_but_not_its_styles_scripts_or_remote_pictures() {
+    fn a_quoted_original_keeps_its_formatting_but_not_its_scripts_or_remote_pictures() {
         let html = "<html><head><title>T</title><style>p{color:red}</style></head><body><p>Hello <b>world</b></p><img src=\"https://track.example/p.gif\"><img src=\"cid:logo\"><img src=\"data:image/png;base64,AAAA\"><script>x()</script><table><tr><td>cell</td></tr></table></body></html>";
         let quoted = quotable_html(html);
         assert!(quoted.contains("<p>Hello <b>world</b></p>"), "{quoted}");
+        assert!(quoted.contains(" p{color:red}</style>"), "{quoted}");
         assert!(quoted.contains("<td>cell</td>"), "{quoted}");
         assert!(quoted.contains("data:image/png"), "{quoted}");
         for gone in [
-            "<style",
-            "color:red",
             "<script",
             "track.example",
             "cid:logo",

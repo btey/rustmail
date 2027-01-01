@@ -202,6 +202,9 @@ export component EmailComposer inherits Rectangle {
             body-input.cursor-position_byte-offset,
         );
     }
+    // Switching between plain and formatted redraws the text and the quote.
+    private property <bool> plain-message: ComposeMode.plain;
+    changed plain-message => { root.editor-layout-changed(); }
     changed body-color => { root.editor-layout-changed(); }
     changed accent-color => { root.editor-layout-changed(); }
     changed editor-caret-y => { root.reveal-editor-caret(); }

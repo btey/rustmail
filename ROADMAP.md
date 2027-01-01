@@ -156,12 +156,16 @@ their real-server, native-speaker or Qubes checks have been performed.
   Only highlighted text is now quoted as text.
 - [x] Plain-text mode sends `text/plain` only. It used to add HTML read from the
   text as Markdown, which merged lines and lost indentation.
-- [ ] Quotes still drop the original's `<style>` rules and `cid:` pictures.
-  Remote pictures are left out on purpose.
-- [ ] Typed text goes out with no explicit font, and HTML collapses repeated
-  spaces and indentation (seen in the code, not tested).
-- [ ] In plain-text mode the quote preview still shows the original formatted,
-  though `>` text is what is sent.
+- [x] A quote keeps the original's style sheets and `<body>` styling, limited to
+  the quoted block. Embedded pictures already travelled with it.
+- [x] Typed text keeps its spacing and tabs and goes out with a font; a blank
+  line separates it from the quote; formatted quote lines are `>` in the text
+  part; the quote preview shows plain text in plain mode.
+- [ ] Remote pictures are left out of quotes, on purpose (recipients would fetch
+  them). Newsletters lose pictures when forwarded.
+- [ ] Reply and reply all answer `From`, not `Reply-To`: the composer is not
+  given that header.
+- [ ] The text part of a reply to HTML-only mail loses link addresses.
 Not checked in the running app or against another mail program.
 
 ## Phase 0: fork and rebrand — done

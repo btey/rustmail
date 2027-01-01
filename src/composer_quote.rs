@@ -11,6 +11,10 @@ struct View {
     renderer: Option<GpuEmailRenderer>,
     /// The page the renderer lays out.
     html: String,
+    /// The same quote as a plain-text message carries it.
+    plain_html: String,
+    /// Which of the two the renderer holds.
+    shows_plain: bool,
     /// The original could not be drawn; the writer was told once.
     unavailable: bool,
     runtime: Option<tokio::runtime::Handle>,
@@ -100,6 +104,15 @@ pub(super) fn show(app: &AppWindow, quote: &OriginalQuote) {
             "<body style=\"margin:8px 0;font-size:15px\">{heading}{}</body>",
             quote.html
         );
+        view.plain_html = format!(
+            "<body style=\"margin:8px 0;font-size:15px\"><div style=\"white-space:pre-wrap\">{}</div></body>",
+            quote
+                .text
+                .trim_start()
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        );
     });
     let ui = app.global::<ComposeMode>();
     ui.set_quote_tiles(ModelRc::default());
@@ -152,10 +165,15 @@ pub(super) fn render(app: &AppWindow, content_height: f32) {
     }
     let scale = app.window().scale_factor();
     let quote_top = 14.0 + content_height + 48.0;
+    let plain = app.global::<ComposeMode>().get_plain();
     let outcome = VIEW.with(|view| {
         let mut view = view.borrow_mut();
         if view.unavailable {
             return None;
+        }
+        if view.shows_plain != plain {
+            view.renderer = None;
+            view.shows_plain = plain;
         }
         if view.renderer.is_none() {
             let mut renderer = GpuEmailRenderer::default();
@@ -171,7 +189,8 @@ pub(super) fn render(app: &AppWindow, content_height: f32) {
                 (viewport * scale).ceil() as u32,
                 scale,
             );
-            match renderer.prepare_email_html(&view.html, false) {
+            let page = if plain { &view.plain_html } else { &view.html };
+            match renderer.prepare_email_html(page, false) {
                 Ok(prepared) => {
                     renderer.set_auto_fit(true);
                     renderer.set_email(prepared);

@@ -7680,7 +7680,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         String::new()
                     } else {
                         candidate.load_html(&typed_html)?;
-                        rich_compose::without_alignment_marks(candidate.text()).into_owned()
+                        rich_compose::plain_text_of(candidate.text())
                     };
                     quote.text = compose_controller::reply_quote_text(
                         &draft.body_text,
@@ -7695,7 +7695,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 let reopened = split.map(|(candidate, selection, _)| (candidate, selection)).or_else(|| draft.body_html.as_deref().and_then(|html| {
                     let mut candidate = RichComposeDocument::default();
                     let selection = candidate.load_html(html)?;
-                    let same_words = rich_compose::without_alignment_marks(candidate.text())
+                    let same_words = rich_compose::plain_text_of(candidate.text())
                         .trim_end()
                         == draft.body_text.trim_end();
                     same_words.then_some((candidate, selection))
@@ -8592,7 +8592,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         // The invisible alignment marks belong to the editor, not to the text;
         // a reply's quote follows what was typed.
         let plain_body = compose_controller::text_to_send(
-            &rich_compose::without_alignment_marks(body.as_str()),
+            &rich_compose::plain_text_of(body.as_str()),
             &intent,
         );
         let sender_email = app

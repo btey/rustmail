@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2026-12-28 20:46+0000\n"
+"POT-Creation-Date: 2027-01-01 03:16+0000\n"
 "PO-Revision-Date: 2026-09-20 23:21+0000\n"
 "Last-Translator: Admin <admin@rustmail.org>\n"
 "Language-Team: Spanish <https://translate.rustmail.org/projects/rustmail/"
@@ -4460,63 +4460,63 @@ msgstr "Ignorar"
 msgid "Add to dictionary"
 msgstr "Añadir al diccionario"
 
-#: ui/components/email-composer.slint:273 ui/components/filter-rules.slint:85
+#: ui/components/email-composer.slint:276 ui/components/filter-rules.slint:85
 msgid "From"
 msgstr "De"
 
-#: ui/components/email-composer.slint:290
+#: ui/components/email-composer.slint:293
 msgid "Signature"
 msgstr "Firma"
 
-#: ui/components/email-composer.slint:391
+#: ui/components/email-composer.slint:394
 msgid "Write your message…"
 msgstr "Escribe tu mensaje…"
 
-#: ui/components/email-composer.slint:431
+#: ui/components/email-composer.slint:434
 msgid "Forwarded message"
 msgstr "Mensaje reenviado"
 
-#: ui/components/email-composer.slint:431
+#: ui/components/email-composer.slint:434
 msgid "Quoted message"
 msgstr "Mensaje citado"
 
-#: ui/components/email-composer.slint:439
+#: ui/components/email-composer.slint:442
 msgid "Hide the forwarded message"
 msgstr "Ocultar el mensaje reenviado"
 
-#: ui/components/email-composer.slint:439
+#: ui/components/email-composer.slint:442
 msgid "Show the forwarded message"
 msgstr "Mostrar el mensaje reenviado"
 
-#: ui/components/email-composer.slint:440
+#: ui/components/email-composer.slint:443
 msgid "Hide the quoted message"
 msgstr "Ocultar el mensaje citado"
 
-#: ui/components/email-composer.slint:440
+#: ui/components/email-composer.slint:443
 msgid "Show the quoted message"
 msgstr "Mostrar el mensaje citado"
 
-#: ui/components/email-composer.slint:451
+#: ui/components/email-composer.slint:454
 msgid "Edit as text"
 msgstr "Editar como texto"
 
-#: ui/components/email-composer.slint:459
+#: ui/components/email-composer.slint:462
 msgid "Remove message"
 msgstr "Quitar el mensaje"
 
-#: ui/components/email-composer.slint:459
+#: ui/components/email-composer.slint:462
 msgid "Remove quote"
 msgstr "Quitar la cita"
 
-#: ui/components/email-composer.slint:477
+#: ui/components/email-composer.slint:480
 msgid "Add the forwarded message back"
 msgstr "Volver a añadir el mensaje reenviado"
 
-#: ui/components/email-composer.slint:477
+#: ui/components/email-composer.slint:480
 msgid "Add the quoted message back"
 msgstr "Volver a añadir el mensaje citado"
 
-#: ui/components/email-composer.slint:807
+#: ui/components/email-composer.slint:810
 msgid "Undo send"
 msgstr "Deshacer envío"
 
