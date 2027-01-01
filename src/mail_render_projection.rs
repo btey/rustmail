@@ -410,7 +410,7 @@ pub(super) fn open_email_link(opener: &ExternalUrlOpener, url: &str) -> Result<(
     };
     match scheme.to_ascii_lowercase().as_str() {
         "http" | "https" | "mailto" | "tel" => {
-            opener.open_external(url.trim())?;
+            opener.open_external(&crate::risk_controller::cleaned_link(url.trim()))?;
             Ok(())
         }
         _ => Err("unsupported link type".into()),

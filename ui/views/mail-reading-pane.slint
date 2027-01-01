@@ -14,7 +14,8 @@ import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { LoadingSkeletonBlock } from "../components/loading-skeleton.slint";
 import { LinkedTaskBanner } from "../components/linked-task-banner.slint";
 import { ServerMissingBanner } from "../components/server-missing.slint";
-import { RiskUi, SenderRiskBanner } from "../components/sender-risk.slint";
+import { RiskUi, SenderRiskBanner, PrivacyNote } from "../components/sender-risk.slint";
+import { SafetyUi } from "../components/safety-settings.slint";
 import { RenderingInfoDialog } from "../dialogs/rendering-info-dialog.slint";
 import { AiUi, TranslateDialog } from "../components/ai-ui.slint";
 import { NewsCancelUi } from "../components/confirmation-dialog.slint";
@@ -1335,6 +1336,8 @@ export component MailReadingPane inherits Rectangle {
                         if root.selected_server_missing : Rectangle { height: 8px; }
                         if RiskUi.rows.length > 0 : SenderRiskBanner {}
                         if RiskUi.rows.length > 0 : Rectangle { height: 8px; }
+                        if RiskUi.hidden-images > 0 || RiskUi.tracked-links > 0 : PrivacyNote { clean-links: SafetyUi.clean-links; }
+                        if RiskUi.hidden-images > 0 || RiskUi.tracked-links > 0 : Rectangle { height: 8px; }
                         LinkedTaskBanner { narrow: root.compact; }
                         Rectangle { height: 12px; }
                         email-surface := Rectangle {
@@ -1883,7 +1886,7 @@ export component MailReadingPane inherits Rectangle {
                                     Menu {
                                         MenuItem { title: @tr("Open link"); enabled: EmailReader.context-link != ""; activated => { root.open_email_link(EmailReader.context-link); } }
                                         MenuItem { title: @tr("Copy link"); enabled: EmailReader.context-link != ""; activated => {
-                                            clipboard-source.text = EmailReader.context-link; clipboard-source.select-all(); clipboard-source.copy();
+                                            clipboard-source.text = SafetyUi.clean-link(EmailReader.context-link); clipboard-source.select-all(); clipboard-source.copy();
                                         } }
                                         MenuItem { title: @tr("View original plain text"); enabled: EmailReader.authored-text != ""; activated => { EmailReader.use-authored-text = true; root.text_mode = true; EmailReader.reader-mode = false; } }
                                         MenuItem { title: @tr("Retry images"); activated => { EmailReader.retry-images(); } }

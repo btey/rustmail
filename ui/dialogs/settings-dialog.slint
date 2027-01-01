@@ -34,6 +34,7 @@ import { OnScreenSurface } from "../components/on-screen-surface.slint";
 import { ProviderButton } from "../components/provider-button.slint";
 import { ProfileLockSettings } from "../components/profile-lock.slint";
 import { BackupSecretDialog } from "../components/backup-secret-dialog.slint";
+import { SafetyUi } from "../components/safety-settings.slint";
 import { FormField, SettingsCard, SettingsLinkRow, SettingsNavItem, SettingsSelectRow, SettingsSwitchRow, ShortcutRow } from "../components/settings-components.slint";
 import { RuntimeColorPicker, ThemeEditor } from "../components/theme-editor.slint";
 import { TypeScale } from "../typography.slint";
@@ -1959,6 +1960,56 @@ export component SettingsDialog inherits Rectangle {
                                             wrap: word-wrap;
                                             vertical-alignment: center;
                                         }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: (root.compact ? 40px : 44px) + clean-links-title.height + clean-links-description.height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                HorizontalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 16px;
+                                    VerticalBox {
+                                        spacing: 5px;
+                                        clean-links-title := Text { height: max(20px, self.preferred-height); text: @tr("Remove tracking from links"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; }
+                                        clean-links-description := Text { height: max(root.compact ? 38px : 17px, self.preferred-height); text: @tr("Campaign and reader codes are left out of links you open or copy."); color: root.faint-text; font-size: TypeScale.secondary; wrap: word-wrap; }
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Switch {
+                                        checked <=> SafetyUi.clean-links;
+                                        toggled => { SafetyUi.changed(); }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: (root.compact ? 40px : 44px) + send-guard-title.height + send-guard-description.height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                HorizontalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    spacing: 16px;
+                                    VerticalBox {
+                                        spacing: 5px;
+                                        send-guard-title := Text { height: max(20px, self.preferred-height); text: @tr("Check recipients before sending"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; }
+                                        send-guard-description := Text { height: max(root.compact ? 38px : 17px, self.preferred-height); text: @tr("Ask first about a look-alike or unusual address, a reply leaving your organisation, unencrypted mail to key users, or a very large audience."); color: root.faint-text; font-size: TypeScale.secondary; wrap: word-wrap; }
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Switch {
+                                        checked <=> SafetyUi.send-guard;
+                                        toggled => { SafetyUi.changed(); }
                                     }
                                 }
                             }

@@ -958,6 +958,7 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
         .set_oldest_first(settings.mail_oldest_first);
     crate::qubes_settings::show(&app.global::<crate::QubesUi>(), settings);
     crate::profile_lock::show_lock_choice(app, settings.lock_after_minutes);
+    crate::risk_controller::show_settings(app, settings.clean_links, settings.send_guard);
     app.global::<crate::CornerUi>()
         .set_index(i32::from(settings.corner_style.min(2)));
     app.global::<crate::SidebarWidthUi>()

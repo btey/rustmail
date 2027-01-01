@@ -2164,6 +2164,10 @@ impl MessageAppearance {
     }
 }
 
+fn enabled_by_default() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -2311,6 +2315,12 @@ pub struct Settings {
     pub task_shortcut: String,
     #[serde(default)]
     pub load_remote_images: bool,
+    /// Open and copy links without their tracking parameters.
+    #[serde(default = "enabled_by_default")]
+    pub clean_links: bool,
+    /// Ask before sending to a recipient that looks wrong.
+    #[serde(default = "enabled_by_default")]
+    pub send_guard: bool,
     /// Mark unread conversations as read when the user opens them.
     #[serde(default = "default_true")]
     pub mark_read_on_open: bool,
@@ -2847,6 +2857,8 @@ impl Default for Settings {
             task_activity_group_minutes: 0,
             task_shortcut: String::new(),
             load_remote_images: false,
+            clean_links: true,
+            send_guard: true,
             mark_read_on_open: true,
             mark_read_delay_seconds: 0,
             mail_list_comfortable: false,

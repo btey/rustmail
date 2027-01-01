@@ -12,6 +12,7 @@ export { ComposeMode } from "components/composer-actions.slint";
 export { UnlockWindow } from "unlock.slint";
 export { VaultUi } from "components/profile-lock.slint";
 export { RiskUi, RiskRow } from "components/sender-risk.slint";
+export { SafetyUi } from "components/safety-settings.slint";
 export { ZoomApi } from "components/zoom-controls.slint";
 export { RendererSettings } from "renderer-settings.slint";
 export { WindowChrome } from "window-chrome.slint";
@@ -597,6 +598,7 @@ export global I18n {
         if (key == "Mail history requires local mail data.") { return @tr("Mail history requires local mail data."); }
         if (key == "Updating mail history…") { return @tr("Updating mail history…"); }
         if (key == "Remote images are unavailable in this minimal build.") { return @tr("Remote images are unavailable in this minimal build."); }
+        if (key == "Could not save this setting: {}") { return @tr("Could not save this setting: {}", argument); }
         if (key == "Could not save remote-image setting: {}") { return @tr("Could not save remote-image setting: {}", argument); }
         if (key == "Remote sender icons unavailable: {}") { return @tr("Remote sender icons unavailable: {}", argument); }
         if (key == "Remote images unavailable: {}") { return @tr("Remote images unavailable: {}", argument); }
@@ -751,6 +753,11 @@ export global I18n {
         if (key == "Choose a verified sender identity for this message.") { return @tr("Choose a verified sender identity for this message."); }
         if (key == "This message has no subject. Press Send again to send it anyway.") { return @tr("This message has no subject. Press Send again to send it anyway."); }
         if (key == "The message mentions an attachment, but none is attached. Press Send again to send it anyway.") { return @tr("The message mentions an attachment, but none is attached. Press Send again to send it anyway."); }
+        if (key == "{} looks like {}, but it is a different domain. Press Send again to send it anyway.") { return @tr("{} looks like {}, but it is a different domain. Press Send again to send it anyway.", argument, second-argument); }
+        if (key == "You usually write to {}, not {}. Press Send again to send it anyway.") { return @tr("You usually write to {}, not {}. Press Send again to send it anyway.", argument, second-argument); }
+        if (key == "This answers a conversation inside {}, but also goes to {}. Press Send again to send it anyway.") { return @tr("This answers a conversation inside {}, but also goes to {}. Press Send again to send it anyway.", argument, second-argument); }
+        if (key == "{} has signed mail with a key, but this message is not encrypted. Press Send again to send it anyway.") { return @tr("{} has signed mail with a key, but this message is not encrypted. Press Send again to send it anyway.", argument); }
+        if (key == "This goes to {} people who can all see each other. Press Send again to send it anyway.") { return @tr("This goes to {} people who can all see each other. Press Send again to send it anyway.", argument); }
         if (key == "Connect an account before saving or sending mail.") { return @tr("Connect an account before saving or sending mail."); }
         if (key == "Message queued for delivery (action {}).") { return @tr("Message queued for delivery (action {}).", argument); }
         if (key == "Sending message…") { return @tr("Sending message…"); }

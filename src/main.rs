@@ -8547,6 +8547,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let send_action_for_save = Rc::clone(&compose_send_action);
     let send_updates_for_save = compose_send_tx.clone();
     let send_warned_for_save = Rc::new(Cell::new(None::<u64>));
+    let guard_warned_for_save = Rc::new(Cell::new(None::<(u64, usize)>));
     app.on_save_compose(move |account_id, to, cc, bcc, subject, body, send| {
         let Some(app) = app_weak.upgrade() else {
             return;
@@ -8641,6 +8642,44 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     return;
                 }
             }
+            if app.global::<SafetyUi>().get_send_guard() {
+                let addresses = |value: &str| {
+                    mail::parse_recipients(value)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|a| a.email)
+                        .collect::<Vec<_>>()
+                };
+                let mut to_cc = addresses(to.as_str());
+                to_cc.extend(addresses(cc.as_str()));
+                let blind = addresses(bcc.as_str());
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                std::hash::Hash::hash(&(&to_cc, &blind), &mut hasher);
+                let seen = std::hash::Hasher::finish(&hasher);
+                // One question per press of Send; each finding is asked once.
+                let asked = match guard_warned_for_save.get() {
+                    Some((recipients, asked)) if recipients == seen => asked,
+                    _ => 0,
+                };
+                let warnings = runtime_for_compose
+                    .block_on(core.file_core().send_warnings(
+                        i64::from(account_id),
+                        to_cc,
+                        blind,
+                        intent_for_save.borrow().in_reply_to_message_id,
+                    ))
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(%error, "recipient check failed");
+                        Vec::new()
+                    });
+                if let Some(warning) = warnings.into_iter().nth(asked) {
+                    guard_warned_for_save.set(Some((seen, asked + 1)));
+                    app.set_compose_notice(guard_message(warning));
+                    app.set_compose_notice_is_error(true);
+                    return;
+                }
+            }
+            guard_warned_for_save.set(None);
             send_warned_for_save.set(None);
             // "Send later": the menu choice, read once.
             let schedule = app.global::<ComposeScheduleUi>();
@@ -11173,6 +11212,36 @@ fn reset_event_options(app: &AppWindow) {
     app.set_calendar_event_busy("".into());
     app.set_calendar_event_attendees("".into());
     app.set_calendar_event_can_check(false);
+}
+
+/// The question for one thing the recipient check found.
+fn guard_message(warning: rustmail_core::send_guard::GuardWarning) -> UiMessage {
+    use rustmail_core::send_guard::GuardWarning;
+    match warning {
+        GuardWarning::Lookalike { address, like } => UiMessage::arguments(
+            "{} looks like {}, but it is a different domain. Press Send again to send it anyway.",
+            address,
+            like,
+        ),
+        GuardWarning::OtherAddress { address, usual } => UiMessage::arguments(
+            "You usually write to {}, not {}. Press Send again to send it anyway.",
+            usual,
+            address,
+        ),
+        GuardWarning::LeavesDomain { domain, address } => UiMessage::arguments(
+            "This answers a conversation inside {}, but also goes to {}. Press Send again to send it anyway.",
+            domain,
+            address,
+        ),
+        GuardWarning::Unencrypted { address } => UiMessage::detail(
+            "{} has signed mail with a key, but this message is not encrypted. Press Send again to send it anyway.",
+            address,
+        ),
+        GuardWarning::ManyRecipients(count) => UiMessage::detail(
+            "This goes to {} people who can all see each other. Press Send again to send it anyway.",
+            count,
+        ),
+    }
 }
 
 /// What to ask before a message goes out.

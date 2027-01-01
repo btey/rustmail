@@ -22,6 +22,7 @@ pub mod claws_filters;
 pub mod claws_templates;
 pub mod compose_cache;
 pub mod config;
+mod contact_keys;
 pub mod contacts_io;
 pub mod db;
 pub mod dns_srv;
@@ -59,6 +60,7 @@ pub mod nntp;
 pub mod oauth;
 pub mod pine_addressbook;
 pub mod pop3;
+pub mod privacy;
 mod proxy_url;
 pub mod qubes;
 pub mod queue;
@@ -68,6 +70,7 @@ pub mod route;
 pub mod saved_searches;
 pub mod scheduler;
 pub mod search;
+pub mod send_guard;
 pub mod sender_identities;
 pub mod sender_trust;
 pub mod share_links;
@@ -388,6 +391,56 @@ fn ensure_signed_in_as(
         }
         _ => Ok(()),
     }
+}
+
+/// When a message was addressed to a tagged address of the user
+/// (`name+tag@`), that address and the domain that used it first.
+fn first_use_of_alias(
+    conn: &rusqlite::Connection,
+    own: &[String],
+    recipients: &[&str],
+) -> Result<Option<(String, String)>> {
+    let mine = |address: &str| {
+        let (local, host) = address.split_once('@')?;
+        let (base, tag) = local.split_once('+')?;
+        (!tag.is_empty()
+            && own.iter().any(|own| {
+                own.split_once('@').is_some_and(|(l, h)| {
+                    l.eq_ignore_ascii_case(base) && h.eq_ignore_ascii_case(host)
+                })
+            }))
+        .then(|| address.to_lowercase())
+    };
+    let Some(alias) = recipients
+        .iter()
+        .filter_map(|json| serde_json::from_str::<Vec<models::Address>>(json).ok())
+        .flatten()
+        .find_map(|a| mine(&a.email))
+    else {
+        return Ok(None);
+    };
+    let pattern = format!(
+        "%\"{}\"%",
+        alias
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    );
+    let first = conn
+        .prepare(
+            "SELECT from_addr FROM messages
+             WHERE is_outgoing = 0 AND is_draft = 0 AND from_addr IS NOT NULL
+               AND (to_json LIKE ?1 ESCAPE '\\' OR cc_json LIKE ?1 ESCAPE '\\')
+             ORDER BY date LIMIT 1",
+        )?
+        .query_map([pattern], |row| row.get::<_, String>(0))?
+        .next()
+        .transpose()?;
+    Ok(first
+        .as_deref()
+        .and_then(|from| from.rsplit_once('@'))
+        .and_then(|(_, host)| autoconfig::base_domain(&host.to_lowercase()))
+        .map(|domain| (alias, domain)))
 }
 
 #[derive(Clone)]
@@ -4445,6 +4498,7 @@ impl Core {
             .write(|conn| {
                 conn.execute_batch(
                     "DELETE FROM contacts;
+                     DELETE FROM contact_keys;
                      DELETE FROM snippets;
                      DELETE FROM split_rules;
                      DELETE FROM route_cache;
@@ -4886,7 +4940,7 @@ impl Core {
                 let messages = conn
                     .prepare(&format!(
                         "SELECT m.from_name, m.from_addr, m.raw_path, b.html_body,
-                                m.list_unsubscribe IS NOT NULL,
+                                m.list_unsubscribe IS NOT NULL, m.to_json, m.cc_json,
                                 NOT EXISTS (SELECT 1 FROM messages p
                                     WHERE p.from_addr = m.from_addr COLLATE NOCASE
                                       AND p.date < m.date AND p.id <> m.id)
@@ -4904,7 +4958,9 @@ impl Core {
                             row.get::<_, Option<String>>(2)?,
                             row.get::<_, Option<String>>(3)?,
                             row.get::<_, bool>(4)?,
-                            row.get::<_, bool>(5)?,
+                            row.get::<_, String>(5)?,
+                            row.get::<_, String>(6)?,
+                            row.get::<_, bool>(7)?,
                         ))
                     })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -4921,6 +4977,13 @@ impl Core {
                     .prepare("SELECT email FROM accounts")?
                     .query_map([], |row| row.get::<_, String>(0))?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
+                let messages = messages
+                    .into_iter()
+                    .map(|m| {
+                        let alias = first_use_of_alias(conn, &own, &[&m.5, &m.6])?;
+                        Ok((m, alias))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 Ok((messages, contacts, own))
             })
             .await?;
@@ -4933,7 +4996,8 @@ impl Core {
         own.dedup();
 
         let mut found: Vec<risk::RiskSignal> = Vec::new();
-        for (name, address, raw_path, html, has_unsubscribe, first_time) in messages {
+        for ((name, address, raw_path, html, has_unsubscribe, _, _, first_time), alias) in messages
+        {
             // Reply-To is only in the headers of the stored message.
             let headers = match raw_path {
                 Some(path) => {
@@ -4967,6 +5031,7 @@ impl Core {
                 own_domains: &own,
                 contacts: &contacts,
                 first_time: first_time && !written_to,
+                alias: alias.as_ref().map(|(a, d)| (a.as_str(), d.as_str())),
             }) {
                 if !found.contains(&signal) {
                     found.push(signal);
@@ -4976,6 +5041,94 @@ impl Core {
         found.sort_by_key(|s| s.kind == risk::RiskKind::FirstTimeSender);
         found.truncate(5);
         Ok(found)
+    }
+
+    /// What the shown message, or conversation, would tell its senders.
+    pub async fn message_privacy(
+        &self,
+        id: i64,
+        whole_thread: bool,
+    ) -> Result<privacy::PrivacyReport> {
+        let bodies = self
+            .db
+            .read(move |conn| {
+                let by = if whole_thread { "thread_id" } else { "id" };
+                Ok(conn
+                    .prepare(&format!(
+                        "SELECT b.html_body FROM messages m
+                         JOIN message_bodies b ON b.message_id = m.id
+                         WHERE m.{by} = ?1 AND m.is_outgoing = 0 AND m.is_draft = 0
+                           AND b.html_body IS NOT NULL
+                         ORDER BY m.date DESC LIMIT 20"
+                    ))?
+                    .query_map([id], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?)
+            })
+            .await?;
+        let mut report = privacy::PrivacyReport::default();
+        for html in bodies {
+            report.add(privacy::report(&html));
+        }
+        Ok(report)
+    }
+
+    /// What is worth asking before a message goes out.
+    pub async fn send_warnings(
+        &self,
+        account_id: i64,
+        to_cc: Vec<String>,
+        bcc: Vec<String>,
+        in_reply_to: Option<i64>,
+    ) -> Result<Vec<send_guard::GuardWarning>> {
+        self.db
+            .read(move |conn| {
+                let contacts = conn
+                    .prepare(
+                        "SELECT COALESCE(name, ''), email, send_count FROM contacts
+                         WHERE send_count > 0 ORDER BY send_count DESC LIMIT 5000",
+                    )?
+                    .query_map([], |row| {
+                        Ok(send_guard::Contact {
+                            name: row.get(0)?,
+                            email: row.get(1)?,
+                            sent: row.get(2)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let mut own_domains: Vec<String> = conn
+                    .prepare("SELECT email FROM accounts")?
+                    .query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+                    .iter()
+                    .filter_map(|email| email.rsplit_once('@'))
+                    .filter_map(|(_, host)| autoconfig::base_domain(&host.to_lowercase()))
+                    .collect();
+                own_domains.sort();
+                own_domains.dedup();
+                let mut original = Vec::new();
+                if let Some(id) = in_reply_to
+                    && let Ok(detail) = repo::messages::detail(conn, id)
+                {
+                    original.push(detail.from.email.clone());
+                    original.extend(detail.to.iter().chain(&detail.cc).map(|a| a.email.clone()));
+                }
+                let security = repo::accounts::get_config(conn, account_id)?
+                    .map(|c| c.settings.security)
+                    .unwrap_or_default();
+                // A reply may be encrypted by the reply rule; do not guess.
+                let encrypted = security.require_encryption
+                    || (security.encrypt_replies && in_reply_to.is_some());
+                Ok(send_guard::check(&send_guard::GuardInput {
+                    to_cc: &to_cc,
+                    bcc: &bcc,
+                    contacts: &contacts,
+                    own_domains: &own_domains,
+                    original: &original,
+                    encrypted,
+                    known_keys: &contact_keys::addresses(conn)?,
+                }))
+            })
+            .await
     }
 
     pub async fn get_thread(&self, thread_id: i64) -> Result<ThreadDetail> {
@@ -13633,5 +13786,37 @@ mod local_data_reset_tests {
                 ("linked-missing".to_owned(), None),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::first_use_of_alias;
+
+    #[test]
+    fn a_tagged_address_belongs_to_the_domain_that_used_it_first() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"CREATE TABLE messages (from_addr TEXT, to_json TEXT, cc_json TEXT, date INTEGER,
+                                      is_outgoing INTEGER, is_draft INTEGER);
+               INSERT INTO messages VALUES
+                 ('deals@spam.test', '[{"name":null,"email":"me+shop@x.org"}]', '[]', 20, 0, 0),
+                 ('a@mail.shop.example', '[]', '[{"name":null,"email":"me+shop@x.org"}]', 10, 0, 0),
+                 ('b@other.test', '[{"name":null,"email":"me+shopXextra@x.org"}]', '[]', 1, 0, 0);"#,
+        )
+        .unwrap();
+        let own = ["me@x.org".to_owned()];
+        let to = r#"[{"name":null,"email":"Me+shop@x.org"}]"#;
+        assert_eq!(
+            first_use_of_alias(&conn, &own, &[to, "[]"]).unwrap(),
+            Some(("me+shop@x.org".to_owned(), "shop.example".to_owned()))
+        );
+        // Someone else's tagged address, or none at all.
+        for to in [
+            r#"[{"name":null,"email":"you+shop@x.org"}]"#,
+            r#"[{"name":null,"email":"me@x.org"}]"#,
+        ] {
+            assert_eq!(first_use_of_alias(&conn, &own, &[to]).unwrap(), None);
+        }
     }
 }

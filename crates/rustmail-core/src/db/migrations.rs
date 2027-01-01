@@ -44,6 +44,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/039_exchange_refresh.sql"),
     include_str!("migrations/040_sender_index.sql"),
     include_str!("migrations/041_compose_cache.sql"),
+    include_str!("migrations/042_contact_keys.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -182,6 +183,7 @@ mod tests {
             "carddav_addressbooks",
             "carddav_config",
             "carddav_objects",
+            "contact_keys",
             "contacts",
             "contact_extras",
             "contact_learning_state",

@@ -541,6 +541,7 @@ impl Smime {
             }
             _ => "Not encrypted.",
         };
+        let signer = signature.clone().map(|fpr| (fpr, true));
         let signature_status = match signature {
             Some(fpr)
                 if expected_fingerprint
@@ -559,6 +560,7 @@ impl Smime {
                 "{protection} {signature_status} {attachment_count} attachment(s); export the decrypted message to open them. Outer subject and addresses are not authenticated by this signature. Revocation was not checked."
             ),
             mime: entity,
+            signer,
         })
     }
 }

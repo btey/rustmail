@@ -11,6 +11,9 @@ export struct RiskRow {
 
 export global RiskUi {
     in-out property <[RiskRow]> rows;
+    // What the shown mail would tell its senders.
+    in-out property <int> hidden-images;
+    in-out property <int> tracked-links;
     // A message id, or a conversation id with `whole-thread`.
     callback check(id: int, whole-thread: bool);
 }
@@ -44,10 +47,30 @@ export component SenderRiskBanner inherits Rectangle {
                 : row.kind == 4 ? @tr("The name belongs to a contact, but {} is not their address ({}).", row.detail, row.other)
                 : row.kind == 5 ? @tr("A link shows {} but opens {}.", row.detail, row.other)
                 : row.kind == 6 ? @tr("Replies would go to {}, not to the sender's domain {}.", row.detail, row.other)
+                : row.kind == 8 ? @tr("{} was first used by {}. This sender is someone else, so the address may have leaked.", row.detail, row.other)
                 : @tr("This is the first message from {}.", row.detail);
             color: root.warning ? AppTheme.heading : AppTheme.muted;
             font-size: TypeScale.secondary;
             wrap: word-wrap;
         }
+    }
+}
+
+export component PrivacyNote inherits VerticalLayout {
+    in property <bool> clean-links;
+    spacing: 2px;
+    if RiskUi.hidden-images > 0 : Text {
+        text: @tr("Hidden images that tell the sender the message was opened: {}", RiskUi.hidden-images);
+        color: AppTheme.muted;
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
+    }
+    if RiskUi.tracked-links > 0 : Text {
+        text: root.clean-links
+            ? @tr("Links with tracking parameters, removed when opened or copied: {}", RiskUi.tracked-links)
+            : @tr("Links with tracking parameters: {}", RiskUi.tracked-links);
+        color: AppTheme.muted;
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
     }
 }

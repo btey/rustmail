@@ -1,0 +1,8 @@
+// Link cleaning and the questions asked before sending (risk_controller.rs).
+export global SafetyUi {
+    in-out property <bool> clean-links: true;
+    in-out property <bool> send-guard: true;
+    callback changed();
+    // A link without its tracking parameters, when cleaning is on.
+    pure callback clean-link(string) -> string;
+}

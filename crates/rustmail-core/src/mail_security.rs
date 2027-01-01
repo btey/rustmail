@@ -1356,6 +1356,8 @@ pub struct OpenedMessage {
     pub status: String,
     /// Authenticated inner MIME, retained only in memory until explicit export.
     pub mime: Vec<u8>,
+    /// The fingerprint of a valid signature, and whether it is S/MIME.
+    pub signer: Option<(String, bool)>,
 }
 impl Gpg {
     pub async fn open_message(
@@ -1491,6 +1493,7 @@ impl Gpg {
         } else {
             "Not encrypted."
         };
+        let signer = signature.clone().map(|fpr| (fpr, false));
         let signature_status = match signature {
             Some(fpr)
                 if expected_fingerprint
@@ -1514,6 +1517,7 @@ impl Gpg {
                 "{protection} {signature_status} {attachment_count} attachment(s); export the decrypted message to open them. Outer subject and addresses are not authenticated by this signature.{blocks}"
             ),
             mime: entity,
+            signer,
         })
     }
 }
@@ -1602,6 +1606,7 @@ impl Core {
                 Ok((detail, path, expected))
             })
             .await?;
+        let detail_from = detail.from.email.clone();
         let local_config = self
             .db
             .read(move |conn| repo::accounts::get_config(conn, detail.account_id))
@@ -1627,7 +1632,30 @@ impl Core {
         if automatic && !protected_content(&raw) {
             return Ok(None);
         }
-        gpg.open_message(&raw, expected.as_deref()).await.map(Some)
+        let mut opened = gpg.open_message(&raw, expected.as_deref()).await?;
+        if let Some((fingerprint, smime)) = opened.signer.clone() {
+            let address = detail_from;
+            let system = if smime { "smime" } else { "pgp" };
+            let earlier = self
+                .db
+                .write(move |conn| {
+                    crate::contact_keys::record(
+                        conn,
+                        &address,
+                        system,
+                        &fingerprint,
+                        chrono::Utc::now().timestamp_millis(),
+                    )
+                })
+                .await?;
+            if let Some(earlier) = earlier {
+                opened.status = format!(
+                    "Warning: this sender's key changed. Earlier mail was signed with {earlier}. Check with them before you trust it. {}",
+                    opened.status
+                );
+            }
+        }
+        Ok(Some(opened))
     }
 }
 

@@ -70,6 +70,9 @@ pub enum RiskKind {
     LinkMismatch,
     /// Replies go to the domain `detail`, not the sender's `other`.
     ReplyToElsewhere,
+    /// The tagged address `detail` was first written to by `other`'s domain;
+    /// this sender is someone else.
+    AliasLeak,
     /// Nothing from `detail` was seen before. Information, not a warning.
     FirstTimeSender,
 }
@@ -94,6 +97,9 @@ pub struct RiskInput<'a> {
     /// `(name, address)` of the people the user has written to.
     pub contacts: &'a [(String, String)],
     pub first_time: bool,
+    /// A tagged address (`name+tag@`) of the user this message was sent to,
+    /// with the domain that used it first.
+    pub alias: Option<(&'a str, &'a str)>,
 }
 
 /// The reasons to look twice, warnings first.
@@ -156,10 +162,23 @@ pub fn assess(input: &RiskInput<'_>) -> Vec<RiskSignal> {
         push(RiskKind::ReplyToElsewhere, &reply, domain);
     }
 
+    if let Some((alias, first)) = input.alias
+        && let Some(domain) = domain.as_deref()
+        && domain != first
+        && !tag_names(alias, domain)
+    {
+        push(RiskKind::AliasLeak, alias, first);
+    }
+
     if input.first_time && !address.is_empty() {
         push(RiskKind::FirstTimeSender, &address, "");
     }
     out
+}
+
+/// A mail provider anyone can have an address at.
+pub(crate) fn is_public_provider(domain: &str) -> bool {
+    PROVIDERS.contains(&domain)
 }
 
 fn registered(host: &str) -> Option<String> {
@@ -176,6 +195,16 @@ fn folded(name: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+}
+
+/// `me+shop@x` given to `shop.example` is the shop's whichever of its domains
+/// writes.
+fn tag_names(alias: &str, domain: &str) -> bool {
+    let tag = alias
+        .split_once('@')
+        .and_then(|(local, _)| local.split_once('+'))
+        .map(|(_, tag)| tag.to_ascii_lowercase());
+    tag.is_some_and(|tag| tag.len() >= 3 && domain.contains(&tag))
 }
 
 /// A label with Latin letters next to Cyrillic or Greek ones.
@@ -229,7 +258,7 @@ fn one_edit_apart(a: &str, b: &str) -> bool {
 }
 
 /// The known domain that `domain` could be taken for.
-fn imitated(domain: &str, input: &RiskInput<'_>) -> Option<String> {
+pub(crate) fn imitated(domain: &str, input: &RiskInput<'_>) -> Option<String> {
     let known: Vec<String> =
         input
             .own_domains
@@ -439,6 +468,20 @@ mod tests {
             ..from("ann@acme.example")
         };
         assert!(kinds(&input).is_empty());
+    }
+
+    #[test]
+    fn a_tagged_address_used_by_someone_else_is_reported() {
+        let alias = Some(("me+shop@x.org", "shop.example"));
+        let input = RiskInput {
+            alias,
+            ..from("deals@spam.test")
+        };
+        assert_eq!(kinds(&input), [RiskKind::AliasLeak]);
+        for own in ["orders@shop.example", "news@myshop-mail.com"] {
+            let input = RiskInput { alias, ..from(own) };
+            assert!(kinds(&input).is_empty(), "{own}");
+        }
     }
 
     #[test]
