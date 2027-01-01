@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-01 20:16+0000\n"
+"POT-Creation-Date: 2027-01-01 21:35+0000\n"
 "PO-Revision-Date: 2026-09-24 11:59+0000\n"
 "Last-Translator: Christoph Seibel <christoph_seibel@t-online.de>\n"
 "Language-Team: German <https://translate.rustmail.org/projects/rustmail/mail/"
@@ -5828,15 +5828,15 @@ msgstr "Letzte Aktivität anzeigen"
 msgid "Clear activity"
 msgstr "Aktivität löschen"
 
-#: ui/components/new-mail.slint:4
+#: ui/components/new-mail.slint:6
 msgid "New mail"
 msgstr "Neue E-Mail"
 
-#: ui/components/new-mail.slint:5 ui/views/tasks-view.slint:3824
+#: ui/components/new-mail.slint:7 ui/views/tasks-view.slint:3824
 msgid "Open"
 msgstr "Öffnen"
 
-#: ui/components/new-mail.slint:10
+#: ui/components/new-mail.slint:12
 msgid "{} new messages"
 msgstr "{} neue Nachrichten"
 
@@ -6164,7 +6164,9 @@ msgstr ""
 msgid ""
 "{} now signs with a different key than before. Confirm it with them in "
 "another way."
-msgstr "{} signiert jetzt mit einem anderen Schlüssel als bisher. Lass dir das auf anderem Weg bestätigen."
+msgstr ""
+"{} signiert jetzt mit einem anderen Schlüssel als bisher. Lass dir das auf "
+"anderem Weg bestätigen."
 
 #: ui/components/sender-risk.slint:52
 msgid "This is the first message from {}."
@@ -11379,6 +11381,10 @@ msgstr "Breite der Nachrichtenliste"
 #: ui/views/mail-view.slint:765
 msgid "Close folders"
 msgstr "Ordner schließen"
+
+#: ui/views/message-window.slint:96
+msgid "Show in main window"
+msgstr "Im Hauptfenster zeigen"
 
 #: ui/views/onboarding-view.slint:156
 msgid "Connect an account to get started."

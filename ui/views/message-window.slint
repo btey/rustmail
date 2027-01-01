@@ -16,7 +16,8 @@ export component MessageWindow inherits Window {
     in property <string> date;
     in property <string> attachments;
     in property <string> body;
-    // "reply", "reply_all" or "forward"; the composer opens in the main window.
+    // "reply", "reply_all" or "forward" (the composer opens in the main
+    // window), "show" (the message in the main window) or "close".
     callback act(string);
     title: root.subject;
     min-width: 360px;
@@ -24,6 +25,26 @@ export component MessageWindow inherits Window {
     preferred-width: 720px;
     preferred-height: 560px;
     background: AppTheme.page-bg;
+    forward-focus: keys;
+
+    // Escape or Ctrl+W closes, Ctrl+R replies, Ctrl+Shift+R replies to all and
+    // Ctrl+L forwards (Command on macOS).
+    keys := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) { root.act("close"); return accept; }
+            if (!event.modifiers.control || event.modifiers.alt) { return reject; }
+            if (event.text == "w" || event.text == "W") { root.act("close"); return accept; }
+            if (event.text == "r" || event.text == "R") {
+                root.act(event.modifiers.shift ? "reply_all" : "reply");
+                return accept;
+            }
+            if (event.text == "l" || event.text == "L") { root.act("forward"); return accept; }
+            reject
+        }
 
     Rectangle {
         x: 0px;
@@ -72,6 +93,7 @@ export component MessageWindow inherits Window {
             Button { text: @tr("Reply"); width: max(96px, self.content-width + 28px); clicked => { root.act("reply"); } }
             Button { text: @tr("Reply all"); width: max(96px, self.content-width + 28px); clicked => { root.act("reply_all"); } }
             Button { text: @tr("Forward"); width: max(96px, self.content-width + 28px); clicked => { root.act("forward"); } }
+            Button { text: @tr("Show in main window"); width: max(96px, self.content-width + 28px); clicked => { root.act("show"); } }
         }
 
         TextEdit {
@@ -82,5 +104,6 @@ export component MessageWindow inherits Window {
             read-only: true;
             text: root.body;
         }
+    }
     }
 }

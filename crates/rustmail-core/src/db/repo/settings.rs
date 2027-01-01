@@ -91,6 +91,7 @@ mod tests {
         s.spelling_enabled = false;
         s.spelling_languages = "en_US, de_DE".into();
         s.send_plain_text = true;
+        s.composer_window_size = Some((900, 650));
         s.reduce_motion = true;
         s.text_size = "large".into();
         s.date_order = "dmy".into();
@@ -167,6 +168,7 @@ mod tests {
         assert!(!back.spelling_enabled);
         assert_eq!(back.spelling_languages, "en_US, de_DE");
         assert!(back.send_plain_text);
+        assert_eq!(back.composer_window_size, Some((900, 650)));
         assert!(back.reduce_motion);
         assert_eq!(back.text_size, "large");
         assert_eq!(back.date_order, "dmy");

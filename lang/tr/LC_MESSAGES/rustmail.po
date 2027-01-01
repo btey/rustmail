@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-01 20:16+0000\n"
+"POT-Creation-Date: 2027-01-01 21:35+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -5751,15 +5751,15 @@ msgstr "Son etkinliği göster"
 msgid "Clear activity"
 msgstr "Etkinliği temizle"
 
-#: ui/components/new-mail.slint:4
+#: ui/components/new-mail.slint:6
 msgid "New mail"
 msgstr "Yeni e-posta"
 
-#: ui/components/new-mail.slint:5 ui/views/tasks-view.slint:3824
+#: ui/components/new-mail.slint:7 ui/views/tasks-view.slint:3824
 msgid "Open"
 msgstr "Aç"
 
-#: ui/components/new-mail.slint:10
+#: ui/components/new-mail.slint:12
 msgid "{} new messages"
 msgstr "{} yeni ileti"
 
@@ -6083,7 +6083,9 @@ msgstr ""
 msgid ""
 "{} now signs with a different key than before. Confirm it with them in "
 "another way."
-msgstr "{} artık eskisinden farklı bir anahtarla imzalıyor. Bunu kendisiyle başka bir yoldan doğrulayın."
+msgstr ""
+"{} artık eskisinden farklı bir anahtarla imzalıyor. Bunu kendisiyle başka "
+"bir yoldan doğrulayın."
 
 #: ui/components/sender-risk.slint:52
 msgid "This is the first message from {}."
@@ -11242,6 +11244,10 @@ msgstr "İleti listesi genişliği"
 #: ui/views/mail-view.slint:765
 msgid "Close folders"
 msgstr "Klasörleri kapat"
+
+#: ui/views/message-window.slint:96
+msgid "Show in main window"
+msgstr "Ana pencerede göster"
 
 #: ui/views/onboarding-view.slint:156
 msgid "Connect an account to get started."

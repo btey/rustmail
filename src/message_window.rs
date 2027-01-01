@@ -1,6 +1,8 @@
 //! "Open in a new window" in the message menu: the selected message, as plain
 //! text, in a window of its own. Several can be open at once.
 
+use crate::window_sizes::{self, Which};
+
 use super::*;
 use chrono::TimeZone;
 use std::cell::RefCell as Cell_;
@@ -27,8 +29,18 @@ pub(super) fn take_target() -> Option<Target> {
 /// Most windows kept open; opening more closes the oldest.
 const MAX_WINDOWS: usize = 12;
 
+/// Keep the window's size and close it.
+fn close(window: &slint::Weak<MessageWindow>) {
+    if let Some(window) = window.upgrade() {
+        window_sizes::remember(window.window(), Which::Message);
+        let _ = window.hide();
+    }
+}
+
 fn show(
     app: slint::Weak<AppWindow>,
+    state: Rc<RefCell<InboxState>>,
+    runtime: Rc<tokio::runtime::Runtime>,
     target: Target,
     text: rustmail_core::message_window::MessageText,
     risks: Vec<rustmail_core::risk::RiskSignal>,
@@ -52,7 +64,23 @@ fn show(
     window
         .global::<RiskUi>()
         .set_rows(ModelRc::new(VecModel::from(rows)));
+    let own = window.as_weak();
+    window.window().on_close_requested({
+        let own = own.clone();
+        move || {
+            if let Some(window) = own.upgrade() {
+                window_sizes::remember(window.window(), Which::Message);
+            }
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
     window.on_act(move |action| {
+        if action == "close" {
+            // After the key press has returned to the window.
+            let own = own.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || close(&own));
+            return;
+        }
         let Some(app) = app.upgrade() else {
             return;
         };
@@ -62,9 +90,16 @@ fn show(
             crate::composer_window::keep_writing(&app);
             return;
         }
+        if action == "show" {
+            if let Some(id) = target.0.thread_id.and_then(|id| i32::try_from(id).ok()) {
+                crate::tasks_controller::open_linked_mail(&app, &state, &runtime, id, "", None);
+            }
+            return;
+        }
         TARGET.with(|slot| *slot.borrow_mut() = Some(target.clone()));
         app.invoke_compose_message_action(action);
     });
+    window_sizes::restore(window.window(), Which::Message);
     if window.show().is_err() {
         return;
     }
@@ -134,7 +169,13 @@ pub(super) fn register(
             }
             .await;
             let _ = weak.upgrade_in_event_loop(move |app| match text {
-                Ok((text, risks)) => show(app.as_weak(), target, text, risks),
+                Ok((text, risks)) => {
+                    if let Some((state, runtime)) =
+                        window_sizes::context()
+                    {
+                        show(app.as_weak(), state, runtime, target, text, risks);
+                    }
+                }
                 Err(error) => app.set_render_status(UiMessage::detail(
                     "Could not open the message: {}",
                     error,

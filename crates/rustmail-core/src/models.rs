@@ -2242,6 +2242,12 @@ pub struct Settings {
     /// composer's formatting makes. Drafts keep their formatting.
     #[serde(default)]
     pub send_plain_text: bool,
+    /// Width and height the separate composer window was left at.
+    #[serde(default)]
+    pub composer_window_size: Option<(u32, u32)>,
+    /// The same for a message opened in its own window.
+    #[serde(default)]
+    pub message_window_size: Option<(u32, u32)>,
     /// Turn off the interface's animations and transitions.
     #[serde(default)]
     pub reduce_motion: bool,
@@ -2837,6 +2843,8 @@ impl Default for Settings {
             spelling_enabled: true,
             spelling_languages: String::new(),
             send_plain_text: false,
+            composer_window_size: None,
+            message_window_size: None,
             reduce_motion: false,
             text_size: default_text_size(),
             date_order: default_date_order(),

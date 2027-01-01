@@ -2263,7 +2263,7 @@ fn open_linked_event(ctx: &Rc<Ctx>, uid: &str) {
 /// Open a linked conversation in Mail. The list is searched for its subject;
 /// when the search does not list the conversation (many with that subject, a
 /// subject read as search syntax), its row is added to the list by id.
-fn open_linked_mail(
+pub(crate) fn open_linked_mail(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
     runtime: &tokio::runtime::Runtime,

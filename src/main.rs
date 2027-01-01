@@ -96,6 +96,7 @@ mod contact_import;
 mod mail_stats;
 mod folder_sync;
 mod message_window;
+mod window_sizes;
 mod default_mail_app;
 mod list_density;
 mod read_delay;
@@ -1006,9 +1007,7 @@ fn announce_new_mail(
     }
     let ui = app.global::<NewMailUi>();
     let sound = app.get_notification_sound_enabled();
-    // Opening brings the window forward and, when the conversation is in the
-    // list on screen, selects it (a row that is not listed leaves the
-    // selection alone).
+    // Opening brings the window forward and shows the conversation.
     let open = |label: String, thread_id: Option<i64>| {
         let weak = app.as_weak();
         desktop_notify::NotificationAction {
@@ -1017,14 +1016,8 @@ fn announce_new_mail(
             run: Box::new(move || {
                 let _ = weak.upgrade_in_event_loop(move |app| {
                     window_controller::activate(&app, None);
-                    // A list of single messages is keyed by message, not by the
-                    // conversation the notice names, so it is only brought up.
-                    if let Some(id) = thread_id
-                        .and_then(|id| i32::try_from(id).ok())
-                        .filter(|_| app.global::<WindowChrome>().get_conversation_view())
-                    {
-                        app.set_active_view("mail".into());
-                        app.invoke_select_email(id);
+                    if let Some(id) = thread_id.and_then(|id| i32::try_from(id).ok()) {
+                        app.global::<NewMailUi>().invoke_open_thread(id);
                     }
                 });
             }),
@@ -9083,6 +9076,18 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     thunderbird_import::register(&app, &state, &runtime);
     claws_import::register(&app, &state, &runtime);
     mail_stats::register(&app, &state, &runtime);
+    window_sizes::register(&state, &runtime);
+    // A notification's Open button: the conversation, listed or not.
+    {
+        let (weak, state, runtime) = (app.as_weak(), Rc::clone(&state), Rc::clone(&runtime));
+        app.global::<NewMailUi>().on_open_thread(move |thread_id| {
+            if let Some(app) = weak.upgrade() {
+                tasks_controller::open_linked_mail(
+                    &app, &state, &runtime, thread_id, "", None,
+                );
+            }
+        });
+    }
     message_window::register(&app, &state, &runtime);
     composer_window::register(&app);
     folder_sync::register(&app, &state, &runtime);

@@ -412,6 +412,7 @@ fn detach(app: &AppWindow) -> Result<(), slint::PlatformError> {
     bridge.sync();
     connect(&bridge);
     accept_files(&bridge);
+    crate::window_sizes::restore(bridge.own.window(), crate::window_sizes::Which::Composer);
     bridge.own.show()?;
     app.global::<ComposerWindowUi>().set_detached(true);
     let weak = Rc::downgrade(&bridge);
@@ -441,6 +442,7 @@ fn attach(app: &AppWindow) {
         return;
     };
     bridge.timer.stop();
+    crate::window_sizes::remember(bridge.own.window(), crate::window_sizes::Which::Composer);
     let _ = bridge.own.hide();
     app.global::<ComposerWindowUi>().set_detached(false);
 }

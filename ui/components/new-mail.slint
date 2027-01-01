@@ -1,6 +1,8 @@
 // Text for the desktop notification about new mail. The host cannot translate
 // text itself, so the translated strings live here and it reads them.
 export global NewMailUi {
+    // Show one conversation in the main window.
+    callback open-thread(id: int);
     out property <string> title: @tr("New mail");
     out property <string> open-label: @tr("Open");
     out property <string> mark-read-label: @tr("Mark as read");
