@@ -27,7 +27,7 @@ fn the_passphrase_unlocks_and_can_be_changed() {
     change_passphrase(dir, PASSPHRASE, "another passphrase").unwrap();
     assert!(unlock(dir, PASSPHRASE).is_err());
     let after = unlock(dir, "another passphrase").unwrap();
-    assert_eq!(before.0.as_slice(), after.0.as_slice());
+    assert_eq!(before.bytes(), after.bytes());
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn a_damaged_header_is_an_error_and_never_means_unencrypted() {
 
 #[test]
 fn sealed_files_round_trip_and_reject_changes() {
-    let key = MasterKey(Zeroizing::new([7; 32]));
+    let key = MasterKey::new(&[7; 32]);
     for length in [0, 1, CHUNK - 1, CHUNK, CHUNK + 1, 3 * CHUNK] {
         let plain = vec![42u8; length];
         let sealed = seal_with(&key, &plain);
@@ -177,4 +177,124 @@ async fn app_file_helpers_seal_only_mail_of_an_unlocked_profile() {
     write(&other, b"{}").unwrap();
     assert_eq!(std::fs::read(other).unwrap(), b"{}");
     forget(&paths.data_dir);
+}
+
+fn setting(paths: &Paths) -> String {
+    let db = crate::db::Db::open(&paths.db_file()).unwrap();
+    drop(db);
+    let key = database_key(&paths.db_file());
+    open_keyed(&paths.db_file(), key.as_ref().map(|k| k.as_str()))
+        .unwrap()
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = 'probe'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+/// An encrypted profile with one setting and one message file.
+fn encrypted_profile() -> (tempfile::TempDir, Paths, PathBuf) {
+    let (root, paths) = profile();
+    drop(crate::db::Db::open(&paths.db_file()).unwrap());
+    Connection::open(paths.db_file())
+        .unwrap()
+        .execute_batch("INSERT INTO app_settings(key, value) VALUES ('probe', 'findme');")
+        .unwrap();
+    let mail = paths.mail_dir(1).join("1.eml");
+    std::fs::create_dir_all(mail.parent().unwrap()).unwrap();
+    std::fs::write(&mail, b"Subject: secret\r\n\r\nbody").unwrap();
+    request_enable(&paths.data_dir, PASSPHRASE).unwrap();
+    unlock_and_activate(&paths);
+    (root, paths, mail)
+}
+
+#[test]
+fn a_new_key_re_encrypts_everything_and_the_recovery_key_follows() {
+    let (_root, paths, mail) = encrypted_profile();
+    let dir = &paths.data_dir;
+    // A database an earlier restore set aside is re-keyed with the rest.
+    let parked = dir.join("before-restore-1").join("rustmail.db");
+    std::fs::create_dir_all(parked.parent().unwrap()).unwrap();
+    std::fs::copy(paths.db_file(), &parked).unwrap();
+    let code = create_recovery_key(dir, PASSPHRASE).unwrap();
+    assert!(has_recovery_key(dir));
+    let old = unlock(dir, PASSPHRASE).unwrap();
+    let old_file = std::fs::read(&mail).unwrap();
+
+    request_rotate(dir, PASSPHRASE).unwrap();
+    assert_eq!(state(dir).unwrap(), Some(State::Rotating));
+    // One file already done, as after an interrupted run.
+    let new = unlock(dir, PASSPHRASE).unwrap();
+    assert_ne!(old.bytes(), new.bytes());
+    activate(&paths, new).unwrap();
+
+    assert_eq!(state(dir).unwrap(), Some(State::Encrypted));
+    let new = unlock(dir, PASSPHRASE).unwrap();
+    assert!(open_with(&old, &std::fs::read(&mail).unwrap()).is_err());
+    assert_ne!(std::fs::read(&mail).unwrap(), old_file);
+    assert_eq!(read(&mail).unwrap(), b"Subject: secret\r\n\r\nbody");
+    assert_eq!(setting(&paths), "findme");
+    let parked_key = database_key_hex(&new, "rustmail.db");
+    open_keyed(&parked, Some(&parked_key))
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+        .unwrap();
+
+    // Forgotten passphrase: the code from before the rotation still works.
+    assert!(recover(dir, &code, "short").is_err());
+    let recovered = recover(dir, &code, "another passphrase").unwrap();
+    assert_eq!(recovered.bytes(), new.bytes());
+    assert!(unlock(dir, PASSPHRASE).is_err());
+    change_passphrase(dir, "another passphrase", PASSPHRASE).unwrap();
+    assert!(has_recovery_key(dir));
+    remove_recovery_key(dir, PASSPHRASE).unwrap();
+    assert!(recover(dir, &code, "another passphrase").is_err());
+    forget(dir);
+}
+
+#[test]
+fn an_export_opens_with_the_passphrase_or_recovery_key_of_its_day() {
+    let (_root, paths, _mail) = encrypted_profile();
+    let dir = &paths.data_dir;
+    let code = create_recovery_key(dir, PASSPHRASE).unwrap();
+    let sealed = seal_export(dir, b"account settings").unwrap();
+    assert!(is_sealed_export(&sealed));
+    assert!(!is_sealed_export(
+        b"{\"format\":\"rustmail-account-backup\"}"
+    ));
+    assert!(!sealed.windows(16).any(|w| w == b"account settings"));
+    change_passphrase(dir, PASSPHRASE, "another passphrase").unwrap();
+    for secret in [PASSPHRASE, code.as_str()] {
+        assert_eq!(open_export(&sealed, secret).unwrap(), b"account settings");
+    }
+    assert!(open_export(&sealed, "another passphrase").is_err());
+    forget(dir);
+}
+
+#[test]
+fn only_our_own_leftovers_are_swept() {
+    let (_root, paths) = profile();
+    let dir = &paths.data_dir;
+    let mail = paths.mail_dir(1);
+    std::fs::create_dir_all(&mail).unwrap();
+    std::fs::create_dir_all(paths.temp_dir().join("local-import")).unwrap();
+    let gone = [
+        mail.join(".1.eml.0123456789abcdef.partial"),
+        dir.join("vault.0123456789abcdef.partial"),
+        dir.join("rustmail.db.converting"),
+        paths.temp_dir().join("export.json"),
+    ];
+    let kept = [
+        mail.join("report.partial"),
+        mail.join("1.eml"),
+        dir.join("notes.converting"),
+        paths.temp_dir().join("local-import").join("queued.eml"),
+    ];
+    for path in gone.iter().chain(&kept) {
+        std::fs::write(path, b"x").unwrap();
+    }
+    sweep_leftovers(&paths);
+    assert!(gone.iter().all(|path| !path.exists()));
+    assert!(kept.iter().all(|path| path.exists()));
 }

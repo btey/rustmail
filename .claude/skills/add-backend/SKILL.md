@@ -13,6 +13,7 @@ Use `crates/rustmail-core/src/local/` and `nntp/` as templates.
 6. UI messages in `ui/app.slint`; run `update-translations`.
 7. Tests: unit tests plus integration tests against fixtures or an in-process fake server (see `crates/rustmail-core/tests/`).
 8. Safety: bounded reads/timeouts, no symlink following, no plaintext fallback, credentials only through the keychain slots.
+   Encrypted profiles: store message and attachment files under `mail/` or `draft_attachments/` and read and write them through `file_io` or `vault`, so they are sealed. Anything cached elsewhere is plaintext: put it where `vault::wipe_caches` removes it.
 9. Update `ROADMAP.md` including limits and what was not tested against real servers; then run `verify`.
 
 Exchange ActiveSync (`crates/rustmail-core/src/activesync/`) is the template for a backend that is not IMAP-shaped:

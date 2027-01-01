@@ -357,17 +357,62 @@ fn read_task_file(path: &std::path::Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "the task file is not UTF-8 text".into())
 }
 
-/// Applies an account backup the host already imported. The caller keeps the
-/// imported document alive until this returns.
-fn import_account_backup_document(
+/// The snapshot folder being restored, with the secret that opens it.
+type SnapshotChoice = std::sync::Arc<
+    std::sync::Mutex<Option<(PathBuf, Option<zeroize::Zeroizing<String>>)>>,
+>;
+
+/// Check a picked snapshot and ask for confirmation.
+async fn check_snapshot(
+    core: CoreMailSource,
+    folder: PathBuf,
+    secret: Option<zeroize::Zeroizing<String>>,
+    picked: SnapshotChoice,
+    weak: slint::Weak<AppWindow>,
+) {
+    match core
+        .inspect_database_snapshot(folder.clone(), secret.clone())
+        .await
+    {
+        Ok(summary) => {
+            if let Ok(mut slot) = picked.lock() {
+                *slot = Some((folder, secret));
+            }
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let text = translated(
+                    &app,
+                    &UiMessage::three_arguments(
+                        "Snapshot of {} with {} accounts, made by Rustmail {}",
+                        snapshot_time(&summary.created_at),
+                        summary.accounts,
+                        summary.core_version,
+                    ),
+                );
+                app.set_restore_snapshot_summary(text);
+                app.set_restore_snapshot_confirmation(true);
+                app.set_sync_status(UiMessage::EMPTY);
+            });
+        }
+        Err(error) => {
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.set_sync_status(UiMessage::detail(
+                    "Could not restore database snapshot: {}",
+                    error,
+                ));
+            });
+        }
+    }
+}
+
+/// Applies the (decrypted) contents of an account backup.
+fn import_account_backup_bytes(
     app: &AppWindow,
-    path: &std::path::Path,
+    bytes: Vec<u8>,
     core: &CoreMailSource,
     state: &Rc<RefCell<InboxState>>,
     runtime: &Rc<tokio::runtime::Runtime>,
 ) {
     let result = (|| -> Result<(usize, Settings, Vec<Account>, Vec<AccountConfig>), String> {
-        let bytes = read_account_backup(path)?;
         let backup: serde_json::Value =
             serde_json::from_slice(&bytes).map_err(|error| format!("invalid JSON: {error}"))?;
         if backup.get("format").and_then(|value| value.as_str())
@@ -1222,7 +1267,16 @@ pub(super) fn register_data_management_callbacks(
             "accounts": accounts,
             "preferences": preferences
         });
-        let bytes = match serde_json::to_vec_pretty(&backup) {
+        let bytes = match serde_json::to_vec_pretty(&backup)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| {
+                // An encrypted profile does not write its settings out in the clear.
+                if !rustmail_core::vault::is_enabled(&paths_for_backup.data_dir) {
+                    return Ok(bytes);
+                }
+                rustmail_core::vault::seal_export(&paths_for_backup.data_dir, &bytes)
+                    .map_err(|error| error.to_string())
+            }) {
             Ok(bytes) => bytes,
             Err(error) => {
                 app.set_sync_status(UiMessage::detail("Could not export backup: {}", error));
@@ -1330,8 +1384,9 @@ pub(super) fn register_data_management_callbacks(
     // Restoring a snapshot: pick its folder, check it without changing
     // anything, ask, and only then stage it. The databases are replaced by the
     // next start (`rustmail_core::db::restore`).
-    let picked_snapshot: std::sync::Arc<std::sync::Mutex<Option<PathBuf>>> =
-        std::sync::Arc::new(std::sync::Mutex::new(None));
+    let picked_snapshot: SnapshotChoice = Default::default();
+    // The account backup waiting for its passphrase or recovery key.
+    let sealed_backup: Rc<RefCell<Option<Vec<u8>>>> = Default::default();
     let app_weak = app.as_weak();
     let state_for_restore_pick = Rc::clone(state);
     let runtime_for_restore_pick = Rc::clone(runtime);
@@ -1362,36 +1417,83 @@ pub(super) fn register_data_management_callbacks(
         let weak = app.as_weak();
         let picked = std::sync::Arc::clone(&picked_for_pick);
         runtime_for_restore_pick.spawn(async move {
-            match core.inspect_database_snapshot(folder.clone()).await {
-                Ok(summary) => {
-                    if let Ok(mut slot) = picked.lock() {
-                        *slot = Some(folder);
-                    }
-                    let _ = weak.upgrade_in_event_loop(move |app| {
-                        let text = translated(
-                            &app,
-                            &UiMessage::three_arguments(
-                                "Snapshot of {} with {} accounts, made by Rustmail {}",
-                                snapshot_time(&summary.created_at),
-                                summary.accounts,
-                                summary.core_version,
-                            ),
-                        );
-                        app.set_restore_snapshot_summary(text);
-                        app.set_restore_snapshot_confirmation(true);
-                        app.set_sync_status(UiMessage::EMPTY);
-                    });
+            if let Ok(true) = core.database_snapshot_is_encrypted(folder.clone()).await {
+                if let Ok(mut slot) = picked.lock() {
+                    *slot = Some((folder, None));
                 }
-                Err(error) => {
-                    let _ = weak.upgrade_in_event_loop(move |app| {
-                        app.set_sync_status(UiMessage::detail(
-                            "Could not restore database snapshot: {}",
-                            error,
-                        ));
-                    });
+                let _ = weak.upgrade_in_event_loop(|app| {
+                    app.set_sync_status(UiMessage::EMPTY);
+                    app.global::<crate::VaultUi>().set_secret_for(1);
+                });
+                return;
+            }
+            check_snapshot(core, folder, None, picked, weak).await;
+        });
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_secret = Rc::clone(state);
+    let runtime_for_secret = Rc::clone(runtime);
+    let picked_for_secret = std::sync::Arc::clone(&picked_snapshot);
+    let backup_for_secret = Rc::clone(&sealed_backup);
+    app.global::<crate::VaultUi>().on_secret_entered(move |secret| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let ui = app.global::<crate::VaultUi>();
+        let wanted = ui.get_secret_for();
+        ui.set_secret_for(0);
+        let Some(core) = state_for_secret.borrow().core.clone() else {
+            return;
+        };
+        let secret = zeroize::Zeroizing::new(secret.to_string());
+        if wanted == 2 {
+            if let Some(bytes) = backup_for_secret.borrow_mut().take() {
+                match rustmail_core::vault::open_export(&bytes, &secret) {
+                    Ok(plain) => import_account_backup_bytes(
+                        &app,
+                        plain,
+                        &core,
+                        &state_for_secret,
+                        &runtime_for_secret,
+                    ),
+                    Err(error) => app.set_sync_status(UiMessage::detail(
+                        "Could not import backup: {}",
+                        error,
+                    )),
                 }
             }
-        });
+            return;
+        }
+        let Some(folder) = picked_for_secret
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(|(folder, _)| folder.clone()))
+        else {
+            return;
+        };
+        app.set_sync_status(UiMessage::plain("Checking the database snapshot…"));
+        runtime_for_secret.spawn(check_snapshot(
+            core,
+            folder,
+            Some(secret),
+            std::sync::Arc::clone(&picked_for_secret),
+            app.as_weak(),
+        ));
+    });
+
+    let app_weak = app.as_weak();
+    let picked_for_cancel = std::sync::Arc::clone(&picked_snapshot);
+    let backup_for_cancel = Rc::clone(&sealed_backup);
+    app.global::<crate::VaultUi>().on_secret_cancelled(move || {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        app.global::<crate::VaultUi>().set_secret_for(0);
+        backup_for_cancel.borrow_mut().take();
+        if let Ok(mut slot) = picked_for_cancel.lock() {
+            slot.take();
+        }
     });
 
     let app_weak = app.as_weak();
@@ -1405,7 +1507,7 @@ pub(super) fn register_data_management_callbacks(
         let Some(core) = state_for_restore_confirm.borrow().core.clone() else {
             return;
         };
-        let Some(folder) = picked_for_confirm
+        let Some((folder, secret)) = picked_for_confirm
             .lock()
             .ok()
             .and_then(|mut slot| slot.take())
@@ -1415,7 +1517,7 @@ pub(super) fn register_data_management_callbacks(
         app.set_sync_status(UiMessage::plain("Preparing the database restore…"));
         let weak = app.as_weak();
         runtime_for_restore_confirm.spawn(async move {
-            let message = match core.stage_database_restore(folder).await {
+            let message = match core.stage_database_restore(folder, secret).await {
                 Ok(_) => UiMessage::plain(
                     "Restore prepared. Quit and start Rustmail again to finish; your current data is kept in a before-restore folder.",
                 ),
@@ -1730,6 +1832,7 @@ pub(super) fn register_data_management_callbacks(
     let runtime_for_backup_import = Rc::clone(runtime);
     let documents_for_backup_import = documents.clone();
     let importing_backup = Rc::new(Cell::new(false));
+    let sealed_for_import = Rc::clone(&sealed_backup);
     app.on_import_account_backup(move || {
         let Some(app) = app_weak.upgrade() else {
             return;
@@ -1752,6 +1855,7 @@ pub(super) fn register_data_management_callbacks(
         let state = Rc::clone(&state_for_backup_import);
         let runtime = Rc::clone(&runtime_for_backup_import);
         let importing = Rc::clone(&importing_backup);
+        let sealed = Rc::clone(&sealed_for_import);
         importing.set(true);
         documents::run_request(&runtime_for_backup_import, request, move |imported| {
             importing.set(false);
@@ -1766,7 +1870,18 @@ pub(super) fn register_data_management_callbacks(
                     return;
                 }
             };
-            import_account_backup_document(&app, document.path(), &core, &state, &runtime);
+            match read_account_backup(document.path()) {
+                Ok(bytes) if rustmail_core::vault::is_sealed_export(&bytes) => {
+                    *sealed.borrow_mut() = Some(bytes);
+                    app.global::<crate::VaultUi>().set_secret_for(2);
+                }
+                Ok(bytes) => {
+                    import_account_backup_bytes(&app, bytes, &core, &state, &runtime)
+                }
+                Err(error) => {
+                    app.set_sync_status(UiMessage::detail("Could not import backup: {}", error))
+                }
+            }
         });
     });
 

@@ -19,19 +19,63 @@
 //! not part of a snapshot.
 
 use super::snapshot::{
-    CALENDAR_FILE, DatabaseSnapshotManifest, FILES_FILE, MAIL_FILE, MANIFEST_FILE, SNAPSHOT_FORMAT,
-    SNAPSHOT_VERSION, verify_store,
+    CALENDAR_FILE, DatabaseSnapshotManifest, FILES_FILE, HEADER_FILE, MAIL_FILE, MANIFEST_FILE,
+    SNAPSHOT_FORMAT, SNAPSHOT_VERSION, open_read_only, page_size_of, verify_store,
 };
 use super::{calendar_migrations, files_migrations, migrations};
 use crate::config::Paths;
 use crate::error::{CoreError, Result};
-use rusqlite::{Connection, OpenFlags};
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
 
-const PENDING_DIR: &str = "pending-restore";
+pub(crate) const PENDING_DIR: &str = "pending-restore";
+/// The live database names the keys are derived from: mail, calendar, files.
+const LIVE_NAMES: [&str; 3] = ["rustmail.db", "rustmail-calendar.db", "rustmail-files.db"];
+const STORE_FILES: [&str; 3] = [MAIL_FILE, CALENDAR_FILE, FILES_FILE];
 const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
+const MAX_HEADER_BYTES: u64 = 16 * 1024;
+
+/// The key of each store, in the order of `STORE_FILES`.
+type Keys = [Option<Zeroizing<String>>; 3];
+
+fn plain_keys() -> Keys {
+    [None, None, None]
+}
+
+/// The keys of the profile in use, none when it is not encrypted.
+fn current_keys(paths: &Paths) -> Result<Keys> {
+    let keys = [
+        paths.db_file(),
+        paths.calendar_db_file(),
+        paths.files_db_file(),
+    ]
+    .map(|path| crate::vault::database_key(&path));
+    if keys[0].is_none() && crate::vault::is_enabled(&paths.data_dir) {
+        return Err(error("the profile is not unlocked"));
+    }
+    Ok(keys)
+}
+
+/// The keys of the snapshot in `dir`. `secret` is the passphrase or recovery
+/// key of the profile it was made from, when it was made.
+fn snapshot_keys(
+    dir: &Path,
+    manifest: &DatabaseSnapshotManifest,
+    secret: Option<&str>,
+) -> Result<Keys> {
+    if !manifest.encrypted {
+        return Ok(plain_keys());
+    }
+    let secret = secret.ok_or_else(|| error("this snapshot is encrypted"))?;
+    let path = dir.join(HEADER_FILE);
+    if regular_file(&path, "the snapshot's key file")? > MAX_HEADER_BYTES {
+        return Err(error("the snapshot's key file is unreasonably large"));
+    }
+    let master = crate::vault::open_backup_header(&std::fs::read(&path)?, secret)?;
+    Ok(LIVE_NAMES.map(|name| Some(crate::vault::backup_database_key(&master, name))))
+}
 
 fn error(message: impl Into<String>) -> CoreError {
     CoreError::Other(message.into())
@@ -46,6 +90,8 @@ pub struct SnapshotSummary {
     pub accounts: i64,
     /// The snapshot has the files database (older snapshots do not).
     pub has_files: bool,
+    /// Opening it takes the passphrase or recovery key it was made under.
+    pub encrypted: bool,
 }
 
 /// What the start of the core did about a staged restore.
@@ -117,6 +163,7 @@ fn check_store(
     expected: &super::snapshot::DatabaseSnapshotStore,
     latest: i64,
     name: &str,
+    key: Option<&str>,
 ) -> Result<()> {
     if expected.file != file {
         return Err(error(format!(
@@ -131,28 +178,44 @@ fn check_store(
             expected.schema_version
         )));
     }
-    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    let conn = open_read_only(&path, key)
         .map_err(|e| error(format!("the {name} database cannot be opened: {e}")))?;
-    let found: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let found: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|e| error(format!("the {name} database cannot be opened: {e}")))?;
     if found > latest {
         return Err(error(format!(
             "the {name} database in this snapshot is from a newer Rustmail (schema {found} > {latest}); update Rustmail to restore it"
         )));
     }
     drop(conn);
-    verify_store(&path, expected, name)
+    verify_store(&path, expected, name, key)
+}
+
+/// Whether opening the snapshot in `dir` takes a passphrase or recovery key.
+pub fn is_encrypted(dir: &Path) -> Result<bool> {
+    real_directory(dir, "the snapshot")?;
+    Ok(read_manifest(dir)?.encrypted)
 }
 
 /// Check a snapshot folder without changing anything.
-pub fn inspect(dir: &Path) -> Result<SnapshotSummary> {
+pub fn inspect(dir: &Path, secret: Option<&str>) -> Result<SnapshotSummary> {
+    real_directory(dir, "the snapshot")?;
+    let keys = snapshot_keys(dir, &read_manifest(dir)?, secret)?;
+    inspect_with(dir, &keys)
+}
+
+fn inspect_with(dir: &Path, keys: &Keys) -> Result<SnapshotSummary> {
     real_directory(dir, "the snapshot")?;
     let manifest = read_manifest(dir)?;
+    let key = |index: usize| keys[index].as_ref().map(|k| k.as_str());
     check_store(
         dir,
         MAIL_FILE,
         &manifest.mail,
         migrations::LATEST_VERSION,
         "mail",
+        key(0),
     )?;
     check_store(
         dir,
@@ -160,6 +223,7 @@ pub fn inspect(dir: &Path) -> Result<SnapshotSummary> {
         &manifest.calendar,
         calendar_migrations::LATEST_VERSION,
         "calendar",
+        key(1),
     )?;
     if let Some(files) = &manifest.files {
         check_store(
@@ -168,9 +232,10 @@ pub fn inspect(dir: &Path) -> Result<SnapshotSummary> {
             files,
             files_migrations::LATEST_VERSION,
             "files",
+            key(2),
         )?;
     }
-    let conn = Connection::open_with_flags(dir.join(MAIL_FILE), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let conn = open_read_only(&dir.join(MAIL_FILE), key(0))?;
     let accounts: i64 = conn
         .query_row("SELECT COUNT(*) FROM accounts", [], |row| row.get(0))
         .map_err(|e| error(format!("the mail database is not a Rustmail database: {e}")))?;
@@ -179,6 +244,7 @@ pub fn inspect(dir: &Path) -> Result<SnapshotSummary> {
         core_version: manifest.core_version,
         accounts,
         has_files: manifest.files.is_some(),
+        encrypted: manifest.encrypted,
     })
 }
 
@@ -200,8 +266,11 @@ fn copy_new(from: &Path, to: &Path) -> Result<()> {
 
 /// Copy a snapshot into the data folder for the next start. Nothing live is
 /// touched. A snapshot taken from inside the application folders is refused.
-pub fn stage(paths: &Paths, snapshot: &Path) -> Result<SnapshotSummary> {
-    let summary = inspect(snapshot)?;
+pub fn stage(paths: &Paths, snapshot: &Path, secret: Option<&str>) -> Result<SnapshotSummary> {
+    real_directory(snapshot, "the snapshot")?;
+    let source = snapshot_keys(snapshot, &read_manifest(snapshot)?, secret)?;
+    let target = current_keys(paths)?;
+    let summary = inspect_with(snapshot, &source)?;
     let canonical = std::fs::canonicalize(snapshot)?;
     for root in [&paths.data_dir, &paths.cache_dir] {
         if let Ok(root) = std::fs::canonicalize(root)
@@ -235,7 +304,9 @@ pub fn stage(paths: &Paths, snapshot: &Path) -> Result<SnapshotSummary> {
         }
         copy_new(&snapshot.join(MANIFEST_FILE), &partial.join(MANIFEST_FILE))?;
         // The copies must be as good as the originals before they replace anything.
-        inspect(&partial)?;
+        inspect_with(&partial, &source)?;
+        rekey_staged(&partial, &source, &target)?;
+        inspect_with(&partial, &target)?;
         if pending.exists() {
             std::fs::remove_dir_all(&pending)?;
         }
@@ -247,6 +318,39 @@ pub fn stage(paths: &Paths, snapshot: &Path) -> Result<SnapshotSummary> {
         return Err(e);
     }
     Ok(summary)
+}
+
+/// Put the staged copies under the keys of this profile (or in plaintext when
+/// it is not encrypted) and describe them again.
+fn rekey_staged(partial: &Path, from: &Keys, to: &Keys) -> Result<()> {
+    let mut manifest = read_manifest(partial)?;
+    if !manifest.encrypted && to[0].is_none() {
+        return Ok(());
+    }
+    for (index, file) in STORE_FILES.iter().enumerate() {
+        let path = partial.join(file);
+        if !path.exists() {
+            continue;
+        }
+        let key = to[index].as_ref().map(|k| k.as_str());
+        crate::vault::convert_database(&path, from[index].as_ref().map(|k| k.as_str()), key)?;
+        let conn = open_read_only(&path, key)?;
+        let pages: i64 = conn.pragma_query_value(None, "page_count", |row| row.get(0))?;
+        let size = page_size_of(&conn)?;
+        let store = match index {
+            0 => Some(&mut manifest.mail),
+            1 => Some(&mut manifest.calendar),
+            _ => manifest.files.as_mut(),
+        };
+        if let Some(store) = store {
+            store.page_count = pages;
+            store.page_size = size;
+        }
+    }
+    manifest.encrypted = to[0].is_some();
+    let bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| error(e.to_string()))?;
+    std::fs::write(partial.join(MANIFEST_FILE), bytes)?;
+    Ok(())
 }
 
 /// Creation time of the staged restore, if one is waiting.
@@ -318,7 +422,7 @@ fn put_back(moved: &[(PathBuf, PathBuf)], placed: &[PathBuf]) {
 }
 
 fn apply_staged(paths: &Paths, pending: &Path) -> Result<(PathBuf, String)> {
-    let summary = inspect(pending)?;
+    let summary = inspect_with(pending, &current_keys(paths)?)?;
     let backup = unique_dir(&paths.data_dir, "before-restore")?;
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut placed: Vec<PathBuf> = Vec::new();
@@ -388,6 +492,7 @@ pub fn apply_pending(paths: &Paths) -> Result<Option<RestoreOutcome>> {
 mod tests {
     use super::*;
     use crate::db::Db;
+    use rusqlite::{Connection, OpenFlags};
 
     async fn live_core_files(root: &Path, email: &str) -> Paths {
         let paths = Paths::for_tests(root);
@@ -414,7 +519,7 @@ mod tests {
         let mail = Db::open(&paths.db_file()).unwrap();
         let calendar = Db::open_calendar(&paths.calendar_db_file()).unwrap();
         let files = Db::open_files(&paths.files_db_file()).unwrap();
-        crate::db::snapshot::create(&mail, &calendar, &files, None, destination)
+        crate::db::snapshot::create(&mail, &calendar, &files, None, None, destination)
             .await
             .unwrap();
     }
@@ -436,9 +541,9 @@ mod tests {
         let live_dir = tempfile::tempdir().unwrap();
         let live = live_core_files(live_dir.path(), "current@example.test").await;
 
-        let summary = inspect(&snapshot).unwrap();
+        let summary = inspect(&snapshot, None).unwrap();
         assert_eq!(summary.accounts, 1);
-        let staged = stage(&live, &snapshot).unwrap();
+        let staged = stage(&live, &snapshot, None).unwrap();
         assert_eq!(staged, summary);
         assert!(pending(&live).is_some());
         // Staging changed nothing that is live.
@@ -476,14 +581,14 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
         manifest.mail.schema_version = migrations::LATEST_VERSION + 1;
         std::fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
-        let message = inspect(&snapshot).unwrap_err().to_string();
+        let message = inspect(&snapshot, None).unwrap_err().to_string();
         assert!(message.contains("newer Rustmail"), "{message}");
 
         // A manifest of a newer snapshot format is refused too.
         manifest.version = SNAPSHOT_VERSION + 1;
         std::fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
         assert!(
-            inspect(&snapshot)
+            inspect(&snapshot, None)
                 .unwrap_err()
                 .to_string()
                 .contains("newer Rustmail")
@@ -503,12 +608,12 @@ mod tests {
         // Not a snapshot at all.
         let empty = out.path().join("empty");
         std::fs::create_dir(&empty).unwrap();
-        assert!(stage(&live, &empty).is_err());
+        assert!(stage(&live, &empty, None).is_err());
 
         // A changed database no longer matches the manifest.
         let bytes = std::fs::read(snapshot.join(MAIL_FILE)).unwrap();
         std::fs::write(snapshot.join(MAIL_FILE), &bytes[..bytes.len() / 2]).unwrap();
-        assert!(stage(&live, &snapshot).is_err());
+        assert!(stage(&live, &snapshot, None).is_err());
         assert!(pending(&live).is_none());
         assert!(!pending_dir(&live).exists());
         assert_eq!(account_email(&live.db_file()), "current@example.test");
@@ -525,7 +630,7 @@ mod tests {
         let real = out.path().join("elsewhere.db");
         std::fs::rename(snapshot.join(CALENDAR_FILE), &real).unwrap();
         std::os::unix::fs::symlink(&real, snapshot.join(CALENDAR_FILE)).unwrap();
-        let message = inspect(&snapshot).unwrap_err().to_string();
+        let message = inspect(&snapshot, None).unwrap_err().to_string();
         assert!(message.contains("links are not followed"), "{message}");
     }
 
@@ -548,13 +653,13 @@ mod tests {
             }
         }
         assert!(
-            stage(&live, &inside)
+            stage(&live, &inside, None)
                 .unwrap_err()
                 .to_string()
                 .contains("outside")
         );
 
-        stage(&live, &snapshot).unwrap();
+        stage(&live, &snapshot, None).unwrap();
         assert!(pending(&live).is_some());
         cancel(&live).unwrap();
         assert!(pending(&live).is_none());
@@ -573,5 +678,93 @@ mod tests {
         // It is not retried at the next start.
         assert!(!pending_dir(&live).exists());
         assert_eq!(apply_pending(&live).unwrap(), None);
+    }
+
+    async fn encrypted_snapshot_of(paths: &Paths, destination: &Path) {
+        let keys = [
+            paths.db_file(),
+            paths.calendar_db_file(),
+            paths.files_db_file(),
+        ]
+        .map(|path| crate::vault::database_key(&path).unwrap());
+        let protection = crate::db::snapshot::Protection {
+            keys,
+            header: crate::vault::backup_header(&paths.data_dir).unwrap(),
+        };
+        let mail = Db::open(&paths.db_file()).unwrap();
+        let calendar = Db::open_calendar(&paths.calendar_db_file()).unwrap();
+        let files = Db::open_files(&paths.files_db_file()).unwrap();
+        crate::db::snapshot::create(
+            &mail,
+            &calendar,
+            &files,
+            None,
+            Some(protection),
+            destination,
+        )
+        .await
+        .unwrap();
+    }
+
+    fn email_of(paths: &Paths) -> String {
+        let db = Db::open(&paths.db_file()).unwrap();
+        drop(db);
+        let key = crate::vault::database_key(&paths.db_file());
+        crate::vault::open_keyed(&paths.db_file(), key.as_ref().map(|k| k.as_str()))
+            .unwrap()
+            .query_row("SELECT email FROM accounts", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn the_live_names_are_the_ones_the_profile_uses() {
+        let paths = Paths::for_tests(Path::new("/profile"));
+        let names = [
+            paths.db_file(),
+            paths.calendar_db_file(),
+            paths.files_db_file(),
+        ]
+        .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned());
+        assert_eq!(names, LIVE_NAMES);
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_snapshot_restores_after_a_key_change_and_into_a_plain_profile() {
+        const PASSPHRASE: &str = "correct horse battery";
+        let root = tempfile::tempdir().unwrap();
+        let live = live_core_files(&root.path().join("live"), "kept@example.test").await;
+        let data = &live.data_dir;
+        crate::vault::request_enable(data, PASSPHRASE).unwrap();
+        crate::vault::activate(&live, crate::vault::unlock(data, PASSPHRASE).unwrap()).unwrap();
+        let code = crate::vault::create_recovery_key(data, PASSPHRASE).unwrap();
+        let snapshot = root.path().join("snapshot");
+        encrypted_snapshot_of(&live, &snapshot).await;
+        assert!(is_encrypted(&snapshot).unwrap());
+        assert!(inspect(&snapshot, None).is_err());
+        assert!(inspect(&snapshot, Some("wrong passphrase")).is_err());
+        assert_eq!(inspect(&snapshot, Some(PASSPHRASE)).unwrap().accounts, 1);
+
+        // The profile gets a new key; the old backup still restores.
+        crate::vault::request_rotate(data, PASSPHRASE).unwrap();
+        crate::vault::activate(&live, crate::vault::unlock(data, PASSPHRASE).unwrap()).unwrap();
+        stage(&live, &snapshot, Some(code.as_str())).unwrap();
+        assert!(crate::vault::request_rotate(data, PASSPHRASE).is_err());
+        let outcome = apply_pending(&live).unwrap();
+        assert!(
+            matches!(outcome, Some(RestoreOutcome::Applied { .. })),
+            "{outcome:?}"
+        );
+        assert_eq!(email_of(&live), "kept@example.test");
+        crate::vault::forget(data);
+
+        // A new computer, not encrypted yet.
+        let fresh = live_core_files(&root.path().join("fresh"), "other@example.test").await;
+        stage(&fresh, &snapshot, Some(PASSPHRASE)).unwrap();
+        let outcome = apply_pending(&fresh).unwrap();
+        assert!(
+            matches!(outcome, Some(RestoreOutcome::Applied { .. })),
+            "{outcome:?}"
+        );
+        assert_eq!(email_of(&fresh), "kept@example.test");
     }
 }

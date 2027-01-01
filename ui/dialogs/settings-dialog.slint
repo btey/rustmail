@@ -33,6 +33,7 @@ import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { OnScreenSurface } from "../components/on-screen-surface.slint";
 import { ProviderButton } from "../components/provider-button.slint";
 import { ProfileLockSettings } from "../components/profile-lock.slint";
+import { BackupSecretDialog } from "../components/backup-secret-dialog.slint";
 import { FormField, SettingsCard, SettingsLinkRow, SettingsNavItem, SettingsSelectRow, SettingsSwitchRow, ShortcutRow } from "../components/settings-components.slint";
 import { RuntimeColorPicker, ThemeEditor } from "../components/theme-editor.slint";
 import { TypeScale } from "../typography.slint";
@@ -4030,6 +4031,11 @@ export component SettingsDialog inherits Rectangle {
             body-color: root.body-text;
             muted-color: root.secondary-text;
             confirmed => { root.confirm_restore_database_snapshot(); }
+        }
+
+        BackupSecretDialog {
+            width: parent.width;
+            height: parent.height;
         }
 
         ConfirmationDialog {

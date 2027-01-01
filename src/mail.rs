@@ -1109,9 +1109,20 @@ impl CoreMailSource {
     pub async fn inspect_database_snapshot(
         &self,
         snapshot: std::path::PathBuf,
+        secret: Option<zeroize::Zeroizing<String>>,
     ) -> Result<rustmail_core::SnapshotSummary, String> {
         self.core
-            .inspect_database_snapshot(snapshot)
+            .inspect_database_snapshot(snapshot, secret)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn database_snapshot_is_encrypted(
+        &self,
+        snapshot: std::path::PathBuf,
+    ) -> Result<bool, String> {
+        self.core
+            .database_snapshot_is_encrypted(snapshot)
             .await
             .map_err(|error| error.to_string())
     }
@@ -1120,9 +1131,10 @@ impl CoreMailSource {
     pub async fn stage_database_restore(
         &self,
         snapshot: std::path::PathBuf,
+        secret: Option<zeroize::Zeroizing<String>>,
     ) -> Result<rustmail_core::SnapshotSummary, String> {
         self.core
-            .stage_database_restore(snapshot)
+            .stage_database_restore(snapshot, secret)
             .await
             .map_err(|error| error.to_string())
     }

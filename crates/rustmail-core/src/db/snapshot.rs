@@ -11,7 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 pub(super) const SNAPSHOT_FORMAT: &str = "rustmail-database-snapshot";
-pub(super) const SNAPSHOT_VERSION: u32 = 2;
+/// The newest manifest this build reads. Unencrypted snapshots are version 2.
+pub(super) const SNAPSHOT_VERSION: u32 = 3;
+const PLAIN_SNAPSHOT_VERSION: u32 = 2;
+/// The vault header kept beside an encrypted snapshot.
+pub(super) const HEADER_FILE: &str = "vault.json";
 pub(super) const MAIL_FILE: &str = "mail.sqlite3";
 pub(super) const CALENDAR_FILE: &str = "calendar.sqlite3";
 pub(super) const FILES_FILE: &str = "files.sqlite3";
@@ -48,18 +52,40 @@ pub struct DatabaseSnapshotManifest {
     pub files: Option<DatabaseSnapshotStore>,
     #[serde(default)]
     pub file_transfer_payloads: bool,
+    /// The stores are SQLCipher databases under the key in `vault.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
+}
+
+/// What an encrypted profile adds to a snapshot: the key of each live store
+/// (mail, calendar, files) and the header that opens them later.
+pub struct Protection {
+    pub keys: [zeroize::Zeroizing<String>; 3],
+    pub header: Vec<u8>,
 }
 
 fn snapshot_store(
     conn: &Connection,
     destination: &Path,
     file: &str,
+    key: Option<&str>,
 ) -> Result<DatabaseSnapshotStore> {
     let schema_version = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let sqlite_version = conn.query_row("SELECT sqlite_version()", [], |row| row.get(0))?;
     let page_count = conn.pragma_query_value(None, "page_count", |row| row.get(0))?;
-    let page_size = conn.pragma_query_value(None, "page_size", |row| row.get(0))?;
-    conn.backup(MAIN_DB, destination, None::<fn(rusqlite::backup::Progress)>)?;
+    let page_size = page_size_of(conn)?;
+    match key {
+        None => conn.backup(MAIN_DB, destination, None::<fn(rusqlite::backup::Progress)>)?,
+        // Both sides of a SQLCipher backup must be keyed alike.
+        Some(key) => {
+            let mut target = crate::vault::open_keyed(destination, Some(key))?;
+            rusqlite::backup::Backup::new(conn, &mut target)?.run_to_completion(
+                1000,
+                std::time::Duration::ZERO,
+                None,
+            )?;
+        }
+    }
     Ok(DatabaseSnapshotStore {
         file: file.to_owned(),
         schema_version,
@@ -69,12 +95,36 @@ fn snapshot_store(
     })
 }
 
+/// SQLCipher answers `page_size` on a keyed database as text.
+pub(super) fn page_size_of(conn: &Connection) -> Result<i64> {
+    use rusqlite::types::Value;
+    match conn.pragma_query_value(None, "page_size", |row| row.get::<_, Value>(0))? {
+        Value::Integer(size) => Ok(size),
+        Value::Text(size) => size
+            .parse()
+            .map_err(|_| CoreError::Other("the database page size is unreadable".into())),
+        _ => Err(CoreError::Other(
+            "the database page size is unreadable".into(),
+        )),
+    }
+}
+
+pub(super) fn open_read_only(path: &Path, key: Option<&str>) -> Result<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    if let Some(key) = key {
+        let pragma = zeroize::Zeroizing::new(format!("PRAGMA key = \"x'{key}'\";"));
+        conn.execute_batch(&pragma)?;
+    }
+    Ok(conn)
+}
+
 pub(super) fn verify_store(
     path: &Path,
     expected: &DatabaseSnapshotStore,
     store: &str,
+    key: Option<&str>,
 ) -> Result<()> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let conn = open_read_only(path, key)?;
     let schema: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if schema != expected.schema_version {
         return Err(CoreError::Other(format!(
@@ -83,7 +133,7 @@ pub(super) fn verify_store(
         )));
     }
     let page_count: i64 = conn.pragma_query_value(None, "page_count", |row| row.get(0))?;
-    let page_size: i64 = conn.pragma_query_value(None, "page_size", |row| row.get(0))?;
+    let page_size = page_size_of(&conn)?;
     if page_count != expected.page_count || page_size != expected.page_size {
         return Err(CoreError::Other(format!(
             "{store} snapshot page geometry changed during verification: expected {} pages of {} bytes, found {page_count} pages of {page_size} bytes",
@@ -170,6 +220,7 @@ pub async fn create(
     calendar_db: &Db,
     files_db: &Db,
     payload_root: Option<PathBuf>,
+    protection: Option<Protection>,
     destination: &Path,
 ) -> Result<DatabaseSnapshotManifest> {
     if destination.exists() {
@@ -197,10 +248,20 @@ pub async fn create(
     let mut starts = Vec::new();
     let mut releases = Vec::new();
     let mut jobs = Vec::new();
-    for (db, path, name) in [
-        (mail_db.clone(), mail_path.clone(), MAIL_FILE),
-        (calendar_db.clone(), calendar_path.clone(), CALENDAR_FILE),
-        (files_db.clone(), files_path.clone(), FILES_FILE),
+    let keys: [Option<zeroize::Zeroizing<String>>; 3] = match &protection {
+        Some(protection) => protection.keys.clone().map(Some),
+        None => [None, None, None],
+    };
+    let [mail_key, calendar_key, files_key] = keys.clone();
+    for (db, path, name, key) in [
+        (mail_db.clone(), mail_path.clone(), MAIL_FILE, mail_key),
+        (
+            calendar_db.clone(),
+            calendar_path.clone(),
+            CALENDAR_FILE,
+            calendar_key,
+        ),
+        (files_db.clone(), files_path.clone(), FILES_FILE, files_key),
     ] {
         let ready = ready_tx.clone();
         let done = done_tx.clone();
@@ -214,7 +275,7 @@ pub async fn create(
                 start_rx
                     .recv_timeout(GATE_TIMEOUT)
                     .map_err(|e| coordination_error("start", e))?;
-                let result = snapshot_store(conn, &path, name);
+                let result = snapshot_store(conn, &path, name, key.as_ref().map(|k| k.as_str()));
                 done.send(())
                     .map_err(|e| coordination_error("completion", e))?;
                 release_rx
@@ -259,12 +320,18 @@ pub async fn create(
         let mail = mail?;
         let calendar = calendar?;
         let files = files?;
-        verify_store(&files_path, &files, "files")?;
-        verify_store(&mail_path, &mail, "mail")?;
-        verify_store(&calendar_path, &calendar, "calendar")?;
+        let key = |index: usize| keys[index].as_ref().map(|k| k.as_str());
+        verify_store(&files_path, &files, "files", key(2))?;
+        verify_store(&mail_path, &mail, "mail", key(0))?;
+        verify_store(&calendar_path, &calendar, "calendar", key(1))?;
         let manifest = DatabaseSnapshotManifest {
             format: SNAPSHOT_FORMAT.to_owned(),
-            version: SNAPSHOT_VERSION,
+            version: if protection.is_some() {
+                SNAPSHOT_VERSION
+            } else {
+                PLAIN_SNAPSHOT_VERSION
+            },
+            encrypted: protection.is_some(),
             created_at: chrono::Utc::now().to_rfc3339(),
             core_version: env!("CARGO_PKG_VERSION").to_owned(),
             mail,
@@ -305,6 +372,11 @@ pub async fn create(
             }
         }
         let manifest_path = staging.join(MANIFEST_FILE);
+        if let Some(protection) = &protection {
+            let header = staging.join(HEADER_FILE);
+            tokio::fs::write(&header, &protection.header).await?;
+            restrict_permissions(&staging, &[&header])?;
+        }
         tokio::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?).await?;
         restrict_permissions(
             &staging,
@@ -359,7 +431,7 @@ mod tests {
 
         let files = Db::open_files(&source.path().join("files.db")).unwrap();
         let destination = output.path().join("snapshot");
-        let manifest = create(&mail, &calendar, &files, None, &destination)
+        let manifest = create(&mail, &calendar, &files, None, None, &destination)
             .await
             .unwrap();
         assert_eq!(manifest.mail.schema_version, migrations::LATEST_VERSION);
@@ -393,7 +465,7 @@ mod tests {
             1
         );
 
-        let error = create(&mail, &calendar, &files, None, &destination)
+        let error = create(&mail, &calendar, &files, None, None, &destination)
             .await
             .unwrap_err()
             .to_string();

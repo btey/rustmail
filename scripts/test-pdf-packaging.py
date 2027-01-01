@@ -108,6 +108,7 @@ class PackagingTests(unittest.TestCase):
                 "scripts/package-macos.sh",
                 "platform/macos/Info.plist.in",
                 "platform/macos/org.rustmail.mail.login.plist",
+                "platform/macos/entitlements.plist",
                 "LICENSE",
                 "NOTICE.md",
                 "THIRD_PARTY_NOTICES.md",
@@ -228,6 +229,7 @@ class PackagingTests(unittest.TestCase):
                     signatures = codesign_log.read_text().splitlines()
                     self.assertIn("Contents/Frameworks/libpdfium.dylib", signatures[0])
                     self.assertTrue(signatures[1].endswith("Rustmail.app"))
+                    self.assertIn("--options runtime", signatures[1])
                     self.assertIn("--verify --deep --strict", signatures[2])
 
 

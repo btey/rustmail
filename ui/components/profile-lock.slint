@@ -14,18 +14,29 @@ export global VaultUi {
     in-out property <int> notice: 0;
     in-out property <string> detail;
     in-out property <bool> busy: false;
+    in-out property <bool> has-recovery: false;
+    // A recovery key just made; shown until dismissed and never stored.
+    in-out property <string> recovery-code;
+    // 0 none, 1 a database snapshot, 2 an account backup needs its secret.
+    in-out property <int> secret-for: 0;
     out property <string> notice-text:
         notice == 1 ? @tr("The passphrases do not match.")
         : notice == 2 ? @tr("Use at least 8 characters.")
         : notice == 3 ? @tr("Close the message you are writing first.")
         : notice == 4 ? @tr("The passphrase was changed.")
         : notice == 5 ? @tr("That did not work: {}", detail)
+        : notice == 6 ? @tr("The recovery key was removed.")
         : "";
     callback enable(string, string);
     callback change-passphrase(string, string, string);
     callback disable(string);
     callback lock-now();
     callback lock-choice-changed(int);
+    callback create-recovery(string);
+    callback remove-recovery(string);
+    callback rotate-key(string);
+    callback secret-entered(string);
+    callback secret-cancelled();
 }
 
 export component ProfileLockSettings inherits VerticalBox {
@@ -37,7 +48,7 @@ export component ProfileLockSettings inherits VerticalBox {
         padding: 0px;
         spacing: 8px;
         Text {
-            text: @tr("Encrypt the mail, tasks, calendar, contacts and files kept on this computer. There is no recovery: a forgotten passphrase means the data is lost.");
+            text: @tr("Encrypt the mail, tasks, calendar, contacts and files kept on this computer. A forgotten passphrase means the data is lost, unless you make a recovery key afterwards.");
             color: AppTheme.secondary;
             font-size: TypeScale.caption;
             wrap: word-wrap;
@@ -106,11 +117,84 @@ export component ProfileLockSettings inherits VerticalBox {
                 clicked => { VaultUi.disable(current.text); }
             }
         }
+        Text {
+            text: VaultUi.has-recovery
+                ? @tr("A recovery key is set. Making a new one replaces it.")
+                : @tr("A recovery key opens the profile if you forget the passphrase. Enter your current passphrase above to make one.");
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        HorizontalBox {
+            padding: 0px;
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: @tr("Make recovery key");
+                enabled: !VaultUi.busy && current.text != "";
+                width: max(150px, self.content-width + 28px);
+                clicked => { VaultUi.create-recovery(current.text); }
+            }
+            if VaultUi.has-recovery : Button {
+                text: @tr("Remove recovery key");
+                enabled: !VaultUi.busy && current.text != "";
+                width: max(150px, self.content-width + 28px);
+                clicked => { VaultUi.remove-recovery(current.text); }
+            }
+        }
+        if VaultUi.recovery-code != "" : VerticalBox {
+            padding: 0px;
+            spacing: 8px;
+            Text {
+                text: @tr("Write this down and keep it away from this computer. It is shown only now, and anyone who has it can read your data.");
+                color: AppTheme.destructive;
+                font-size: TypeScale.caption;
+                wrap: word-wrap;
+            }
+            // Two lines, so the whole key is visible.
+            TextInput {
+                text: VaultUi.recovery-code;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
+                color: AppTheme.heading;
+                font-size: TypeScale.body;
+                font-family: "monospace";
+                accessible-role: text-input;
+                accessible-label: @tr("Recovery key");
+                accessible-value: self.text;
+            }
+            HorizontalBox {
+                padding: 0px;
+                alignment: start;
+                Button {
+                    text: @tr("I have saved it");
+                    width: max(150px, self.content-width + 28px);
+                    clicked => { VaultUi.recovery-code = ""; }
+                }
+            }
+        }
+        Text {
+            text: @tr("Changing the encryption key re-encrypts all stored data after a restart. The passphrase and recovery key stay the same.");
+            color: AppTheme.secondary;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        HorizontalBox {
+            padding: 0px;
+            alignment: start;
+            Button {
+                text: @tr("Change encryption key");
+                enabled: !VaultUi.busy && current.text != "";
+                width: max(150px, self.content-width + 28px);
+                clicked => { VaultUi.rotate-key(current.text); }
+            }
+        }
     }
 
     if VaultUi.notice-text != "" : Text {
         text: VaultUi.notice-text;
-        color: VaultUi.notice == 4 ? AppTheme.secondary : AppTheme.destructive;
+        color: VaultUi.notice == 4 || VaultUi.notice == 6 ? AppTheme.secondary : AppTheme.destructive;
         font-size: TypeScale.caption;
         wrap: word-wrap;
     }

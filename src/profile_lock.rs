@@ -67,9 +67,13 @@ pub(crate) fn unlock(
     let failures = Rc::new(Cell::new(0_u32));
 
     let (result_tx, result_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    window.set_has_recovery(vault::has_recovery_key(&paths.data_dir));
     let weak = window.as_weak();
     let paths = paths.clone();
+    let recovery_paths = paths.clone();
     let flag = Arc::clone(&unlocked);
+    let recovery_flag = Arc::clone(&unlocked);
+    let recovery_tx = result_tx.clone();
     window.on_unlock(move |passphrase| {
         let Some(window) = weak.upgrade() else { return };
         window.set_busy(true);
@@ -115,6 +119,34 @@ pub(crate) fn unlock(
             }
             Err(_) => window.set_busy(false),
         }
+    });
+
+    let weak = window.as_weak();
+    let paths = recovery_paths;
+    window.on_recover(move |code, new, repeated| {
+        let Some(window) = weak.upgrade() else { return };
+        if let Some(notice) = new_passphrase_notice(&new, &repeated) {
+            window.set_notice(notice + 1);
+            return;
+        }
+        window.set_busy(true);
+        window.set_notice(0);
+        let code = zeroize::Zeroizing::new(code.to_string());
+        let new = zeroize::Zeroizing::new(new.to_string());
+        let paths = paths.clone();
+        let flag = Arc::clone(&recovery_flag);
+        let result_tx = recovery_tx.clone();
+        let weak = weak.clone();
+        std::thread::spawn(move || {
+            let result = vault::recover(&paths.data_dir, &code, &new)
+                .and_then(|key| vault::activate(&paths, key))
+                .map_err(|error| error.to_string());
+            if result.is_ok() {
+                flag.store(true, Ordering::SeqCst);
+            }
+            let _ = result_tx.send(result);
+            let _ = weak.upgrade_in_event_loop(|window| window.invoke_finished());
+        });
     });
 
     let weak = window.as_weak();
@@ -182,6 +214,55 @@ pub(crate) fn register(
 ) {
     let ui = app.global::<crate::VaultUi>();
     ui.set_enabled(vault::is_enabled(&data_dir));
+    ui.set_has_recovery(vault::has_recovery_key(&data_dir));
+
+    let weak = app.as_weak();
+    let dir = data_dir.clone();
+    ui.on_create_recovery(move |current| {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<crate::VaultUi>();
+        match vault::create_recovery_key(&dir, &current) {
+            Ok(code) => {
+                ui.set_notice(0);
+                ui.set_recovery_code(code.as_str().into());
+                ui.set_has_recovery(true);
+            }
+            Err(error) => failed(&ui, error),
+        }
+    });
+
+    let weak = app.as_weak();
+    let dir = data_dir.clone();
+    ui.on_remove_recovery(move |current| {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<crate::VaultUi>();
+        match vault::remove_recovery_key(&dir, &current) {
+            Ok(()) => {
+                ui.set_recovery_code(Default::default());
+                ui.set_has_recovery(false);
+                ui.set_notice(6);
+            }
+            Err(error) => failed(&ui, error),
+        }
+    });
+
+    let weak = app.as_weak();
+    let dir = data_dir.clone();
+    ui.on_rotate_key(move |current| {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<crate::VaultUi>();
+        if app.get_compose_open() {
+            ui.set_notice(3);
+        } else if let Err(error) = vault::request_rotate(&dir, &current) {
+            failed(&ui, error);
+        } else {
+            remember_window_frame(
+                &dir,
+                Some(app.global::<crate::WindowChrome>().get_preference().as_str()),
+            );
+            request_restart(&app);
+        }
+    });
     touch();
 
     let weak = app.as_weak();

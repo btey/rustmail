@@ -55,6 +55,9 @@ The optional profile encryption uses [SQLCipher](https://www.zetetic.net/sqlciph
 (Apache-2.0), both built from the sources shipped by the `libsqlite3-sys` and
 `openssl-src` crates. File sealing and key derivation use the RustCrypto
 `argon2`, `chacha20poly1305` and `hkdf` crates under their Apache-2.0 option.
+The recovery key uses the RustCrypto `ml-kem` crate (Apache-2.0 option) and
+`x25519-dalek` with `curve25519-dalek` (BSD-3-Clause, Copyright isis agora
+lovecruft, Henry de Valence and contributors).
 
 SQLCipher's license requires this notice:
 

@@ -2,10 +2,11 @@
 //!
 //! A random 256-bit master key is wrapped by Argon2id(passphrase) and kept in
 //! `vault.json`. HKDF derives one SQLCipher key per database and one key per
-//! sealed file. Changing the passphrase only re-wraps the master key.
+//! sealed file. Changing the passphrase only re-wraps the master key. An
+//! optional recovery key wraps it a second time (`vault_recovery.rs`).
 //!
-//! Turning encryption on or off is a state in the header, and [`activate`]
-//! finishes it before any database is opened. Every step skips what is already
+//! Turning encryption on or off, and replacing the master key, is a state in
+//! the header, and [`activate`] finishes it before any database is opened. Every step skips what is already
 //! converted, so an interrupted run continues at the next unlock.
 
 use crate::{
@@ -13,6 +14,7 @@ use crate::{
     error::{CoreError, Result},
 };
 use argon2::{Algorithm, Argon2, Params, Version};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce, aead::Aead};
 use hkdf::Hkdf;
 use rusqlite::Connection;
@@ -26,7 +28,13 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+#[path = "vault_recovery.rs"]
+mod recovery;
+use recovery::Recovery;
+
 pub const MIN_PASSPHRASE_CHARS: usize = 8;
+/// Marks a file made by [`seal_export`].
+const EXPORT_FORMAT: &str = "rustmail-encrypted-export";
 const HEADER_FILE: &str = "vault.json";
 const HEADER_LIMIT: u64 = 16 * 1024;
 const MAGIC: &[u8; 5] = b"RMVF\x01";
@@ -52,6 +60,31 @@ pub enum State {
     Encrypting,
     Encrypted,
     Decrypting,
+    /// The master key is being replaced.
+    Rotating,
+}
+
+/// A key encrypted with XChaCha20-Poly1305.
+#[derive(Clone, Serialize, Deserialize)]
+struct Wrapped {
+    nonce: String,
+    key: String,
+}
+
+impl Wrapped {
+    fn open(&self, with: &[u8; 32]) -> Option<MasterKey> {
+        let nonce = unhex(&self.nonce).ok().filter(|nonce| nonce.len() == 24)?;
+        let plain = Zeroizing::new(
+            XChaCha20Poly1305::new(with.as_slice().into())
+                .decrypt(
+                    XNonce::from_slice(&nonce),
+                    unhex(&self.key).ok()?.as_slice(),
+                )
+                .ok()?,
+        );
+        let bytes: &[u8; 32] = plain.as_slice().try_into().ok()?;
+        Some(MasterKey::new(bytes))
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,14 +97,37 @@ struct Header {
     salt: String,
     nonce: String,
     wrapped_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery: Option<Recovery>,
+    /// While rotating: the old master key, wrapped by the new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<Wrapped>,
 }
 
-pub struct MasterKey(Zeroizing<[u8; 32]>);
+/// Kept on the heap in memory that is not swapped out where that can be asked
+/// for, so moving the value leaves no copies behind.
+pub struct MasterKey(Box<Zeroizing<[u8; 32]>>);
 
 impl MasterKey {
+    fn new(bytes: &[u8; 32]) -> Self {
+        let mut held = Box::new(Zeroizing::new([0u8; 32]));
+        crate::hardening::lock_memory(held.as_slice());
+        held.copy_from_slice(bytes);
+        Self(held)
+    }
+
+    fn random() -> Self {
+        let bytes = Zeroizing::new(rand::random::<[u8; 32]>());
+        Self::new(&bytes)
+    }
+
+    fn bytes(&self) -> &[u8] {
+        self.0.as_slice()
+    }
+
     fn derive(&self, salt: &[u8], info: &[u8]) -> Zeroizing<[u8; 32]> {
         let mut out = Zeroizing::new([0u8; 32]);
-        Hkdf::<Sha256>::new(Some(salt), self.0.as_slice())
+        Hkdf::<Sha256>::new(Some(salt), self.bytes())
             .expand(info, out.as_mut_slice())
             .expect("32 bytes is a valid HKDF length");
         out
@@ -113,8 +169,15 @@ fn read_header(data_dir: &Path) -> Result<Option<Header>> {
         }
         Ok(_) => {}
     }
-    let header: Header = serde_json::from_slice(&std::fs::read(&path)?)
-        .map_err(|_| fail("the encryption header is damaged"))?;
+    parse_header(&std::fs::read(&path)?).map(Some)
+}
+
+fn parse_header(bytes: &[u8]) -> Result<Header> {
+    if bytes.len() as u64 > HEADER_LIMIT {
+        return Err(fail("the encryption header is damaged"));
+    }
+    let header: Header =
+        serde_json::from_slice(bytes).map_err(|_| fail("the encryption header is damaged"))?;
     // Bounds keep a tampered header from asking for absurd memory or time.
     if header.version != 1
         || !(8 * 1024..=1024 * 1024).contains(&header.memory_kib)
@@ -123,7 +186,7 @@ fn read_header(data_dir: &Path) -> Result<Option<Header>> {
     {
         return Err(fail("the encryption header is not supported"));
     }
-    Ok(Some(header))
+    Ok(header)
 }
 
 /// `None` when the profile is not encrypted. A damaged header is an error, so
@@ -192,10 +255,12 @@ fn wrap(passphrase: &str, master: &MasterKey, state: State) -> Result<Header> {
         salt: hex(&salt),
         nonce: hex(&nonce),
         wrapped_key: String::new(),
+        recovery: None,
+        previous: None,
     };
     let key = passphrase_key(passphrase, &header)?;
     let wrapped = XChaCha20Poly1305::new(key.as_slice().into())
-        .encrypt(XNonce::from_slice(&nonce), master.0.as_slice())
+        .encrypt(XNonce::from_slice(&nonce), master.bytes())
         .map_err(|_| fail("could not protect the encryption key"))?;
     header.wrapped_key = hex(&wrapped);
     Ok(header)
@@ -203,24 +268,26 @@ fn wrap(passphrase: &str, master: &MasterKey, state: State) -> Result<Header> {
 
 fn unwrap(passphrase: &str, header: &Header) -> Result<MasterKey> {
     let key = passphrase_key(passphrase, header)?;
-    let nonce = unhex(&header.nonce)?;
-    if nonce.len() != 24 {
-        return Err(fail("the encryption header is damaged"));
+    Wrapped {
+        nonce: header.nonce.clone(),
+        key: header.wrapped_key.clone(),
     }
-    let plain = Zeroizing::new(
-        XChaCha20Poly1305::new(key.as_slice().into())
-            .decrypt(
-                XNonce::from_slice(&nonce),
-                unhex(&header.wrapped_key)?.as_slice(),
-            )
-            .map_err(|_| fail("wrong passphrase"))?,
-    );
-    let mut master = Zeroizing::new([0u8; 32]);
-    if plain.len() != master.len() {
-        return Err(fail("the encryption header is damaged"));
+    .open(&key)
+    .ok_or_else(|| fail("wrong passphrase"))
+}
+
+fn required_header(data_dir: &Path) -> Result<Header> {
+    read_header(data_dir)?.ok_or_else(|| fail("encryption is not set up"))
+}
+
+/// A restore staged for the next start was prepared for the key in use now.
+fn refuse_with_staged_restore(data_dir: &Path) -> Result<()> {
+    if data_dir.join(crate::db::restore::PENDING_DIR).exists() {
+        return Err(fail(
+            "restart Rustmail to finish the database restore first",
+        ));
     }
-    master.copy_from_slice(&plain);
-    Ok(MasterKey(master))
+    Ok(())
 }
 
 /// Ask for encryption. The data is converted by the next [`activate`].
@@ -228,30 +295,165 @@ pub fn request_enable(data_dir: &Path, passphrase: &str) -> Result<()> {
     if is_enabled(data_dir) {
         return Err(fail("encryption is already set up"));
     }
-    let mut master = Zeroizing::new([0u8; 32]);
-    master.copy_from_slice(&rand::random::<[u8; 32]>());
-    let header = wrap(passphrase, &MasterKey(master), State::Encrypting)?;
+    refuse_with_staged_restore(data_dir)?;
+    let header = wrap(passphrase, &MasterKey::random(), State::Encrypting)?;
     std::fs::create_dir_all(data_dir)?;
     write_header(data_dir, &header)
 }
 
 pub fn unlock(data_dir: &Path, passphrase: &str) -> Result<MasterKey> {
-    let header = read_header(data_dir)?.ok_or_else(|| fail("encryption is not set up"))?;
-    unwrap(passphrase, &header)
+    unwrap(passphrase, &required_header(data_dir)?)
 }
 
 pub fn change_passphrase(data_dir: &Path, current: &str, new: &str) -> Result<()> {
-    let header = read_header(data_dir)?.ok_or_else(|| fail("encryption is not set up"))?;
+    let header = required_header(data_dir)?;
     let master = unwrap(current, &header)?;
-    write_header(data_dir, &wrap(new, &master, header.state)?)
+    let mut next = wrap(new, &master, header.state)?;
+    next.recovery = header.recovery;
+    next.previous = header.previous;
+    write_header(data_dir, &next)
 }
 
 /// Ask for the data to be decrypted by the next [`activate`].
 pub fn request_disable(data_dir: &Path, passphrase: &str) -> Result<()> {
-    let mut header = read_header(data_dir)?.ok_or_else(|| fail("encryption is not set up"))?;
+    let mut header = required_header(data_dir)?;
     unwrap(passphrase, &header)?;
+    if header.state == State::Rotating {
+        return Err(fail("restart Rustmail to finish the key change first"));
+    }
+    refuse_with_staged_restore(data_dir)?;
     header.state = State::Decrypting;
     write_header(data_dir, &header)
+}
+
+/// Ask for a new master key: the next [`activate`] re-encrypts everything.
+/// The passphrase and any recovery key stay the same.
+pub fn request_rotate(data_dir: &Path, passphrase: &str) -> Result<()> {
+    let header = required_header(data_dir)?;
+    let old = unwrap(passphrase, &header)?;
+    if header.state != State::Encrypted {
+        return Err(fail("restart Rustmail to finish the last change first"));
+    }
+    refuse_with_staged_restore(data_dir)?;
+    let new = MasterKey::random();
+    let mut next = wrap(passphrase, &new, State::Rotating)?;
+    next.recovery = header
+        .recovery
+        .map(|recovery| recovery.rewrap(&new))
+        .transpose()?;
+    let nonce: [u8; 24] = rand::random();
+    let sealed = XChaCha20Poly1305::new(previous_key(&new).as_slice().into())
+        .encrypt(XNonce::from_slice(&nonce), old.bytes())
+        .map_err(|_| fail("could not protect the encryption key"))?;
+    next.previous = Some(Wrapped {
+        nonce: hex(&nonce),
+        key: hex(&sealed),
+    });
+    write_header(data_dir, &next)
+}
+
+fn previous_key(new: &MasterKey) -> Zeroizing<[u8; 32]> {
+    new.derive(b"rustmail-rotation", b"previous")
+}
+
+pub fn has_recovery_key(data_dir: &Path) -> bool {
+    matches!(read_header(data_dir), Ok(Some(header)) if header.recovery.is_some())
+}
+
+/// Make a recovery key, replacing any earlier one. The returned code is the
+/// only copy of it.
+pub fn create_recovery_key(data_dir: &Path, passphrase: &str) -> Result<Zeroizing<String>> {
+    let mut header = required_header(data_dir)?;
+    let master = unwrap(passphrase, &header)?;
+    let (recovery, code) = Recovery::create(&master)?;
+    header.recovery = Some(recovery);
+    write_header(data_dir, &header)?;
+    Ok(code)
+}
+
+pub fn remove_recovery_key(data_dir: &Path, passphrase: &str) -> Result<()> {
+    let mut header = required_header(data_dir)?;
+    unwrap(passphrase, &header)?;
+    header.recovery = None;
+    write_header(data_dir, &header)
+}
+
+/// Open the profile with the recovery key and set a new passphrase.
+pub fn recover(data_dir: &Path, code: &str, new_passphrase: &str) -> Result<MasterKey> {
+    let header = required_header(data_dir)?;
+    let master = header
+        .recovery
+        .as_ref()
+        .ok_or_else(|| fail("this profile has no recovery key"))?
+        .open(code)?;
+    let mut next = wrap(new_passphrase, &master, header.state)?;
+    next.recovery = header.recovery;
+    next.previous = header.previous;
+    write_header(data_dir, &next)?;
+    Ok(master)
+}
+
+/// The header to put beside a backup, so that it can be opened later with the
+/// passphrase or recovery key of today.
+pub(crate) fn backup_header(data_dir: &Path) -> Result<Vec<u8>> {
+    let mut header = required_header(data_dir)?;
+    if header.state != State::Encrypted {
+        return Err(fail("restart Rustmail to finish the last change first"));
+    }
+    header.previous = None;
+    serde_json::to_vec_pretty(&header).map_err(|error| fail(error.to_string()))
+}
+
+/// The master key of a backup header. `secret` is its passphrase or recovery
+/// key.
+pub(crate) fn open_backup_header(bytes: &[u8], secret: &str) -> Result<MasterKey> {
+    let header = parse_header(bytes)?;
+    if let Some(recovery) = &header.recovery
+        && let Ok(master) = recovery.open(secret)
+    {
+        return Ok(master);
+    }
+    unwrap(secret, &header).map_err(|_| fail("wrong passphrase or recovery key"))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Export {
+    format: String,
+    header: serde_json::Value,
+    data: String,
+}
+
+/// Encrypt a file that leaves the unlocked profile. It opens with the
+/// passphrase or recovery key in force when it was made.
+pub fn seal_export(data_dir: &Path, plain: &[u8]) -> Result<Vec<u8>> {
+    let (entry, _) = lookup(data_dir).ok_or_else(|| fail("the profile is not unlocked"))?;
+    let export = Export {
+        format: EXPORT_FORMAT.into(),
+        header: serde_json::from_slice(&backup_header(data_dir)?)
+            .map_err(|error| fail(error.to_string()))?,
+        data: BASE64.encode(seal_with(&entry.key, plain)),
+    };
+    serde_json::to_vec_pretty(&export).map_err(|error| fail(error.to_string()))
+}
+
+fn parse_export(bytes: &[u8]) -> Option<Export> {
+    serde_json::from_slice::<Export>(bytes)
+        .ok()
+        .filter(|export| export.format == EXPORT_FORMAT)
+}
+
+pub fn is_sealed_export(bytes: &[u8]) -> bool {
+    parse_export(bytes).is_some()
+}
+
+pub fn open_export(bytes: &[u8], secret: &str) -> Result<Vec<u8>> {
+    let export = parse_export(bytes).ok_or_else(|| fail("this is not an encrypted export"))?;
+    let header = serde_json::to_vec(&export.header).map_err(|error| fail(error.to_string()))?;
+    let master = open_backup_header(&header, secret)?;
+    let sealed = BASE64
+        .decode(export.data)
+        .map_err(|_| fail("the export is damaged"))?;
+    open_with(&master, &sealed)
 }
 
 struct Unlocked {
@@ -307,6 +509,11 @@ fn sealing_key(path: &Path) -> Option<Arc<Unlocked>> {
     let (entry, below) = lookup(path)?;
     let first = below.components().next()?.as_os_str().to_str()?;
     (SEALED_DIRS.contains(&first) || SEALED_FILES.contains(&first)).then_some(entry)
+}
+
+/// Raw SQLCipher key (hex) of the database called `name` under `key`.
+pub(crate) fn backup_database_key(key: &MasterKey, name: &str) -> Zeroizing<String> {
+    database_key_hex(key, name)
 }
 
 /// Raw SQLCipher key (hex) for a database inside an unlocked data directory.
@@ -461,39 +668,93 @@ pub(crate) async fn open_first_chunk(path: &Path) -> Result<Option<Vec<u8>>> {
         .map_err(|_| fail("an encrypted file is damaged or was cut short"))
 }
 
-/// Load the key, finish a pending encryption or decryption, and remove
-/// plaintext caches. Must run before any database of the profile is opened.
+/// Load the key, finish a pending encryption, decryption or key change, and
+/// remove plaintext caches. Must run before any database of the profile is
+/// opened.
 pub fn activate(paths: &Paths, key: MasterKey) -> Result<()> {
+    crate::hardening::disable_core_dumps();
     let data_dir = &paths.data_dir;
-    let mut header = read_header(data_dir)?.ok_or_else(|| fail("encryption is not set up"))?;
+    let mut header = required_header(data_dir)?;
     register(data_dir, key);
     wipe_caches(paths)?;
     let (entry, _) = lookup(data_dir).ok_or_else(|| fail("the profile is not unlocked"))?;
-    let databases = [
-        paths.db_file(),
-        paths.calendar_db_file(),
-        paths.files_db_file(),
-    ];
     match header.state {
         State::Encrypted => Ok(()),
         State::Encrypting => {
-            for database in &databases {
-                convert_database(&entry.key, database, true)?;
-            }
-            convert_files(&entry.key, data_dir, true)?;
+            convert_profile(paths, None, Some(&entry.key))?;
             header.state = State::Encrypted;
             write_header(data_dir, &header)
         }
+        State::Rotating => {
+            let previous = header
+                .previous
+                .as_ref()
+                .and_then(|wrapped| wrapped.open(&previous_key(&entry.key)))
+                .ok_or_else(|| fail("the encryption header is damaged"))?;
+            convert_profile(paths, Some(&previous), Some(&entry.key))?;
+            header.state = State::Encrypted;
+            header.previous = None;
+            write_header(data_dir, &header)
+        }
         State::Decrypting => {
-            for database in &databases {
-                convert_database(&entry.key, database, false)?;
-            }
-            convert_files(&entry.key, data_dir, false)?;
+            convert_profile(paths, Some(&entry.key), None)?;
             std::fs::remove_file(header_path(data_dir))?;
             forget(data_dir);
             Ok(())
         }
     }
+}
+
+/// The live databases, and the ones an earlier restore set aside, each with
+/// the name its key is derived from.
+fn profile_databases(paths: &Paths) -> Result<Vec<(PathBuf, String)>> {
+    let live: Vec<(PathBuf, String)> = [
+        paths.db_file(),
+        paths.calendar_db_file(),
+        paths.files_db_file(),
+    ]
+    .into_iter()
+    .filter_map(|path| {
+        let name = path.file_name()?.to_str()?.to_owned();
+        Some((path, name))
+    })
+    .collect();
+    let mut all = live.clone();
+    let entries = match std::fs::read_dir(&paths.data_dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(all),
+        other => other?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let parked = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with("before-restore-"));
+        if !parked || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        for (_, name) in &live {
+            let path = entry.path().join(name);
+            if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+                all.push((path, name.clone()));
+            }
+        }
+    }
+    Ok(all)
+}
+
+/// Rewrite everything from one form to another. `None` is plaintext.
+fn convert_profile(paths: &Paths, from: Option<&MasterKey>, to: Option<&MasterKey>) -> Result<()> {
+    for (database, name) in profile_databases(paths)? {
+        let from = from.map(|key| database_key_hex(key, &name));
+        let to = to.map(|key| database_key_hex(key, &name));
+        convert_database(
+            &database,
+            from.as_ref().map(|key| key.as_str()),
+            to.as_ref().map(|key| key.as_str()),
+        )?;
+    }
+    convert_files(&paths.data_dir, from, to)
 }
 
 /// Remove copies of mail that can be fetched or rebuilt again.
@@ -562,38 +823,49 @@ fn remove_if_present(path: &Path) -> Result<()> {
     }
 }
 
-/// Copy a database with `sqlcipher_export` into the other form, check the
-/// copy, then put it in place of the original.
-fn convert_database(key: &MasterKey, path: &Path, encrypt: bool) -> Result<()> {
-    if !path.exists() || std::fs::metadata(path)?.len() == 0 {
-        return Ok(());
+fn key_pragma(key: &str) -> Zeroizing<String> {
+    Zeroizing::new(format!("PRAGMA key = \"x'{key}'\";"))
+}
+
+/// Open a database with its raw hex key, or as plaintext.
+pub(crate) fn open_keyed(path: &Path, key: Option<&str>) -> Result<Connection> {
+    let connection = Connection::open(path)?;
+    if let Some(key) = key {
+        connection.execute_batch(&key_pragma(key))?;
     }
-    if is_plain_database(path)? != encrypt {
+    Ok(connection)
+}
+
+/// Whether the database is already in the wanted form.
+fn already_converted(path: &Path, from: Option<&str>, to: Option<&str>) -> Result<bool> {
+    let plain = is_plain_database(path)?;
+    Ok(match (from, to) {
+        (_, None) => plain,
+        (None, Some(_)) => !plain,
+        (Some(_), Some(to)) => open_keyed(path, Some(to))?
+            .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .is_ok(),
+    })
+}
+
+/// Copy a database with `sqlcipher_export` into the other form, check the
+/// copy, then put it in place of the original. Keys are raw hex keys.
+pub(crate) fn convert_database(path: &Path, from: Option<&str>, to: Option<&str>) -> Result<()> {
+    if !path.exists() || std::fs::metadata(path)?.len() == 0 || already_converted(path, from, to)? {
         return Ok(());
     }
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| fail("the database has no name"))?;
-    let pragma = Zeroizing::new(format!(
-        "PRAGMA key = \"x'{}'\";",
-        database_key_hex(key, name).as_str()
-    ));
     let temporary = sidecar(path, ".converting");
     remove_if_present(&temporary)?;
     let target = temporary
         .to_str()
         .ok_or_else(|| fail("the database path is not valid text"))?;
-    let attach_key = Zeroizing::new(if encrypt {
-        format!("x'{}'", database_key_hex(key, name).as_str())
-    } else {
-        String::new()
-    });
+    let attach_key = Zeroizing::new(to.map(|key| format!("x'{key}'")).unwrap_or_default());
     let version: i64 = {
-        let source = Connection::open(path)?;
-        if !encrypt {
-            source.execute_batch(&pragma)?;
-        }
+        let source = open_keyed(path, from)?;
         source.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
         let version = source.pragma_query_value(None, "user_version", |row| row.get(0))?;
         source.execute(
@@ -606,10 +878,7 @@ fn convert_database(key: &MasterKey, path: &Path, encrypt: bool) -> Result<()> {
         version
     };
     {
-        let copy = Connection::open(&temporary)?;
-        if encrypt {
-            copy.execute_batch(&pragma)?;
-        }
+        let copy = open_keyed(&temporary, to)?;
         let check: String = copy.pragma_query_value(None, "quick_check", |row| row.get(0))?;
         let copied: i64 = copy.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if !check.eq_ignore_ascii_case("ok") || copied != version {
@@ -629,21 +898,24 @@ fn convert_database(key: &MasterKey, path: &Path, encrypt: bool) -> Result<()> {
     Ok(())
 }
 
-fn convert_file(key: &MasterKey, path: &Path, encrypt: bool) -> Result<()> {
+fn convert_file(path: &Path, from: Option<&MasterKey>, to: Option<&MasterKey>) -> Result<()> {
     let bytes = std::fs::read(path)?;
-    if is_sealed(&bytes) == encrypt {
-        return Ok(());
-    }
-    let converted = if encrypt {
-        seal_with(key, &bytes)
-    } else {
-        open_with(key, &bytes)?
+    let sealed = is_sealed(&bytes);
+    let converted = match (from, to) {
+        (None, Some(to)) if !sealed => seal_with(to, &bytes),
+        (Some(from), None) if sealed => open_with(from, &bytes)?,
+        // Opening with the new key means an earlier run already did this one.
+        (Some(from), Some(to)) if sealed && open_with(to, &bytes).is_err() => {
+            seal_with(to, &open_with(from, &bytes)?)
+        }
+        (Some(_), Some(to)) if !sealed => seal_with(to, &bytes),
+        _ => return Ok(()),
     };
     replace_file(path, &converted)?;
     Ok(())
 }
 
-fn convert_files(key: &MasterKey, data_dir: &Path, encrypt: bool) -> Result<()> {
+fn convert_files(data_dir: &Path, from: Option<&MasterKey>, to: Option<&MasterKey>) -> Result<()> {
     let mut pending: Vec<PathBuf> = SEALED_DIRS.iter().map(|d| data_dir.join(d)).collect();
     while let Some(dir) = pending.pop() {
         let entries = match std::fs::read_dir(&dir) {
@@ -657,17 +929,73 @@ fn convert_files(key: &MasterKey, data_dir: &Path, encrypt: bool) -> Result<()> 
             if kind.is_dir() {
                 pending.push(entry.path());
             } else if kind.is_file() {
-                convert_file(key, &entry.path(), encrypt)?;
+                convert_file(&entry.path(), from, to)?;
             }
         }
     }
     for name in SEALED_FILES {
         let path = data_dir.join(name);
         if path.is_file() {
-            convert_file(key, &path, encrypt)?;
+            convert_file(&path, from, to)?;
         }
     }
     Ok(())
+}
+
+/// The temporary names this application writes before renaming into place:
+/// `<name>.<16 hex digits>.partial`.
+fn is_partial_name(name: &str) -> bool {
+    name.strip_suffix(".partial")
+        .and_then(|rest| rest.rsplit_once('.'))
+        .is_some_and(|(_, random)| {
+            random.len() == 16 && random.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+}
+
+/// Remove what a crash or power cut left half written, which may hold
+/// plaintext. Call at start, before anything is written.
+pub fn sweep_leftovers(paths: &Paths) {
+    let mut pending = vec![(paths.data_dir.clone(), false)];
+    while let Some((dir, recurse)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else {
+                continue;
+            };
+            let path = entry.path();
+            if kind.is_dir() {
+                if name.starts_with("pending-restore.partial-") {
+                    let _ = std::fs::remove_dir_all(path);
+                } else if recurse || SEALED_DIRS.contains(&name.as_str()) {
+                    pending.push((path, true));
+                } else if name.starts_with("before-restore-") {
+                    pending.push((path, false));
+                }
+            } else if kind.is_file() && (is_partial_name(&name) || name.ends_with(".db.converting"))
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    // Staging files of exports and downloads. Queued local mail waits.
+    let Ok(entries) = std::fs::read_dir(paths.temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name() == "local-import" {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let _ = if kind.is_dir() {
+            std::fs::remove_dir_all(entry.path())
+        } else {
+            std::fs::remove_file(entry.path())
+        };
+    }
 }
 
 #[cfg(test)]

@@ -649,22 +649,35 @@ Mostly security and user-power features. Some exist in other clients; the value 
 - [x] I2. **Local risk lens:** explains on this computer why a message looks risky (lookalike domain, spoofed display name, link text that does not match its target, Reply-To on another domain than From, first-time sender). Banner in the reading pane (`risk.rs`). Limits: heuristics, not proof; small built-in brand list; Reply-To is checked only when the message headers are stored; "first time" depends on the synced history; contacts count as known only after you wrote to them; link check reads 2 MB and 1000 links; not shown in separate message windows; not yet seen on screen.
 - [ ] I3. **Key-change alerts:** warn when a contact's OpenPGP or S/MIME key changes.
 - [ ] I4. **Send guard:** wrong recipient, reply-all leak, unencrypted mail to someone whose key is known.
-- [x] I5. **Encrypted profile and app lock:** Phase 14 (rounds 1-4; recovery key and hardening still open).
+- [x] I5. **Encrypted profile and app lock:** Phase 14 (rounds 1-6; see the limits there).
 - [ ] I6. **Per-service aliases with leak detection.**
 - [ ] I7. **Privacy report:** blocked trackers, and tracking parameters removed from links.
 
-## Phase 14: protect data at rest, with an app lock and post-quantum-ready keys — planned 2026-12-05, rounds 1-4 built 2026-12-24
+## Phase 14: protect data at rest, with an app lock and post-quantum-ready keys — planned 2026-12-05, rounds 1-4 built 2026-12-24, rounds 5-6 built 2027-01-01
 **Built (opt-in, Settings → General → Encryption and lock; off by default):** `vault.rs` (Argon2id-wrapped random 256-bit master key in `vault.json`, HKDF sub-keys, XChaCha20-Poly1305 chunked file sealing); SQLCipher for the three databases; stored mail, staged draft attachments and `tabs.json` sealed; resumable encrypt/decrypt migration; unlock window before the main window, with a growing delay after wrong attempts; change passphrase; idle auto-lock and Ctrl+Shift+L (Cmd+Shift+L). Account backups decrypt the draft attachments they copy.
+
+**Round 5 (recovery, backups, rotation):**
+- **Recovery key** (`vault_recovery.rs`): a random 256-bit code (55 characters, Crockford base 32 with a 16-bit checksum) shown once. X25519 and ML-KEM-768 key pairs are derived from it; only the public halves are kept in `vault.json`, and the master key is wrapped under both shared secrets bound to the whole exchange. The unlock window offers "Forgot passphrase?", which takes the code and a new passphrase.
+- **Encryption key change:** a new master key; databases are re-encrypted and files resealed at the restart, resumably. Passphrase and recovery key stay. Databases set aside by earlier restores are converted too (also when turning encryption on or off).
+- **Backups while encrypted:** database snapshots stay SQLCipher databases with the `vault.json` of that day beside them (manifest version 3). Restoring asks for the passphrase or recovery key in use when they were made, then re-keys the copies to the current profile, or to plaintext if it is not encrypted.
+- **Account backup file** of an encrypted profile is encrypted the same way.
+
+**Round 6 (hardening):** leftover temporary files (`*.partial`, `*.db.converting`, half-staged restores, `tmp/` except queued local mail) are removed at every start; the master key's pages are `mlock`ed (Unix, best effort); core dumps are turned off while an encrypted profile is unlocked (Unix); the macOS bundle is signed with the hardened runtime. SQLCipher with vendored OpenSSL was built by the beta.35 release for Linux (AppImage, deb, rpm, Flatpak), Windows and macOS on x64 and arm64.
 
 Differences from the design below, and limits:
 - **Lock restarts the process** instead of keeping a `LockState` in `Core`; enabling and disabling also restart. Screen lock, suspend and minimise do not lock.
-- **No recovery key (round 5):** a forgotten passphrase loses the data. No keychain unlock modes. No `mlock` or process hardening (round 6).
+- Without a recovery key, a forgotten passphrase loses the data. No keychain unlock modes.
+- **`PR_SET_DUMPABLE` is not set on Linux** (planned for round 6): a non-dumpable process cannot be identified by `xdg-desktop-portal`, which would break the file pickers. Another program of the same user can therefore still attach to Rustmail, subject to the system's `ptrace` settings.
+- No process hardening on Windows (no `VirtualLock`, crash dumps as configured). Only the master key is locked in memory: SQLCipher's derived keys, the passphrase as typed in the window, and decrypted mail can be swapped or hibernated.
+- A leaked recovery key: make a new one **and** change the encryption key. An old backup still opens with the passphrase or recovery key of its day, whatever changed since.
+- The macOS entitlement `disable-library-validation` stays on until the app and PDFium are signed with a Team ID.
+- Interchange exports (ICS, VCF, mbox, Local-folder backup, newsrc, OpenPGP keys, task JSON, saved attachments) stay unencrypted, since other programs read them.
 - Locking, auto-lock, enabling and disabling are refused while the composer is open. Input in separate message windows does not count as activity.
 - The unlock window uses the default language and theme. Starting a second instance while it is open fails.
 - Not encrypted: `file_transfers/`, the attachment staging folder `tmp/local-import`, Local-folder accounts, logs and settings files outside the databases. Plaintext written before encryption may remain in free disk blocks.
 - Swapping one sealed file for another is not detected.
-- Database backup and restore are disabled while the profile is encrypted.
-- Tested by unit tests only: not seen on screen, migration of a large mailbox unmeasured, Windows and Flatpak behaviour with SQLCipher unverified.
+- A database snapshot of an encrypted profile leaves out `file_transfers/` (not sealed, and a restore never brought it back).
+- Tested by unit tests only: not seen on screen; migration or key change of a large mailbox unmeasured; Windows and Flatpak packages build but their behaviour with SQLCipher was not run; the hardened macOS bundle was not launched; the ML-KEM (`ml-kem`) and X25519 code was not independently reviewed, and no interoperability vectors apply to this construction.
 
 Goal: other programs, a stolen disk or a backup must not be able to read mail, tasks, calendar, contacts or files from the profile, and the user can lock and unlock the data from inside Rustmail. Before this phase nothing was encrypted: `rustmail.db`, `rustmail-calendar.db` and `rustmail-files.db` are plain SQLite (WAL, `rusqlite` feature `bundled`); raw `.eml` files (`data/mail/`), `draft_attachments/`, `file_transfers/`, extracted attachments, `tmp/` and `warm-start-mailbox.json` are plain files; protection is `0700` on the two directories plus the OS keychain for account secrets. There is no lock state and no app passphrase.
 

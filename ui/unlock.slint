@@ -10,8 +10,13 @@ export component UnlockWindow inherits Window {
     // 0 none, 1 wrong passphrase or damaged data (`detail`).
     in-out property <int> notice: 0;
     in-out property <string> detail;
+    in property <bool> has-recovery: false;
+    in-out property <bool> using-recovery: false;
     callback unlock(string);
+    // Recovery key, new passphrase and its repeat.
+    callback recover(string, string, string);
     callback quit();
+    private property <string> typed;
     // The background unlock has a result.
     callback finished();
 
@@ -34,18 +39,39 @@ export component UnlockWindow inherits Window {
             horizontal-alignment: center;
         }
         Text {
-            text: @tr("Enter your passphrase to open the encrypted profile.");
+            text: root.using-recovery
+                ? @tr("Enter your recovery key and choose a new passphrase.")
+                : @tr("Enter your passphrase to open the encrypted profile.");
             color: AppTheme.secondary;
             font-size: TypeScale.caption;
             horizontal-alignment: center;
             wrap: word-wrap;
         }
-        passphrase := LineEdit {
+        if root.using-recovery : VerticalBox {
+            padding: 0px;
+            spacing: 8px;
+            code := LineEdit { input-label: @tr("Recovery key"); placeholder-text: @tr("Recovery key"); enabled: !root.busy; focus-on-show: true; }
+            replacement := LineEdit { input-type: password; input-label: @tr("New passphrase"); placeholder-text: @tr("New passphrase"); enabled: !root.busy; }
+            repeated := LineEdit { input-type: password; input-label: @tr("Repeat passphrase"); placeholder-text: @tr("Repeat passphrase"); enabled: !root.busy; }
+            HorizontalBox {
+                padding: 0px;
+                alignment: center;
+                Button {
+                    text: @tr("Recover");
+                    primary: true;
+                    enabled: !root.busy && code.text != "" && replacement.text != "";
+                    width: max(100px, self.content-width + 28px);
+                    clicked => { root.recover(code.text, replacement.text, repeated.text); }
+                }
+            }
+        }
+        if !root.using-recovery : LineEdit {
             input-type: password;
             input-label: @tr("Passphrase");
             placeholder-text: @tr("Passphrase");
             enabled: !root.busy;
             focus-on-show: true;
+            edited(text) => { root.typed = text; }
             accepted(text) => { if !root.busy && text != "" { root.unlock(text); } }
         }
         if root.busy : Text {
@@ -62,6 +88,30 @@ export component UnlockWindow inherits Window {
             horizontal-alignment: center;
             wrap: word-wrap;
         }
+        if root.notice == 2 : Text {
+            text: @tr("The passphrases do not match.");
+            color: AppTheme.destructive;
+            font-size: TypeScale.caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.notice == 3 : Text {
+            text: @tr("Use at least 8 characters.");
+            color: AppTheme.destructive;
+            font-size: TypeScale.caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.has-recovery : HorizontalBox {
+            padding: 0px;
+            alignment: center;
+            Button {
+                text: root.using-recovery ? @tr("Use passphrase") : @tr("Forgot passphrase?");
+                enabled: !root.busy;
+                width: max(160px, self.content-width + 28px);
+                clicked => { root.using-recovery = !root.using-recovery; root.typed = ""; root.notice = 0; }
+            }
+        }
         HorizontalBox {
             padding: 0px;
             spacing: 8px;
@@ -72,12 +122,12 @@ export component UnlockWindow inherits Window {
                 width: max(100px, self.content-width + 28px);
                 clicked => { root.quit(); }
             }
-            Button {
+            if !root.using-recovery : Button {
                 text: @tr("Unlock");
                 primary: true;
-                enabled: !root.busy && passphrase.text != "";
+                enabled: !root.busy && root.typed != "";
                 width: max(100px, self.content-width + 28px);
-                clicked => { root.unlock(passphrase.text); }
+                clicked => { root.unlock(root.typed); }
             }
         }
     }

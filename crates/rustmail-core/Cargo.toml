@@ -99,6 +99,8 @@ unicode-segmentation = "1.13"
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
 hkdf = "0.12"
+ml-kem = { version = "0.3.8", features = ["zeroize", "getrandom"] }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 
 # Used only by build.rs, which cargo-machete does not scan.
 [package.metadata.cargo-machete]
@@ -112,5 +114,5 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Cargo cannot evaluate build.rs aliases; this is `rename_noreplace`.
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["fs", "mm", "process"] }
 

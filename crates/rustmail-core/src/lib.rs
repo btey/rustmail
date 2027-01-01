@@ -37,6 +37,7 @@ pub(crate) mod gmail_filters;
 pub mod googlecal;
 pub mod graph;
 pub mod graphcal;
+mod hardening;
 mod http_body;
 pub mod imap;
 pub mod jmap;
@@ -495,6 +496,7 @@ impl Core {
                 paths.cache_dir.display()
             ))
         })?;
+        vault::sweep_leftovers(&paths);
         // A database restore staged by the previous run replaces the databases
         // before any of them is opened.
         let restore_outcome = match db::restore::apply_pending(&paths) {
@@ -4490,10 +4492,13 @@ impl Core {
     pub async fn inspect_database_snapshot(
         &self,
         snapshot: std::path::PathBuf,
+        secret: Option<zeroize::Zeroizing<String>>,
     ) -> Result<db::restore::SnapshotSummary> {
-        tokio::task::spawn_blocking(move || db::restore::inspect(&snapshot))
-            .await
-            .map_err(|e| CoreError::Other(format!("snapshot check failed: {e}")))?
+        tokio::task::spawn_blocking(move || {
+            db::restore::inspect(&snapshot, secret.as_ref().map(|s| s.as_str()))
+        })
+        .await
+        .map_err(|e| CoreError::Other(format!("snapshot check failed: {e}")))?
     }
 
     /// Stage a snapshot so the next start replaces the databases with it. The
@@ -4502,23 +4507,14 @@ impl Core {
     pub async fn stage_database_restore(
         &self,
         snapshot: std::path::PathBuf,
+        secret: Option<zeroize::Zeroizing<String>>,
     ) -> Result<db::restore::SnapshotSummary> {
         let paths = Arc::clone(&self.paths);
-        self.refuse_while_encrypted()?;
-        tokio::task::spawn_blocking(move || db::restore::stage(&paths, &snapshot))
-            .await
-            .map_err(|e| CoreError::Other(format!("snapshot staging failed: {e}")))?
-    }
-
-    /// Database snapshots do not carry the encryption key, so they are not
-    /// offered for an encrypted profile.
-    fn refuse_while_encrypted(&self) -> Result<()> {
-        if vault::is_enabled(&self.paths.data_dir) {
-            return Err(CoreError::Other(
-                "Database backup and restore are not available while encryption is on".into(),
-            ));
-        }
-        Ok(())
+        tokio::task::spawn_blocking(move || {
+            db::restore::stage(&paths, &snapshot, secret.as_ref().map(|s| s.as_str()))
+        })
+        .await
+        .map_err(|e| CoreError::Other(format!("snapshot staging failed: {e}")))?
     }
 
     /// Creation time of the snapshot staged for the next start, if any.
@@ -4536,6 +4532,35 @@ impl Core {
         self.restore_outcome.lock().ok().and_then(|mut o| o.take())
     }
 
+    fn snapshot_protection(&self) -> Result<Option<db::snapshot::Protection>> {
+        if !vault::is_enabled(&self.paths.data_dir) {
+            return Ok(None);
+        }
+        let keys = [
+            self.paths.db_file(),
+            self.paths.calendar_db_file(),
+            self.paths.files_db_file(),
+        ]
+        .map(|path| vault::database_key(&path));
+        let [Some(mail), Some(calendar), Some(files)] = keys else {
+            return Err(CoreError::Other("the profile is not unlocked".into()));
+        };
+        Ok(Some(db::snapshot::Protection {
+            keys: [mail, calendar, files],
+            header: vault::backup_header(&self.paths.data_dir)?,
+        }))
+    }
+
+    /// Whether a snapshot folder needs a passphrase or recovery key.
+    pub async fn database_snapshot_is_encrypted(
+        &self,
+        snapshot: std::path::PathBuf,
+    ) -> Result<bool> {
+        tokio::task::spawn_blocking(move || db::restore::is_encrypted(&snapshot))
+            .await
+            .map_err(|e| CoreError::Other(format!("snapshot check failed: {e}")))?
+    }
+
     /// Export coherent, integrity-checked copies of all three SQLite stores plus a
     /// versioned manifest. Credentials remain in the platform keyring and are
     /// intentionally outside this database snapshot.
@@ -4543,7 +4568,6 @@ impl Core {
         &self,
         destination: std::path::PathBuf,
     ) -> Result<DatabaseSnapshotManifest> {
-        self.refuse_while_encrypted()?;
         let parent = destination.parent().ok_or_else(|| {
             CoreError::Other("database snapshot destination has no parent directory".into())
         })?;
@@ -4561,12 +4585,19 @@ impl Core {
                     .into(),
             ));
         }
+        let protection = self.snapshot_protection()?;
+        // Staged transfer files are not sealed and a restore does not bring
+        // them back, so an encrypted snapshot leaves them out.
+        let payloads = protection
+            .is_none()
+            .then(|| self.paths.data_dir.join("file_transfers"));
         let _files_guard = self.file_work_lock.lock().await;
         db::snapshot::create(
             &self.db,
             &self.calendar_db,
             &self.files_db,
-            Some(self.paths.data_dir.join("file_transfers")),
+            payloads,
+            protection,
             &destination,
         )
         .await

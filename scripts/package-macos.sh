@@ -90,7 +90,12 @@ sed \
 # Sign nested code before the containing app. Distribution signing and
 # notarization replace these ad-hoc identities when Apple credentials exist.
 codesign --force --sign - "$app_dir/Contents/Frameworks/libpdfium.dylib"
-codesign --force --sign - "$app_dir"
+# Hardened runtime: no debugger attaching, no injected DYLD_* libraries.
+# Library validation stays off while the signatures are ad hoc, because PDFium
+# has no Team ID to match; drop that entitlement once both are signed with one.
+codesign --force --options runtime \
+  --entitlements "$project_dir/platform/macos/entitlements.plist" \
+  --sign - "$app_dir"
 if [[ "${RUSTMAIL_PACKAGE_CROSS:-}" == 1 ]]; then
   # The program was built for another architecture than this machine's and
   # cannot be started here.
