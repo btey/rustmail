@@ -1363,3 +1363,82 @@ fn malformed_and_relative_urls_never_panic() {
     assert!(prepared.is_ok(), "preparing the message panicked");
     assert!(prepared.unwrap().is_ok());
 }
+
+/// HTML made to stall or crash the renderer, through preparation, layout and
+/// painting. Each must end, without a panic, as a page or as a refusal.
+#[test]
+fn hostile_html_is_laid_out_and_painted_or_refused_in_time() {
+    let nest = |open: &str, close: &str, depth: usize, inner: &str| {
+        format!("{}{inner}{}", open.repeat(depth), close.repeat(depth))
+    };
+    let cases: Vec<(&str, String)> = vec![
+        ("deep divs", nest("<div>", "</div>", 100_000, "x")),
+        ("unclosed tags", "<div><span>".repeat(100_000)),
+        ("nested tables", nest("<table><tr><td>", "</td></tr></table>", 20, "x")),
+        (
+            "nested auto tables",
+            nest("<table width='100%'><tr><td>a</td><td>", "</td></tr></table>", 20, "x"),
+        ),
+        ("nested flex", nest("<div style='display:flex'>a", "</div>", 90, "x")),
+        (
+            "nested grid",
+            nest("<div style='display:grid;grid-template-columns:auto auto'>a", "</div>", 90, "x"),
+        ),
+        ("nested floats", nest("<div style='float:left'>a", "</div>", 90, "x")),
+        ("nested inline blocks", nest("<div style='display:inline-block'>a", "</div>", 90, "x")),
+        (
+            "huge spans",
+            "<table><tr><td colspan=100000000 rowspan=100000000>x</td></tr><tr><td>y</td></tr></table>"
+                .into(),
+        ),
+        (
+            "many wide spans",
+            format!("<table>{}</table>", "<tr><td colspan=1000>x</td><td rowspan=1000>y</td></tr>".repeat(300)),
+        ),
+        (
+            "huge grid",
+            "<div style='display:grid;grid-template-columns:repeat(1000000,1px);grid-template-rows:repeat(1000000,1px)'><i style='grid-area:999999/999999'>x</i></div>"
+                .into(),
+        ),
+        ("huge sizes", "<div style='width:1e30px;height:1e30px;font-size:1e30px;margin:-1e30px;border:1e30px solid red;letter-spacing:1e30px'>x y</div>".into()),
+        ("tall page", "<div style='height:100000000px;background:red'>x</div>".into()),
+        ("far away", "<div style='position:absolute;left:1e9px;top:1e9px'>x</div>".into()),
+        ("huge shadow", "<div style='box-shadow:0 0 1e9px 1e9px red;border-radius:1e9px;width:50px;height:50px'>x</div>".into()),
+        ("long word", format!("<p>{}</p>", "a".repeat(900_000))),
+        ("longest allowed words", format!("<p>{}</p>", "a".repeat(9_999)).repeat(90)),
+        (
+            "most allowed marks",
+            format!("<p>{}</p>", format!("e{}", "\u{0301}".repeat(32)).repeat(300)).repeat(20),
+        ),
+        ("many breaks", "<br>".repeat(19_000)),
+        ("combining marks", format!("<p>e{}</p>", "\u{0301}".repeat(200_000))),
+        ("bidi", format!("<p>{}</p>", "a\u{202E}\u{05D0}\u{202D}".repeat(50_000))),
+        (
+            "many rules",
+            format!("<style>{}</style>{}", "div div div div div p{color:red}".repeat(20_000), "<div><p>x</p></div>".repeat(2_000)),
+        ),
+        (
+            "growing variables",
+            format!(
+                "<style>:root{{--a0:xxxxxxxxxx;{}}}</style><p style='font-family:var(--a30)'>x</p>",
+                (1..=30).map(|i| format!("--a{i}:var(--a{0}) var(--a{0});", i - 1)).collect::<String>()
+            ),
+        ),
+        ("huge image", "<img width=100000000 height=100000000 src='data:image/gif;base64,R0lGODlhAQABAAAAACw='>".into()),
+    ];
+    let mut slow = Vec::new();
+    for (name, html) in cases {
+        let started = std::time::Instant::now();
+        let outcome = std::panic::catch_unwind(|| {
+            prepare_email_html(&html)
+                .and_then(|mut email| render_prepared_cpu(&mut email, 600, 800, 1.0).map(|_| ()))
+        });
+        let taken = started.elapsed();
+        eprintln!("{name}: {taken:?} {outcome:?}");
+        assert!(outcome.is_ok(), "{name} panicked");
+        if taken > std::time::Duration::from_secs(20) {
+            slow.push((name, taken));
+        }
+    }
+    assert!(slow.is_empty(), "too slow: {slow:?}");
+}

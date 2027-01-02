@@ -1,0 +1,78 @@
+import { HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { LineEdit } from "controls.slint";
+import { Button } from "button.slint";
+import { TypeScale } from "../typography.slint";
+
+// "Redirect…": the message goes on unchanged to the addresses typed here.
+export global RedirectUi {
+    in-out property <bool> open: false;
+    in-out property <int> message-id: 0;
+    in-out property <string> subject;
+    in-out property <string> address;
+    in-out property <string> status;
+    in-out property <bool> busy: false;
+    callback send();
+}
+
+export component RedirectDialog inherits Rectangle {
+    in property <color> surface;
+    in property <color> dialog-border-color;
+    in property <color> title-color;
+    in property <color> body-color;
+    in property <color> muted-color;
+    background: #00000088;
+    accessible-role: groupbox;
+    accessible-label: title.text;
+
+    // Consume pointer input over the entire scrim.
+    TouchArea { }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(max(460px, TypeScale.body * 27), parent.width - 32px);
+        height: content.preferred-height;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: root.dialog-border-color;
+        background: root.surface;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000055;
+
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape && !RedirectUi.busy {
+                    RedirectUi.open = false;
+                    return accept;
+                }
+                reject
+            }
+
+            content := VerticalBox {
+                padding: 22px;
+                spacing: 12px;
+                title := Text { text: @tr("Redirect message"); color: root.title-color; font-size: TypeScale.heading; font-weight: 700; wrap: word-wrap; }
+                Text { text: RedirectUi.subject; color: root.body-color; font-size: TypeScale.secondary; font-weight: 600; wrap: char-wrap; }
+                Text { text: @tr("The message is sent on as it is, with its sender and attachments, through your account's SMTP server. No copy is kept in Sent."); color: root.muted-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                address := LineEdit {
+                    height: 36px;
+                    enabled: !RedirectUi.busy;
+                    text <=> RedirectUi.address;
+                    input-label: @tr("Redirect to");
+                    placeholder-text: @tr("Addresses, separated by commas");
+                    accepted => { RedirectUi.send(); }
+                    init => { self.focus(); }
+                }
+                if RedirectUi.status != "" : Text { text: RedirectUi.status; color: root.body-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                HorizontalBox {
+                    padding: 0px;
+                    spacing: 8px;
+                    height: 34px;
+                    Button { height: 34px; text: @tr("Cancel"); enabled: !RedirectUi.busy; clicked => { RedirectUi.open = false; } }
+                    Button { height: 34px; text: @tr("Redirect"); enabled: !RedirectUi.busy && RedirectUi.address != ""; clicked => { RedirectUi.send(); } }
+                }
+            }
+        }
+    }
+}

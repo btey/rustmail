@@ -68,6 +68,7 @@ import { ScheduledDialog } from "dialogs/scheduled-dialog.slint";
 export { TaskFromMail } from "dialogs/task-from-mail-dialog.slint";
 export { LinkedTask, TaskChips, TaskChipEntry } from "components/linked-task-banner.slint";
 import { ConfirmationDialog, NewsCancelUi } from "components/confirmation-dialog.slint";
+import { RedirectDialog, RedirectUi } from "components/redirect-dialog.slint";
 import { SettingsDialog } from "dialogs/settings-dialog.slint";
 import { MailView } from "views/mail-view.slint";
 export { MessageColors } from "message-colors.slint";
@@ -91,6 +92,7 @@ export { ProfileImportUi } from "components/profile-import.slint";
 export { GpgKeysUi } from "components/gpg-keys.slint";
 export { DavDetectUi, MailDetectUi, ThunderbirdImportUi } from "components/account-setup-form.slint";
 export { NewsCancelUi } from "components/confirmation-dialog.slint";
+export { RedirectUi } from "components/redirect-dialog.slint";
 export { SendUndoUi } from "components/send-undo.slint";
 export { MoveUndoUi } from "components/move-undo.slint";
 import { MoveUndoBar } from "components/move-undo.slint";
@@ -664,6 +666,7 @@ export global I18n {
         if (key == "Could not add the contact: {}") { return @tr("Could not add the contact: {}", argument); }
         if (key == "Saved {} attachments.") { return @tr("Saved {} attachments.", argument); }
         if (key == "Could not save the attachments: {}") { return @tr("Could not save the attachments: {}", argument); }
+        if (key == "The message was redirected.") { return @tr("The message was redirected."); }
         if (key == "Could not save the sending setting: {}") { return @tr("Could not save the sending setting: {}", argument); }
         if (key == "Check for mail every must be between 1 and 1440 minutes.") { return @tr("Check for mail every must be between 1 and 1440 minutes."); }
         if (key == "That file is not a PNG, JPEG, GIF or WebP picture.") { return @tr("That file is not a PNG, JPEG, GIF or WebP picture."); }
@@ -2572,6 +2575,19 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
             }
         }
+    }
+
+    if RedirectUi.open : RedirectDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 16000;
+        surface: root.surface;
+        dialog-border-color: root.border;
+        title-color: root.title-color;
+        body-color: root.body-text;
+        muted-color: root.muted-text;
     }
 
     if NewsCancelUi.open : ConfirmationDialog {

@@ -6,6 +6,61 @@ pub const MAX_HTML_BYTES: usize = 24 * 1024 * 1024;
 const MAX_TAGS: usize = 20_000;
 const MAX_DEPTH: usize = 96;
 const MAX_TEXT_BYTES: usize = 1_000_000;
+/// Characters in a row with nowhere to break a line, and marks stacked on one
+/// letter, before laying the text out takes minutes.
+const MAX_RUN: usize = 10_000;
+const MAX_MARKS: usize = 32;
+/// Where a plain-text fallback breaks a longer run.
+const FALLBACK_RUN: usize = 2_000;
+
+/// How far into an unbreakable run, and into a stack of marks, the text is.
+#[derive(Default, Clone, Copy)]
+struct Run {
+    length: usize,
+    marks: usize,
+}
+impl Run {
+    fn push(&mut self, c: char) {
+        // Combining and zero-width characters.
+        if matches!(c, '\u{300}'..='\u{36F}' | '\u{483}'..='\u{489}' | '\u{591}'..='\u{5C7}'
+            | '\u{610}'..='\u{61A}' | '\u{64B}'..='\u{65F}' | '\u{E31}' | '\u{E34}'..='\u{E3A}'
+            | '\u{E47}'..='\u{E4E}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}'
+            | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}'
+            | '\u{20D0}'..='\u{20FF}' | '\u{FE00}'..='\u{FE0F}' | '\u{FE20}'..='\u{FE2F}')
+        {
+            self.marks += 1;
+            self.length += 1;
+        } else if c.is_whitespace()
+            // Chinese, Japanese and Korean break between characters.
+            || matches!(c, '\u{3000}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}'
+                | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{3FFFF}')
+        {
+            *self = Self::default();
+        } else {
+            self.marks = 0;
+            self.length += 1;
+        }
+    }
+}
+
+/// `text` with no run or stack of marks past the limits.
+fn break_runs(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut run = Run::default();
+    for c in text.chars() {
+        run.push(c);
+        if run.marks > MAX_MARKS {
+            continue;
+        }
+        if run.length > FALLBACK_RUN {
+            out.push('\n');
+            run = Run::default();
+            run.push(c);
+        }
+        out.push(c);
+    }
+    out
+}
 
 pub fn escape(text: &str) -> String {
     let extra: usize = text
@@ -51,11 +106,16 @@ struct Scan {
     emit_export: bool,
     collect_text: bool,
     truncated: bool,
+    run: Run,
 }
 impl Scan {
     fn append_text(&mut self, text: &str) {
         if !self.collect_text {
             return;
+        }
+        for c in text.chars() {
+            self.run.push(c);
+            self.excessive |= self.run.length > MAX_RUN || self.run.marks > MAX_MARKS;
         }
         let remaining = MAX_TEXT_BYTES.saturating_sub(self.text.len());
         let end = text.floor_char_boundary(remaining.min(text.len()));
@@ -74,6 +134,13 @@ impl TokenSink for Sink {
         match token {
             Token::TagToken(tag) => {
                 let name = tag.name;
+                // A new block or line ends a word; an inline tag does not.
+                if matches!(
+                    name.as_str(),
+                    "p" | "div" | "br" | "tr" | "td" | "li" | "pre" | "h1" | "h2" | "h3" | "style"
+                ) {
+                    s.run = Run::default();
+                }
                 if tag.kind == TagKind::EndTag {
                     if let Some(index) = s.stack.iter().rposition(|n| n == &name) {
                         s.stack.truncate(index);
@@ -300,7 +367,7 @@ fn readable_fallback(text: &str) -> String {
         }
     }
     result.truncate(result.trim_end().len());
-    result
+    break_runs(&result)
 }
 
 fn is_remote(value: &str) -> bool {
@@ -393,6 +460,30 @@ pub fn export_html(html: &str, print: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_that_cannot_be_laid_out_quickly_is_shown_broken_up() {
+        for hostile in [
+            format!("<p>{}</p>", "a".repeat(50_000)),
+            format!("<p>a<b></b>{}</p>", "a".repeat(MAX_RUN)),
+            format!("<p>e{}</p>", "\u{301}".repeat(100)),
+        ] {
+            let (html, notice) = bounded_html(&hostile);
+            assert!(notice.is_some());
+            let longest = html.split_whitespace().map(|w| w.chars().count()).max();
+            assert!(longest.unwrap() <= FALLBACK_RUN + 100, "{longest:?}");
+            assert!(html.matches('\u{301}').count() <= MAX_MARKS);
+        }
+        // Long text with places to break, and accents, are left alone.
+        for ordinary in [
+            format!("<p>{}</p>", "word ".repeat(20_000)),
+            format!("<p>{}</p>", "\u{4E2D}".repeat(50_000)),
+            format!("<p>{}</p>", "a".repeat(5_000)).repeat(3),
+            "<p>e\u{301}\u{302}</p>".to_owned(),
+        ] {
+            assert!(bounded_html(&ordinary).1.is_none());
+        }
+    }
     #[test]
     fn remote_checks_preserve_ascii_case_and_unicode_edges() {
         for value in [

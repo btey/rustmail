@@ -180,12 +180,14 @@ Not checked in the running app or against another mail program.
 - [x] Edit as new message: recipients, subject, text and files of a message in a new composer (Bcc of the original is not read).
 - [x] Save as file: the original `.eml`, downloaded first when needed (25 MB limit).
 - [x] Show full original: headers and raw text in its own window (first 1 MB).
-- [ ] Redirect (resend a message unchanged to someone else).
+- [x] Redirect: sends the original unchanged, with `Resent-` headers, through the account's SMTP server (IMAP, POP3 and local accounts; not Gmail's API, JMAP, Exchange or ActiveSync, and refused for accounts that require encryption). No copy in Sent, no offline queue, 25 MB limit. Because the From address stays the original sender's, some servers refuse or rewrite it. Tried against a fake SMTP server only.
 - [x] Empty trash on exit: off by default, under Settings. Quitting waits up to 10 s; emptying that has not started by then is dropped rather than run at the next start. A request already on its way to a server may still finish later. Restarting to lock or switch the profile does not count as quitting. Tested on a local Maildir only.
 - [x] Filter mail from this sender: opens the filter editor with a "From contains" condition; nothing is saved until an action is chosen and the filter added. Not in the separate message window.
 - [x] Add sender to contacts (an address already saved is left as it is). Not in the separate message window.
 - [x] Save all attachments: one folder for all the files of a message; existing files are kept and the new one gets a number. Not in the separate message window.
-- [ ] Saving a single attachment over an existing file fails with "Could not save file" even after the dialog asked to replace it.
+- [x] Hostile HTML in the renderer (F2): a test lays out and paints deep nesting, huge spans, grids and sizes, very long words and stacked accents. Two stalled it (62 s and 84 s in a debug build): text with over 10,000 characters with nowhere to break, or over 32 marks on one letter, is now shown as plain text with the run broken up. Limits: not a fuzzer; long threads and memory not measured.
+- [x] Saving over an existing file now replaces it once the save dialog has asked (every dialog save).
+- [x] Attachments sent as base64 without the closing `=` no longer lose their last one or two bytes when read, saved, forwarded or imported (`parse_mail`; the `mail-parser` crate drops them). Signature checks and other readers that call the crate directly are unchanged.
 
 ## Database writes
 - [x] Writer transactions take the write lock when they begin (2027-01-01). A transaction that read first and wrote later could fail at once with "database is locked" while another connection was writing (seen as an intermittent ActiveSync test failure; now reproduced by `a_write_that_reads_first_waits_for_another_writer`).

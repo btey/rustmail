@@ -508,7 +508,7 @@ fn automatic_selection_hydrates_and_reader_controls_are_responsive_and_keyboard_
     assert_eq!(app.global::<MailAttachments>().get_rows().row_count(), 2);
     // A structural rejection while the reader is open must never leave the
     // previous message's accessible content visible over the fallback.
-    state.borrow_mut().messages[0].html = Some("<span>x</span>".repeat(16_000));
+    state.borrow_mut().messages[0].html = Some("<span>x </span>".repeat(16_000));
     render_current(&app, &state, &runtime).unwrap();
     assert!(app.get_text_mode());
     assert!(!app.global::<EmailReader>().get_available());

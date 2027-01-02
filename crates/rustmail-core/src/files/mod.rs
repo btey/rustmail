@@ -421,6 +421,15 @@ pub(crate) async fn save_response(
 /// Attachment downloads use the existing single-flight cache, then copy via a
 /// sibling temporary file so cancellation cannot leave a partial destination.
 pub async fn save_cached_file(source: &Path, destination: &Path) -> Result<()> {
+    copy_cached_file(source, destination, false).await
+}
+/// As [`save_cached_file`], but takes the place of a file already there. Only
+/// for a destination the user chose in a save dialog, which asks first. A link
+/// at `destination` is replaced itself; what it points to is left alone.
+pub async fn replace_with_cached_file(source: &Path, destination: &Path) -> Result<()> {
+    copy_cached_file(source, destination, true).await
+}
+async fn copy_cached_file(source: &Path, destination: &Path, replace: bool) -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let metadata = tokio::fs::metadata(source).await?;
     if !metadata.is_file() {
@@ -455,14 +464,44 @@ pub async fn save_cached_file(source: &Path, destination: &Path) -> Result<()> {
     file.flush().await?;
     file.sync_all().await?;
     drop(file);
-    temp.persist_noclobber(destination)
-        .map_err(|e| err(format!("Could not save file: {}", e.error)))?;
+    if replace {
+        temp.persist(destination)
+    } else {
+        temp.persist_noclobber(destination)
+    }
+    .map_err(|e| err(format!("Could not save file: {}", e.error)))?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn only_a_replacing_save_takes_the_place_of_a_file_and_never_follows_a_link() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        std::fs::write(path("source"), b"new").unwrap();
+        std::fs::write(path("there"), b"old").unwrap();
+        assert!(
+            save_cached_file(&path("source"), &path("there"))
+                .await
+                .is_err()
+        );
+        replace_with_cached_file(&path("source"), &path("there"))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(path("there")).unwrap(), b"new");
+        #[cfg(unix)]
+        {
+            std::fs::write(path("target"), b"kept").unwrap();
+            std::os::unix::fs::symlink(path("target"), path("link")).unwrap();
+            replace_with_cached_file(&path("source"), &path("link"))
+                .await
+                .unwrap();
+            assert_eq!(std::fs::read(path("target")).unwrap(), b"kept");
+            assert_eq!(std::fs::read(path("link")).unwrap(), b"new");
+        }
+    }
     #[test]
     fn rejects_path_names() {
         for name in ["", ".", "..", "../secret", "a/b", "a\\b", "a\n"] {

@@ -1724,3 +1724,73 @@ async fn a_server_search_sends_the_criteria_and_reads_the_uids_oldest_first() {
     imap::logout(session).await;
     task.await.unwrap();
 }
+
+#[tokio::test]
+async fn a_redirected_message_leaves_over_smtp_with_resent_headers() {
+    let (smtp_port, delivered, smtp_task) = smtp_test_and_delivery_server().await;
+    let temp = tempfile::tempdir().unwrap();
+    let mail = temp.path().join("Mail");
+    for sub in ["cur", "new", "tmp"] {
+        std::fs::create_dir_all(mail.join(sub)).unwrap();
+    }
+    std::fs::write(
+        mail.join("cur/1700000000.M1P1.host:2,S"),
+        "From: Ann <ann@example.org>\nTo: sender@example.com\nSubject: Pass it on\n\
+         Message-ID: <pass@example.org>\nDate: Mon, 01 Jan 2024 10:00:00 +0000\n\nAs it was.\n",
+    )
+    .unwrap();
+    let credentials = Arc::new(DevelopmentFileCredentialStore::new(
+        temp.path().join("credentials.json"),
+    ));
+    let core = Core::start_mail_ui_with_credentials(Paths::for_tests(temp.path()), credentials)
+        .await
+        .unwrap();
+    let mut connection = settings(ConnectionSecurity::Tls);
+    connection.local_path = mail.to_string_lossy().into_owned();
+    let account = core
+        .add_account_password(AddPasswordAccountArgs {
+            smtp_password: None,
+            client_key_pem: None,
+            email: "sender@example.com".into(),
+            display_name: None,
+            username: "bridge-user".into(),
+            password: "password".into(),
+            mail_protocol: MailProtocol::Local,
+            jmap_url: String::new(),
+            imap_host: String::new(),
+            imap_port: 0,
+            smtp_host: "127.0.0.1".into(),
+            smtp_port,
+            connection,
+        })
+        .await
+        .unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    core.sync_now(Some(account.id)).await.unwrap();
+    let message_id: i64 = core
+        .db
+        .read(|conn| Ok(conn.query_row("SELECT id FROM messages", [], |row| row.get(0))?))
+        .await
+        .unwrap();
+
+    assert!(
+        core.redirect_message(message_id, vec!["not an address".into()])
+            .await
+            .is_err()
+    );
+    core.redirect_message(message_id, vec!["next@example.com".into()])
+        .await
+        .unwrap();
+    let message = tokio::time::timeout(std::time::Duration::from_secs(5), delivered)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        message.starts_with("Resent-From: sender@example.com\r\n"),
+        "{message}"
+    );
+    assert!(message.contains("Resent-To: next@example.com\r\n"));
+    assert!(message.contains("From: Ann <ann@example.org>\r\n"));
+    assert!(message.contains("As it was."));
+    smtp_task.await.unwrap();
+}

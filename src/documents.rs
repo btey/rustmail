@@ -253,7 +253,8 @@ impl DocumentProvider for DesktopDocuments {
             let Some(file) = dialog.file_dialog().set_file_name(name).save_file().await else {
                 return Ok(false);
             };
-            rustmail_core::files::save_cached_file(&path, file.path())
+            // The dialog has already asked about a file of that name.
+            rustmail_core::files::replace_with_cached_file(&path, file.path())
                 .await
                 .map_err(|e| e.to_string())?;
             Ok(true)

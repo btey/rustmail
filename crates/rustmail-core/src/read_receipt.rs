@@ -159,7 +159,8 @@ impl Core {
             format!("<{:032x}@{}>", rand::rng().random::<u128>(), domain)
         };
         let raw = build_receipt(&detail, stored_id.as_deref(), &own, &to, now, &receipt_id);
-        self.send_raw_for(&cfg, &to, &raw).await?;
+        self.send_raw_for(&cfg, std::slice::from_ref(&to), &raw)
+            .await?;
         self.db
             .write(move |conn| crate::db::repo::messages::mark_receipt_sent(conn, message_id))
             .await

@@ -1799,6 +1799,17 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn redirect_message(&self, message_id: i64, to: &str) -> Result<(), String> {
+        let to = parse_recipients(to)?
+            .into_iter()
+            .map(|address| address.email)
+            .collect();
+        self.core
+            .redirect_message(message_id, to)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_send_plain_text(&self, enabled: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.send_plain_text = enabled;

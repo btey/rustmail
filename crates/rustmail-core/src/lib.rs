@@ -66,6 +66,7 @@ mod proxy_url;
 pub mod qubes;
 pub mod queue;
 pub mod read_receipt;
+mod redirect;
 pub mod risk;
 pub mod route;
 pub mod saved_searches;
@@ -5664,14 +5665,14 @@ impl Core {
         let raw = crate::mail_security::Gpg::default()
             .protect(&raw, &cfg.settings.security, &cfg.email, out.to)
             .await?;
-        self.send_raw_for(&cfg, to, &raw).await
+        self.send_raw_for(&cfg, &[to.to_string()], &raw).await
     }
 
     /// Send one finished message from an account straight over SMTP.
     pub(crate) async fn send_raw_for(
         &self,
         cfg: &AccountConfig,
-        to: &str,
+        to: &[String],
         raw: &[u8],
     ) -> Result<()> {
         let auth = match cfg.auth_kind {
@@ -5683,7 +5684,7 @@ impl Core {
             ),
         };
         let cfg = secrets::hydrate_account(&self.credentials, cfg).await;
-        crate::smtp::send_raw(&cfg, &auth, &cfg.email, &[to.to_string()], raw).await
+        crate::smtp::send_raw(&cfg, &auth, &cfg.email, to, raw).await
     }
 
     /// Rewrite `src="cid:…"` references in a message body to `data:` URIs built

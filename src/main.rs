@@ -3792,6 +3792,44 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             });
         });
     }
+    // The Redirect dialog's button.
+    {
+        let redirect_app = app.as_weak();
+        let redirect_state = Rc::clone(&state);
+        let redirect_runtime = Rc::clone(&runtime);
+        app.global::<RedirectUi>().on_send(move || {
+            let Some(app) = redirect_app.upgrade() else {
+                return;
+            };
+            let ui = app.global::<RedirectUi>();
+            let Some(core) = redirect_state.borrow().core.clone() else {
+                return;
+            };
+            if ui.get_busy() || ui.get_address().trim().is_empty() {
+                return;
+            }
+            ui.set_busy(true);
+            ui.set_status("".into());
+            let (message_id, to) = (i64::from(ui.get_message_id()), ui.get_address().to_string());
+            let weak = redirect_app.clone();
+            redirect_runtime.spawn(async move {
+                let result = core.redirect_message(message_id, &to).await;
+                let _ = weak.upgrade_in_event_loop(move |app| {
+                    let ui = app.global::<RedirectUi>();
+                    ui.set_busy(false);
+                    match result {
+                        Ok(()) => {
+                            ui.set_open(false);
+                            app.set_sync_status(UiMessage::plain("The message was redirected."));
+                        }
+                        // The server's own words, under the address to fix.
+                        Err(error) => ui.set_status(error.into()),
+                    }
+                });
+            });
+        });
+    }
+
     // "Cancel article…" on one of your own newsgroup articles, once confirmed.
     {
         let cancel_app = app.as_weak();
@@ -7587,7 +7625,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         // Saving or reading the original does not touch the composer.
         let reads_only = matches!(
             action.as_str(),
-            "save_eml" | "view_original" | "create_filter" | "add_contact"
+            "save_eml" | "view_original" | "create_filter" | "add_contact" | "redirect"
         );
         if !reads_only && app.get_compose_open() && app.global::<ComposerWindowUi>().get_detached() {
             state_for_message_compose.borrow_mut().pending_reply_task = None;
@@ -7796,7 +7834,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             return;
         }
 
-        if matches!(action.as_str(), "create_filter" | "add_contact") {
+        if matches!(action.as_str(), "create_filter" | "add_contact" | "redirect") {
             let source = runtime_for_message_compose
                 .block_on(core.load_compose_source(&row, conversation_message_id));
             let source = match source {
@@ -7813,6 +7851,18 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     return;
                 }
             };
+            if action.as_str() == "redirect" {
+                let Ok(message_id) = i32::try_from(source.message_id) else {
+                    return;
+                };
+                let ui = app.global::<RedirectUi>();
+                ui.set_message_id(message_id);
+                ui.set_subject(source.subject.into());
+                ui.set_address("".into());
+                ui.set_status("".into());
+                ui.set_open(true);
+                return;
+            }
             if action.as_str() == "create_filter" {
                 filter_rules_controller::new_rule_for_sender(&app, &source.from);
                 return;

@@ -335,7 +335,7 @@ async fn save_attachments(sink: &AttachmentSink, raw: &[u8], label: &str) -> usi
 fn save_attachments_blocking(root: &Path, raw: &[u8], label: &str) -> usize {
     use mail_parser::MimeHeaders;
     use sha2::{Digest, Sha256};
-    let Some(message) = mail_parser::MessageParser::default().parse(raw) else {
+    let Some(message) = crate::mime::parse_mail(raw) else {
         return 0;
     };
     let parts: Vec<_> = message

@@ -817,8 +817,7 @@ fn decode_text_section_inner(
 /// complete RFC 5322 message.
 pub fn decode_attachment_section(mime_header: &[u8], encoded_body: &[u8]) -> Result<Vec<u8>> {
     let raw = section_entity(mime_header, encoded_body);
-    let msg = mail_parser::MessageParser::default()
-        .parse(&raw)
+    let msg = parse_mail(&raw)
         .ok_or_else(|| CoreError::Mime("unparseable attachment MIME section".into()))?;
     Ok(msg.root_part().contents().to_vec())
 }
@@ -2303,11 +2302,59 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
     }
 }
 
+/// Parse a message, keeping the bytes `mail-parser` would lose: base64 sent
+/// without its closing `=` has its last one or two bytes dropped there. Such a
+/// part is decoded again with the padding added.
+pub(crate) fn parse_mail(raw: &[u8]) -> Option<mail_parser::Message<'_>> {
+    use mail_parser::{Encoding, PartType};
+    let parser = mail_parser::MessageParser::default();
+    let mut message = parser.parse(raw)?;
+    for part in &mut message.parts {
+        if part.encoding != Encoding::Base64 {
+            continue;
+        }
+        let (start, body, end) = (
+            part.offset_header as usize,
+            part.offset_body as usize,
+            part.offset_end as usize,
+        );
+        let Some(encoded) = raw.get(body..end) else {
+            continue;
+        };
+        let symbols = encoded.iter().filter(|b| !b.is_ascii_whitespace()).count();
+        let missing = match symbols % 4 {
+            2 => "==",
+            3 => "=",
+            _ => continue,
+        };
+        if encoded.contains(&b'=') {
+            continue;
+        }
+        let Some(entity) = raw.get(start..end) else {
+            continue;
+        };
+        let mut entity = entity.to_vec();
+        entity.extend_from_slice(missing.as_bytes());
+        let Some(again) = parser.parse(&entity) else {
+            continue;
+        };
+        let bytes = again.root_part().contents();
+        match &mut part.body {
+            PartType::Text(text) | PartType::Html(text) => {
+                *text = String::from_utf8_lossy(bytes).into_owned().into();
+            }
+            PartType::Binary(data) | PartType::InlineBinary(data) => {
+                *data = bytes.to_vec().into();
+            }
+            _ => {}
+        }
+    }
+    Some(message)
+}
+
 /// Parse a full raw RFC 5322 message.
 pub fn parse_message(raw: &[u8]) -> Result<ParsedBody> {
-    let msg = mail_parser::MessageParser::default()
-        .parse(raw)
-        .ok_or_else(|| CoreError::Mime("unparseable message".into()))?;
+    let msg = parse_mail(raw).ok_or_else(|| CoreError::Mime("unparseable message".into()))?;
 
     let headers = parse_headers(&msg);
 
@@ -2378,9 +2425,7 @@ pub fn parse_header_block(raw: &[u8]) -> Result<ParsedHeaders> {
 
 /// Extract one attachment's bytes from a raw message by attachment index.
 pub fn extract_attachment(raw: &[u8], part_id: &str) -> Result<(Vec<u8>, Option<String>)> {
-    let msg = mail_parser::MessageParser::default()
-        .parse(raw)
-        .ok_or_else(|| CoreError::Mime("unparseable message".into()))?;
+    let msg = parse_mail(raw).ok_or_else(|| CoreError::Mime("unparseable message".into()))?;
     let idx: usize = part_id
         .parse()
         .map_err(|_| CoreError::Mime("bad part id".into()))?;
@@ -3017,6 +3062,34 @@ pub fn normalize_subject(subject: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base64_without_its_padding_keeps_every_byte() {
+        // "abcd" and "abcde" without their closing "==" and "=".
+        for (encoded, expected) in [("YWJjZA", "abcd"), ("YWJjZGU", "abcde")] {
+            for (kind, name) in [
+                ("application/octet-stream", "a.bin"),
+                ("text/plain", "a.txt"),
+            ] {
+                let raw = format!(
+                    "Subject: s\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+                     --b\r\nContent-Type: text/plain\r\n\r\nHello\r\n\
+                     --b\r\nContent-Type: {kind}\r\nContent-Transfer-Encoding: base64\r\n\
+                     Content-Disposition: attachment; filename={name}\r\n\r\n{encoded}\r\n--b--\r\n"
+                );
+                let parsed = parse_message(raw.as_bytes()).unwrap();
+                assert_eq!(parsed.attachments[0].size, expected.len() as i64, "{kind}");
+                let (bytes, _) = extract_attachment(raw.as_bytes(), "0").unwrap();
+                assert_eq!(bytes, expected.as_bytes(), "{kind}");
+            }
+            let header =
+                "Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n";
+            assert_eq!(
+                decode_attachment_section(header.as_bytes(), encoded.as_bytes()).unwrap(),
+                expected.as_bytes()
+            );
+        }
+    }
 
     #[test]
     fn submission_marker_survives_message_id_rewrite() {
