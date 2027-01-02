@@ -559,7 +559,7 @@ impl Snapshot {
                     detail: format!("{} · {}", a.sender, a.subject).into(),
                     size: size(a.size).into(),
                     date: chrono::DateTime::from_timestamp_millis(a.date)
-                        .map(|d| d.format("%b %d, %Y").to_string())
+                        .map(|d| crate::date_style::full_date(&d.with_timezone(&chrono::Local)))
                         .unwrap_or_default()
                         .into(),
                     attachment: true,

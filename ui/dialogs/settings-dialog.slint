@@ -2609,8 +2609,15 @@ export component SettingsDialog inherits Rectangle {
                                     }
                                 }
                             }
+                            // The account cards space themselves: a hidden one takes no room.
+                            VerticalLayout {
+                                spacing: 0px;
                             // Which folders an IMAP account downloads.
-                            for chosen in root.connected_accounts : FolderSyncCard {
+                            for chosen in root.connected_accounts : Rectangle {
+                                height: folder-card.available ? folder-card.height + 14px : 0px;
+                                folder-card := FolderSyncCard {
+                                y: 0px;
+                                width: parent.width;
                                 available: root.account_tab == chosen.id && chosen.provider == "imap" && chosen.mail_protocol == "imap";
                                 account-id: chosen.id;
                                 surface-color: root.surface;
@@ -2619,7 +2626,8 @@ export component SettingsDialog inherits Rectangle {
                                 body-text: root.body-text;
                                 faint-text: root.faint-text;
                             }
-                            for account in root.connected_accounts : drop-target := DropArea {
+                            }
+                            for account[position] in root.connected_accounts : drop-target := DropArea {
                                 private property <bool> shown: root.account_tab == 0 || root.account_tab == account.id;
                                 visible: self.shown;
                                 private property <bool> has-note: account.sync_error != "" || (account.calendar_connected && account.calendar_status != "");
@@ -2637,7 +2645,9 @@ export component SettingsDialog inherits Rectangle {
                                     : self.has-sent-copy
                                     ? sent-copy-row.y + sent-copy-row.height + (root.compact ? 10px : 8px)
                                     : history-row.y + history-row.height + (root.compact ? 9px : 1px);
-                                height: !self.shown ? 0px : profile-row.y + profile-row.height + (root.compact ? (account.provider == "imap" ? 61px : 7px) : 13px);
+                                // The space under a card is its own, so that hidden cards leave none.
+                                private property <length> gap: position == root.connected_accounts.length - 1 ? 0px : 14px;
+                                height: !self.shown ? 0px : profile-row.y + profile-row.height + (root.compact ? (account.provider == "imap" ? 61px : 7px) : 13px) + self.gap;
                                 can-drop(event) => root.read_account_transfer(event.data) != "" ? DragAction.move : DragAction.none;
                                 dropped(event) => {
                                     let source = root.read_account_transfer(event.data);
@@ -2648,6 +2658,10 @@ export component SettingsDialog inherits Rectangle {
                                     return DragAction.move;
                                 }
                                 Rectangle {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: parent.width;
+                                    height: parent.height - drop-target.gap;
                                     background: drop-target.has-drag ? root.accent-soft : root.surface;
                                     border-radius: 10px;
                                     border-width: drop-target.has-drag ? 2px : 1px;
@@ -2931,6 +2945,7 @@ export component SettingsDialog inherits Rectangle {
                                         if account.calendar_connected : Switch { checked: account.calendar_enabled; toggled => { root.set_account_calendar_enabled(account.id, self.checked); } }
                                     }
                                 }
+                            }
                             }
                             AccountMailPreferencesPanel { accounts: root.connected_accounts; compact: root.compact; }
                             Rectangle {

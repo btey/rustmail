@@ -1433,6 +1433,44 @@ fn detail_move_sections(
     (entries(current_targets, true), entries(other_targets, false))
 }
 
+/// A column's name as shown: the default columns are translated.
+fn column_title(ui: &TasksUi<'_>, name: &str) -> slint::SharedString {
+    ui.invoke_column_title(name.into())
+}
+
+/// The first line of an activity entry in the interface language.
+fn activity_line(ui: &TasksUi<'_>, line: &str) -> slint::SharedString {
+    let format = |kind: &str, first: &str, second: &str| {
+        ui.invoke_activity_format(kind.into(), first.into(), second.into())
+    };
+    if let Some((from, to)) = line
+        .strip_prefix("Moved from ")
+        .and_then(|rest| rest.rsplit_once(" to "))
+    {
+        return format("moved", from, to);
+    }
+    for (start, kind) in [
+        ("Added checklist item: ", "checklist"),
+        ("Created from email: ", "from-mail"),
+        ("Reply received: ", "reply"),
+        ("Added assignee: ", "assignee-added"),
+        ("Removed assignee: ", "assignee-removed"),
+    ] {
+        if let Some(rest) = line.strip_prefix(start) {
+            return format(kind, rest, "");
+        }
+    }
+    if let Some(fields) = line.strip_prefix("Edited ") {
+        let fields = fields
+            .split(", ")
+            .map(|field| ui.invoke_activity_title(field.into()).to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return format("edited", &fields, "");
+    }
+    ui.invoke_activity_title(line.into())
+}
+
 fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
     ui.set_selection(snap.selection.into());
     ui.set_title(snap.title.into());
@@ -1532,7 +1570,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
                         group: b.group,
                         column_id: i32::try_from(b.column_id).unwrap_or(-1),
                         collapsed: b.collapsed,
-                        status: b.status.into(),
+                        status: column_title(ui, &b.status),
                         day_count: b.day_count,
                         waiting_from: b.waiting_from,
                         pins: ModelRc::new(VecModel::from(
@@ -1669,6 +1707,16 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
     ui.set_assignee_menu(ModelRc::new(VecModel::from(people)));
     let current_column = snap.detail.as_ref().map(|detail| detail.column_id);
     let (current_targets, other_targets) = detail_move_sections(snap.detail_targets, current_column);
+    let translate = |entries: Vec<crate::ActionMenuEntry>| {
+        entries
+            .into_iter()
+            .map(|mut entry| {
+                entry.title = column_title(ui, &entry.title);
+                entry
+            })
+            .collect::<Vec<_>>()
+    };
+    let (current_targets, other_targets) = (translate(current_targets), translate(other_targets));
     ui.set_detail_menu(ModelRc::new(VecModel::from(current_targets)));
     ui.set_detail_other_menu(ModelRc::new(VecModel::from(other_targets)));
     ui.set_card_menu(ModelRc::new(VecModel::from(
@@ -1676,7 +1724,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
             .into_iter()
             .map(|(id, name)| crate::ActionMenuEntry {
                 id: format!("move:{id}").into(),
-                title: name.into(),
+                title: column_title(ui, &name),
                 icon: Default::default(),
                 disabled: false,
                 destructive: false,
@@ -1725,7 +1773,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
                         from_mail: k.from_mail,
                         context: k.context.into(),
                         assignee: k.assignee.into(),
-                        status: k.status.into(),
+                        status: column_title(ui, &k.status),
                         no_reply_days: k.no_reply_days as i32,
                         replied: k.replied,
                         quick_capture: k.quick_capture,
@@ -1757,7 +1805,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
                 move_back: d.move_back,
                 done: d.done,
                 project: d.project.into(),
-                column: d.column.into(),
+                column: column_title(ui, &d.column),
                 context: d.context.into(),
                 assignee: d.assignee.into(),
                 waiting_days: d.waiting_days as i32,
@@ -1843,7 +1891,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
                         let details = if group.len() > 1 || first.text.contains('\n') {
                             group.iter().map(|entry| {
                                 let (title, fields) = entry.text.split_once('\n').unwrap_or((&entry.text, ""));
-                                let title = ui.invoke_activity_title(title.into());
+                                let title = activity_line(ui, title);
                                 let fields = fields.lines().map(|line| {
                                     if let Some((field, value)) = line.split_once(": ") {
                                         format!("{}: {value}", ui.invoke_activity_title(field.into()))
@@ -1857,7 +1905,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
                         } else { Vec::new() };
                         ActivityRow {
                             kind: first.kind.clone().into(),
-                            text: ui.invoke_activity_title(title.into()),
+                            text: activity_line(ui, title),
                             at: date(first.at).into(),
                             details: ModelRc::new(VecModel::from(details)),
                         }
@@ -2699,7 +2747,7 @@ pub(crate) fn refresh_task_chips(
                     .filter_map(|t| {
                         Some(TaskChipEntry {
                             id: i32::try_from(t.thread_id).ok()?,
-                            status: t.status.into(),
+                            status: app.global::<TasksUi>().invoke_column_title(t.status.into()),
                             waiting_on_reply: t.waiting_on_reply,
                         })
                     })

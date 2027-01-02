@@ -318,6 +318,17 @@ export global TasksUi {
         : name == "No due date" ? @tr("No due date")
         : name == "No context" ? @tr("No context")
         : name == "No label" ? @tr("No label")
+        : root.column-title(name);
+    }
+    // The columns a new project starts with are stored with English names;
+    // renamed and added columns are shown as written.
+    pure public function column-title(name: string) -> string {
+        return name == "Inbox" ? @tr("Inbox")
+        : name == "Next actions" ? @tr("Next actions")
+        : name == "Waiting for" ? @tr("Waiting for")
+        : name == "Scheduled" ? @tr("Scheduled")
+        : name == "Done" ? @tr("Done")
+        : name == "Someday / Maybe" ? @tr("Someday / Maybe")
         : name;
     }
     in-out property <[ActionMenuEntry]> assignee-menu;
@@ -357,6 +368,17 @@ export global TasksUi {
         : name == "Event" ? @tr("Linked to: Event")
         : @tr("Linked to: Task");
     }
+    // Activity entries with a part that varies; `kind` says which.
+    pure callback activity-format(string, string, string) -> string;
+    activity-format(kind, first, second) => {
+        return kind == "moved" ? @tr("Moved from {} to {}", root.column-title(first), root.column-title(second))
+        : kind == "checklist" ? @tr("Added checklist item: {}", first)
+        : kind == "from-mail" ? @tr("Created from email: {}", first)
+        : kind == "reply" ? @tr("Reply received: {}", first)
+        : kind == "assignee-added" ? @tr("Added assignee: {}", first)
+        : kind == "assignee-removed" ? @tr("Removed assignee: {}", first)
+        : @tr("Edited: {}", first);
+    }
     // The activity log shows the engine's fixed English entries in the UI language.
     pure callback activity-title(string) -> string;
     activity-title(text) => {
@@ -365,6 +387,8 @@ export global TasksUi {
         : text == "Reopened" ? @tr("Reopened")
         : text == "Changed labels" ? @tr("Changed labels")
         : text == "Linked an item" ? @tr("Linked an item")
+        : text == "Checked an item" ? @tr("Checked an item")
+        : text == "Unchecked an item" ? @tr("Unchecked an item")
         : text == "Removed a link" ? @tr("Removed a link")
         : text == "Moved to another project" ? @tr("Moved to another project")
         : text == "Moved to Waiting for: email sent" ? @tr("Moved to Waiting for: email sent")
@@ -2632,7 +2656,7 @@ component TaskColumnView inherits Rectangle {
         TouchArea {
             clicked => { TasksUi.command("collapse", "" + root.column.id, "0"); }
             accessible-role: button;
-            accessible-label: root.column.name + " " + root.column.count;
+            accessible-label: TasksUi.column-title(root.column.name) + " " + root.column.count;
         }
         VerticalLayout {
             padding: 10px;
@@ -2645,7 +2669,7 @@ component TaskColumnView inherits Rectangle {
                 horizontal-alignment: center;
             }
             Text {
-                text: root.column.name;
+                text: TasksUi.column-title(root.column.name);
                 color: AppTheme.heading;
                 font-size: TypeScale.caption;
                 font-weight: 600;
@@ -2683,7 +2707,7 @@ component TaskColumnView inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 1;
-                text: root.column.name != "" ? root.column.name
+                text: root.column.name != "" ? TasksUi.column-title(root.column.name)
                     : TasksUi.title != "" ? TasksUi.title : TasksText.focus-label(TasksUi.selection);
                 color: AppTheme.heading;
                 font-size: TypeScale.body;

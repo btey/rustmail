@@ -26,7 +26,13 @@ async fn refresh(core: Arc<Core>, weak: slint::Weak<AppWindow>, cancelled: Optio
                             when: Local
                                 .timestamp_millis_opt(row.send_at)
                                 .single()
-                                .map(|at| at.format("%a %-d %b, %H:%M").to_string())
+                                .map(|at| {
+                                    format!(
+                                        "{}, {}",
+                                        crate::date_style::weekday_day(&at),
+                                        crate::date_style::time(&at)
+                                    )
+                                })
                                 .unwrap_or_default()
                                 .into(),
                         })
