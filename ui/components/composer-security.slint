@@ -1,0 +1,162 @@
+import { CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
+import { Button } from "button.slint";
+import { AppTheme } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+export struct RecipientKeyRow {
+    address: string,
+    // The first entry is "no key"; `fingerprints` lines up with `choices`.
+    choices: [string],
+    fingerprints: [string],
+    index: int,
+}
+
+// Signing and encryption of the message being written. The host fills this;
+// `touched` says the writer changed something, and only then is a choice sent
+// along with the message.
+export global ComposeSecurityUi {
+    in-out property <bool> available: false;
+    in-out property <bool> smime: false;
+    in-out property <bool> touched: false;
+    in-out property <bool> sign: false;
+    in-out property <bool> encrypt: false;
+    in-out property <bool> open: false;
+    in-out property <bool> busy: false;
+    in-out property <[string]> own-names;
+    in-out property <[string]> own-fingerprints;
+    in-out property <int> own-index: 0;
+    in-out property <[RecipientKeyRow]> recipients;
+    // Shown as the first entry of a recipient's list.
+    out property <string> no-key-text: @tr("No key");
+    // Ask the host for the settings of this account and message.
+    callback load();
+    callback refresh-keys();
+    callback find-key(string);
+    callback attach-key();
+    // A recipient's key was picked in row `row`.
+    callback pick(int, int);
+}
+
+export component ComposerSecurity inherits VerticalLayout {
+    in property <color> background-color;
+    in property <color> title-color;
+    in property <color> muted-color;
+    vertical-stretch: 0;
+
+    Rectangle {
+        height: 40px;
+        background: root.background-color;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 12px;
+            Text {
+                width: 72px;
+                text: ComposeSecurityUi.smime ? "S/MIME" : "OpenPGP";
+                color: root.muted-color;
+                font-size: TypeScale.secondary;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            CheckBox {
+                text: @tr("Sign");
+                checked <=> ComposeSecurityUi.sign;
+                toggled => {
+                    ComposeSecurityUi.touched = true;
+                }
+            }
+            CheckBox {
+                text: @tr("Encrypt");
+                checked <=> ComposeSecurityUi.encrypt;
+                toggled => {
+                    ComposeSecurityUi.touched = true;
+                    if self.checked && !ComposeSecurityUi.smime {
+                        ComposeSecurityUi.open = true;
+                        ComposeSecurityUi.refresh-keys();
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if !ComposeSecurityUi.smime : VerticalLayout {
+                alignment: center;
+                Button {
+                    height: 30px;
+                    width: max(80px, self.content-width + 28px);
+                    text: @tr("Keys…");
+                    clicked => {
+                        ComposeSecurityUi.open = !ComposeSecurityUi.open;
+                        if ComposeSecurityUi.open {
+                            ComposeSecurityUi.refresh-keys();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if ComposeSecurityUi.open && !ComposeSecurityUi.smime : Rectangle {
+        height: min(190px, keys.preferred-height);
+        background: root.background-color;
+        ScrollView {
+            keys := VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 8px;
+                spacing: 6px;
+                Text { text: @tr("Your key"); color: root.muted-color; font-size: TypeScale.caption; }
+                ComboBox {
+                    height: 32px;
+                    model: ComposeSecurityUi.own-names;
+                    current-index <=> ComposeSecurityUi.own-index;
+                    selected => {
+                        ComposeSecurityUi.touched = true;
+                    }
+                }
+                for row[index] in ComposeSecurityUi.recipients : VerticalLayout {
+                    spacing: 2px;
+                    Text { text: row.address; color: root.title-color; font-size: TypeScale.caption; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ComboBox {
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            model: row.choices;
+                            current-index: row.index;
+                            selected => { ComposeSecurityUi.pick(index, self.current-index); }
+                        }
+                        if row.choices.length <= 1 : Button {
+                            height: 32px;
+                            width: max(100px, self.content-width + 28px);
+                            text: @tr("Find online");
+                            enabled: !ComposeSecurityUi.busy;
+                            clicked => { ComposeSecurityUi.find-key(row.address); }
+                        }
+                    }
+                    if row.index > 0 && row.index < row.fingerprints.length : Text {
+                        text: row.fingerprints[row.index];
+                        color: root.muted-color;
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                    }
+                }
+                Text {
+                    text: @tr("Check a key's fingerprint with its owner before you trust it. Finding a key online sends the address to its domain and to a key server.");
+                    color: root.muted-color;
+                    font-size: TypeScale.caption;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        height: 30px;
+                        width: max(120px, self.content-width + 28px);
+                        text: @tr("Attach my public key");
+                        enabled: !ComposeSecurityUi.busy && ComposeSecurityUi.own-fingerprints.length > 0;
+                        clicked => { ComposeSecurityUi.attach-key(); }
+                    }
+                }
+            }
+        }
+    }
+}

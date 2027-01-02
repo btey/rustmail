@@ -718,6 +718,34 @@ pub(super) fn attachments_to_forward(
     ids
 }
 
+/// Attach `data` as a file called `name`, kept only as long as the composer
+/// holds it.
+pub(super) fn attach_bytes(
+    app: &AppWindow,
+    files: &std::cell::RefCell<Vec<ComposeFile>>,
+    name: &str,
+    data: &[u8],
+) -> Result<(), String> {
+    let folder = tempfile::Builder::new()
+        .prefix("rustmail-attach-")
+        .tempdir()
+        .map_err(|error| error.to_string())?
+        .keep();
+    let path = folder.join(name);
+    std::fs::write(&path, data).map_err(|error| error.to_string())?;
+    let import = documents::ImportedDocument::temporary(path.clone(), |path| {
+        let _ = std::fs::remove_file(&path);
+        if let Some(folder) = path.parent() {
+            let _ = std::fs::remove_dir(folder);
+        }
+    });
+    let (added, skipped) =
+        admit_compose_files(&mut files.borrow_mut(), vec![(path, Some(Rc::new(import)))]);
+    apply_compose_files(app, &files.borrow());
+    announce_added_files(app, added, skipped);
+    Ok(())
+}
+
 pub(super) fn announce_added_files(app: &AppWindow, added: usize, skipped: usize) {
     if skipped == 0 {
         app.set_compose_notice(if added == 1 {

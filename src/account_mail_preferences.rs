@@ -1329,6 +1329,7 @@ fn register_composer(
             ui.set_composer_sender_email("".into());
             ui.set_composer_security("".into());
             ui.set_composer_preferences_ready(false);
+            crate::compose_security::reset(&app);
         }
     });
     let weak = app.as_weak();
@@ -1344,6 +1345,7 @@ fn register_composer(
         ui.set_composer_sender_identities(ModelRc::default());
         ui.set_composer_sender_names(ModelRc::default());
         ui.set_composer_security("".into());
+        crate::compose_security::reset(&app);
         let Some(core) = core(&state) else { return };
         generation.set(generation.get().wrapping_add(1));
         let generation = generation.clone();
@@ -1447,6 +1449,7 @@ fn register_composer(
                             }
                         }
                         ui.set_composer_preferences_ready(true);
+                        app.global::<crate::ComposeSecurityUi>().invoke_load();
                         ui.invoke_composer_sender(i32::try_from(sender_index).unwrap_or(0));
                         let signatures = choices(&settings, i64::from(account_id));
                         let mut names = vec![SharedString::from("No signature")];

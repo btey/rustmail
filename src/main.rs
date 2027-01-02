@@ -19,6 +19,7 @@ mod compose_editor;
 mod auto_recipients;
 mod composer_news;
 mod compose_autosave;
+mod compose_security;
 mod contacts;
 mod data_controller;
 mod document_preview;
@@ -6799,6 +6800,39 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         });
     }
 
+    // "Import attached key" in the message menu.
+    {
+        let app_weak = app.as_weak();
+        let state_for_import = Rc::clone(&state);
+        let runtime_for_import = Rc::clone(&runtime);
+        app.global::<KeyImportUi>().on_import_attached(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let Some((core, row, message)) = selected_source(&state_for_import) else {
+                app.set_render_status(UiMessage::plain("Choose a message first."));
+                return;
+            };
+            let result = runtime_for_import.block_on(async {
+                let source = core.load_compose_source(&row, message).await?;
+                core.import_attached_keys(source.message_id).await
+            });
+            match result {
+                Ok(keys) if keys.is_empty() => app.set_render_status(UiMessage::plain(
+                    "No public key is attached to this message.",
+                )),
+                Ok(keys) => app.set_sync_status(UiMessage::detail(
+                    "Imported keys: {}. Check each fingerprint with its owner.",
+                    keys.join(", "),
+                )),
+                Err(error) => app.set_render_status(UiMessage::detail(
+                    "Could not import the key: {}",
+                    error,
+                )),
+            }
+        });
+    }
+
     // "Unsubscribe…" in the message menu.
     {
         let app_weak = app.as_weak();
@@ -8266,6 +8300,15 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         app.set_compose_open(true);
     });
 
+    compose_security::register(
+        &app,
+        compose_security::Context::new(
+            Rc::clone(&state),
+            Rc::clone(&runtime),
+            Rc::clone(&compose_files),
+            Rc::clone(&compose_intent),
+        ),
+    );
     let autosave = Rc::new(compose_autosave::Autosave {
         app: app.as_weak(),
         state: Rc::clone(&state),
@@ -9023,6 +9066,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         to_cc,
                         blind,
                         intent_for_save.borrow().in_reply_to_message_id,
+                        compose_security::choice(&app).map(|chosen| chosen.encrypt),
                     ))
                     .unwrap_or_else(|error| {
                         tracing::warn!(%error, "recipient check failed");
@@ -9081,7 +9125,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 attachments: &attachments,
                 mode: intent.mode.as_str(),
                 in_reply_to_message_id: intent.in_reply_to_message_id,
-            }, send_at, importance)) {
+            }, send_at, importance, compose_security::choice(&app))) {
                 Ok(queued) if scheduled_for.is_some() => {
                     autosave_for_save.drop_copy();
                     // A message held for hours cannot freeze the composer:
@@ -9206,7 +9250,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 attachments: &attachments,
                 mode: intent.mode.as_str(),
                 in_reply_to_message_id: intent.in_reply_to_message_id,
-            }, draft_importance))
+            }, draft_importance, compose_security::choice(&app)))
             .map(|draft_id| UiMessage::detail("Draft saved locally (#{}).", draft_id));
         match result {
             Ok(message) => {

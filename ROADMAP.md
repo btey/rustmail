@@ -201,7 +201,9 @@ Not checked in the running app or against another mail program.
 - [x] `SIGTERM` and `SIGINT` (Linux log out, `kill`, Ctrl+C) now quit through the same steps instead of killing the app; a second signal ends it at once. Windows shutdown is not handled, and nothing was tried on Linux.
 - [x] Ignore conversation (message menu): what arrives later is marked read and not announced; marking one unread by hand is kept. Limits: the list does not mark ignored conversations, the setting is per profile (not synced or backed up separately), and the menu is not in the message window.
 
-- [ ] **Next round, asked for by the user:** OpenPGP and S/MIME choices in the composer. Signing and encryption exist only as account settings (Mail preferences > OpenPGP); the composer shows a status line and has no Sign or Encrypt switch and no key picker for a message.
+- [x] Composer Sign and Encrypt switches for one message, with a key list (your key, each recipient's). The choice is saved with the draft, and a protected draft is not uploaded. Limits: not seen on screen; S/MIME has the switches only (keys come from the account settings); a copy uploaded before the switch was turned on stays on the server; keys are listed with GnuPG when the composer opens.
+- [x] From the key list: find a recipient's missing key online (WKD, then the key server; the address is sent to both), and attach your own public key.
+- [x] "Import attached key" in the message menu (public keys only; nothing is trusted or bound by it). Keys in Autocrypt headers and binary key files are not read.
 
 ## Database writes
 - [x] Writer transactions take the write lock when they begin (2027-01-01). A transaction that read first and wrote later could fail at once with "database is locked" while another connection was writing (seen as an intermittent ActiveSync test failure; now reproduced by `a_write_that_reads_first_waits_for_another_writer`).

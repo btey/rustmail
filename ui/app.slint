@@ -2,6 +2,8 @@ export { AccountMailPreferences, SignatureChoice } from "components/account-mail
 export { UserActions, UserActionRow } from "components/user-actions.slint";
 export { FilterRules, FilterRuleRow, FilterConditionEdit, FilterActionEdit } from "components/filter-rules.slint";
 import { OpenPgpReader } from "components/account-mail-preferences.slint";
+import { ComposeSecurityUi, RecipientKeyRow } from "components/composer-security.slint";
+export { ComposeSecurityUi, RecipientKeyRow } from "components/composer-security.slint";
 import { MailAttachments } from "models.slint";
 import { AttachmentPreviewDialog } from "dialogs/attachment-preview-dialog.slint";
 export { MailAttachments, MailAttachment } from "models.slint";
@@ -39,7 +41,7 @@ import { ReadDelayUi } from "components/read-delay.slint";
 import { AttachmentOpenUi } from "components/attachment-open.slint";
 import { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 import { CornerUi } from "components/corner-style.slint";
-import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ClipboardClearUi, ShareLinkUi, IgnoreUi } from "components/receipt-policy.slint";
+import { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ClipboardClearUi, ShareLinkUi, IgnoreUi, KeyImportUi } from "components/receipt-policy.slint";
 import { MailStatsUi } from "components/mail-activity.slint";
 import { ContactImportDialog, ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 import { TlsUi } from "components/tls-policy.slint";
@@ -81,7 +83,7 @@ export { ReadDelayUi } from "components/read-delay.slint";
 export { AttachmentOpenUi } from "components/attachment-open.slint";
 export { ListDensityUi, SidebarWidthUi } from "components/list-density.slint";
 export { CornerUi } from "components/corner-style.slint";
-export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ClipboardClearUi, ShareLinkUi, IgnoreUi } from "components/receipt-policy.slint";
+export { ReceiptUi, MarkAllUi, DefaultAppUi, ClawsImportUi, UnsubscribeUi, OwnWindowUi, ClipboardClearUi, ShareLinkUi, IgnoreUi, KeyImportUi } from "components/receipt-policy.slint";
 export { MailStatsUi } from "components/mail-activity.slint";
 export { ContactImportUi, ContactImportRow } from "dialogs/contact-import-dialog.slint";
 export { TlsUi } from "components/tls-policy.slint";
@@ -727,6 +729,14 @@ export global I18n {
         if (key == "New mail in this conversation will be marked as read.") { return @tr("New mail in this conversation will be marked as read."); }
         if (key == "This conversation is no longer ignored.") { return @tr("This conversation is no longer ignored."); }
         if (key == "Could not change the conversation: {}") { return @tr("Could not change the conversation: {}", argument); }
+        if (key == "Could not list the keys: {}") { return @tr("Could not list the keys: {}", argument); }
+        if (key == "Key search for {} finished. Check the fingerprint of any key found.") { return @tr("Key search for {} finished. Check the fingerprint of any key found.", argument); }
+        if (key == "No key was found: {}") { return @tr("No key was found: {}", argument); }
+        if (key == "Choose your own key first.") { return @tr("Choose your own key first."); }
+        if (key == "Could not attach the key: {}") { return @tr("Could not attach the key: {}", argument); }
+        if (key == "Imported keys: {}. Check each fingerprint with its owner.") { return @tr("Imported keys: {}. Check each fingerprint with its owner.", argument); }
+        if (key == "No public key is attached to this message.") { return @tr("No public key is attached to this message."); }
+        if (key == "Could not import the key: {}") { return @tr("Could not import the key: {}", argument); }
         if (key == "Label added.") { return @tr("Label added."); }
         if (key == "Label removed.") { return @tr("Label removed."); }
         if (key == "Label created and added.") { return @tr("Label created and added."); }

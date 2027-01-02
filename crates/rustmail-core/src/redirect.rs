@@ -53,7 +53,9 @@ impl Core {
             .read(move |conn| crate::db::repo::messages::detail(conn, message_id))
             .await?
             .account_id;
-        let mut warnings = self.send_warnings(account_id, to, Vec::new(), None).await?;
+        let mut warnings = self
+            .send_warnings(account_id, to, Vec::new(), None, None)
+            .await?;
         // The others speak of replying and of encrypting, which this is not.
         warnings.retain(|warning| {
             matches!(

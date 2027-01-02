@@ -71,6 +71,7 @@ async fn privacy_alias_and_send_questions_come_from_stored_mail() {
             vec!["boss@acme.example".into(), "ann@elsewhere.test".into()],
             Vec::new(),
             Some(3),
+            None,
         )
         .await
         .unwrap();

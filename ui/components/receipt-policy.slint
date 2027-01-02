@@ -33,6 +33,11 @@ export global UnsubscribeUi {
     callback unsubscribe();
 }
 
+// "Import attached key" in the message menu.
+export global KeyImportUi {
+    callback import-attached();
+}
+
 // "Ignore conversation" in the message menu. `look` asks whether the selected
 // conversation is ignored, before the menu shows.
 export global IgnoreUi {

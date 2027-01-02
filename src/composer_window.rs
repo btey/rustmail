@@ -153,6 +153,19 @@ fn links() -> Vec<Link> {
         get_composer_sender_email / set_composer_sender_email,
     ));
     links.extend(global_values!(SpellingUi: get_entries / set_entries));
+    links.extend(global_values!(ComposeSecurityUi:
+        get_available / set_available,
+        get_smime / set_smime,
+        get_touched / set_touched,
+        get_sign / set_sign,
+        get_encrypt / set_encrypt,
+        get_open / set_open,
+        get_busy / set_busy,
+        get_own_names / set_own_names,
+        get_own_fingerprints / set_own_fingerprints,
+        get_own_index / set_own_index,
+        get_recipients / set_recipients,
+    ));
     links.extend(global_values!(ComposeScheduleUi:
         get_when / set_when,
         get_picking / set_picking,
@@ -320,6 +333,11 @@ fn connect(bridge: &Rc<Bridge>) {
     hand_back_global!(bridge, TaskComposeUi, on_choose_calendar, invoke_choose_calendar(a));
     hand_back_global!(bridge, TaskComposeUi, on_choose_tick, invoke_choose_tick(a));
     hand_back_global!(bridge, ScheduledUi, on_request, invoke_request());
+    hand_back_global!(bridge, ComposeSecurityUi, on_load, invoke_load());
+    hand_back_global!(bridge, ComposeSecurityUi, on_refresh_keys, invoke_refresh_keys());
+    hand_back_global!(bridge, ComposeSecurityUi, on_find_key, invoke_find_key(a));
+    hand_back_global!(bridge, ComposeSecurityUi, on_attach_key, invoke_attach_key());
+    hand_back_global!(bridge, ComposeSecurityUi, on_pick, invoke_pick(a, b));
     hand_back_global!(bridge, ShareLinkUi, on_share, invoke_share());
     hand_back_global!(bridge, SendUndoUi, on_undo_send, invoke_undo_send());
     hand_back_global!(bridge, UserActions, on_edit_externally, invoke_edit_externally());

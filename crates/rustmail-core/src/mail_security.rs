@@ -468,6 +468,14 @@ impl Gpg {
         Ok(String::from_utf8_lossy(&data).into_owned())
     }
 
+    /// The listing of the keys in `data`, without importing them.
+    pub(crate) async fn show_keys(&self, data: &[u8]) -> Result<String> {
+        let (listing, _) = self
+            .run(&["--show-keys".into(), "--with-colons".into()], Some(data))
+            .await?;
+        Ok(String::from_utf8_lossy(&listing).into_owned())
+    }
+
     pub async fn import_key(&self, data: &[u8]) -> Result<()> {
         if data.len() > 1024 * 1024 {
             return Err(error("Key files must be smaller than 1 MiB"));

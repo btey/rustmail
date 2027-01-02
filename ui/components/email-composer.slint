@@ -8,6 +8,7 @@ import { ComposerChoiceRow, ComposerFromRow, ComposerHeader, ComposerRecipients,
 import { ComposeMode, ComposerAttachments, ComposerFooter, ComposerNotice, TaskLinkBanner, ComposerToolbar, DiscardConfirmation, LinkEditor } from "composer-actions.slint";
 import { EmailTemplates } from "email-templates.slint";
 import { TypeScale } from "../typography.slint";
+import { ComposerSecurity, ComposeSecurityUi } from "composer-security.slint";
 import { ActionMenu, ActionMenuEntry } from "action-menu.slint";
 
 // The corrections menu of a misspelled word. `menu-requested` is called with
@@ -292,7 +293,7 @@ export component EmailComposer inherits Rectangle {
 
         ComposerChoiceRow {
             label: @tr("Signature");
-            description: AccountMailPreferences.composer-security;
+            description: ComposeSecurityUi.available ? "" : AccountMailPreferences.composer-security;
             choices: AccountMailPreferences.composer-signature-names;
             selected-index: AccountMailPreferences.composer-signature-index;
             background-color: root.background-color;
@@ -302,6 +303,11 @@ export component EmailComposer inherits Rectangle {
             selected-background: root.accent-background;
             title-color: root.title-color;
             selected(index, value) => { if AccountMailPreferences.composer-preferences-ready { AccountMailPreferences.composer-signature(index); } }
+        }
+        if ComposeSecurityUi.available : ComposerSecurity {
+            background-color: root.background-color;
+            title-color: root.title-color;
+            muted-color: root.muted-color;
         }
         recipients := ComposerRecipients {
             open: root.open;

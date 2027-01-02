@@ -57,6 +57,7 @@ pub mod network_proxy_system;
 pub mod new_mail;
 mod news_cancel;
 pub use news_cancel::SupersedeSource;
+pub mod compose_security;
 mod ignored;
 pub mod nntp;
 pub mod oauth;
@@ -5333,6 +5334,7 @@ impl Core {
         to_cc: Vec<String>,
         bcc: Vec<String>,
         in_reply_to: Option<i64>,
+        chosen_encryption: Option<bool>,
     ) -> Result<Vec<send_guard::GuardWarning>> {
         self.db
             .read(move |conn| {
@@ -5370,8 +5372,10 @@ impl Core {
                     .map(|c| c.settings.security)
                     .unwrap_or_default();
                 // A reply may be encrypted by the reply rule; do not guess.
-                let encrypted = security.require_encryption
-                    || (security.encrypt_replies && in_reply_to.is_some());
+                let encrypted = chosen_encryption.unwrap_or(
+                    security.require_encryption
+                        || (security.encrypt_replies && in_reply_to.is_some()),
+                );
                 Ok(send_guard::check(&send_guard::GuardInput {
                     to_cc: &to_cc,
                     bcc: &bcc,
@@ -7107,6 +7111,16 @@ impl Core {
     }
 
     pub async fn save_draft(&self, args: SaveDraftArgs) -> Result<i64> {
+        self.save_draft_with_security(args, None).await
+    }
+
+    /// [`Self::save_draft`] for a message whose signing and encryption were
+    /// chosen in the composer.
+    pub async fn save_draft_with_security(
+        &self,
+        args: SaveDraftArgs,
+        security: Option<compose_security::MessageSecurity>,
+    ) -> Result<i64> {
         // Resolve the visible From address independently of the authenticated
         // account identity. Only provider-discovered, verified identities can
         // cross this boundary; the canonical provider display name is stored.
@@ -7373,10 +7387,20 @@ impl Core {
                         )
                         .optional()?
                         .is_some_and(|version| version.starts_with("16."));
+                // Saved with the draft, so reopening it does not fall back to
+                // the account's settings without a word.
+                tx.execute(
+                    "UPDATE drafts_meta SET security = ?2 WHERE message_id = ?1",
+                    rusqlite::params![
+                        draft_id,
+                        security.as_ref().map(serde_json::to_string).transpose()?
+                    ],
+                )?;
+                let chosen = security.as_ref().is_some_and(|s| s.sign || s.encrypt);
                 let security = account_config.settings.security;
                 // Protected drafts stay local until explicit Send. Even incomplete
                 // recipient lists must never cause a plaintext server upload.
-                let sync_remote_account = if !security.enabled() && (provider == "gmail" || mail_protocol == "jmap" || is_exchange || is_activesync_drafts) {
+                let sync_remote_account = if !chosen && !security.enabled() && (provider == "gmail" || mail_protocol == "jmap" || is_exchange || is_activesync_drafts) {
                     tx.execute(
                         "UPDATE pending_actions SET state='cancelled',finished_at=?2
                          WHERE message_id=?1 AND kind='save_draft' AND state='pending'",
@@ -7778,6 +7802,47 @@ impl Core {
 
     /// Like [`Core::queue_send`], with the importance the sender chose; it is
     /// kept on the queued send so a scheduled message still carries it.
+    /// The bytes of a stored message, for its protection to be read.
+    async fn original_of(
+        &self,
+        message_id: i64,
+        account_id: i64,
+        path: Option<String>,
+    ) -> Result<Vec<u8>> {
+        match path {
+            Some(path) => crate::file_io::read(path, 8 * 1024 * 1024, "Original message").await,
+            None => {
+                let config = self
+                    .db
+                    .read(move |conn| repo::accounts::get_config(conn, account_id))
+                    .await?
+                    .filter(|config| config.settings.connection.is_local());
+                match config {
+                    Some(config) => {
+                        self.local_original(&config, message_id, 8 * 1024 * 1024)
+                            .await
+                    }
+                    None => Err(CoreError::NotFound("Original message".into())),
+                }
+            }
+        }
+    }
+
+    /// [`Self::original_of`] by message id.
+    pub(crate) async fn original_for_policy(&self, message_id: i64) -> Result<Option<Vec<u8>>> {
+        let row = self
+            .db
+            .read(move |conn| repo::messages::get_row(conn, message_id))
+            .await?;
+        Ok(match row {
+            Some(row) => self
+                .original_of(row.id, row.account_id, row.raw_path)
+                .await
+                .ok(),
+            None => None,
+        })
+    }
+
     pub async fn queue_send_with_importance(
         &self,
         args: QueueSendArgs,
@@ -7864,25 +7929,7 @@ impl Core {
         let policy = match parent_path {
             Some((parent_id, parent_account, path)) => {
                 // Replying to mail whose original is unavailable keeps the account defaults.
-                let original = match path {
-                    Some(path) => {
-                        crate::file_io::read(path, 8 * 1024 * 1024, "Original message").await
-                    }
-                    None => {
-                        let config = self
-                            .db
-                            .read(move |conn| repo::accounts::get_config(conn, parent_account))
-                            .await?
-                            .filter(|config| config.settings.connection.is_local());
-                        match config {
-                            Some(config) => {
-                                self.local_original(&config, parent_id, 8 * 1024 * 1024)
-                                    .await
-                            }
-                            None => Err(CoreError::NotFound("Original message".into())),
-                        }
-                    }
-                };
+                let original = self.original_of(parent_id, parent_account, path).await;
                 match original {
                     Ok(raw) => {
                         let (signed, encrypted) = crate::mail_security::classify_protection(&raw);
@@ -7890,6 +7937,20 @@ impl Core {
                     }
                     Err(_) => policy,
                 }
+            }
+            None => policy,
+        };
+        // A choice made in the composer has the last word.
+        let draft = args.draft_id;
+        let policy = match self
+            .db
+            .read(move |conn| compose_security::stored(conn, draft))
+            .await?
+        {
+            Some(choice) => {
+                let mut chosen = choice.applied(&policy);
+                chosen.validate()?;
+                chosen
             }
             None => policy,
         };

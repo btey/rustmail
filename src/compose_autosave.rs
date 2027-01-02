@@ -121,6 +121,8 @@ impl Autosave {
         for file in &attachments {
             file.file_path.hash(&mut hasher);
         }
+        let security = crate::compose_security::choice(&app);
+        format!("{security:?}").hash(&mut hasher);
         let content = hasher.finish();
         let now = Instant::now();
         if !self
@@ -181,6 +183,7 @@ impl Autosave {
                 in_reply_to_message_id: intent.in_reply_to_message_id,
             },
             importance,
+            security,
         ));
         match result {
             Ok(draft_id) => {

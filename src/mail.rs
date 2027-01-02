@@ -2535,6 +2535,13 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn import_attached_keys(&self, message_id: i64) -> Result<Vec<String>, String> {
+        self.core
+            .import_attached_keys(message_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     /// Add the contacts of a vCard or CSV file to the address book.
     pub async fn import_contacts(
         &self,
@@ -2960,13 +2967,6 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
-    pub async fn save_draft(&self, args: SaveDraftArgs) -> Result<i64, String> {
-        self.core
-            .save_draft(args)
-            .await
-            .map_err(|error| error.to_string())
-    }
-
     /// Whether the account reads and posts newsgroups.
     async fn is_news_account(&self, account_id: i64) -> bool {
         self.core
@@ -2985,11 +2985,14 @@ impl CoreMailSource {
         &self,
         message: ComposeMessage<'_>,
         importance: rustmail_core::mime::MailImportance,
+        security: Option<rustmail_core::compose_security::MessageSecurity>,
     ) -> Result<i64, String> {
         let news = self.is_news_account(message.account_id).await;
         let draft_id = self
-            .save_draft(compose_args_for(message, false, news)?)
-            .await?;
+            .core
+            .save_draft_with_security(compose_args_for(message, false, news)?, security)
+            .await
+            .map_err(|error| error.to_string())?;
         self.core
             .set_draft_importance(draft_id, importance)
             .await
@@ -3009,11 +3012,14 @@ impl CoreMailSource {
         message: ComposeMessage<'_>,
         send_at: Option<i64>,
         importance: rustmail_core::mime::MailImportance,
+        security: Option<rustmail_core::compose_security::MessageSecurity>,
     ) -> Result<QueueSendResult, String> {
         let news = self.is_news_account(message.account_id).await;
         let draft_id = self
-            .save_draft(compose_args_for(message, true, news)?)
-            .await?;
+            .core
+            .save_draft_with_security(compose_args_for(message, true, news)?, security)
+            .await
+            .map_err(|error| error.to_string())?;
         let queued = self
             .core
             .queue_send_with_importance(QueueSendArgs { draft_id, send_at }, importance)

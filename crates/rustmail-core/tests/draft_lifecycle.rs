@@ -296,3 +296,42 @@ async fn a_draft_keeps_the_importance_its_writer_chose() {
         "only drafts answer"
     );
 }
+
+#[tokio::test]
+async fn the_composer_choice_is_kept_with_the_draft_and_decides_what_is_queued() {
+    use rustmail_core::compose_security::MessageSecurity;
+    use rustmail_core::models::QueueSendArgs;
+
+    let (_tmp, core) = setup().await;
+    core.list_sender_identities(1).await.unwrap();
+
+    // Encryption asked for one message, with no key for anyone: not queued.
+    let encrypt = MessageSecurity {
+        encrypt: true,
+        ..Default::default()
+    };
+    let draft_id = core
+        .save_draft_with_security(args(None), Some(encrypt.clone()))
+        .await
+        .unwrap();
+    assert_eq!(core.draft_security(draft_id).await.unwrap(), Some(encrypt));
+    let queued = core
+        .queue_send(QueueSendArgs {
+            draft_id,
+            send_at: None,
+        })
+        .await;
+    assert!(queued.is_err(), "a message to be encrypted went out plain");
+
+    // Saved again without a choice, the account's settings decide again.
+    let mut again = args(None);
+    again.draft_id = Some(draft_id);
+    core.save_draft(again).await.unwrap();
+    assert_eq!(core.draft_security(draft_id).await.unwrap(), None);
+    core.queue_send(QueueSendArgs {
+        draft_id,
+        send_at: Some(i64::MAX / 2),
+    })
+    .await
+    .unwrap();
+}
