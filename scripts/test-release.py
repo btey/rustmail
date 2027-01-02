@@ -97,7 +97,7 @@ class ReleaseTests(unittest.TestCase):
                     'replace-with = "vendored-sources"\n'
                 ),
                 "dest": "cargo",
-                "dest-filename": "config",
+                "dest-filename": "config.toml",
             },
         )
 

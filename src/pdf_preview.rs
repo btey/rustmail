@@ -217,6 +217,8 @@ fn sandbox() -> Result<(), Box<dyn std::error::Error>> {
     if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
         return Err("PDF sandbox requires Linux Landlock support".into());
     }
+    // Only x86_64 has more calls to add below.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(unused_mut))]
     let mut calls = vec![
         libc::SYS_read,
         libc::SYS_write,
