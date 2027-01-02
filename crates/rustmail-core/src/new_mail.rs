@@ -33,6 +33,16 @@ impl Core {
             .read(move |conn| {
                 let mut notices = Vec::new();
                 for thread_id in thread_ids.into_iter().take(MAX_NOTICES) {
+                    let ignored: Option<bool> = conn
+                        .query_row(
+                            "SELECT ignored_upto IS NOT NULL FROM threads WHERE id = ?1",
+                            params![thread_id],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    if ignored == Some(true) {
+                        continue;
+                    }
                     let row = conn
                         .query_row(
                             "SELECT account_id, from_name, from_addr, subject,

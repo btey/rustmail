@@ -109,6 +109,7 @@ mod composer_quote;
 mod composer_window;
 mod spelling;
 mod profile_lock;
+mod quit;
 mod risk_controller;
 mod startup;
 mod startup_metrics;
@@ -1650,6 +1651,27 @@ pub fn run_desktop(platform: PlatformContext) -> Result<(), Box<dyn std::error::
         return renderer_preferences::restart_cpu(error.as_ref());
     }
     result
+}
+
+/// The selected row of the mail list and, when its conversation is open, the
+/// message picked in it.
+fn selected_source(
+    state: &Rc<RefCell<InboxState>>,
+) -> Option<(CoreMailSource, MailMessage, Option<i64>)> {
+    let state = state.borrow();
+    let row = state
+        .selected_id
+        .and_then(|id| state.messages.iter().find(|message| message.id == id))
+        .cloned()?;
+    let message = (state.conversation_owner_id == Some(row.id))
+        .then(|| {
+            state
+                .conversation_messages
+                .get(state.conversation_selected_index)
+                .map(|message| i64::from(message.id))
+        })
+        .flatten();
+    Some((state.core.clone()?, row, message))
 }
 
 pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> {
@@ -6716,6 +6738,67 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         }
     });
 
+    // "Ignore conversation" in the message menu.
+    {
+        let app_weak = app.as_weak();
+        let state_for_look = Rc::clone(&state);
+        let runtime_for_look = Rc::clone(&runtime);
+        app.global::<IgnoreUi>().on_look(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let ignored = selected_source(&state_for_look)
+                .map(|(core, row, message)| {
+                    runtime_for_look.block_on(async {
+                        match core.load_compose_source(&row, message).await {
+                            Ok(source) => core.conversation_ignored(source.message_id).await,
+                            Err(_) => false,
+                        }
+                    })
+                })
+                .unwrap_or(false);
+            app.global::<IgnoreUi>().set_ignored(ignored);
+        });
+        let app_weak = app.as_weak();
+        let state_for_ignore = Rc::clone(&state);
+        let runtime_for_ignore = Rc::clone(&runtime);
+        app.global::<IgnoreUi>().on_set(move |ignored| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let Some((core, row, message)) = selected_source(&state_for_ignore) else {
+                app.set_render_status(UiMessage::plain("Choose a message first."));
+                return;
+            };
+            let result = runtime_for_ignore.block_on(async {
+                let source = core.load_compose_source(&row, message).await?;
+                core.set_conversation_ignored(source.message_id, ignored)
+                    .await
+            });
+            match result {
+                Ok(()) => {
+                    app.global::<IgnoreUi>().set_ignored(ignored);
+                    app.set_sync_status(if ignored {
+                        UiMessage::plain("New mail in this conversation will be marked as read.")
+                    } else {
+                        UiMessage::plain("This conversation is no longer ignored.")
+                    });
+                    let _ = refresh_from_source(
+                        &app,
+                        &state_for_ignore,
+                        &runtime_for_ignore,
+                        true,
+                        &[],
+                    );
+                }
+                Err(error) => app.set_render_status(UiMessage::detail(
+                    "Could not change the conversation: {}",
+                    error,
+                )),
+            }
+        });
+    }
+
     // "Unsubscribe…" in the message menu.
     {
         let app_weak = app.as_weak();
@@ -8193,7 +8276,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         session: Rc::clone(&compose_session),
         sending: Rc::clone(&compose_send_action),
         pace: Default::default(),
-        made: Default::default(),
+        copy: Default::default(),
     });
     let _autosave_timer = autosave.watch();
     let app_weak = app.as_weak();
@@ -8210,7 +8293,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             if send_action_for_close.get().is_some() {
                 return;
             }
-            autosave_for_close.discard();
+            autosave_for_close.drop_copy();
             clear_compose(
                 &app,
                 &files_for_close,
@@ -8783,6 +8866,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let runtime_for_compose = Rc::clone(&runtime);
     let files_for_save = Rc::clone(&compose_files);
     let session_for_save = Rc::clone(&compose_session);
+    let autosave_for_save = Rc::clone(&autosave);
     let document_for_save = Rc::clone(&compose_document);
     let editor_for_save = Rc::clone(&compose_editor);
     let contacts_for_save = Rc::clone(&compose_contacts);
@@ -8999,6 +9083,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 in_reply_to_message_id: intent.in_reply_to_message_id,
             }, send_at, importance)) {
                 Ok(queued) if scheduled_for.is_some() => {
+                    autosave_for_save.drop_copy();
                     // A message held for hours cannot freeze the composer:
                     // the queue owns it now, so the composer clears at once.
                     if let Some(task) = intent.task {
@@ -9043,6 +9128,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     );
                 }
                 Ok(queued) => {
+                    autosave_for_save.drop_copy();
                     // Keep the exact saved draft attached to this composer so
                     // a failed submission can be edited and retried in place.
                     intent_for_save.borrow_mut().draft_id = Some(queued.draft_id);
@@ -9124,6 +9210,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             .map(|draft_id| UiMessage::detail("Draft saved locally (#{}).", draft_id));
         match result {
             Ok(message) => {
+                autosave_for_save.drop_copy();
                 clear_compose(
                     &app,
                     &files_for_save,
@@ -10937,31 +11024,52 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     // documented multi-component pattern; calling AppWindow::run() here would
     // redundantly show the main window a second time. A start in the tray has
     // no visible window, so only an explicit quit may end the loop.
+    {
+        let autosave = Rc::clone(&autosave);
+        let state = Rc::clone(&state);
+        let runtime = Rc::clone(&runtime);
+        let gpu_startup_error = Rc::clone(&gpu_startup_error);
+        quit::set(move || {
+            composer_window::remember_open();
+            message_window::remember_open();
+            // A message still being written is kept as a draft.
+            autosave.save(true);
+            // A restart to lock or switch the profile is not the user quitting.
+            if gpu_startup_error.borrow().is_some() || profile_lock::restart_requested() {
+                return;
+            }
+            clipboard_clear::on_exit();
+            let core = state.borrow().core.clone();
+            if let Some(core) = core {
+                if let Err(error) = runtime.block_on(core.send_held_before_exit()) {
+                    tracing::warn!(%error, "could not send the held messages before quitting");
+                }
+                if let Err(error) = runtime.block_on(core.empty_trash_on_exit()) {
+                    tracing::warn!(%error, "could not empty the trash before quitting");
+                }
+            }
+            tracing::info!("finished the steps before quitting");
+        });
+    }
+    #[cfg(unix)]
+    quit::on_signals(&runtime);
+    // macOS's Quit does not return from the event loop, so the steps are also
+    // run from inside it.
+    #[cfg(target_os = "macos")]
+    Timer::single_shot(Duration::ZERO, || {
+        window_controller::before_terminate(quit::run);
+    });
+
     startup_metrics.emit("event_loop_entered", serde_json::Value::Null);
     let event_loop_result = if benchmark_tray || start_hidden {
         slint::run_event_loop_until_quit()
     } else {
         slint::run_event_loop()
     };
-    composer_window::remember_open();
-    message_window::remember_open();
+    quit::run();
     event_loop_result.map_err(|error| {
         renderer_preferences::startup_error(error, use_wgpu && !gpu_startup_completed.get())
     })?;
-    // A message still being written is kept as a draft.
-    autosave.save(true);
-    // A restart to lock or switch the profile is not the user quitting.
-    if gpu_startup_error.borrow().is_none() && !profile_lock::restart_requested() {
-        let core = state.borrow().core.clone();
-        if let Some(core) = core {
-            if let Err(error) = runtime.block_on(core.send_held_before_exit()) {
-                tracing::warn!(%error, "could not send the held messages before quitting");
-            }
-            if let Err(error) = runtime.block_on(core.empty_trash_on_exit()) {
-                tracing::warn!(%error, "could not empty the trash before quitting");
-            }
-        }
-    }
     if let Some(error) = gpu_startup_error.borrow_mut().take() {
         return Err(Box::new(renderer_preferences::GpuStartupError(error)));
     }

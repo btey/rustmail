@@ -20,7 +20,7 @@ import { RenderingInfoDialog } from "../dialogs/rendering-info-dialog.slint";
 import { AiUi, TranslateDialog } from "../components/ai-ui.slint";
 import { NewsCancelUi } from "../components/confirmation-dialog.slint";
 import { QubesUi } from "../components/qubes-features.slint";
-import { UnsubscribeUi, OwnWindowUi } from "../components/receipt-policy.slint";
+import { UnsubscribeUi, OwnWindowUi, IgnoreUi } from "../components/receipt-policy.slint";
 import { TypeScale } from "../typography.slint";
 import { AppTheme, LayoutMetrics, MailIconPalette, MotionSettings } from "../design-system.slint";
 import { MessageColors } from "../message-colors.slint";
@@ -1223,7 +1223,10 @@ export component MailReadingPane inherits Rectangle {
                                     active-background: AppTheme.muted-control-bg;
                                     tooltip-text: @tr("More message actions");
                                     accessible-id: "message-more-actions-button";
-                                    clicked => { message-more-menu.show({ x: 0px, y: self.height }); }
+                                    clicked => {
+                                        IgnoreUi.look();
+                                        message-more-menu.show({ x: 0px, y: self.height });
+                                    }
                                 }
                                 Menu {
                                     if root.selected_is_draft : MenuItem { title: @tr("Continue editing"); activated => { message-more-menu.perform("edit_draft"); } }
@@ -1251,6 +1254,7 @@ export component MailReadingPane inherits Rectangle {
                                     if !root.selected_is_draft : MenuItem { title: @tr("Summarize conversation…"); activated => { message-more-menu.perform("summarize"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Send to qube…"); enabled: QubesUi.available && QubesUi.enabled && QubesUi.copy-found && EmailReader.stub-message-id > 0; activated => { message-more-menu.perform("send_to_qube"); } }
                                     if !root.selected_is_draft : MenuSeparator {}
+                                    if !root.selected_is_draft : MenuItem { title: IgnoreUi.ignored ? @tr("Stop ignoring conversation") : @tr("Ignore conversation"); activated => { IgnoreUi.set(!IgnoreUi.ignored); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Block sender"); activated => { message-more-menu.perform("block_sender"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Unsubscribe…"); activated => { message-more-menu.perform("unsubscribe"); } }
                                     MenuSeparator {}

@@ -11,6 +11,13 @@ use crate::tray_ui::RustmailTray;
 #[cfg(target_os = "macos")]
 mod macos;
 
+/// Call `callback` before macOS ends the application (⌘Q, the Dock, logging
+/// out). Install it once the event loop runs.
+#[cfg(target_os = "macos")]
+pub(crate) fn before_terminate(callback: fn()) {
+    macos::before_terminate(callback);
+}
+
 /// How long the window must stay minimized before its rendering buffers are
 /// released. Shorter interruptions keep the rendered message ready.
 #[cfg(desktop)]

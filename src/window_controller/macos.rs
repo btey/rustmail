@@ -8,7 +8,7 @@
 //! hidden. The event is handled here instead.
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{NSAppleEventManager, NSObject, NSString};
 use std::cell::{OnceCell, RefCell};
@@ -140,6 +140,66 @@ pub(super) fn on_open_url(callback: impl Fn(String) + 'static) {
             ];
         }
     });
+}
+
+thread_local! {
+    static TERMINATE_CALLBACK: std::cell::Cell<Option<fn()>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// `NSTerminateNow`.
+const TERMINATE_NOW: usize = 1;
+
+unsafe extern "C-unwind" fn should_terminate(
+    _delegate: &AnyObject,
+    _command: Sel,
+    _application: &AnyObject,
+) -> usize {
+    tracing::info!("macOS asked the application to quit");
+    if let Some(callback) = TERMINATE_CALLBACK.get() {
+        callback();
+    }
+    // Refusing would interrupt a log out, so the quit goes ahead.
+    TERMINATE_NOW
+}
+
+/// `applicationShouldTerminate:` is asked before AppKit ends the process with
+/// `exit`, which never returns from the event loop. Winit's application
+/// delegate does not implement it, so it is added to the delegate's class.
+pub(super) fn before_terminate(callback: fn()) {
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    TERMINATE_CALLBACK.set(Some(callback));
+    // SAFETY: `sharedApplication` and `delegate` exist and run on the main
+    // thread, checked above. The added function has the signature of
+    // `applicationShouldTerminate:`, described by "Q@:@" (an unsigned integer
+    // result; the object, the selector and the application).
+    unsafe {
+        let application: Option<Retained<AnyObject>> =
+            msg_send![objc2::class!(NSApplication), sharedApplication];
+        let delegate: Option<Retained<AnyObject>> =
+            application.and_then(|application| msg_send![&application, delegate]);
+        let Some(delegate) = delegate else {
+            tracing::warn!("no application delegate; quitting will skip its last steps");
+            return;
+        };
+        let function: unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject) -> usize =
+            should_terminate;
+        let class: *const AnyClass = delegate.class();
+        let added = objc2::ffi::class_addMethod(
+            class.cast_mut(),
+            sel!(applicationShouldTerminate:),
+            std::mem::transmute::<
+                unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject) -> usize,
+                Imp,
+            >(function),
+            c"Q@:@".as_ptr(),
+        );
+        if !added.as_bool() {
+            tracing::warn!("could not watch for the application quitting");
+        }
+    }
 }
 
 /// The text on the Dock icon for `count` unread messages: nothing for none,

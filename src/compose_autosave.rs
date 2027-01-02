@@ -1,6 +1,7 @@
 //! The message being written is saved as a draft every half minute, and when
-//! the app quits, so a crash or a quit does not lose it. Discarding it removes
-//! a draft that was only ever made here.
+//! the app quits, so a crash or a quit does not lose it. The copy is a draft
+//! of its own: a draft the writer reopened is never written over, and the copy
+//! goes away once the message is sent, saved or discarded.
 
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
@@ -64,6 +65,13 @@ fn readable(field: &str) -> String {
         .join(",")
 }
 
+/// The draft to write the copy of `session` to. A copy left by an earlier
+/// composer stays as it is.
+fn own_copy(copy: Option<(u64, i64)>, session: u64) -> Option<i64> {
+    copy.filter(|(made_for, _)| *made_for == session)
+        .map(|(_, draft)| draft)
+}
+
 pub(super) struct Autosave {
     pub app: slint::Weak<AppWindow>,
     pub state: Rc<RefCell<crate::InboxState>>,
@@ -74,8 +82,8 @@ pub(super) struct Autosave {
     pub session: Rc<Cell<u64>>,
     pub sending: Rc<Cell<Option<i64>>>,
     pub pace: RefCell<Pace>,
-    /// The draft this made for the message being written.
-    pub made: Cell<Option<i64>>,
+    /// The copy made for a composer: its session and draft.
+    pub copy: Cell<Option<(u64, i64)>>,
 }
 
 impl Autosave {
@@ -120,10 +128,6 @@ impl Autosave {
             .borrow_mut()
             .due(self.session.get(), content, now, at_once)
         {
-            // A new composer has no draft of ours yet.
-            if self.intent.borrow().draft_id != self.made.get() {
-                self.made.set(None);
-            }
             return;
         }
         let body_html = {
@@ -160,9 +164,10 @@ impl Autosave {
         let importance = rustmail_core::mime::MailImportance::parse(
             app.global::<ComposeScheduleUi>().get_importance().as_str(),
         );
+        let session = self.session.get();
         let result = self.runtime.block_on(core.save_new_draft(
             ComposeMessage {
-                draft_id: intent.draft_id,
+                draft_id: own_copy(self.copy.get(), session),
                 account_id,
                 sender_email: (!sender.is_empty()).then_some(sender.as_str()),
                 to: &to,
@@ -179,12 +184,7 @@ impl Autosave {
         ));
         match result {
             Ok(draft_id) => {
-                if intent.draft_id.is_none() {
-                    self.made.set(Some(draft_id));
-                } else if intent.draft_id != self.made.get() {
-                    self.made.set(None);
-                }
-                self.intent.borrow_mut().draft_id = Some(draft_id);
+                self.copy.set(Some((session, draft_id)));
                 self.pace.borrow_mut().saved(content, now);
             }
             // Writing goes on; the next turn tries again.
@@ -192,18 +192,17 @@ impl Autosave {
         }
     }
 
-    /// The writer discarded the message: remove the draft made for it here.
-    /// A draft they saved or reopened stays.
-    pub fn discard(&self) {
-        let made = self.made.take();
-        if made.is_none() || made != self.intent.borrow().draft_id {
+    /// The message was sent, saved or discarded: remove the copy made for it.
+    pub fn drop_copy(&self) {
+        let Some(id) = own_copy(self.copy.get(), self.session.get()) else {
             return;
-        }
-        let (Some(id), Some(core)) = (made, self.state.borrow().core.clone()) else {
+        };
+        self.copy.set(None);
+        let Some(core) = self.state.borrow().core.clone() else {
             return;
         };
         if let Err(error) = self.runtime.block_on(core.file_core().delete_draft(id)) {
-            tracing::warn!(%error, "could not remove the discarded draft");
+            tracing::warn!(%error, "could not remove the autosaved copy");
         }
     }
 
@@ -240,6 +239,13 @@ mod tests {
         assert!(!pace.due(1, 12, after(40), false));
         // Another composer starts over.
         assert!(!pace.due(2, 12, after(90), true));
+    }
+
+    #[test]
+    fn a_composer_only_writes_to_its_own_copy() {
+        assert_eq!(own_copy(None, 1), None);
+        assert_eq!(own_copy(Some((1, 7)), 1), Some(7));
+        assert_eq!(own_copy(Some((1, 7)), 2), None);
     }
 
     #[test]

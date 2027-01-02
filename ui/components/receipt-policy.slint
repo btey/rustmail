@@ -33,6 +33,14 @@ export global UnsubscribeUi {
     callback unsubscribe();
 }
 
+// "Ignore conversation" in the message menu. `look` asks whether the selected
+// conversation is ignored, before the menu shows.
+export global IgnoreUi {
+    in property <bool> ignored;
+    callback look();
+    callback set(bool);
+}
+
 // What the app copies for the person (a sign-in code, a summary) is reported
 // here so that, in Qubes OS with "Clear what I copy from the app" on, it is
 // taken off the clipboard again after a short time.

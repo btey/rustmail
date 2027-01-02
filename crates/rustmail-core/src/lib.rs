@@ -57,6 +57,7 @@ pub mod network_proxy_system;
 pub mod new_mail;
 mod news_cancel;
 pub use news_cancel::SupersedeSource;
+mod ignored;
 pub mod nntp;
 pub mod oauth;
 pub mod pine_addressbook;
@@ -845,6 +846,10 @@ impl Core {
         {
             let c = core.clone();
             tokio::spawn(async move { c.task_reply_loop().await });
+        }
+        {
+            let c = core.clone();
+            tokio::spawn(async move { c.ignored_loop().await });
         }
         {
             let c = core.clone();

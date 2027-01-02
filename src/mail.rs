@@ -2516,6 +2516,25 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    /// Whether the conversation of `message_id` is ignored.
+    pub async fn conversation_ignored(&self, message_id: i64) -> bool {
+        self.core
+            .conversation_ignored(message_id)
+            .await
+            .unwrap_or(false)
+    }
+
+    pub async fn set_conversation_ignored(
+        &self,
+        message_id: i64,
+        ignored: bool,
+    ) -> Result<(), String> {
+        self.core
+            .set_conversation_ignored(message_id, ignored)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     /// Add the contacts of a vCard or CSV file to the address book.
     pub async fn import_contacts(
         &self,

@@ -186,7 +186,7 @@ Not checked in the running app or against another mail program.
 - [x] Add sender to contacts (an address already saved is left as it is). Not in the separate message window.
 - [x] Save all attachments: one folder for all the files of a message; existing files are kept and the new one gets a number. Not in the separate message window.
 - [x] Hostile HTML in the renderer (F2): a test lays out and paints deep nesting, huge spans, grids and sizes, very long words and stacked accents. Two stalled it (62 s and 84 s in a debug build): text with over 10,000 characters with nowhere to break, or over 32 marks on one letter, is now shown as plain text with the run broken up. Limits: not a fuzzer; long threads and memory not measured.
-- [x] The message being written is saved as a draft every 30 s and on quit; discarding removes a draft made only this way. Limits: a crash can lose the last 30 s; an address still being typed is left out; discarding a reopened draft keeps what was autosaved into it.
+- [x] The message being written is saved as a draft every 30 s and on quit; discarding removes a draft made only this way. The copy is a draft of its own: a reopened draft is never written over, and the copy is removed when the message is sent, saved or discarded. Limits: a crash can lose the last 30 s; an address still being typed is left out; after a quit a reopened draft has the copy beside it.
 - [x] Quitting sends what is only waiting out the undo-send delay (waits up to 20 s; otherwise it goes at the next start). Scheduled messages and retries stay queued.
 - [x] Redirect asks about a lookalike or unusual address, as sending does.
 - [x] A message window has Redirect, Add sender to contacts and Filter mail from this sender (the three lines below that say "not in the separate message window" are out of date for these and for saving attachments).
@@ -196,6 +196,12 @@ Not checked in the running app or against another mail program.
 - [x] A message window saves all its attachments (the message list of commands above still applies to the other actions).
 - [x] Saving over an existing file now replaces it once the save dialog has asked (every dialog save).
 - [x] Attachments sent as base64 without the closing `=` no longer lose their last one or two bytes when read, saved, forwarded or imported (`parse_mail`; the `mail-parser` crate drops them). Signature checks and other readers that call the crate directly are unchanged.
+
+- [x] macOS Quit (⌘Q, Dock, log out) ran none of the quit-time steps, including the two above: AppKit ends the process without returning from the event loop. They now run from `applicationShouldTerminate:` (`quit.rs`). Checked once by sending the quit event to a dev build; not tried by pressing ⌘Q or logging out.
+- [x] `SIGTERM` and `SIGINT` (Linux log out, `kill`, Ctrl+C) now quit through the same steps instead of killing the app; a second signal ends it at once. Windows shutdown is not handled, and nothing was tried on Linux.
+- [x] Ignore conversation (message menu): what arrives later is marked read and not announced; marking one unread by hand is kept. Limits: the list does not mark ignored conversations, the setting is per profile (not synced or backed up separately), and the menu is not in the message window.
+
+- [ ] **Next round, asked for by the user:** OpenPGP and S/MIME choices in the composer. Signing and encryption exist only as account settings (Mail preferences > OpenPGP); the composer shows a status line and has no Sign or Encrypt switch and no key picker for a message.
 
 ## Database writes
 - [x] Writer transactions take the write lock when they begin (2027-01-01). A transaction that read first and wrote later could fail at once with "database is locked" while another connection was writing (seen as an intermittent ActiveSync test failure; now reproduced by `a_write_that_reads_first_waits_for_another_writer`).

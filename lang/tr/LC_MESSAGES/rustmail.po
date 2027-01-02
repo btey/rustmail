@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-02 04:27+0000\n"
+"POT-Creation-Date: 2027-01-02 05:13+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -184,7 +184,7 @@ msgstr "Konuşma geçmişi mevcut"
 msgid "New address-book entry"
 msgstr "Yeni adres defteri kaydı"
 
-#: ui/app.slint:195 ui/app.slint:1329 ui/components/composer-fields.slint:108
+#: ui/app.slint:195 ui/app.slint:1332 ui/components/composer-fields.slint:108
 #: ui/dialogs/compose-dialog.slint:40
 msgid "No connected account"
 msgstr "Bağlı hesap yok"
@@ -964,7 +964,7 @@ msgstr "Google kişileri bağlanamadı: {}"
 msgid "Enter the news server first."
 msgstr "Önce haber sunucusunu girin."
 
-#: ui/app.slint:435 ui/app.slint:803
+#: ui/app.slint:435 ui/app.slint:806
 msgid "News server port must be between 1 and 65535."
 msgstr "Haber sunucusu portu 1 ile 65535 arasında olmalı."
 
@@ -1806,12 +1806,16 @@ msgstr "İleti yönlendirildi."
 msgid ""
 "{} looks like {}, but it is a different domain. Press Redirect again to send "
 "it anyway."
-msgstr "{}, {} gibi görünüyor ama farklı bir alan adı. Yine de göndermek için Yönlendir’e tekrar basın."
+msgstr ""
+"{}, {} gibi görünüyor ama farklı bir alan adı. Yine de göndermek için "
+"Yönlendir’e tekrar basın."
 
 #: ui/app.slint:671
 msgid ""
 "You usually write to {}, not {}. Press Redirect again to send it anyway."
-msgstr "Genellikle {} adresine yazıyorsunuz, {} adresine değil. Yine de göndermek için Yönlendir’e tekrar basın."
+msgstr ""
+"Genellikle {} adresine yazıyorsunuz, {} adresine değil. Yine de göndermek "
+"için Yönlendir’e tekrar basın."
 
 #: ui/app.slint:672
 msgid "Could not save the sending setting: {}"
@@ -2057,146 +2061,158 @@ msgid "Could not block the sender: {}"
 msgstr "Gönderen engellenemedi: {}"
 
 #: ui/app.slint:727
+msgid "New mail in this conversation will be marked as read."
+msgstr "Bu yazışmadaki yeni iletiler okundu olarak işaretlenecek."
+
+#: ui/app.slint:728
+msgid "This conversation is no longer ignored."
+msgstr "Bu yazışma artık yoksayılmıyor."
+
+#: ui/app.slint:729
+msgid "Could not change the conversation: {}"
+msgstr "Yazışma değiştirilemedi: {}"
+
+#: ui/app.slint:730
 msgid "Label added."
 msgstr "Etiket eklendi."
 
-#: ui/app.slint:728
+#: ui/app.slint:731
 msgid "Label removed."
 msgstr "Etiket kaldırıldı."
 
-#: ui/app.slint:729
+#: ui/app.slint:732
 msgid "Label created and added."
 msgstr "Etiket oluşturuldu ve eklendi."
 
-#: ui/app.slint:730
+#: ui/app.slint:733
 msgid "Label created."
 msgstr "Etiket oluşturuldu."
 
-#: ui/app.slint:731
+#: ui/app.slint:734
 msgid "Label updated."
 msgstr "Etiket güncellendi."
 
-#: ui/app.slint:732
+#: ui/app.slint:735
 msgid "Label deleted."
 msgstr "Etiket silindi."
 
-#: ui/app.slint:733
+#: ui/app.slint:736
 msgid "Could not update label: {}"
 msgstr "Etiket güncellenemedi: {}"
 
-#: ui/app.slint:734
+#: ui/app.slint:737
 msgid "Could not save label: {}"
 msgstr "Etiket kaydedilemedi: {}"
 
-#: ui/app.slint:735
+#: ui/app.slint:738
 msgid "Could not delete label: {}"
 msgstr "Etiket silinemedi: {}"
 
-#: ui/app.slint:736
+#: ui/app.slint:739
 msgid "Folder created."
 msgstr "Klasör oluşturuldu."
 
-#: ui/app.slint:737
+#: ui/app.slint:740
 msgid "Folder renamed."
 msgstr "Klasör yeniden adlandırıldı."
 
-#: ui/app.slint:738
+#: ui/app.slint:741
 msgid "Folder deleted."
 msgstr "Klasör silindi."
 
-#: ui/app.slint:739
+#: ui/app.slint:742
 msgid "Could not create folder: {}"
 msgstr "Klasör oluşturulamadı: {}"
 
-#: ui/app.slint:740
+#: ui/app.slint:743
 msgid "Could not rename folder: {}"
 msgstr "Klasör yeniden adlandırılamadı: {}"
 
-#: ui/app.slint:741
+#: ui/app.slint:744
 msgid "Could not delete folder: {}"
 msgstr "Klasör silinemedi: {}"
 
-#: ui/app.slint:742
+#: ui/app.slint:745
 msgid "Could not close preview: {}"
 msgstr "Önizleme kapatılamadı: {}"
 
-#: ui/app.slint:743
+#: ui/app.slint:746
 msgid "Opened the system print view."
 msgstr "Sistem yazdırma görünümü açıldı."
 
-#: ui/app.slint:744
+#: ui/app.slint:747
 msgid "Could not print message: {}"
 msgstr "İleti yazdırılamadı: {}"
 
-#: ui/app.slint:745
+#: ui/app.slint:748
 msgid "Opened the message in your browser."
 msgstr "İleti tarayıcınızda açıldı."
 
-#: ui/app.slint:746
+#: ui/app.slint:749
 msgid "Could not open message in browser: {}"
 msgstr "İleti tarayıcıda açılamadı: {}"
 
-#: ui/app.slint:747
+#: ui/app.slint:750
 msgid "Connect an account before replying or forwarding."
 msgstr "Yanıtlamadan veya iletmeden önce bir hesap bağlayın."
 
-#: ui/app.slint:748
+#: ui/app.slint:751
 msgid "Choose a message first."
 msgstr "Önce bir ileti seçin."
 
-#: ui/app.slint:749
+#: ui/app.slint:752
 msgid "Finish or close the message you are writing first."
 msgstr "Önce yazmakta olduğunuz iletiyi bitirin veya kapatın."
 
-#: ui/app.slint:750
+#: ui/app.slint:753
 msgid "Only drafts can be reopened for editing."
 msgstr "Yalnızca taslaklar düzenlenmek üzere yeniden açılabilir."
 
-#: ui/app.slint:751
+#: ui/app.slint:754
 msgid "Could not open draft: {}"
 msgstr "Taslak açılamadı: {}"
 
-#: ui/app.slint:752
+#: ui/app.slint:755
 msgid "Could not open draft: invalid account identifier"
 msgstr "Taslak açılamadı: geçersiz hesap tanımlayıcısı"
 
-#: ui/app.slint:753
+#: ui/app.slint:756
 msgid "Connected account"
 msgstr "Bağlı hesap"
 
-#: ui/app.slint:754
+#: ui/app.slint:757
 msgid "Could not forward as attachment: {}"
 msgstr "Ek olarak iletilemedi: {}"
 
-#: ui/app.slint:755
+#: ui/app.slint:758
 msgid "Could not attach the original message: {}"
 msgstr "Özgün ileti eklenemedi: {}"
 
-#: ui/app.slint:756
+#: ui/app.slint:759
 msgid "Could not open composer: {}"
 msgstr "Oluşturucu açılamadı: {}"
 
-#: ui/app.slint:757
+#: ui/app.slint:760
 msgid "Could not open composer: invalid account identifier"
 msgstr "Oluşturucu açılamadı: geçersiz hesap tanımlayıcısı"
 
-#: ui/app.slint:762
+#: ui/app.slint:765
 msgid "Attach files to this email"
 msgstr "Bu e-postaya dosya ekleyin"
 
-#: ui/app.slint:763
+#: ui/app.slint:766
 msgid "Could not add attachments: {}"
 msgstr "Ekler eklenemedi: {}"
 
-#: ui/app.slint:764
+#: ui/app.slint:767
 msgid "Added 1 attachment."
 msgstr "1 ek eklendi."
 
-#: ui/app.slint:765
+#: ui/app.slint:768
 msgid "Added {} attachments."
 msgstr "{} ek eklendi."
 
-#: ui/app.slint:766
+#: ui/app.slint:769
 msgid ""
 "Attachments added: {}. Skipped: {} (duplicate, unreadable, or over the 25 MB "
 "total limit)."
@@ -2204,23 +2220,23 @@ msgstr ""
 "Eklenen ekler: {}. Atlananlar: {} (yinelenen, okunamayan veya toplam 25 MB "
 "sınırını aşan)."
 
-#: ui/app.slint:767
+#: ui/app.slint:770
 msgid "Attachment removed."
 msgstr "Ek kaldırıldı."
 
-#: ui/app.slint:768
+#: ui/app.slint:771
 msgid "Choose the account this message should be sent from."
 msgstr "Bu iletinin hangi hesaptan gönderileceğini seçin."
 
-#: ui/app.slint:769
+#: ui/app.slint:772
 msgid "Choose a verified sender identity for this message."
 msgstr "Bu ileti için doğrulanmış bir gönderen kimliği seçin."
 
-#: ui/app.slint:770
+#: ui/app.slint:773
 msgid "This message has no subject. Press Send again to send it anyway."
 msgstr "Bu iletinin konusu yok. Yine de göndermek için Gönder’e yeniden basın."
 
-#: ui/app.slint:771
+#: ui/app.slint:774
 msgid ""
 "The message mentions an attachment, but none is attached. Press Send again "
 "to send it anyway."
@@ -2228,7 +2244,7 @@ msgstr ""
 "İletide bir ekten söz ediliyor ama ek yok. Yine de göndermek için Gönder’e "
 "yeniden basın."
 
-#: ui/app.slint:772
+#: ui/app.slint:775
 msgid ""
 "{} looks like {}, but it is a different domain. Press Send again to send it "
 "anyway."
@@ -2236,13 +2252,13 @@ msgstr ""
 "{} adresi {} gibi görünüyor ama farklı bir alan adı. Yine de göndermek için "
 "Gönder'e tekrar basın."
 
-#: ui/app.slint:773
+#: ui/app.slint:776
 msgid "You usually write to {}, not {}. Press Send again to send it anyway."
 msgstr ""
 "Genellikle {} adresine yazıyorsunuz, {} adresine değil. Yine de göndermek "
 "için Gönder'e tekrar basın."
 
-#: ui/app.slint:774
+#: ui/app.slint:777
 msgid ""
 "This answers a conversation inside {}, but also goes to {}. Press Send again "
 "to send it anyway."
@@ -2250,7 +2266,7 @@ msgstr ""
 "Bu, {} içindeki bir yazışmaya yanıt ama {} adresine de gidiyor. Yine de "
 "göndermek için Gönder'e tekrar basın."
 
-#: ui/app.slint:775
+#: ui/app.slint:778
 msgid ""
 "{} has signed mail with a key, but this message is not encrypted. Press Send "
 "again to send it anyway."
@@ -2258,7 +2274,7 @@ msgstr ""
 "{} postalarını bir anahtarla imzalamış ama bu ileti şifreli değil. Yine de "
 "göndermek için Gönder'e tekrar basın."
 
-#: ui/app.slint:776
+#: ui/app.slint:779
 msgid ""
 "This goes to {} people who can all see each other. Press Send again to send "
 "it anyway."
@@ -2266,39 +2282,39 @@ msgstr ""
 "Bu ileti birbirini görebilen {} kişiye gidiyor. Yine de göndermek için "
 "Gönder'e tekrar basın."
 
-#: ui/app.slint:777
+#: ui/app.slint:780
 msgid "Connect an account before saving or sending mail."
 msgstr "E-posta kaydetmeden veya göndermeden önce bir hesap bağlayın."
 
-#: ui/app.slint:778
+#: ui/app.slint:781
 msgid "Message queued for delivery (action {})."
 msgstr "İleti gönderilmek üzere kuyruğa alındı (eylem {})."
 
-#: ui/app.slint:779
+#: ui/app.slint:782
 msgid "Sending message…"
 msgstr "İleti gönderiliyor…"
 
-#: ui/app.slint:780
+#: ui/app.slint:783
 msgid "Message sent."
 msgstr "İleti gönderildi."
 
-#: ui/app.slint:781
+#: ui/app.slint:784
 msgid "Send cancelled."
 msgstr "Gönderim iptal edildi."
 
-#: ui/app.slint:782
+#: ui/app.slint:785
 msgid "Send cancelled. Your message is back in the editor."
 msgstr "Gönderim iptal edildi. İletiniz düzenleyiciye geri döndü."
 
-#: ui/app.slint:783
+#: ui/app.slint:786
 msgid "Message was not sent: {} Your draft is preserved."
 msgstr "İleti gönderilemedi: {} Taslağınız korunuyor."
 
-#: ui/app.slint:784
+#: ui/app.slint:787
 msgid "Draft saved locally (#{})."
 msgstr "Taslak yerel olarak kaydedildi (#{})."
 
-#: ui/app.slint:785
+#: ui/app.slint:788
 msgid ""
 "A newsgroup post is not sent by email. Clear To, Cc and Bcc to post it, or "
 "clear Groups to reply by email."
@@ -2306,95 +2322,95 @@ msgstr ""
 "Haber grubu iletisi e-postayla gönderilmez. Yayımlamak için Kime, Bilgi ve "
 "Gizli alanlarını, e-postayla yanıtlamak için Gruplar alanını boşaltın."
 
-#: ui/app.slint:786
+#: ui/app.slint:789
 msgid "Press Delete again to delete this task."
 msgstr "Bu görevi silmek için Delete tuşuna tekrar basın."
 
-#: ui/app.slint:787
+#: ui/app.slint:790
 msgid "Compose failed: {}"
 msgstr "Oluşturma başarısız: {}"
 
-#: ui/app.slint:788
+#: ui/app.slint:791
 msgid "\"{}\" is not a newsgroup name."
 msgstr "\"{}\" bir haber grubu adı değil."
 
-#: ui/app.slint:789
+#: ui/app.slint:792
 msgid "Connect an account before managing email templates."
 msgstr "E-posta şablonlarını yönetmeden önce bir hesap bağlayın."
 
-#: ui/app.slint:790
+#: ui/app.slint:793
 msgid "Could not load email templates: {}"
 msgstr "E-posta şablonları yüklenemedi: {}"
 
-#: ui/app.slint:791
+#: ui/app.slint:794
 msgid "Enter a template name."
 msgstr "Bir şablon adı girin."
 
-#: ui/app.slint:792
+#: ui/app.slint:795
 msgid "Enter the send date as YYYY-MM-DD and the time as HH:MM."
 msgstr "Gönderim tarihini YYYY-AA-GG, saati SS:DD olarak girin."
 
-#: ui/app.slint:793
+#: ui/app.slint:796
 msgid "That time has already passed."
 msgstr "Bu saat zaten geçti."
 
-#: ui/app.slint:794
+#: ui/app.slint:797
 msgid "Add a subject or message to the template."
 msgstr "Şablona bir konu veya ileti ekleyin."
 
-#: ui/app.slint:795
+#: ui/app.slint:798
 msgid "Email template saved."
 msgstr "E-posta şablonu kaydedildi."
 
-#: ui/app.slint:796
+#: ui/app.slint:799
 msgid "Could not save email template: {}"
 msgstr "E-posta şablonu kaydedilemedi: {}"
 
-#: ui/app.slint:797
+#: ui/app.slint:800
 msgid "Email template deleted."
 msgstr "E-posta şablonu silindi."
 
-#: ui/app.slint:798
+#: ui/app.slint:801
 msgid "Could not delete email template: {}"
 msgstr "E-posta şablonu silinemedi: {}"
 
-#: ui/app.slint:799
+#: ui/app.slint:802
 msgid "Email template is no longer available."
 msgstr "E-posta şablonu artık mevcut değil."
 
-#: ui/app.slint:800
+#: ui/app.slint:803
 msgid "Email template inserted."
 msgstr "E-posta şablonu eklendi."
 
-#: ui/app.slint:801
+#: ui/app.slint:804
 msgid "Email template inserted, but its usage could not be saved: {}"
 msgstr "E-posta şablonu eklendi, ancak kullanımı kaydedilemedi: {}"
 
-#: ui/app.slint:802
+#: ui/app.slint:805
 msgid "IMAP port must be between 1 and 65535."
 msgstr "IMAP bağlantı noktası 1 ile 65535 arasında olmalıdır."
 
-#: ui/app.slint:804
+#: ui/app.slint:807
 msgid "SMTP port must be between 1 and 65535."
 msgstr "SMTP bağlantı noktası 1 ile 65535 arasında olmalıdır."
 
-#: ui/app.slint:805
+#: ui/app.slint:808
 msgid "Local mail data is unavailable. Retry startup."
 msgstr "Yerel e-posta verisi kullanılamıyor. Başlatmayı yeniden deneyin."
 
-#: ui/app.slint:806
+#: ui/app.slint:809
 msgid "Discovering JMAP and checking capabilities…"
 msgstr "JMAP keşfediliyor ve yetenekler denetleniyor…"
 
-#: ui/app.slint:807
+#: ui/app.slint:810
 msgid "Certificate imported. Connect to verify the server."
 msgstr "Sertifika içe aktarıldı. Sunucuyu doğrulamak için bağlanın."
 
-#: ui/app.slint:808
+#: ui/app.slint:811
 msgid "Could not load account preferences: {}"
 msgstr "Hesap tercihleri yüklenemedi: {}"
 
-#: ui/app.slint:809
+#: ui/app.slint:812
 msgid ""
 "Your edited signature was preserved. Choose No signature to keep it as "
 "message text before inserting another."
@@ -2402,27 +2418,27 @@ msgstr ""
 "Düzenlediğiniz imza korundu. Başka birini eklemeden önce onu ileti metni "
 "olarak tutmak için İmza yok'u seçin."
 
-#: ui/app.slint:810
+#: ui/app.slint:813
 msgid "Certificate import failed: {}"
 msgstr "Sertifika içe aktarılamadı: {}"
 
-#: ui/app.slint:811
+#: ui/app.slint:814
 msgid "Paste the PEM certificate into the certificate field."
 msgstr "PEM sertifikasını sertifika alanına yapıştırın."
 
-#: ui/app.slint:812
+#: ui/app.slint:815
 msgid "Testing IMAP and SMTP connections…"
 msgstr "IMAP ve SMTP bağlantıları sınanıyor…"
 
-#: ui/app.slint:813
+#: ui/app.slint:816
 msgid "Checking the mail folder…"
 msgstr "Posta klasörü denetleniyor…"
 
-#: ui/app.slint:814
+#: ui/app.slint:817
 msgid "Connecting to the news server…"
 msgstr "Haber sunucusuna bağlanılıyor…"
 
-#: ui/app.slint:819
+#: ui/app.slint:822
 msgid ""
 "Another browser authorization is already in progress; finish it or choose "
 "Cancel."
@@ -2430,157 +2446,157 @@ msgstr ""
 "Başka bir tarayıcı yetkilendirmesi zaten sürüyor; onu bitirin veya İptal'i "
 "seçin."
 
-#: ui/app.slint:820 ui/dialogs/settings-dialog.slint:2560
+#: ui/app.slint:823 ui/dialogs/settings-dialog.slint:2560
 #: ui/dialogs/settings-dialog.slint:2603 ui/views/onboarding-view.slint:167
 msgid "Add app keys in Sign-in settings to enable this provider."
 msgstr ""
 "Bu sağlayıcıyı etkinleştirmek için Oturum açma ayarlarında uygulama "
 "anahtarları ekleyin."
 
-#: ui/app.slint:821
+#: ui/app.slint:824
 msgid "Choose Gmail or Outlook OAuth."
 msgstr "Gmail veya Outlook OAuth seçin."
 
-#: ui/app.slint:822 ui/components/exchange-setup.slint:416
+#: ui/app.slint:825 ui/components/exchange-setup.slint:416
 msgid "Complete sign-in in your browser, or choose Cancel here."
 msgstr "Oturum açmayı tarayıcınızda tamamlayın veya burada İptal'i seçin."
 
-#: ui/app.slint:823
+#: ui/app.slint:826
 msgid "Enter the Exchange mailbox address first."
 msgstr "Önce Exchange posta kutusunun adresini girin."
 
-#: ui/app.slint:824
+#: ui/app.slint:827
 msgid "Open the sign-in address, then paste the address the browser ends on."
 msgstr ""
 "Oturum açma adresini açın, ardından tarayıcının vardığı adresi yapıştırın."
 
-#: ui/app.slint:825
+#: ui/app.slint:828
 msgid "Enter the code at the sign-in address, then wait here."
 msgstr "Kodu oturum açma adresine girin, ardından burada bekleyin."
 
-#: ui/app.slint:826
+#: ui/app.slint:829
 msgid "Checking the sign-in with Microsoft Graph…"
 msgstr "Oturum açma Microsoft Graph ile denetleniyor…"
 
-#: ui/app.slint:827
+#: ui/app.slint:830
 msgid "Exchange sign-in failed: {}"
 msgstr "Exchange oturum açma başarısız: {}"
 
-#: ui/app.slint:828
+#: ui/app.slint:831
 msgid "Exchange sign-in cancelled."
 msgstr "Exchange oturum açma iptal edildi."
 
-#: ui/app.slint:829
+#: ui/app.slint:832
 msgid "Cancelling browser sign-in…"
 msgstr "Tarayıcıyla oturum açma iptal ediliyor…"
 
-#: ui/app.slint:830
+#: ui/app.slint:833
 msgid "Finishing browser sign-in…"
 msgstr "Tarayıcıyla oturum açma tamamlanıyor…"
 
-#: ui/app.slint:831
+#: ui/app.slint:834
 msgid "Could not use that browser address: {}"
 msgstr "O tarayıcı adresi kullanılamadı: {}"
 
-#: ui/app.slint:832
+#: ui/app.slint:835
 msgid "Calendar core is unavailable."
 msgstr "Takvim çekirdeği kullanılamıyor."
 
-#: ui/app.slint:833
+#: ui/app.slint:836
 msgid "Account no longer exists."
 msgstr "Hesap artık yok."
 
-#: ui/app.slint:834
+#: ui/app.slint:837
 msgid "Authorize calendar access in your browser."
 msgstr "Takvim erişimini tarayıcınızda yetkilendirin."
 
-#: ui/app.slint:835
+#: ui/app.slint:838
 msgid "OAuth app keys saved."
 msgstr "OAuth uygulama anahtarları kaydedildi."
 
-#: ui/app.slint:836
+#: ui/app.slint:839
 msgid "{} OAuth settings saved."
 msgstr "{} OAuth ayarları kaydedildi."
 
-#: ui/app.slint:837
+#: ui/app.slint:840
 msgid "OAuth settings failed: {}"
 msgstr "OAuth ayarları başarısız: {}"
 
-#: ui/app.slint:838
+#: ui/app.slint:841
 msgid "Network proxy saved."
 msgstr "Ağ vekil sunucusu kaydedildi."
 
-#: ui/app.slint:839
+#: ui/app.slint:842
 msgid "Network proxy login saved."
 msgstr "Ağ vekil sunucusu girişi kaydedildi."
 
-#: ui/app.slint:840
+#: ui/app.slint:843
 msgid "Network proxy failed: {}"
 msgstr "Ağ vekil sunucusu başarısız: {}"
 
-#: ui/app.slint:841
+#: ui/app.slint:844
 msgid "Mail refresh failed: {}"
 msgstr "E-posta yenilemesi başarısız: {}"
 
-#: ui/app.slint:842 ui/views/mail-list-pane.slint:193
+#: ui/app.slint:845 ui/views/mail-list-pane.slint:193
 msgid "Searching the server…"
 msgstr "Sunucuda aranıyor…"
 
-#: ui/app.slint:843
+#: ui/app.slint:846
 msgid "Server search finished."
 msgstr "Sunucu araması bitti."
 
-#: ui/app.slint:844
+#: ui/app.slint:847
 msgid "Server search added {} messages to the list."
 msgstr "Sunucu araması listeye {} ileti ekledi."
 
-#: ui/app.slint:845
+#: ui/app.slint:848
 msgid "Server search failed: {}"
 msgstr "Sunucu araması başarısız: {}"
 
-#: ui/app.slint:846
+#: ui/app.slint:849
 msgid "Mail filter failed: {}"
 msgstr "E-posta filtresi başarısız: {}"
 
-#: ui/app.slint:847
+#: ui/app.slint:850
 msgid "Mail pagination failed: {}"
 msgstr "E-posta sayfalaması başarısız: {}"
 
-#: ui/app.slint:848
+#: ui/app.slint:851
 msgid "Could not mark message as read: {}"
 msgstr "İleti okundu olarak işaretlenemedi: {}"
 
-#: ui/app.slint:849 ui/views/mail-reading-pane.slint:305
-#: ui/views/mail-reading-pane.slint:1528
+#: ui/app.slint:852 ui/views/mail-reading-pane.slint:305
+#: ui/views/mail-reading-pane.slint:1532
 msgid "Loading message…"
 msgstr "İleti yükleniyor…"
 
-#: ui/app.slint:857 ui/components/workspace-navigation.slint:583
+#: ui/app.slint:860 ui/components/workspace-navigation.slint:583
 #: ui/dialogs/settings-dialog.slint:3499 ui/tray.slint:19
 #: ui/views/onboarding-view.slint:132
 msgid "Rustmail"
 msgstr "Rustmail"
 
-#: ui/app.slint:1561 ui/app.slint:1586
+#: ui/app.slint:1564 ui/app.slint:1589
 msgid "Global Labels (local only)"
 msgstr "Genel Etiketler (yalnızca yerel)"
 
-#: ui/app.slint:2549
+#: ui/app.slint:2552
 msgid ""
 "Drop files here to attach them (hold Shift to put pictures in the message)"
 msgstr ""
 "Eklemek için dosyaları buraya bırakın (Shift basılıyken resimler iletinin "
 "içine konur)"
 
-#: ui/app.slint:2549
+#: ui/app.slint:2552
 msgid "Drop files here to start a message with them"
 msgstr "Bu dosyalarla yeni bir ileti başlatmak için buraya bırakın"
 
-#: ui/app.slint:2602
+#: ui/app.slint:2605
 msgid "Cancel this article?"
 msgstr "Bu makale iptal edilsin mi?"
 
-#: ui/app.slint:2604
+#: ui/app.slint:2607
 msgid ""
 "A cancel message asks the news servers to remove your article for everyone. "
 "Servers may ignore it."
@@ -2588,137 +2604,137 @@ msgstr ""
 "İptal iletisi haber sunucularından makalenizi herkes için kaldırmalarını "
 "ister. Sunucular bunu yok sayabilir."
 
-#: ui/app.slint:2605 ui/app.slint:2632 ui/components/calendar.slint:1004
+#: ui/app.slint:2608 ui/app.slint:2635 ui/components/calendar.slint:1004
 msgid "This action cannot be undone."
 msgstr "Bu işlem geri alınamaz."
 
-#: ui/app.slint:2606
+#: ui/app.slint:2609
 msgid "Cancel article"
 msgstr "Makaleyi iptal et"
 
-#: ui/app.slint:2623
+#: ui/app.slint:2626
 msgid "Empty Trash?"
 msgstr "Çöp kutusu boşaltılsın mı?"
 
-#: ui/app.slint:2623 ui/views/files-view.slint:539
+#: ui/app.slint:2626 ui/views/files-view.slint:539
 msgid "Delete permanently?"
 msgstr "Kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2627
+#: ui/app.slint:2630
 msgid ""
 "Permanently delete all messages in Trash across every connected account?"
 msgstr ""
 "Bağlı tüm hesaplardaki Çöp kutusunda bulunan iletiler kalıcı olarak silinsin "
 "mi?"
 
-#: ui/app.slint:2628
+#: ui/app.slint:2631
 msgid "Permanently delete all messages in this account’s Trash?"
 msgstr "Bu hesabın Çöp kutusundaki tüm iletiler kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2630
+#: ui/app.slint:2633
 msgid "Permanently delete the selected conversations from Trash?"
 msgstr "Seçili konuşmalar Çöp kutusundan kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2631
+#: ui/app.slint:2634
 msgid "Permanently delete this conversation from Trash?"
 msgstr "Bu konuşma Çöp kutusundan kalıcı olarak silinsin mi?"
 
-#: ui/app.slint:2633
+#: ui/app.slint:2636
 msgid "Empty Trash"
 msgstr "Çöp kutusunu boşalt"
 
-#: ui/app.slint:2633 ui/views/files-view.slint:621
+#: ui/app.slint:2636 ui/views/files-view.slint:621
 msgid "Delete permanently"
 msgstr "Kalıcı olarak sil"
 
-#: ui/app.slint:2655
+#: ui/app.slint:2658
 msgid "Mark as read?"
 msgstr "Okundu olarak işaretlensin mi?"
 
-#: ui/app.slint:2657
+#: ui/app.slint:2660
 msgid "Mark every conversation in this folder as read?"
 msgstr "Bu klasördeki tüm konuşmalar okundu olarak işaretlensin mi?"
 
-#: ui/app.slint:2659 ui/components/filter-rules.slint:166
+#: ui/app.slint:2662 ui/components/filter-rules.slint:166
 #: ui/views/mail-list-pane.slint:862 ui/views/mail-reading-pane.slint:911
 msgid "Mark as read"
 msgstr "Okundu olarak işaretle"
 
-#: ui/app.slint:2693
+#: ui/app.slint:2696
 msgid "Importing mail"
 msgstr "E-posta içe aktarılıyor"
 
-#: ui/app.slint:2697
+#: ui/app.slint:2700
 msgid "Stop importing"
 msgstr "İçe aktarmayı durdur"
 
-#: ui/app.slint:2698 ui/dialogs/settings-dialog.slint:2980
+#: ui/app.slint:2701 ui/dialogs/settings-dialog.slint:2980
 msgid "Hide"
 msgstr "Gizle"
 
-#: ui/app.slint:2879
+#: ui/app.slint:2882
 msgid "Mailbox startup failed"
 msgstr "Posta kutusu başlatılamadı"
 
-#: ui/app.slint:2885
+#: ui/app.slint:2888
 msgid "Rustmail could not open local storage"
 msgstr "Rustmail yerel depolamayı açamadı"
 
-#: ui/app.slint:2898
+#: ui/app.slint:2901
 msgid "Diagnostic ID: {}"
 msgstr "Tanılama kimliği: {}"
 
-#: ui/app.slint:2901
+#: ui/app.slint:2904
 msgid "Diagnostic ID {}"
 msgstr "Tanılama kimliği {}"
 
-#: ui/app.slint:2906 ui/views/mail-list-pane.slint:675
+#: ui/app.slint:2909 ui/views/mail-list-pane.slint:675
 msgid "Retry"
 msgstr "Yeniden dene"
 
-#: ui/app.slint:2914 ui/components/copyable-diagnostic.slint:43
+#: ui/app.slint:2917 ui/components/copyable-diagnostic.slint:43
 msgid "Copy diagnostics"
 msgstr "Tanılama bilgilerini kopyala"
 
-#: ui/app.slint:2987 ui/app.slint:3084 ui/app.slint:3142
+#: ui/app.slint:2990 ui/app.slint:3087 ui/app.slint:3145
 msgid "Dismiss"
 msgstr "Yoksay"
 
-#: ui/app.slint:3019 ui/app.slint:3024
+#: ui/app.slint:3022 ui/app.slint:3027
 msgid "Sent and linked"
 msgstr "Gönderildi ve bağlandı"
 
-#: ui/app.slint:3042
+#: ui/app.slint:3045
 msgid "Task moved to Waiting for"
 msgstr "Görev Beklenenler'e taşındı"
 
-#: ui/app.slint:3042
+#: ui/app.slint:3045
 msgid "Task marked as done"
 msgstr "Görev tamamlandı olarak işaretlendi"
 
-#: ui/app.slint:3051
+#: ui/app.slint:3054
 msgid "Follow-up in {} days"
 msgstr "{} gün içinde takip"
 
-#: ui/app.slint:3060
+#: ui/app.slint:3063
 msgid "Follow-up added to the calendar"
 msgstr "Takip takvime eklendi"
 
-#: ui/app.slint:3070
+#: ui/app.slint:3073
 msgid "Back to board"
 msgstr "Panoya dön"
 
-#: ui/app.slint:3129 ui/components/linked-task-banner.slint:116
+#: ui/app.slint:3132 ui/components/linked-task-banner.slint:116
 #: ui/components/task-reply.slint:23
 msgid "Open task"
 msgstr "Görevi aç"
 
 #. The active tab follows the open conversation or mailbox.
-#: ui/app.slint:3173 ui/components/workspace-navigation.slint:162
+#: ui/app.slint:3176 ui/components/workspace-navigation.slint:162
 msgid "Settings"
 msgstr "Ayarlar"
 
-#: ui/app.slint:3175 ui/components/workspace-navigation.slint:126
+#: ui/app.slint:3178 ui/components/workspace-navigation.slint:126
 #: ui/dialogs/settings-dialog.slint:3106
 msgid "Tasks"
 msgstr "Görevler"
@@ -4462,17 +4478,17 @@ msgid "Keep"
 msgstr "Koru"
 
 #: ui/components/composer-fields.slint:53 ui/views/mail-reading-pane.slint:860
-#: ui/views/mail-reading-pane.slint:2222
+#: ui/views/mail-reading-pane.slint:2226
 msgid "Reply"
 msgstr "Yanıtla"
 
 #: ui/components/composer-fields.slint:54 ui/views/mail-reading-pane.slint:869
-#: ui/views/mail-reading-pane.slint:2230
+#: ui/views/mail-reading-pane.slint:2234
 msgid "Reply all"
 msgstr "Tümünü yanıtla"
 
 #: ui/components/composer-fields.slint:55 ui/views/mail-reading-pane.slint:878
-#: ui/views/mail-reading-pane.slint:2238
+#: ui/views/mail-reading-pane.slint:2242
 msgid "Forward"
 msgstr "İlet"
 
@@ -4601,7 +4617,7 @@ msgstr "Sonraki sayfa"
 msgid "No suggestions"
 msgstr "Öneri yok"
 
-#: ui/components/email-composer.slint:19 ui/views/mail-reading-pane.slint:1582
+#: ui/components/email-composer.slint:19 ui/views/mail-reading-pane.slint:1586
 msgid "Ignore"
 msgstr "Yoksay"
 
@@ -5043,7 +5059,7 @@ msgstr ""
 "1. Bu adresi açın ve oturum açın. 2. Vardığınız sayfanın adresini kopyalayıp "
 "aşağıya yapıştırın."
 
-#: ui/components/exchange-setup.slint:369 ui/views/mail-reading-pane.slint:2255
+#: ui/components/exchange-setup.slint:369 ui/views/mail-reading-pane.slint:2259
 msgid "Open in browser"
 msgstr "Tarayıcıda aç"
 
@@ -5293,7 +5309,7 @@ msgstr "Eylem değeri"
 msgid "Folder name, for example Receipts"
 msgstr "Klasör adı, örn. Makbuzlar"
 
-#: ui/components/filter-rules.slint:204 ui/views/mail-reading-pane.slint:2348
+#: ui/components/filter-rules.slint:204 ui/views/mail-reading-pane.slint:2352
 #: ui/views/tasks-view.slint:3351
 msgid "Label name"
 msgstr "Etiket adı"
@@ -6506,7 +6522,7 @@ msgstr "Eski haline dön"
 
 #: ui/components/theme-editor.slint:771 ui/dialogs/gpg-keys-dialog.slint:291
 #: ui/dialogs/settings-dialog.slint:1555 ui/dialogs/settings-dialog.slint:1737
-#: ui/dialogs/settings-dialog.slint:1773 ui/views/mail-reading-pane.slint:2392
+#: ui/dialogs/settings-dialog.slint:1773 ui/views/mail-reading-pane.slint:2396
 #: ui/views/tasks-view.slint:3755
 msgid "Save"
 msgstr "Kaydet"
@@ -6948,7 +6964,7 @@ msgid "ATTENDEE AVAILABILITY"
 msgstr "KATILIMCI UYGUNLUĞU"
 
 #: ui/dialogs/calendar-event-dialog.slint:401
-#: ui/views/mail-reading-pane.slint:2392
+#: ui/views/mail-reading-pane.slint:2396
 msgid "Create"
 msgstr "Oluştur"
 
@@ -7038,7 +7054,7 @@ msgstr "En üst düzeyde oluştur"
 msgid "Inside “{}”"
 msgstr "“{}” içinde"
 
-#: ui/dialogs/folder-dialog.slint:137 ui/views/mail-reading-pane.slint:2341
+#: ui/dialogs/folder-dialog.slint:137 ui/views/mail-reading-pane.slint:2345
 msgid "Create label"
 msgstr "Etiket oluştur"
 
@@ -7579,7 +7595,7 @@ msgid "Save settings"
 msgstr "Ayarları kaydet"
 
 #: ui/dialogs/rendering-info-dialog.slint:25
-#: ui/views/mail-reading-pane.slint:2262
+#: ui/views/mail-reading-pane.slint:2266
 msgid "About email rendering"
 msgstr "E-posta görüntüleme hakkında"
 
@@ -7668,7 +7684,7 @@ msgstr "Depolama kullanımı hesaplanamadı. Tekrar deneyin."
 msgid "Open Storage to calculate local usage."
 msgstr "Yerel kullanımı hesaplamak için Depolama'yı açın."
 
-#: ui/dialogs/settings-dialog.slint:310 ui/views/mail-reading-pane.slint:1494
+#: ui/dialogs/settings-dialog.slint:310 ui/views/mail-reading-pane.slint:1498
 msgid "Attachments"
 msgstr "Ekler"
 
@@ -9750,7 +9766,7 @@ msgstr "Profil adı"
 msgid "Personal or Work"
 msgstr "Kişisel veya İş"
 
-#: ui/dialogs/settings-dialog.slint:3981 ui/views/mail-reading-pane.slint:2356
+#: ui/dialogs/settings-dialog.slint:3981 ui/views/mail-reading-pane.slint:2360
 msgid "Color"
 msgstr "Renk"
 
@@ -10874,7 +10890,7 @@ msgid "Select all messages on this page"
 msgstr "Bu sayfadaki tüm iletileri seç"
 
 #: ui/views/mail-list-pane.slint:834 ui/views/mail-list-pane.slint:1454
-#: ui/views/mail-reading-pane.slint:1266
+#: ui/views/mail-reading-pane.slint:1270
 msgid "Move to spam"
 msgstr "İstenmeyene taşı"
 
@@ -10887,12 +10903,12 @@ msgid "More message actions"
 msgstr "Diğer ileti işlemleri"
 
 #: ui/views/mail-list-pane.slint:864 ui/views/mail-list-pane.slint:1447
-#: ui/views/mail-reading-pane.slint:1240
+#: ui/views/mail-reading-pane.slint:1243
 msgid "Star message"
 msgstr "İletiye yıldız ekle"
 
 #: ui/views/mail-list-pane.slint:865 ui/views/mail-list-pane.slint:1447
-#: ui/views/mail-reading-pane.slint:1240
+#: ui/views/mail-reading-pane.slint:1243
 msgid "Remove star"
 msgstr "Yıldızı kaldır"
 
@@ -10957,7 +10973,7 @@ msgstr "Seçimini kaldır: {}"
 msgid "Open in new tab"
 msgstr "Yeni sekmede aç"
 
-#: ui/views/mail-list-pane.slint:1456 ui/views/mail-reading-pane.slint:1269
+#: ui/views/mail-list-pane.slint:1456 ui/views/mail-reading-pane.slint:1273
 msgid "Delete permanently…"
 msgstr "Kalıcı olarak sil…"
 
@@ -11041,7 +11057,7 @@ msgstr "Sonraki konuşma"
 msgid "Archive message"
 msgstr "İletiyi arşivle"
 
-#: ui/views/mail-reading-pane.slint:960 ui/views/mail-reading-pane.slint:1241
+#: ui/views/mail-reading-pane.slint:960 ui/views/mail-reading-pane.slint:1244
 msgid "Manage labels"
 msgstr "Etiketleri yönet"
 
@@ -11057,7 +11073,7 @@ msgstr "Kullanılabilir etiketler"
 msgid "Smart category"
 msgstr "Akıllı kategori"
 
-#: ui/views/mail-reading-pane.slint:1100 ui/views/mail-reading-pane.slint:2341
+#: ui/views/mail-reading-pane.slint:1100 ui/views/mail-reading-pane.slint:2345
 #: ui/views/tasks-view.slint:3339
 msgid "Edit label"
 msgstr "Etiketi düzenle"
@@ -11070,295 +11086,303 @@ msgstr "Eşleşen etiket yok"
 msgid "Create label…"
 msgstr "Etiket oluştur…"
 
-#: ui/views/mail-reading-pane.slint:1229 ui/views/mail-reading-pane.slint:2246
+#: ui/views/mail-reading-pane.slint:1232 ui/views/mail-reading-pane.slint:2250
 msgid "Continue editing"
 msgstr "Düzenlemeye devam et"
 
-#: ui/views/mail-reading-pane.slint:1232
+#: ui/views/mail-reading-pane.slint:1235
 msgid "Reply to list"
 msgstr "Listeye yanıtla"
 
-#: ui/views/mail-reading-pane.slint:1234
+#: ui/views/mail-reading-pane.slint:1237
 msgid "Forward as attachment"
 msgstr "Ek olarak ilet"
 
-#: ui/views/mail-reading-pane.slint:1235 ui/views/message-window.slint:107
+#: ui/views/mail-reading-pane.slint:1238 ui/views/message-window.slint:107
 msgid "Redirect…"
 msgstr "Yönlendir…"
 
-#: ui/views/mail-reading-pane.slint:1236
+#: ui/views/mail-reading-pane.slint:1239
 msgid "Edit as new message"
 msgstr "Yeni ileti olarak düzenle"
 
-#: ui/views/mail-reading-pane.slint:1237
+#: ui/views/mail-reading-pane.slint:1240
 msgid "Save as file…"
 msgstr "Dosya olarak kaydet…"
 
-#: ui/views/mail-reading-pane.slint:1238
+#: ui/views/mail-reading-pane.slint:1241
 msgid "Show full original"
 msgstr "Özgün iletinin tamamını göster"
 
-#: ui/views/mail-reading-pane.slint:1244 ui/views/message-window.slint:121
+#: ui/views/mail-reading-pane.slint:1247 ui/views/message-window.slint:121
 msgid "Filter mail from this sender…"
 msgstr "Bu gönderenin iletilerini filtrele…"
 
-#: ui/views/mail-reading-pane.slint:1245 ui/views/message-window.slint:120
+#: ui/views/mail-reading-pane.slint:1248 ui/views/message-window.slint:120
 msgid "Add sender to contacts"
 msgstr "Göndereni kişilere ekle"
 
-#: ui/views/mail-reading-pane.slint:1247
+#: ui/views/mail-reading-pane.slint:1250
 msgid "Decrypt / verify OpenPGP"
 msgstr "OpenPGP şifresini çöz / doğrula"
 
-#: ui/views/mail-reading-pane.slint:1248
+#: ui/views/mail-reading-pane.slint:1251
 msgid "Print message"
 msgstr "İletiyi yazdır"
 
-#: ui/views/mail-reading-pane.slint:1250
+#: ui/views/mail-reading-pane.slint:1253
 msgid "Translate…"
 msgstr "Çevir…"
 
-#: ui/views/mail-reading-pane.slint:1251
+#: ui/views/mail-reading-pane.slint:1254
 msgid "Summarize conversation…"
 msgstr "Konuşmayı özetle…"
 
-#: ui/views/mail-reading-pane.slint:1254
+#: ui/views/mail-reading-pane.slint:1257
+msgid "Stop ignoring conversation"
+msgstr "Yazışmayı yoksaymayı bırak"
+
+#: ui/views/mail-reading-pane.slint:1257
+msgid "Ignore conversation"
+msgstr "Yazışmayı yoksay"
+
+#: ui/views/mail-reading-pane.slint:1258
 msgid "Block sender"
 msgstr "Göndereni engelle"
 
-#: ui/views/mail-reading-pane.slint:1255
+#: ui/views/mail-reading-pane.slint:1259
 msgid "Unsubscribe…"
 msgstr "Abonelikten çık…"
 
-#: ui/views/mail-reading-pane.slint:1257
+#: ui/views/mail-reading-pane.slint:1261
 msgid "Open in a new window"
 msgstr "Yeni pencerede aç"
 
-#: ui/views/mail-reading-pane.slint:1259 ui/views/mail-reading-pane.slint:1260
+#: ui/views/mail-reading-pane.slint:1263 ui/views/mail-reading-pane.slint:1264
 msgid "Show rendered message"
 msgstr "Görüntülenen iletiyi göster"
 
-#: ui/views/mail-reading-pane.slint:1259
+#: ui/views/mail-reading-pane.slint:1263
 msgid "Show source"
 msgstr "Kaynağı göster"
 
-#: ui/views/mail-reading-pane.slint:1260
+#: ui/views/mail-reading-pane.slint:1264
 msgid "View plain text"
 msgstr "Düz metni görüntüle"
 
-#: ui/views/mail-reading-pane.slint:1261 ui/views/mail-reading-pane.slint:1509
+#: ui/views/mail-reading-pane.slint:1265 ui/views/mail-reading-pane.slint:1513
 msgid "Use message appearance"
 msgstr "İleti görünümünü kullan"
 
-#: ui/views/mail-reading-pane.slint:1261 ui/views/mail-reading-pane.slint:1509
+#: ui/views/mail-reading-pane.slint:1265 ui/views/mail-reading-pane.slint:1513
 msgid "Show original colors"
 msgstr "Özgün renkleri göster"
 
-#: ui/views/mail-reading-pane.slint:1267
+#: ui/views/mail-reading-pane.slint:1271
 msgid "Supersede article…"
 msgstr "Makaleyi değiştir…"
 
-#: ui/views/mail-reading-pane.slint:1268
+#: ui/views/mail-reading-pane.slint:1272
 msgid "Cancel article…"
 msgstr "Makaleyi iptal et…"
 
-#: ui/views/mail-reading-pane.slint:1499 ui/views/mail-reading-pane.slint:2021
+#: ui/views/mail-reading-pane.slint:1503 ui/views/mail-reading-pane.slint:2025
 msgid "Save all…"
 msgstr "Tümünü kaydet…"
 
-#: ui/views/mail-reading-pane.slint:1508 ui/views/mail-reading-pane.slint:1515
+#: ui/views/mail-reading-pane.slint:1512 ui/views/mail-reading-pane.slint:1519
 msgid "Find in message"
 msgstr "İletide bul"
 
-#: ui/views/mail-reading-pane.slint:1510
+#: ui/views/mail-reading-pane.slint:1514
 msgid "Show original layout"
 msgstr "Özgün düzeni göster"
 
-#: ui/views/mail-reading-pane.slint:1510
+#: ui/views/mail-reading-pane.slint:1514
 msgid "Reader mode"
 msgstr "Okuyucu modu"
 
-#: ui/views/mail-reading-pane.slint:1517
+#: ui/views/mail-reading-pane.slint:1521
 msgid "Previous match"
 msgstr "Önceki eşleşme"
 
-#: ui/views/mail-reading-pane.slint:1518
+#: ui/views/mail-reading-pane.slint:1522
 msgid "Next match"
 msgstr "Sonraki eşleşme"
 
-#: ui/views/mail-reading-pane.slint:1519
+#: ui/views/mail-reading-pane.slint:1523
 msgid "Close find"
 msgstr "Aramayı kapat"
 
-#: ui/views/mail-reading-pane.slint:1523
+#: ui/views/mail-reading-pane.slint:1527
 msgid "Some images could not be loaded."
 msgstr "Bazı görseller yüklenemedi."
 
-#: ui/views/mail-reading-pane.slint:1524 ui/views/mail-reading-pane.slint:1904
+#: ui/views/mail-reading-pane.slint:1528 ui/views/mail-reading-pane.slint:1908
 msgid "Retry images"
 msgstr "Görselleri yeniden dene"
 
-#: ui/views/mail-reading-pane.slint:1529
+#: ui/views/mail-reading-pane.slint:1533
 msgid "Reload message"
 msgstr "İletiyi yeniden yükle"
 
-#: ui/views/mail-reading-pane.slint:1534
+#: ui/views/mail-reading-pane.slint:1538
 msgid "Invitation"
 msgstr "Davet"
 
-#: ui/views/mail-reading-pane.slint:1534
+#: ui/views/mail-reading-pane.slint:1538
 msgid "(no title)"
 msgstr "(başlıksız)"
 
-#: ui/views/mail-reading-pane.slint:1545
+#: ui/views/mail-reading-pane.slint:1549
 msgid "Accept"
 msgstr "Kabul et"
 
-#: ui/views/mail-reading-pane.slint:1553
+#: ui/views/mail-reading-pane.slint:1557
 msgid "Maybe"
 msgstr "Belki"
 
-#: ui/views/mail-reading-pane.slint:1561
+#: ui/views/mail-reading-pane.slint:1565
 msgid "Decline"
 msgstr "Reddet"
 
-#: ui/views/mail-reading-pane.slint:1568
+#: ui/views/mail-reading-pane.slint:1572
 msgid "The sender asked for a read receipt."
 msgstr "Gönderen okundu bilgisi istedi."
 
-#: ui/views/mail-reading-pane.slint:1575
+#: ui/views/mail-reading-pane.slint:1579
 msgid "Send receipt"
 msgstr "Bilgiyi gönder"
 
-#: ui/views/mail-reading-pane.slint:1588
+#: ui/views/mail-reading-pane.slint:1592
 msgid "Read receipt received from: {}"
 msgstr "Okundu bilgisi alındı: {}"
 
-#: ui/views/mail-reading-pane.slint:1594
+#: ui/views/mail-reading-pane.slint:1598
 msgid "Older than your offline age window: only the headers were kept."
 msgstr "Çevrimdışı yaş aralığınızdan eski: yalnızca üst bilgiler saklandı."
 
-#: ui/views/mail-reading-pane.slint:1595
+#: ui/views/mail-reading-pane.slint:1599
 msgid "Larger than your offline size limit: only the headers were kept."
 msgstr "Çevrimdışı boyut sınırınızdan büyük: yalnızca üst bilgiler saklandı."
 
-#: ui/views/mail-reading-pane.slint:1596
+#: ui/views/mail-reading-pane.slint:1600
 msgid "Microsoft 365 could not give the original, so this copy was rebuilt."
 msgstr "Microsoft 365 aslını veremedi; bu kopya yeniden oluşturuldu."
 
-#: ui/views/mail-reading-pane.slint:1603
+#: ui/views/mail-reading-pane.slint:1607
 msgid "Downloading…"
 msgstr "İndiriliyor…"
 
-#: ui/views/mail-reading-pane.slint:1603
+#: ui/views/mail-reading-pane.slint:1607
 msgid "Download message"
 msgstr "İletiyi indir"
 
-#: ui/views/mail-reading-pane.slint:1664
+#: ui/views/mail-reading-pane.slint:1668
 msgid "Remote images were blocked to protect your privacy."
 msgstr "Gizliliğinizi korumak için uzak görseller engellendi."
 
-#: ui/views/mail-reading-pane.slint:1673
+#: ui/views/mail-reading-pane.slint:1677
 msgid "Load images"
 msgstr "Görselleri yükle"
 
-#: ui/views/mail-reading-pane.slint:1711
+#: ui/views/mail-reading-pane.slint:1715
 msgid "Loading image…"
 msgstr "Görsel yükleniyor…"
 
-#: ui/views/mail-reading-pane.slint:1711
+#: ui/views/mail-reading-pane.slint:1715
 msgid "Blocked image"
 msgstr "Engellenmiş görsel"
 
-#: ui/views/mail-reading-pane.slint:1711
+#: ui/views/mail-reading-pane.slint:1715
 msgid "Image exceeds limits"
 msgstr "Görsel sınırları aşıyor"
 
-#: ui/views/mail-reading-pane.slint:1711
+#: ui/views/mail-reading-pane.slint:1715
 msgid "Image unavailable"
 msgstr "Görsel kullanılamıyor"
 
-#: ui/views/mail-reading-pane.slint:1853
+#: ui/views/mail-reading-pane.slint:1857
 msgid "Show rendered email"
 msgstr "Görüntülenen e-postayı göster"
 
-#: ui/views/mail-reading-pane.slint:1876
+#: ui/views/mail-reading-pane.slint:1880
 msgid "Copy this HTML into your GitHub rendering issue."
 msgstr "Bu HTML'i GitHub'daki görüntüleme sorun kaydınıza yapıştırın."
 
-#: ui/views/mail-reading-pane.slint:1893
+#: ui/views/mail-reading-pane.slint:1897
 msgid "Show email"
 msgstr "E-postayı göster"
 
-#: ui/views/mail-reading-pane.slint:1903
+#: ui/views/mail-reading-pane.slint:1907
 msgid "View original plain text"
 msgstr "Özgün düz metni görüntüle"
 
-#: ui/views/mail-reading-pane.slint:1905
+#: ui/views/mail-reading-pane.slint:1909
 msgid "Copy formatted selection"
 msgstr "Biçimli seçimi kopyala"
 
-#: ui/views/mail-reading-pane.slint:1906
+#: ui/views/mail-reading-pane.slint:1910
 msgid "Caret browsing"
 msgstr "İmleçle gezinme"
 
-#: ui/views/mail-reading-pane.slint:1909
+#: ui/views/mail-reading-pane.slint:1913
 msgid "Translate selected text…"
 msgstr "Seçili metni çevir…"
 
-#: ui/views/mail-reading-pane.slint:1921
+#: ui/views/mail-reading-pane.slint:1925
 msgid "Copy selected text"
 msgstr "Seçili metni kopyala"
 
-#: ui/views/mail-reading-pane.slint:1931
+#: ui/views/mail-reading-pane.slint:1935
 msgid "Copy all email text"
 msgstr "Tüm e-posta metnini kopyala"
 
-#: ui/views/mail-reading-pane.slint:1941
+#: ui/views/mail-reading-pane.slint:1945
 msgid "Select all email text"
 msgstr "Tüm e-posta metnini seç"
 
-#: ui/views/mail-reading-pane.slint:1959
+#: ui/views/mail-reading-pane.slint:1963
 msgid "Link: {}"
 msgstr "Bağlantı: {}"
 
-#: ui/views/mail-reading-pane.slint:2128
+#: ui/views/mail-reading-pane.slint:2132
 msgid "Open in another qube"
 msgstr "Başka bir qube’da aç"
 
-#: ui/views/mail-reading-pane.slint:2128
+#: ui/views/mail-reading-pane.slint:2132
 msgid "Open with another program"
 msgstr "Başka bir programla aç"
 
-#: ui/views/mail-reading-pane.slint:2185
+#: ui/views/mail-reading-pane.slint:2189
 msgid "Heading: {}"
 msgstr "Başlık: {}"
 
-#: ui/views/mail-reading-pane.slint:2305
+#: ui/views/mail-reading-pane.slint:2309
 msgid "No message selected"
 msgstr "İleti seçilmedi"
 
-#: ui/views/mail-reading-pane.slint:2306
+#: ui/views/mail-reading-pane.slint:2310
 msgid "Choose an email to read it here."
 msgstr "Burada okumak için bir e-posta seçin."
 
-#: ui/views/mail-reading-pane.slint:2368
+#: ui/views/mail-reading-pane.slint:2372
 msgid "Pink"
 msgstr "Pembe"
 
-#: ui/views/mail-reading-pane.slint:2369
+#: ui/views/mail-reading-pane.slint:2373
 msgid "Red"
 msgstr "Kırmızı"
 
-#: ui/views/mail-reading-pane.slint:2370
+#: ui/views/mail-reading-pane.slint:2374
 msgid "Amber"
 msgstr "Kehribar"
 
-#: ui/views/mail-reading-pane.slint:2373
+#: ui/views/mail-reading-pane.slint:2377
 msgid "Slate"
 msgstr "Kurşuni"
 
-#: ui/views/mail-reading-pane.slint:2378
+#: ui/views/mail-reading-pane.slint:2382
 msgid "Use across all accounts (local only)"
 msgstr "Tüm hesaplarda kullan (yalnızca yerel)"
 

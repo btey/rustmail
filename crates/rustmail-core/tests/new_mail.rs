@@ -48,3 +48,62 @@ async fn only_people_leaves_out_bulk_mail_unless_it_is_marked_high() {
     let ids: Vec<i64> = people.iter().map(|n| n.thread_id).collect();
     assert_eq!(ids, [1, 3]);
 }
+
+#[tokio::test]
+async fn an_ignored_conversation_is_read_and_not_announced() {
+    let (_temp, core) = seeded().await;
+    let unread = |core: Core| async move {
+        core.db
+            .read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM messages WHERE thread_id = 1 AND is_read = 0",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap()
+    };
+    assert!(!core.conversation_ignored(1).await.unwrap());
+    core.set_conversation_ignored(1, true).await.unwrap();
+    assert!(core.conversation_ignored(1).await.unwrap());
+    assert_eq!(unread(core.clone()).await, 0);
+
+    // A later arrival: never announced, and marked read.
+    core.db
+        .write(|conn| {
+            conn.execute_batch(
+                "INSERT INTO messages (id,thread_id,account_id,folder_id,date,is_read,is_outgoing,is_draft)
+                 VALUES (50,1,1,1,50,0,0,0);",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(
+        core.new_mail_notices(vec![1], false)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    core.read_ignored_arrivals(vec![1, 2]).await.unwrap();
+    assert_eq!(unread(core.clone()).await, 0);
+
+    // Marked unread again by hand: left alone.
+    core.db
+        .write(|conn| {
+            conn.execute("UPDATE messages SET is_read = 0 WHERE id = 50", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(core.read_ignored_arrivals(vec![1]).await.unwrap(), 0);
+    assert_eq!(unread(core.clone()).await, 1);
+
+    core.set_conversation_ignored(1, false).await.unwrap();
+    assert!(!core.conversation_ignored(1).await.unwrap());
+    assert_eq!(
+        core.new_mail_notices(vec![1], false).await.unwrap().len(),
+        1
+    );
+}

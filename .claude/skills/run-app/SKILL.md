@@ -13,4 +13,4 @@ P=<scratchpad>/rustmail-run     # absolute path in the session scratchpad
 XDG_DATA_HOME=$P/data XDG_CACHE_HOME=$P/cache XDG_CONFIG_HOME=$P/config target/release/rustmail
 ```
 
-Never launch without the three XDG variables. Do not enter real credentials in the throwaway profile unless the user does so themselves. Known: scroll direction is inverted for natural-scrolling mice (see ROADMAP).
+Never launch without the three XDG variables. **macOS ignores them** (the folders come from `$HOME/Library`), so there run `HOME=$P/home target/release/rustmail` with an empty `$P/home`, or the real profile is opened. Do not enter real credentials in the throwaway profile unless the user does so themselves. Known: scroll direction is inverted for natural-scrolling mice (see ROADMAP).

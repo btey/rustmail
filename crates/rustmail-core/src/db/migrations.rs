@@ -46,6 +46,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/041_compose_cache.sql"),
     include_str!("migrations/042_contact_keys.sql"),
     include_str!("migrations/043_carried_state.sql"),
+    include_str!("migrations/044_ignored_threads.sql"),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
