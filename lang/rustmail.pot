@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-02 14:29+0000\n"
+"POT-Creation-Date: 2027-01-02 17:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2061,7 +2061,7 @@ msgid "Imported keys: {}. Check each fingerprint with its owner."
 msgstr ""
 
 #: ui/app.slint:738
-msgid "No public key is attached to this message."
+msgid "No public key came with this message."
 msgstr ""
 
 #: ui/app.slint:739
@@ -2718,509 +2718,509 @@ msgstr ""
 msgid "Tasks"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:57
+#: ui/components/account-mail-preferences.slint:58
 msgid ""
 "Automatic replies can be set here for Gmail, Microsoft 365, JMAP and IMAP "
 "accounts whose server offers ManageSieve. For this account use the "
 "provider's own settings (webmail)."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:58
+#: ui/components/account-mail-preferences.slint:59
 msgid "Saving will ask Google for permission to change automatic replies."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:59
+#: ui/components/account-mail-preferences.slint:60
 msgid "Enter dates as YYYY-MM-DD, and not a last day before the first."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:60
+#: ui/components/account-mail-preferences.slint:61
 msgid "Automatic replies saved on the server."
 msgstr ""
 
 #. Texts the host shows (translated here with the rest).
-#: ui/components/account-mail-preferences.slint:62
+#: ui/components/account-mail-preferences.slint:63
 msgid "Choose a picture for the signature"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:63
+#: ui/components/account-mail-preferences.slint:64
 msgid "The picture must be a PNG, JPEG, GIF or WebP file."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:64
+#: ui/components/account-mail-preferences.slint:65
 msgid "The picture must be 256 KB or smaller."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:146
+#: ui/components/account-mail-preferences.slint:151
 msgid "Server allows any address at this domain"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:149
+#: ui/components/account-mail-preferences.slint:154
 msgid "Awaiting verification by the provider; cannot be selected yet"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:152
+#: ui/components/account-mail-preferences.slint:157
 msgid "The server refused the last message from this address: {}"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:152
+#: ui/components/account-mail-preferences.slint:157
 msgid "The server refused the last message from this address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:155
+#: ui/components/account-mail-preferences.slint:160
 msgid "Sign-in address · replies go to {}"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:155
+#: ui/components/account-mail-preferences.slint:160
 msgid "Sign-in address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:159
+#: ui/components/account-mail-preferences.slint:164
 msgid "Added by you · accepted by the server · replies go to {}"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:159
+#: ui/components/account-mail-preferences.slint:164
 msgid "Added by you · accepted by the server"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:161
+#: ui/components/account-mail-preferences.slint:166
 msgid "Added by you · not used yet · replies go to {}"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:161
+#: ui/components/account-mail-preferences.slint:166
 msgid "Added by you · not used yet"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:163
+#: ui/components/account-mail-preferences.slint:168
 msgid "Provided by the server · replies go to {}"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:163
+#: ui/components/account-mail-preferences.slint:168
 msgid "Provided by the server"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:167
+#: ui/components/account-mail-preferences.slint:172
 msgid "Sender identities, signatures & OpenPGP"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:168
+#: ui/components/account-mail-preferences.slint:173
 msgid ""
 "Choose an account to manage its sender identity, signature, and message "
 "protection."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:180
+#: ui/components/account-mail-preferences.slint:185
 msgid "Signatures"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:181
+#: ui/components/account-mail-preferences.slint:186
 msgid "OpenPGP"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:182
+#: ui/components/account-mail-preferences.slint:187
 msgid "Automatic replies"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:186
+#: ui/components/account-mail-preferences.slint:191
 msgid "Reading the server…"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:190
+#: ui/components/account-mail-preferences.slint:195
 msgid "Send automatic replies"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:191
+#: ui/components/account-mail-preferences.slint:196
 msgid ""
 "Your mail server sends the replies while you are away; Rustmail does not "
 "need to be open. Servers skip lists and automatic mail on their own."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:192
+#: ui/components/account-mail-preferences.slint:197
 msgid "Only reply to people in my contacts"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:193
+#: ui/components/account-mail-preferences.slint:198
 msgid "Only reply to people in my own domain"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:194
+#: ui/components/account-mail-preferences.slint:199
 msgid "First day (optional)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:194
-#: ui/components/account-mail-preferences.slint:194
-#: ui/components/account-mail-preferences.slint:194
-#: ui/components/account-mail-preferences.slint:194
-#: ui/components/account-mail-preferences.slint:194
-#: ui/components/account-mail-preferences.slint:194
-#: ui/components/account-mail-preferences.slint:194 ui/views/contacts-view.slint:815
+#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:199 ui/views/contacts-view.slint:815
 msgid "YYYY-MM-DD"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:195
+#: ui/components/account-mail-preferences.slint:200
 msgid "Last day (optional)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:196
-#: ui/components/account-mail-preferences.slint:196 ui/components/filter-rules.slint:85
+#: ui/components/account-mail-preferences.slint:201
+#: ui/components/account-mail-preferences.slint:201 ui/components/filter-rules.slint:85
 msgid "Subject"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:196
+#: ui/components/account-mail-preferences.slint:201
 msgid "Such as Out of office"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:197
+#: ui/components/account-mail-preferences.slint:202
 msgid "The message people get while you are away"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:199
+#: ui/components/account-mail-preferences.slint:204
 msgid "Save automatic replies"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:205
+#: ui/components/account-mail-preferences.slint:210
 msgid "Default sender identity"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:205
+#: ui/components/account-mail-preferences.slint:210
 msgid "Preselected for new messages. Your sign-in address is unchanged."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:211
+#: ui/components/account-mail-preferences.slint:216
 msgid "Save sender default"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:212
+#: ui/components/account-mail-preferences.slint:217
 msgid "Refresh sender identities"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:222
-#: ui/components/account-mail-preferences.slint:222
-#: ui/components/account-mail-preferences.slint:222
-#: ui/components/account-mail-preferences.slint:222
+#: ui/components/account-mail-preferences.slint:227
+#: ui/components/account-mail-preferences.slint:227
+#: ui/components/account-mail-preferences.slint:227
+#: ui/components/account-mail-preferences.slint:227
 msgid "Edit"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:223
-#: ui/components/account-mail-preferences.slint:223 ui/views/contacts-view.slint:685
-#: ui/components/account-mail-preferences.slint:223 ui/views/contacts-view.slint:685
+#: ui/components/account-mail-preferences.slint:228
+#: ui/components/account-mail-preferences.slint:228 ui/views/contacts-view.slint:685
+#: ui/components/account-mail-preferences.slint:228 ui/views/contacts-view.slint:685
 msgid "Remove"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:226
+#: ui/components/account-mail-preferences.slint:231
 msgid ""
 "Gmail decides which addresses you can send from. Add an address in Gmail "
 "settings under Accounts › Send mail as, then refresh sender identities."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:229
+#: ui/components/account-mail-preferences.slint:234
 msgid "Edit sender address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:229
+#: ui/components/account-mail-preferences.slint:234
 msgid "Add a sender address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:233
+#: ui/components/account-mail-preferences.slint:238
 msgid ""
 "Your server lets you send from any address at the domains shown as "
 "wildcards. Add the addresses you want to choose from."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:234
+#: ui/components/account-mail-preferences.slint:239
 msgid ""
 "Add an alias or another address your mail server lets you send from. The "
 "server decides when you send; Rustmail shows whether it accepted the last "
 "message."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:236
-#: ui/components/account-mail-preferences.slint:236
-#: ui/components/account-mail-preferences.slint:236
-#: ui/components/account-mail-preferences.slint:236
-#: ui/components/account-mail-preferences.slint:236 ui/dialogs/gpg-keys-dialog.slint:286
+#: ui/components/account-mail-preferences.slint:241
+#: ui/components/account-mail-preferences.slint:241
+#: ui/components/account-mail-preferences.slint:241
+#: ui/components/account-mail-preferences.slint:241
+#: ui/components/account-mail-preferences.slint:241 ui/dialogs/gpg-keys-dialog.slint:286
 msgid "Email address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:236
+#: ui/components/account-mail-preferences.slint:241
 msgid "alias@example.com"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:237
+#: ui/components/account-mail-preferences.slint:242
 msgid "Sender name"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:237
+#: ui/components/account-mail-preferences.slint:242
 msgid "Name shown to recipients (optional)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:238
+#: ui/components/account-mail-preferences.slint:243
 msgid "Reply-to address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:238
+#: ui/components/account-mail-preferences.slint:243
 msgid "Where replies should go (optional)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:242
+#: ui/components/account-mail-preferences.slint:247
 msgid "Save sender address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:242
+#: ui/components/account-mail-preferences.slint:247
 msgid "Add sender address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681 ui/views/files-view.slint:620
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3381
-#: ui/components/account-mail-preferences.slint:243 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3381
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681 ui/views/files-view.slint:620
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3381
+#: ui/components/account-mail-preferences.slint:248 ui/components/filter-rules.slint:406 ui/dialogs/gpg-keys-dialog.slint:197 ui/dialogs/gpg-keys-dialog.slint:352 ui/dialogs/settings-dialog.slint:3002 ui/dialogs/settings-dialog.slint:3891 ui/dialogs/settings-dialog.slint:4125 ui/views/contacts-view.slint:681 ui/views/files-view.slint:620 ui/views/tasks-view.slint:3381
 msgid "Cancel"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:247
+#: ui/components/account-mail-preferences.slint:252
 msgid "An address for one service"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:248
+#: ui/components/account-mail-preferences.slint:253
 msgid ""
 "Give a website its own address, such as you+shop@example.org. If somebody "
 "else writes to it, you are warned. Your mail provider must deliver addresses "
 "with a plus sign."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:249
+#: ui/components/account-mail-preferences.slint:254
 msgid "Service name or website"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:253
+#: ui/components/account-mail-preferences.slint:258
 msgid "Copy new address"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:255
+#: ui/components/account-mail-preferences.slint:260
 msgid "Copied: {}"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:257
+#: ui/components/account-mail-preferences.slint:262
 msgid "Automatic Cc and Bcc"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:258
+#: ui/components/account-mail-preferences.slint:263
 msgid ""
 "Added to every message you write from this account, where you can see and "
 "remove them. Bcc your own address to keep a copy."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:259
+#: ui/components/account-mail-preferences.slint:264
 msgid "Always Cc"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:260
+#: ui/components/account-mail-preferences.slint:265
 msgid "Always Bcc"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:264
+#: ui/components/account-mail-preferences.slint:269
 msgid "Save automatic Cc and Bcc"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:268
+#: ui/components/account-mail-preferences.slint:273
 msgid "Edit signature"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:268
+#: ui/components/account-mail-preferences.slint:273
 msgid "Saved separately for each account."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:273
+#: ui/components/account-mail-preferences.slint:278
 msgid "New signature"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:274
+#: ui/components/account-mail-preferences.slint:279
 msgid "Signature name"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:274
+#: ui/components/account-mail-preferences.slint:279
 msgid "Signature name, for example Work"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:278
-#: ui/components/account-mail-preferences.slint:278 ui/components/theme-editor.slint:712
+#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:283 ui/components/theme-editor.slint:712
 msgid "Text"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:278
+#: ui/components/account-mail-preferences.slint:283
 msgid "Text file"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:278
+#: ui/components/account-mail-preferences.slint:283
 msgid "Command output"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:282
+#: ui/components/account-mail-preferences.slint:287
 msgid "Your name\nRole · Company\nPhone · Website"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:288
 msgid "File path"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:283
-#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:288
+#: ui/components/account-mail-preferences.slint:288
 msgid "Command"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:288
 msgid "~/.signature"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:283
+#: ui/components/account-mail-preferences.slint:288
 msgid "fortune -s"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:284
+#: ui/components/account-mail-preferences.slint:289
 msgid ""
 "The file is read again each time you write a message. Use plain text up to "
 "32 KiB."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:284
+#: ui/components/account-mail-preferences.slint:289
 msgid ""
 "The command runs through your shell each time you write a message, with no "
 "input and a 3 second limit. Only enter commands you trust."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:285
+#: ui/components/account-mail-preferences.slint:290
 msgid ""
 "Plain text works in every email client. You can format the inserted "
 "signature in the composer."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:287
+#: ui/components/account-mail-preferences.slint:292
 msgid "Choose picture…"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:288
-#: ui/components/account-mail-preferences.slint:288
+#: ui/components/account-mail-preferences.slint:293
+#: ui/components/account-mail-preferences.slint:293
 msgid "Remove picture"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:291
+#: ui/components/account-mail-preferences.slint:296
 msgid ""
 "The picture (PNG, JPEG, GIF or WebP, up to 256 KB) is sent inside the "
 "message below the signature text, only in formatted messages."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:293
+#: ui/components/account-mail-preferences.slint:298
 msgid "Save signature"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:294
-#: ui/components/account-mail-preferences.slint:294
-#: ui/components/account-mail-preferences.slint:294 ui/components/filter-rules.slint:267
-#: ui/components/account-mail-preferences.slint:294 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
-#: ui/components/account-mail-preferences.slint:294 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
-#: ui/components/account-mail-preferences.slint:294 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122 ui/dialogs/gpg-keys-dialog.slint:319
-#: ui/components/account-mail-preferences.slint:294 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122 ui/dialogs/gpg-keys-dialog.slint:319 ui/views/files-view.slint:581
-#: ui/components/account-mail-preferences.slint:294 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122 ui/dialogs/gpg-keys-dialog.slint:319 ui/views/files-view.slint:581 ui/views/tasks-view.slint:4297
+#: ui/components/account-mail-preferences.slint:299
+#: ui/components/account-mail-preferences.slint:299
+#: ui/components/account-mail-preferences.slint:299 ui/components/filter-rules.slint:267
+#: ui/components/account-mail-preferences.slint:299 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
+#: ui/components/account-mail-preferences.slint:299 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122
+#: ui/components/account-mail-preferences.slint:299 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122 ui/dialogs/gpg-keys-dialog.slint:319
+#: ui/components/account-mail-preferences.slint:299 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122 ui/dialogs/gpg-keys-dialog.slint:319 ui/views/files-view.slint:581
+#: ui/components/account-mail-preferences.slint:299 ui/components/filter-rules.slint:267 ui/components/user-actions.slint:122 ui/dialogs/gpg-keys-dialog.slint:319 ui/views/files-view.slint:581 ui/views/tasks-view.slint:4297
 msgid "Delete"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:297
+#: ui/components/account-mail-preferences.slint:302
 msgid "New messages"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:297
+#: ui/components/account-mail-preferences.slint:302
 msgid "Signature inserted when you start a message."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:303
+#: ui/components/account-mail-preferences.slint:308
 msgid "Replies & forwards"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:303
+#: ui/components/account-mail-preferences.slint:308
 msgid "Placed above the quoted message."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:308
+#: ui/components/account-mail-preferences.slint:313
 msgid "Save signature defaults"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:312
+#: ui/components/account-mail-preferences.slint:317
 msgid ""
 "OpenPGP protects message bodies and attachments. Digital signatures let "
 "recipients check who signed a message."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:313
+#: ui/components/account-mail-preferences.slint:318
 msgid ""
 "Uses installed GnuPG 2.x and its secure key storage. Passphrases are entered "
 "in GnuPG's unlock dialog."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:313
+#: ui/components/account-mail-preferences.slint:318
 msgid ""
 "OpenPGP is unavailable on this mobile build. Protected accounts cannot send "
 "without a supported encryption engine."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:314
-#: ui/components/account-mail-preferences.slint:314
+#: ui/components/account-mail-preferences.slint:319
+#: ui/components/account-mail-preferences.slint:319
 msgid "Manage OpenPGP keys…"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:315
+#: ui/components/account-mail-preferences.slint:320
 msgid ""
 "Create, import, export and edit keys in the key manager, then choose a "
 "signing key for this account."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:316
+#: ui/components/account-mail-preferences.slint:321
 msgid "Your full OpenPGP fingerprint"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:316
+#: ui/components/account-mail-preferences.slint:321
 msgid "Your full OpenPGP key fingerprint"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:318
-#: ui/components/account-mail-preferences.slint:318 ui/dialogs/gpg-keys-dialog.slint:184
+#: ui/components/account-mail-preferences.slint:323
+#: ui/components/account-mail-preferences.slint:323 ui/dialogs/gpg-keys-dialog.slint:184
 msgid "Digitally sign messages"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:318
+#: ui/components/account-mail-preferences.slint:323
 msgid "Proves possession of your private key; does not encrypt the message."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:323
+#: ui/components/account-mail-preferences.slint:328
 msgid "Require encryption"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:323
-#: ui/components/account-mail-preferences.slint:323
+#: ui/components/account-mail-preferences.slint:328
+#: ui/components/account-mail-preferences.slint:328
 msgid "Blocks sending unless every recipient has a verified, usable key."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:328
+#: ui/components/account-mail-preferences.slint:333
 msgid "Privacy system"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:328
+#: ui/components/account-mail-preferences.slint:333
 msgid ""
 "Default for this account. Inline PGP puts the signature or ciphertext in the "
 "text body (no attachments or HTML). S/MIME uses certificates in GnuPG's "
@@ -3228,101 +3228,114 @@ msgid ""
 "checked."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:329
+#: ui/components/account-mail-preferences.slint:334
 msgid "OpenPGP (PGP/MIME)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:329
+#: ui/components/account-mail-preferences.slint:334
 msgid "OpenPGP (inline)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:329
+#: ui/components/account-mail-preferences.slint:334
 msgid "S/MIME"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:334
+#: ui/components/account-mail-preferences.slint:339
 msgid "Sign replies to signed mail"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:334
+#: ui/components/account-mail-preferences.slint:339
 msgid "Replies to a signed or encrypted message are signed."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:339
+#: ui/components/account-mail-preferences.slint:344
 msgid "Encrypt replies to encrypted mail"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:344
+#: ui/components/account-mail-preferences.slint:349
 msgid "Decrypt OpenPGP mail when opened"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:344
+#: ui/components/account-mail-preferences.slint:349
 msgid "Only when no passphrase is asked. Nothing is saved."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:348
+#: ui/components/account-mail-preferences.slint:354
+msgid "Send my public key with messages"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint:354
+msgid ""
+"Adds an Autocrypt header with your signing key, so others can encrypt to you."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint:358
 msgid "Verified recipient keys"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:349
+#: ui/components/account-mail-preferences.slint:359
 msgid ""
 "Compare fingerprints with recipients through a separate trusted channel, "
 "then enter one email=fingerprint per line. Importing a key alone does not "
 "verify it."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:350
+#: ui/components/account-mail-preferences.slint:360
 msgid "person@example.org=FULL_FINGERPRINT"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:351
+#: ui/components/account-mail-preferences.slint:361
 msgid "Save OpenPGP settings"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:352
+#: ui/components/account-mail-preferences.slint:362
 msgid "Open message file (.eml)"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:354
+#: ui/components/account-mail-preferences.slint:364
 msgid ""
 "Subjects and addresses remain visible. Protected drafts stay on this device. "
 "Existing server drafts are not retroactively protected."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:357
-#: ui/components/account-mail-preferences.slint:357 ui/views/files-view.slint:425
+#: ui/components/account-mail-preferences.slint:367
+#: ui/components/account-mail-preferences.slint:367 ui/views/files-view.slint:425
 msgid "Working…"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:369
+#: ui/components/account-mail-preferences.slint:379
 msgid "OpenPGP message"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:372
+#: ui/components/account-mail-preferences.slint:389
+msgid "Save…"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint:393
 msgid ""
 "Decrypted content is shown as text, without remote content. It is not added "
 "to search or saved to the mail database."
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:373
+#: ui/components/account-mail-preferences.slint:394
 msgid "Export decrypted message"
 msgstr ""
 
-#: ui/components/account-mail-preferences.slint:374
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685 ui/views/tasks-view.slint:3139
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685 ui/views/tasks-view.slint:3139 ui/window-chrome.slint:242
-#: ui/components/account-mail-preferences.slint:374 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685 ui/views/tasks-view.slint:3139 ui/window-chrome.slint:242
+#: ui/components/account-mail-preferences.slint:395
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685 ui/views/tasks-view.slint:3139
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685 ui/views/tasks-view.slint:3139 ui/window-chrome.slint:242
+#: ui/components/account-mail-preferences.slint:395 ui/components/composer-actions.slint:606 ui/dialogs/settings-dialog.slint:3704 ui/dialogs/settings-dialog.slint:3972 ui/views/files-view.slint:519 ui/views/files-view.slint:685 ui/views/tasks-view.slint:3139 ui/window-chrome.slint:242
 msgid "Close"
 msgstr ""
 
@@ -10928,7 +10941,7 @@ msgid "Add sender to contacts"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint:1250
-msgid "Import attached key"
+msgid "Import sender's key"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint:1251

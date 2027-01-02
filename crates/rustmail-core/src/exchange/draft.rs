@@ -456,7 +456,10 @@ pub(crate) async fn discard_after_send(ctx: &SyncCtx, config: &AccountConfig, dr
 /// Send a message that is too big for the MIME call: JSON draft, attachments
 /// (upload sessions for the big ones), then send the draft.
 pub(crate) async fn send_large(ctx: &SyncCtx, config: &AccountConfig, draft_id: i64) -> Result<()> {
-    if config.settings.security.enabled() {
+    // This route builds the message again from the draft, so what was chosen
+    // for this message counts, not only the account's settings.
+    let (policy, _) = crate::mail_security::send_policy(&ctx.db, config.id, draft_id).await?;
+    if policy.enabled() {
         return Err(CoreError::Other(
             "A signed or encrypted message of this size cannot be sent through Microsoft 365: it would lose its signature. Send it smaller, or without protection.".into(),
         ));

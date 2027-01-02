@@ -561,6 +561,7 @@ impl Smime {
             ),
             mime: entity,
             signer,
+            attachments: Vec::new(),
         })
     }
 }

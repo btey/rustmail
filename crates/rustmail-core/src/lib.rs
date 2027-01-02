@@ -7397,6 +7397,13 @@ impl Core {
                     ],
                 )?;
                 let chosen = security.as_ref().is_some_and(|s| s.sign || s.encrypt);
+                let encrypts = security.as_ref().map_or(
+                    account_config.settings.security.require_encryption,
+                    |s| s.encrypt,
+                );
+                // A copy uploaded before encryption was chosen is readable.
+                let withdrawn = encrypts
+                    && compose_security::withdraw_server_draft(&tx, draft_id)?;
                 let security = account_config.settings.security;
                 // Protected drafts stay local until explicit Send. Even incomplete
                 // recipient lists must never cause a plaintext server upload.
@@ -7417,7 +7424,8 @@ impl Core {
                     )?;
                     Some(args.account_id)
                 } else {
-                    None
+                    // The queued deletion needs the account's worker.
+                    withdrawn.then_some(args.account_id)
                 };
                 tx.commit()?;
                 Ok((draft_id, thread_id, sync_remote_account, old_paths))
@@ -14438,5 +14446,46 @@ mod alias_tests {
         ] {
             assert_eq!(first_use_of_alias(&conn, &own, &[to]).unwrap(), None);
         }
+    }
+}
+
+/// A large Microsoft 365 message is rebuilt from the draft, so protection
+/// chosen for it alone must stop that route.
+#[cfg(test)]
+mod large_send_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_large_send_refuses_protection_chosen_for_one_message() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Core::start(Paths::for_tests(temp.path())).await.unwrap();
+        let (config, draft_id) = core
+            .db
+            .write(|conn| {
+                db::testutil::seed_account(conn);
+                let (_, id) = db::testutil::seed_message(conn, "me@test.dev", "big", false);
+                conn.execute("UPDATE messages SET is_draft = 1 WHERE id = ?1", [id])?;
+                repo::actions::enqueue(
+                    conn,
+                    1,
+                    "send",
+                    Some(id),
+                    None,
+                    &serde_json::json!({
+                        "draftId": id,
+                        "mailSecurity": { "requireEncryption": true },
+                    }),
+                    None,
+                )?;
+                let config = repo::accounts::get_config(conn, 1)?.unwrap();
+                Ok((config, id))
+            })
+            .await
+            .unwrap();
+        assert!(!config.settings.security.enabled());
+        let error = exchange::draft::send_large(&core.sync_ctx(), &config, draft_id)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("without protection"), "{error}");
     }
 }

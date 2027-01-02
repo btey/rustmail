@@ -1247,7 +1247,7 @@ export component MailReadingPane inherits Rectangle {
                                     if !root.selected_is_draft : MenuItem { title: @tr("Filter mail from this sender…"); activated => { message-more-menu.perform("create_filter"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Add sender to contacts"); activated => { message-more-menu.perform("add_contact"); } }
                                     if !root.selected_is_draft : MenuSeparator {}
-                                    if !root.selected_is_draft : MenuItem { title: @tr("Import attached key"); activated => { KeyImportUi.import-attached(); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Import sender's key"); activated => { KeyImportUi.import-attached(); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Decrypt / verify OpenPGP"); activated => { message-more-menu.perform("openpgp"); } }
                                     if !root.selected_is_draft && root.print_supported : MenuItem { title: @tr("Print message"); activated => { message-more-menu.perform("print"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Open in browser"); activated => { message-more-menu.perform("browser"); } }

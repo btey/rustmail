@@ -56,6 +56,93 @@ pub(crate) fn stored(conn: &Connection, draft_id: i64) -> Result<Option<MessageS
     Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
 }
 
+/// Take the server's copy of a draft away: it was uploaded before the writer
+/// chose encryption, so it is readable there. Queued uploads are cancelled, the
+/// link is cut and the deletion queued. `true`: a deletion was queued.
+///
+/// A draft that an IMAP account already had (written in another program) is
+/// not touched: this app never uploaded it.
+pub(crate) fn withdraw_server_draft(conn: &Connection, draft_id: i64) -> Result<bool> {
+    let row = conn
+        .query_row(
+            "SELECT account_id, thread_id, gm_msgid, gmail_draft_id, jmap_id
+             FROM messages WHERE id = ?1 AND is_draft = 1",
+            params![draft_id],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<i64>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((account_id, thread_id, gmail_message, gmail_draft, jmap_id)) = row else {
+        return Ok(false);
+    };
+    conn.execute(
+        "UPDATE pending_actions SET state = 'cancelled', finished_at = ?2
+         WHERE message_id = ?1 AND kind = 'save_draft' AND state = 'pending'",
+        params![draft_id, crate::models::now_ms()],
+    )?;
+    let graph_id: Option<String> = conn
+        .query_row(
+            "SELECT graph_id FROM exchange_messages WHERE account_id = ?1 AND message_id = ?2",
+            params![account_id, draft_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let active_sync: Option<(String, String)> = conn
+        .query_row(
+            "SELECT am.server_id, fm.server_id FROM activesync_messages am
+             JOIN activesync_folder_map fm
+               ON fm.account_id = am.account_id AND fm.folder_id = am.folder_id
+             WHERE am.account_id = ?1 AND am.message_id = ?2",
+            params![account_id, draft_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let payload = if let Some(graph_id) = graph_id {
+        conn.execute(
+            "DELETE FROM exchange_messages WHERE account_id = ?1 AND message_id = ?2",
+            params![account_id, draft_id],
+        )?;
+        serde_json::json!({ "graphId": graph_id })
+    } else if let Some((server_id, folder_server_id)) = active_sync {
+        conn.execute(
+            "DELETE FROM activesync_messages WHERE account_id = ?1 AND message_id = ?2",
+            params![account_id, draft_id],
+        )?;
+        serde_json::json!({ "serverId": server_id, "folderServerId": folder_server_id })
+    } else if let Some(jmap_id) = jmap_id {
+        conn.execute(
+            "UPDATE messages SET jmap_id = NULL, jmap_blob_id = NULL WHERE id = ?1",
+            params![draft_id],
+        )?;
+        serde_json::json!({ "jmapEmailId": jmap_id })
+    } else if gmail_draft.is_some() {
+        conn.execute(
+            "UPDATE messages SET gm_msgid = NULL, gmail_draft_id = NULL WHERE id = ?1",
+            params![draft_id],
+        )?;
+        serde_json::json!({ "gmailMessageId": gmail_message, "gmailDraftId": gmail_draft })
+    } else {
+        return Ok(false);
+    };
+    repo::actions::enqueue(
+        conn,
+        account_id,
+        "delete_draft",
+        None,
+        thread_id,
+        &payload,
+        None,
+    )?;
+    Ok(true)
+}
+
 /// A key that can be chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyChoice {
@@ -90,6 +177,51 @@ fn key_attachment(name: Option<&str>, mime_type: Option<&str>) -> bool {
 fn public_keys_only(data: &[u8]) -> bool {
     let has = |marker: &[u8]| data.windows(marker.len()).any(|part| part == marker);
     has(b"-----BEGIN PGP PUBLIC KEY BLOCK-----") && !has(b"PRIVATE KEY BLOCK-----")
+}
+
+/// Largest key taken from an `Autocrypt` header.
+const MAX_AUTOCRYPT_KEY: usize = 64 * 1024;
+
+/// The key in one `Autocrypt` header value that speaks for `from`. An unknown
+/// attribute that does not start with `_` makes the header invalid.
+fn autocrypt_value(value: &str, from: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    let mut addr = None;
+    let mut key = None;
+    for part in value.split(';') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let (name, value) = part.split_once('=')?;
+        match name.trim() {
+            "addr" => addr = Some(value.trim()),
+            "keydata" => key = Some(value),
+            "prefer-encrypt" => {}
+            other if other.starts_with('_') => {}
+            _ => return None,
+        }
+    }
+    if !addr?.eq_ignore_ascii_case(from) {
+        return None;
+    }
+    let text: String = key?.chars().filter(|c| !c.is_whitespace()).collect();
+    if text.len() > MAX_AUTOCRYPT_KEY.div_ceil(3) * 4 {
+        return None;
+    }
+    base64::engine::general_purpose::STANDARD.decode(text).ok()
+}
+
+/// The sender's key from a message's headers. More than one header that fits
+/// the sender means none is used.
+fn autocrypt_key(raw: &[u8], from: &str) -> Option<Vec<u8>> {
+    let parsed = mail_parser::MessageParser::default().parse_headers(raw)?;
+    let mut keys = parsed
+        .headers_raw()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("autocrypt"))
+        .filter_map(|(_, value)| autocrypt_value(value, from));
+    let key = keys.next()?;
+    keys.next().is_none().then_some(key)
 }
 
 /// The public keys of `listing` that can encrypt to `address`.
@@ -183,15 +315,16 @@ impl Core {
             .await
     }
 
-    /// Add the public keys attached to a message to the keyring and return
+    /// Add the sender's public keys that came with a message (attached files
+    /// and the `Autocrypt` header) to the keyring and return
     /// their fingerprints. Private keys are never taken from mail, and an
     /// imported key is not trusted or bound to anyone by this.
     pub async fn import_attached_keys(&self, message_id: i64) -> Result<Vec<String>> {
-        let attachments = self
+        let detail = self
             .db
             .read(move |conn| repo::messages::detail(conn, message_id))
-            .await?
-            .attachments;
+            .await?;
+        let attachments = detail.attachments;
         let gpg = Gpg::default();
         let mut found = Vec::new();
         for attachment in attachments
@@ -212,6 +345,18 @@ impl Core {
             gpg.import_key(&data).await?;
             found.extend(parse_listing(&shown).into_iter().map(|key| key.fingerprint));
         }
+        if let Ok(Some(raw)) = self.original_for_policy(message_id).await
+            && let Some(data) = autocrypt_key(&raw, &detail.from.email)
+        {
+            let shown = gpg.show_keys(&data).await?;
+            // The header carries a public key; anything else is not taken.
+            if !shown.lines().any(|line| line.starts_with("sec:")) {
+                gpg.import_key(&data).await?;
+                found.extend(parse_listing(&shown).into_iter().map(|key| key.fingerprint));
+            }
+        }
+        found.sort();
+        found.dedup();
         Ok(found)
     }
 
@@ -255,6 +400,68 @@ mod tests {
             policy.recipient_keys.keys().collect::<Vec<_>>(),
             ["b@example.org", "d@example.org"]
         );
+    }
+
+    #[test]
+    fn an_upload_that_finishes_after_encryption_was_chosen_is_withdrawn() {
+        let conn = crate::db::testutil::conn();
+        crate::db::testutil::seed_account(&conn);
+        let (_, draft) = crate::db::testutil::seed_message(&conn, "me@test.dev", "d", false);
+        conn.execute(
+            "UPDATE messages SET is_draft = 1 WHERE id = ?1",
+            params![draft],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO drafts_meta (message_id, security) VALUES (?1, '{\"encrypt\":true}')",
+            params![draft],
+        )
+        .unwrap();
+        let upload = repo::actions::enqueue(
+            &conn,
+            1,
+            "save_draft",
+            Some(draft),
+            None,
+            &serde_json::json!({}),
+            None,
+        )
+        .unwrap();
+        // The upload linked the draft to the copy it made.
+        conn.execute(
+            "UPDATE messages SET jmap_id = 'copy' WHERE id = ?1",
+            params![draft],
+        )
+        .unwrap();
+        repo::actions::set_state(&conn, upload, "done", None).unwrap();
+        let deletions: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pending_actions
+                 WHERE kind = 'delete_draft' AND state = 'pending'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(deletions, 1);
+    }
+
+    #[test]
+    fn the_autocrypt_key_must_speak_for_the_sender() {
+        let header = "addr=ann@example.org; prefer-encrypt=mutual;\r\n keydata=aGVs\r\n bG8=";
+        let message = |lines: &[&str]| {
+            let headers: String = lines
+                .iter()
+                .map(|value| format!("Autocrypt: {value}\r\n"))
+                .collect();
+            format!("From: ann@example.org\r\n{headers}\r\nHi").into_bytes()
+        };
+        let key = |raw: &[u8]| autocrypt_key(raw, "Ann@example.org");
+        assert_eq!(key(&message(&[header])), Some(b"hello".to_vec()));
+        assert_eq!(key(&message(&[header, header])), None);
+        assert_eq!(autocrypt_key(&message(&[header]), "eve@example.org"), None);
+        let unknown = "addr=ann@example.org; other=1; keydata=aGVsbG8=";
+        assert_eq!(key(&message(&[unknown])), None);
+        assert_eq!(key(&message(&[])), None);
     }
 
     #[test]

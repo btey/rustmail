@@ -2,7 +2,7 @@
 use super::*;
 use rustmail_core::{
     Core,
-    mail_security::{MailSecurity, OpenedMessage},
+    mail_security::{MailSecurity, OpenedAttachment, OpenedMessage},
     models::{
         AccountConfig, AutoRecipients, SenderIdentity, SenderIdentitySource, Settings, Signature,
         SignatureDefaults,
@@ -483,6 +483,7 @@ pub(super) fn register(
                             ui.set_sign_replies(p.sign_replies);
                             ui.set_encrypt_replies(p.encrypt_replies);
                             ui.set_auto_decrypt(p.auto_decrypt);
+                            ui.set_autocrypt(p.autocrypt);
                             ui.set_recipient_keys(
                                 p.recipient_keys
                                     .iter()
@@ -897,6 +898,7 @@ pub(super) fn register(
             sign_replies: ui.get_sign_replies(),
             encrypt_replies: ui.get_encrypt_replies(),
             auto_decrypt: ui.get_auto_decrypt(),
+            autocrypt: ui.get_autocrypt(),
             ..Default::default()
         };
         for line in ui
@@ -933,16 +935,37 @@ pub(super) fn register(
     register_composer(app, state, &tasks, document, editor);
 }
 
-fn show_message(app: &AppWindow, message: OpenedMessage, memory: &Arc<std::sync::Mutex<Vec<u8>>>) {
-    *memory.lock().unwrap() = message.mime;
+/// What an opened message holds until the reader closes.
+#[derive(Default)]
+struct Opened {
+    mime: Vec<u8>,
+    files: Vec<OpenedAttachment>,
+}
+
+fn show_message(app: &AppWindow, message: OpenedMessage, memory: &Arc<std::sync::Mutex<Opened>>) {
     let ui = app.global::<AccountMailPreferences>();
+    ui.set_reader_files(slint::ModelRc::new(slint::VecModel::from(
+        message
+            .attachments
+            .iter()
+            .map(|file| crate::OpenedFile {
+                name: file.name.as_str().into(),
+                note: file.note.as_str().into(),
+                savable: !file.data.is_empty(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    *memory.lock().unwrap() = Opened {
+        mime: message.mime,
+        files: message.attachments,
+    };
     ui.set_reader_text(message.text.into());
     ui.set_reader_status(message.status.into());
     ui.set_reader_open(true);
 }
 fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, tasks: &UiWork) {
     let state_auto = state.clone();
-    let memory = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let memory = Arc::new(std::sync::Mutex::new(Opened::default()));
     let reader_generation = Rc::new(Cell::new(0_u64));
     let ui = app.global::<AccountMailPreferences>();
     let weak = app.as_weak();
@@ -996,9 +1019,10 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
             return;
         }
         ui.set_reader_text("".into());
+        ui.set_reader_files(Default::default());
         ui.set_reader_status("Opening OpenPGP message…".into());
         ui.set_reader_open(true);
-        *opened.lock().unwrap() = Vec::new();
+        *opened.lock().unwrap() = Opened::default();
         let opened = opened.clone();
         let state = state.clone();
         let generation = generation.clone();
@@ -1088,13 +1112,32 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
     let generation = reader_generation.clone();
     ui.on_close_reader(move || {
         generation.set(generation.get().wrapping_add(1));
-        *memory_close.lock().unwrap() = Vec::new();
+        *memory_close.lock().unwrap() = Opened::default();
         if let Some(app) = weak.upgrade() {
             let ui = app.global::<AccountMailPreferences>();
             ui.set_reader_open(false);
             ui.set_reader_text("".into());
             ui.set_reader_status("".into());
         }
+    });
+    let export = memory.clone();
+    let weak = app.as_weak();
+    let work = tasks.clone();
+    ui.on_save_file(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.global::<AccountMailPreferences>().get_busy() {
+            return;
+        }
+        let file = usize::try_from(index)
+            .ok()
+            .and_then(|index| memory.lock().unwrap().files.get(index).cloned());
+        let Some(file) = file else { return };
+        work.spawn(&app, true, save_opened_file(file), |app, result| {
+            if let Err(e) = result {
+                app.global::<AccountMailPreferences>()
+                    .set_reader_status(e.into());
+            }
+        });
     });
     let weak = app.as_weak();
     let work = tasks.clone();
@@ -1103,7 +1146,7 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
         if app.global::<AccountMailPreferences>().get_busy() {
             return;
         }
-        let data = memory.lock().unwrap().clone();
+        let data = export.lock().unwrap().mime.clone();
         if data.is_empty() {
             return;
         }
@@ -1280,6 +1323,18 @@ async fn smime_key_action(action: &str, fingerprint: &str) -> Result<KeyResult, 
     }
 }
 #[cfg(desktop)]
+async fn save_opened_file(file: OpenedAttachment) -> Result<(), String> {
+    if let Some(target) = rfd::AsyncFileDialog::new()
+        .set_title("Save decrypted attachment (contains private content)")
+        .set_file_name(&file.name)
+        .save_file()
+        .await
+    {
+        target.write(&file.data).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 async fn export_message(data: Vec<u8>) -> Result<(), String> {
     if let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Save decrypted message (contains private content)")

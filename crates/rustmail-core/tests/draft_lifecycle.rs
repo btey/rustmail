@@ -335,3 +335,68 @@ async fn the_composer_choice_is_kept_with_the_draft_and_decides_what_is_queued()
     .await
     .unwrap();
 }
+
+/// `(kind, state, payload)` of the queued draft actions, oldest first.
+async fn draft_actions(core: &Core) -> Vec<(String, String, String)> {
+    core.db
+        .read(|conn| {
+            let mut statement = conn.prepare(
+                "SELECT kind, state, payload FROM pending_actions
+                 WHERE kind IN ('save_draft','delete_draft') ORDER BY id",
+            )?;
+            Ok(statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn choosing_encryption_takes_the_uploaded_copy_off_the_server() {
+    use rustmail_core::compose_security::MessageSecurity;
+
+    let (_tmp, core) = setup().await;
+    core.list_sender_identities(1).await.unwrap();
+    let draft_id = core.save_draft(args(None)).await.unwrap();
+    // As if an earlier save had been uploaded.
+    core.db
+        .write(move |conn| {
+            conn.execute(
+                "UPDATE messages SET jmap_id = 'server-copy' WHERE id = ?1",
+                [draft_id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let mut again = args(None);
+    again.draft_id = Some(draft_id);
+    core.save_draft_with_security(
+        again,
+        Some(MessageSecurity {
+            encrypt: true,
+            ..Default::default()
+        }),
+    )
+    .await
+    .unwrap();
+
+    let actions = draft_actions(&core).await;
+    let deletion = actions.last().expect("a deletion is queued");
+    assert_eq!(deletion.0, "delete_draft");
+    assert!(deletion.2.contains("server-copy"), "{}", deletion.2);
+    let link: Option<String> = core
+        .db
+        .read(move |conn| {
+            Ok(conn.query_row(
+                "SELECT jmap_id FROM messages WHERE id = ?1",
+                [draft_id],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(link, None);
+}

@@ -6800,7 +6800,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         });
     }
 
-    // "Import attached key" in the message menu.
+    // "Import sender's key" in the message menu.
     {
         let app_weak = app.as_weak();
         let state_for_import = Rc::clone(&state);
@@ -6819,7 +6819,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             });
             match result {
                 Ok(keys) if keys.is_empty() => app.set_render_status(UiMessage::plain(
-                    "No public key is attached to this message.",
+                    "No public key came with this message.",
                 )),
                 Ok(keys) => app.set_sync_status(UiMessage::detail(
                     "Imported keys: {}. Check each fingerprint with its owner.",

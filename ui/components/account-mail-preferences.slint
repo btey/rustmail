@@ -8,6 +8,7 @@ import { OnScreenSurface } from "on-screen-surface.slint";
 import { SettingsSelectRow, SettingsSwitchRow } from "settings-components.slint";
 import { GpgKeysUi } from "gpg-keys.slint";
 
+export struct OpenedFile { name: string, note: string, savable: bool }
 export struct SignatureChoice { id: string, name: string, text: string, source: string, source_value: string, picture: string }
 export struct SenderIdentityChoice { email: string, label: string }
 export struct SenderIdentityRow {
@@ -71,6 +72,7 @@ export global AccountMailPreferences {
     in-out property <bool> sign-replies: false;
     in-out property <bool> encrypt-replies: false;
     in-out property <bool> auto-decrypt: false;
+    in-out property <bool> autocrypt: false;
     in-out property <string> recipient-keys;
     in-out property <string> key-inventory;
     in-out property <string> status;
@@ -126,6 +128,9 @@ export global AccountMailPreferences {
     callback export-message;
     callback close-reader;
     callback context-changed;
+    // Decrypted or checked attached files of the opened message.
+    in-out property <[OpenedFile]> reader-files;
+    callback save-file(int);
     in-out property <bool> reader-open: false;
     in-out property <string> reader-status;
     in-out property <string> reader-text;
@@ -345,6 +350,11 @@ export component AccountMailPreferencesPanel inherits OnScreenSurface {
                     compact: root.compact; checked: AccountMailPreferences.auto-decrypt; enabled: !AccountMailPreferences.busy && AccountMailPreferences.desktop-supported && AccountMailPreferences.privacy-system != 2; toggled(value) => { AccountMailPreferences.auto-decrypt = value; }
                     title-color: AppTheme.heading; description-color: AppTheme.secondary;
                 }
+                SettingsSwitchRow {
+                    title: @tr("Send my public key with messages"); description: @tr("Adds an Autocrypt header with your signing key, so others can encrypt to you.");
+                    compact: root.compact; checked: AccountMailPreferences.autocrypt; enabled: !AccountMailPreferences.busy && AccountMailPreferences.desktop-supported && AccountMailPreferences.privacy-system != 2; toggled(value) => { AccountMailPreferences.autocrypt = value; }
+                    title-color: AppTheme.heading; description-color: AppTheme.secondary;
+                }
                 Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Verified recipient keys"); color: AppTheme.heading; font-weight: 600; }
                 Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Compare fingerprints with recipients through a separate trusted channel, then enter one email=fingerprint per line. Importing a key alone does not verify it."); color: AppTheme.secondary; wrap: word-wrap; }
                 TextEdit { wrap: word-wrap; height: 130px; text <=> AccountMailPreferences.recipient-keys; placeholder-text: @tr("person@example.org=FULL_FINGERPRINT"); enabled: !AccountMailPreferences.busy; }
@@ -369,8 +379,19 @@ export component OpenPgpReader inherits Rectangle {
         Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("OpenPGP message"); color: AppTheme.heading; font-size: TypeScale.subtitle; font-weight: 700; }
         Text { min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.reader-status; color: AppTheme.secondary; wrap: word-wrap; }
         TextEdit { wrap: word-wrap; vertical-stretch: 1; read-only: true; text: AccountMailPreferences.reader-text; }
+        if AccountMailPreferences.reader-files.length > 0: ScrollView {
+            height: min(160px, AccountMailPreferences.reader-files.length * 44px);
+            VerticalLayout {
+                alignment: start;
+                for file[index] in AccountMailPreferences.reader-files: HorizontalLayout {
+                    height: 44px; spacing: 12px;
+                    Text { horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; overflow: elide; text: file.name + " · " + file.note; color: AppTheme.body; }
+                    if file.savable: Button { text: @tr("Save…"); width: max(96px, self.preferred-width); clicked => { AccountMailPreferences.save-file(index); } }
+                }
+            }
+        }
         Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Decrypted content is shown as text, without remote content. It is not added to search or saved to the mail database."); color: AppTheme.secondary; wrap: word-wrap; }
         Button { text: @tr("Export decrypted message"); enabled: AccountMailPreferences.reader-text != ""; clicked => { AccountMailPreferences.export-message(); } }
-        Button { text: @tr("Close"); clicked => { AccountMailPreferences.close-reader(); AccountMailPreferences.reader-open = false; AccountMailPreferences.reader-text = ""; AccountMailPreferences.reader-status = ""; } }
+        Button { text: @tr("Close"); clicked => { AccountMailPreferences.close-reader(); AccountMailPreferences.reader-open = false; AccountMailPreferences.reader-text = ""; AccountMailPreferences.reader-status = ""; AccountMailPreferences.reader-files = []; } }
     }
 }

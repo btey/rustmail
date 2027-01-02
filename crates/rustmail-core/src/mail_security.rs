@@ -128,6 +128,9 @@ pub struct MailSecurity {
     /// needs no passphrase prompt (a key without passphrase, or one the agent
     /// has cached). Off by default; the result stays in memory.
     pub auto_decrypt: bool,
+    /// Send the signing key's public half in an `Autocrypt` header, so others
+    /// can encrypt to this account. Off by default.
+    pub autocrypt: bool,
     /// Explicitly verified email -> full primary fingerprint bindings.
     pub recipient_keys: BTreeMap<String, String>,
 }
@@ -148,7 +151,10 @@ impl MailSecurity {
         policy
     }
     pub fn validate(&mut self) -> Result<()> {
-        let needs_key = self.enabled() || self.sign_replies || self.encrypt_replies;
+        let needs_key = self.enabled()
+            || self.sign_replies
+            || self.encrypt_replies
+            || (self.autocrypt && !self.smime);
         self.signing_fingerprint = fingerprint(&self.signing_fingerprint, !needs_key)?;
         if self.recipient_keys.len() > 500 {
             return Err(error("Too many recipient keys"));
@@ -870,6 +876,78 @@ impl Gpg {
     }
 }
 
+impl Gpg {
+    /// Decrypt one attached file: its bytes and what to say about it.
+    async fn open_attached(&self, data: &[u8]) -> Result<(Vec<u8>, String)> {
+        let (plain, status) = self.run(&["--decrypt".into()], Some(data)).await?;
+        if !authenticated_decryption(&status) {
+            return Err(error("the integrity of the file could not be verified"));
+        }
+        let note = match valid_signature(&status) {
+            Some(fpr) => format!("Decrypted; valid signature from {fpr}."),
+            None => "Decrypted; no verified signature.".to_owned(),
+        };
+        Ok((plain, note))
+    }
+
+    /// Check a detached signature over `data`.
+    async fn check_detached(&self, data: &[u8], signature: &[u8]) -> Result<String> {
+        let file = tempfile::NamedTempFile::new()?;
+        tokio::fs::write(file.path(), signature).await?;
+        let args = [
+            "--verify".into(),
+            file.path().to_string_lossy().into_owned(),
+            "-".into(),
+        ];
+        let (_, status) = self.run(&args, Some(data)).await?;
+        valid_signature(&status)
+            .map(|fpr| format!("Valid signature from {fpr}."))
+            .ok_or_else(|| error("The digital signature could not be verified"))
+    }
+
+    /// Open every attached file that is encrypted or signed on its own. A file
+    /// that fails is listed with the reason and the others are still opened.
+    pub(crate) async fn open_attachment_files(
+        &self,
+        files: &[(String, Vec<u8>)],
+    ) -> Vec<OpenedAttachment> {
+        let names: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
+        let mut opened = Vec::new();
+        let mut total = 0usize;
+        for (at, kind) in sealed_files(&names) {
+            let (name, data) = &files[at];
+            let (name, data, note) = match kind {
+                SealedFile::Encrypted => {
+                    let stem = &name[..name.len() - 4];
+                    let stem = file_label(Some(stem).filter(|s| !s.is_empty()));
+                    match self.open_attached(data).await {
+                        Ok((plain, note)) if total + plain.len() <= MAX_CRYPTO_BYTES => {
+                            total += plain.len();
+                            (stem, plain, note)
+                        }
+                        Ok(_) => (
+                            stem,
+                            Vec::new(),
+                            "Not opened: too large together.".to_owned(),
+                        ),
+                        Err(e) => (name.clone(), Vec::new(), format!("Not opened: {e}")),
+                    }
+                }
+                SealedFile::Signature(file) => {
+                    let (signed, bytes) = &files[file];
+                    let note = match self.check_detached(bytes, data).await {
+                        Ok(note) => note,
+                        Err(e) => format!("Warning: {e}"),
+                    };
+                    (signed.clone(), Vec::new(), note)
+                }
+            };
+            opened.push(OpenedAttachment { name, data, note });
+        }
+        opened
+    }
+}
+
 /// RFC 2045 quoted-printable for CRLF text; armor stays readable.
 fn quoted_printable(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len() + data.len() / 8);
@@ -1268,6 +1346,26 @@ fn multipart(
     out
 }
 
+/// What applies to the message being sent: the policy kept with its queued
+/// send (the account's settings with the composer's choice over them), else the
+/// account's settings. Also the account's address.
+pub(crate) async fn send_policy(
+    db: &Db,
+    account_id: i64,
+    draft_id: i64,
+) -> Result<(MailSecurity, String)> {
+    db.read(move |conn| {
+        let config = repo::accounts::get_config(conn, account_id)?.ok_or_else(|| error("Account not found"))?;
+        use rusqlite::OptionalExtension;
+        let payload: Option<String> = conn.query_row("SELECT payload FROM pending_actions WHERE message_id=?1 AND kind='send' AND state IN ('pending','inflight') ORDER BY id DESC LIMIT 1", [draft_id], |r| r.get(0)).optional()?;
+        let policy = if let Some(payload) = payload {
+            let payload: serde_json::Value = serde_json::from_str(&payload)?;
+            match payload.get("mailSecurity") { Some(value) => serde_json::from_value(value.clone())?, None => config.settings.security }
+        } else { config.settings.security };
+        Ok((policy, config.email))
+    }).await
+}
+
 /// Every transport calls this immediately before uploading MIME. Queue-time
 /// policy survives setting changes and application restarts without downgrade.
 pub async fn protect_draft(
@@ -1277,22 +1375,63 @@ pub async fn protect_draft(
     raw: Vec<u8>,
     recipients: Vec<Address>,
 ) -> Result<Vec<u8>> {
-    let (policy, sender) = db.read(move |conn| {
-        let config = repo::accounts::get_config(conn, account_id)?.ok_or_else(|| error("Account not found"))?;
-        use rusqlite::OptionalExtension;
-        let payload: Option<String> = conn.query_row("SELECT payload FROM pending_actions WHERE message_id=?1 AND kind='send' AND state IN ('pending','inflight') ORDER BY id DESC LIMIT 1", [draft_id], |r| r.get(0)).optional()?;
-        let policy = if let Some(payload) = payload {
-            let payload: serde_json::Value = serde_json::from_str(&payload)?;
-            match payload.get("mailSecurity") { Some(value) => serde_json::from_value(value.clone())?, None => config.settings.security }
-        } else { config.settings.security };
-        Ok((policy, config.email))
-    }).await?;
-    if !policy.enabled() {
-        return Ok(raw);
+    let (policy, sender) = send_policy(db, account_id, draft_id).await?;
+    let gpg = Gpg::default();
+    let raw = if policy.enabled() {
+        gpg.protect(&raw, &policy, &sender, &recipients).await?
+    } else {
+        raw
+    };
+    Ok(gpg.add_autocrypt(raw, &policy, &sender).await)
+}
+
+/// Largest key put into an `Autocrypt` header.
+const MAX_SENT_AUTOCRYPT_KEY: usize = 64 * 1024;
+
+impl Gpg {
+    /// Put the `Autocrypt` header in front of `raw` when the account asks for
+    /// it and the message is from the account's own address. A key that cannot
+    /// be exported leaves the message as it was: this header is not protection.
+    async fn add_autocrypt(&self, raw: Vec<u8>, policy: &MailSecurity, sender: &str) -> Vec<u8> {
+        use base64::Engine;
+        if !policy.autocrypt || policy.smime || policy.signing_fingerprint.is_empty() {
+            return raw;
+        }
+        let from_sender = mail_parser::MessageParser::default()
+            .parse_headers(&raw)
+            .and_then(|message| {
+                message
+                    .from()
+                    .and_then(|from| from.first())
+                    .and_then(|from| from.address())
+                    .map(|address| address.eq_ignore_ascii_case(sender))
+            })
+            .unwrap_or(false);
+        if !from_sender || sender.contains(['\r', '\n', ';', ' ']) {
+            return raw;
+        }
+        let args = [
+            "--export-options",
+            "export-minimal",
+            "--export",
+            policy.signing_fingerprint.as_str(),
+        ]
+        .map(str::to_owned);
+        let Ok((key, _)) = self.run(&args, None).await else {
+            return raw;
+        };
+        if key.is_empty() || key.len() > MAX_SENT_AUTOCRYPT_KEY {
+            return raw;
+        }
+        let encoded = base64::engine::general_purpose::STANDARD.encode(key);
+        let mut header = format!("Autocrypt: addr={sender}; keydata=");
+        for chunk in encoded.as_bytes().chunks(72) {
+            header.push_str("\r\n ");
+            header.push_str(&String::from_utf8_lossy(chunk));
+        }
+        header.push_str("\r\n");
+        [header.into_bytes(), raw].concat()
     }
-    Gpg::default()
-        .protect(&raw, &policy, &sender, &recipients)
-        .await
 }
 
 impl Core {
@@ -1366,6 +1505,49 @@ pub struct OpenedMessage {
     pub mime: Vec<u8>,
     /// The fingerprint of a valid signature, and whether it is S/MIME.
     pub signer: Option<(String, bool)>,
+    /// Attached files that were decrypted or checked, in memory only.
+    pub attachments: Vec<OpenedAttachment>,
+}
+
+/// One attached `.pgp` file, or a file with a detached signature.
+#[derive(Debug, Clone)]
+pub struct OpenedAttachment {
+    /// The file's name without `.pgp`.
+    pub name: String,
+    /// The decrypted bytes; empty when there is nothing new to save (a
+    /// signature that was only checked, or a file that did not open).
+    pub data: Vec<u8>,
+    pub note: String,
+}
+
+/// What to do with an attached file, judged by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SealedFile {
+    /// `<name>.pgp` or `.gpg`.
+    Encrypted,
+    /// `<name>.sig` or `.asc` next to `<name>`: the index of that file.
+    Signature(usize),
+}
+
+/// The attachments of `names` that can be opened or checked.
+fn sealed_files(names: &[String]) -> Vec<(usize, SealedFile)> {
+    names
+        .iter()
+        .enumerate()
+        .filter_map(|(at, name)| {
+            let lower = name.to_ascii_lowercase();
+            let (stem, end) = lower.rsplit_once('.')?;
+            match end {
+                "pgp" | "gpg" => Some((at, SealedFile::Encrypted)),
+                "sig" | "asc" => names
+                    .iter()
+                    .position(|other| other.to_ascii_lowercase() == stem)
+                    .map(|file| (at, SealedFile::Signature(file))),
+                _ => None,
+            }
+        })
+        .take(MAX_INLINE_ATTACHMENTS)
+        .collect()
 }
 impl Gpg {
     pub async fn open_message(
@@ -1526,6 +1708,7 @@ impl Gpg {
             ),
             mime: entity,
             signer,
+            attachments: Vec::new(),
         })
     }
 }
@@ -1615,6 +1798,11 @@ impl Core {
             })
             .await?;
         let detail_from = detail.from.email.clone();
+        let listed: Vec<_> = detail
+            .attachments
+            .iter()
+            .filter_map(|a| Some((a.id, a.filename.clone()?, a.size)))
+            .collect();
         let local_config = self
             .db
             .read(move |conn| repo::accounts::get_config(conn, detail.account_id))
@@ -1640,7 +1828,25 @@ impl Core {
         if automatic && !protected_content(&raw) {
             return Ok(None);
         }
-        let mut opened = gpg.open_message(&raw, expected.as_deref()).await?;
+        // Attached files are only opened when the person asks.
+        let attached = if automatic || smime::is_smime(&raw) {
+            Vec::new()
+        } else {
+            gpg.open_attachment_files(&self.sealed_attachments(&listed).await?)
+                .await
+        };
+        let mut opened = match gpg.open_message(&raw, expected.as_deref()).await {
+            Ok(opened) => opened,
+            Err(_) if !attached.is_empty() => OpenedMessage {
+                text: String::new(),
+                status: "The message text is not OpenPGP protected.".into(),
+                mime: Vec::new(),
+                signer: None,
+                attachments: Vec::new(),
+            },
+            Err(e) => return Err(e),
+        };
+        opened.attachments = attached;
         if let Some((fingerprint, smime)) = opened.signer.clone() {
             let address = detail_from;
             let system = if smime { "smime" } else { "pgp" };
@@ -1664,6 +1870,38 @@ impl Core {
             }
         }
         Ok(Some(opened))
+    }
+}
+
+impl Core {
+    /// The bytes of the attachments that may be encrypted or signed, and of
+    /// the files their signatures cover.
+    async fn sealed_attachments(
+        &self,
+        listed: &[(i64, String, Option<i64>)],
+    ) -> Result<Vec<(String, Vec<u8>)>> {
+        let names: Vec<String> = listed.iter().map(|(_, name, _)| name.clone()).collect();
+        let mut wanted = std::collections::BTreeSet::new();
+        for (at, kind) in sealed_files(&names) {
+            wanted.insert(at);
+            if let SealedFile::Signature(file) = kind {
+                wanted.insert(file);
+            }
+        }
+        let mut files = Vec::new();
+        let mut total = 0usize;
+        for at in wanted {
+            let (id, name, size) = &listed[at];
+            let size = size.and_then(|s| usize::try_from(s).ok()).unwrap_or(0);
+            if total.saturating_add(size) > MAX_CRYPTO_BYTES {
+                continue;
+            }
+            let path = self.get_attachment(*id).await?;
+            let data = crate::file_io::read(path, MAX_CRYPTO_BYTES - total, "Attachment").await?;
+            total += data.len();
+            files.push((name.clone(), data));
+        }
+        Ok(files)
     }
 }
 
@@ -2341,6 +2579,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_autocrypt_header_carries_the_own_public_key() {
+        let home = tempfile::tempdir().unwrap();
+        let gpg = Gpg {
+            home: Some(home.path().to_owned()),
+            ..Default::default()
+        };
+        let alice = generate(&gpg, "Alice <alice@example.org>").await;
+        let policy = MailSecurity {
+            autocrypt: true,
+            signing_fingerprint: alice.clone(),
+            ..Default::default()
+        };
+        let raw = b"From: Alice <alice@example.org>\r\nSubject: x\r\n\r\nHi\r\n".to_vec();
+        let sent = gpg
+            .add_autocrypt(raw.clone(), &policy, "alice@example.org")
+            .await;
+        assert!(sent.starts_with(b"Autocrypt: addr=alice@example.org; keydata=\r\n "));
+        assert!(sent.ends_with(&raw));
+        // What was written is what the reader of the header takes.
+        let parsed = mail_parser::MessageParser::default()
+            .parse(&sent[..])
+            .unwrap();
+        let value = parsed
+            .headers_raw()
+            .find(|(name, _)| *name == "Autocrypt")
+            .unwrap()
+            .1;
+        let encoded: String = value
+            .split_once("keydata=")
+            .unwrap()
+            .1
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        use base64::Engine;
+        let key = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap();
+        let shown = gpg.show_keys(&key).await.unwrap();
+        assert!(shown.contains(&alice) && !shown.contains("sec:"));
+        // Off, or sent under another address: nothing is added.
+        let off = MailSecurity {
+            autocrypt: false,
+            ..policy.clone()
+        };
+        assert_eq!(
+            gpg.add_autocrypt(raw.clone(), &off, "alice@example.org")
+                .await,
+            raw
+        );
+        assert_eq!(
+            gpg.add_autocrypt(raw.clone(), &policy, "other@example.org")
+                .await,
+            raw
+        );
+    }
+
+    #[tokio::test]
     async fn inline_pgp_protects_each_attachment_on_its_own() {
         let home = tempfile::tempdir().unwrap();
         let gpg = Gpg {
@@ -2378,6 +2674,20 @@ mod tests {
         assert!(authenticated_decryption(&status) && valid_signature(&status).is_some());
         let opened = gpg.open_message(&sent, Some(&alice)).await.unwrap();
         assert!(opened.text.contains("Body text"));
+        let files = gpg
+            .open_attachment_files(&[
+                ("plan.txt.pgp".into(), sealed),
+                ("broken.pgp".into(), b"not a message".to_vec()),
+            ])
+            .await;
+        assert_eq!(files[0].name, "plan.txt");
+        assert_eq!(files[0].data, b"attachment secret");
+        assert!(
+            files[0].note.contains("valid signature"),
+            "{}",
+            files[0].note
+        );
+        assert!(files[1].data.is_empty() && files[1].note.starts_with("Not opened"));
         // Signed only: the file stays readable and comes with a detached signature.
         let sent = gpg
             .protect(
@@ -2408,6 +2718,29 @@ mod tests {
             .await
             .unwrap();
         assert!(valid_signature(&status).is_some());
+        let signature = files[1].contents().to_vec();
+        let checked = gpg
+            .open_attachment_files(&[
+                ("plan.txt".into(), b"attachment secret".to_vec()),
+                ("plan.txt.sig".into(), signature.clone()),
+            ])
+            .await;
+        assert!(
+            checked[0].note.starts_with("Valid signature"),
+            "{}",
+            checked[0].note
+        );
+        let changed = gpg
+            .open_attachment_files(&[
+                ("plan.txt".into(), b"another text".to_vec()),
+                ("plan.txt.sig".into(), signature),
+            ])
+            .await;
+        assert!(
+            changed[0].note.starts_with("Warning"),
+            "{}",
+            changed[0].note
+        );
     }
 
     #[tokio::test]

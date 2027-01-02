@@ -248,6 +248,23 @@ pub fn set_state(conn: &Connection, id: i64, state: &str, error: Option<&str>) -
          WHERE id = ?1",
         params![id, state, error, now_ms()],
     )?;
+    // An upload that was already running when encryption was chosen has just
+    // linked the draft to a readable server copy.
+    if matches!(state, "done" | "failed") {
+        let uploaded: Option<i64> = conn
+            .query_row(
+                "SELECT message_id FROM pending_actions WHERE id = ?1 AND kind = 'save_draft'",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        if let Some(draft_id) = uploaded
+            && crate::compose_security::stored(conn, draft_id)?.is_some_and(|s| s.encrypt)
+        {
+            crate::compose_security::withdraw_server_draft(conn, draft_id)?;
+        }
+    }
     Ok(())
 }
 
