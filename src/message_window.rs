@@ -70,7 +70,7 @@ fn show(
     window.set_cc(text.cc.into());
     window.set_date(date.into());
     window.set_attachments(text.attachments.join(", ").into());
-    window.set_body(text.body.into());
+    window.set_body(crate::email_document::layout_safe(text.body).into());
     let rows: Vec<RiskRow> = risks.into_iter().map(crate::risk_controller::row).collect();
     window
         .global::<RiskUi>()
@@ -89,7 +89,22 @@ fn show(
             slint::CloseRequestResponse::HideWindow
         }
     });
+    let files = text.files.clone();
     window.on_act(move |action| {
+        if action == "save_attachments" {
+            let core = state.borrow().core.as_ref().map(|core| core.file_core());
+            if let Some(core) = core
+                && !files.is_empty()
+            {
+                runtime.spawn(crate::attachment_controller::save_all(
+                    core,
+                    crate::documents::default_provider(),
+                    files.clone(),
+                    app.clone(),
+                ));
+            }
+            return;
+        }
         if action == "close" {
             // After the key press has returned to the window.
             let own = own.clone();
@@ -142,7 +157,7 @@ pub(crate) fn show_original(subject: &str, text: String) {
     };
     window.set_original(true);
     window.set_subject(subject.into());
-    window.set_body(text.into());
+    window.set_body(crate::email_document::layout_safe(text).into());
     let own = window.as_weak();
     window.window().on_close_requested({
         let own = own.clone();

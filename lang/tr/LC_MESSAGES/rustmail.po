@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-02 03:33+0000\n"
+"POT-Creation-Date: 2027-01-02 03:50+0000\n"
 "PO-Revision-Date: 2026-09-15 12:00+0000\n"
 "Last-Translator: Rustmail contributors\n"
 "Language-Team: Turkish\n"
@@ -11363,7 +11363,7 @@ msgstr "İleti listesi genişliği"
 msgid "Close folders"
 msgstr "Klasörleri kapat"
 
-#: ui/views/message-window.slint:100
+#: ui/views/message-window.slint:105
 msgid "Show in main window"
 msgstr "Ana pencerede göster"
 

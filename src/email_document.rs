@@ -43,6 +43,17 @@ impl Run {
     }
 }
 
+/// `text` as it can be put on screen or in the composer without stalling: as
+/// it is, unless it holds a run or a stack of marks past the limits.
+pub(crate) fn layout_safe(text: String) -> String {
+    let mut run = Run::default();
+    let stalls = text.chars().any(|c| {
+        run.push(c);
+        run.length > MAX_RUN || run.marks > MAX_MARKS
+    });
+    if stalls { break_runs(&text) } else { text }
+}
+
 /// `text` with no run or stack of marks past the limits.
 fn break_runs(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

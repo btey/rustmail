@@ -1917,39 +1917,6 @@ pub fn first_email(value: &str) -> Option<String> {
 /// bytes of neighbouring words with the same character set are joined before
 /// they are decoded. `None` when the value has no such words or one cannot be read.
 fn rejoin_split_words(raw: &str) -> Option<String> {
-    use base64::Engine;
-    fn word(token: &str) -> Option<(String, Vec<u8>)> {
-        let inner = token.strip_prefix("=?")?.strip_suffix("?=")?;
-        let mut parts = inner.splitn(3, '?');
-        let charset = parts.next()?.split('*').next()?.to_ascii_lowercase();
-        let encoding = parts.next()?;
-        let text = parts.next()?;
-        let bytes = if encoding.eq_ignore_ascii_case("b") {
-            base64::engine::general_purpose::STANDARD_NO_PAD
-                .decode(text.trim_end_matches('='))
-                .ok()?
-        } else if encoding.eq_ignore_ascii_case("q") {
-            let raw = text.as_bytes();
-            let mut out = Vec::new();
-            let mut i = 0;
-            while i < raw.len() {
-                match raw[i] {
-                    b'_' => out.push(b' '),
-                    b'=' => {
-                        let hex = std::str::from_utf8(raw.get(i + 1..i + 3)?).ok()?;
-                        out.push(u8::from_str_radix(hex, 16).ok()?);
-                        i += 2;
-                    }
-                    c => out.push(c),
-                }
-                i += 1;
-            }
-            out
-        } else {
-            return None;
-        };
-        Some((charset, bytes))
-    }
     let mut out = String::new();
     let mut run: Option<(String, Vec<u8>)> = None;
     let mut changed = false;
@@ -1962,7 +1929,7 @@ fn rejoin_split_words(raw: &str) -> Option<String> {
         Some(())
     };
     for token in raw.split_whitespace() {
-        if let Some((charset, bytes)) = word(token) {
+        if let Some((charset, bytes)) = encoded_word(token) {
             match &mut run {
                 Some((same, joined)) if *same == charset => {
                     joined.extend(bytes);
@@ -1986,6 +1953,100 @@ fn rejoin_split_words(raw: &str) -> Option<String> {
     }
     flush(&mut run, &mut out)?;
     (changed && !out.contains('\u{FFFD}')).then_some(out)
+}
+
+/// The charset and bytes of one encoded word.
+fn encoded_word(token: &str) -> Option<(String, Vec<u8>)> {
+    use base64::Engine;
+    let inner = token.strip_prefix("=?")?.strip_suffix("?=")?;
+    let mut parts = inner.splitn(3, '?');
+    let charset = parts.next()?.split('*').next()?.to_ascii_lowercase();
+    let encoding = parts.next()?;
+    let text = parts.next()?;
+    let bytes = if encoding.eq_ignore_ascii_case("b") {
+        base64::engine::general_purpose::STANDARD_NO_PAD
+            .decode(text.trim_end_matches('='))
+            .ok()?
+    } else if encoding.eq_ignore_ascii_case("q") {
+        let raw = text.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < raw.len() {
+            match raw[i] {
+                b'_' => out.push(b' '),
+                b'=' => {
+                    let hex = std::str::from_utf8(raw.get(i + 1..i + 3)?).ok()?;
+                    out.push(u8::from_str_radix(hex, 16).ok()?);
+                    i += 2;
+                }
+                c => out.push(c),
+            }
+            i += 1;
+        }
+        out
+    } else {
+        return None;
+    };
+    Some((charset, bytes))
+}
+
+/// `raw` with neighbouring encoded words of one charset made into one word, so
+/// that a character split between them is whole when the header is read again.
+fn join_encoded_words(raw: &str) -> Option<String> {
+    use base64::Engine;
+    let mut out: Vec<String> = Vec::new();
+    let mut run: Option<(String, Vec<u8>)> = None;
+    let mut joined = false;
+    let flush = |run: &mut Option<(String, Vec<u8>)>, out: &mut Vec<String>| {
+        if let Some((charset, bytes)) = run.take() {
+            let text = base64::engine::general_purpose::STANDARD.encode(bytes);
+            out.push(format!("=?{charset}?B?{text}?="));
+        }
+    };
+    for token in raw.split_whitespace() {
+        match encoded_word(token) {
+            Some((charset, bytes)) => match &mut run {
+                Some((same, all)) if *same == charset => {
+                    all.extend(bytes);
+                    joined = true;
+                }
+                _ => {
+                    flush(&mut run, &mut out);
+                    run = Some((charset, bytes));
+                }
+            },
+            None => {
+                flush(&mut run, &mut out);
+                out.push(token.to_owned());
+            }
+        }
+    }
+    flush(&mut run, &mut out);
+    joined.then(|| out.join(" "))
+}
+
+/// The addresses of the header `name`, read again with split encoded words
+/// joined when a name came out with replacement characters.
+fn named_addrs(
+    msg: &mail_parser::Message,
+    name: &str,
+    parsed: Option<&mail_parser::Address>,
+) -> Vec<Address> {
+    let addresses = collect_addrs(parsed);
+    let broken = addresses
+        .iter()
+        .any(|a| a.name.as_deref().is_some_and(|n| n.contains('\u{FFFD}')));
+    if !broken {
+        return addresses;
+    }
+    msg.header_raw(name)
+        .and_then(join_encoded_words)
+        .and_then(|value| {
+            let header = format!("To: {value}\r\n\r\n");
+            let again = mail_parser::MessageParser::default().parse_headers(header.as_bytes())?;
+            Some(collect_addrs(again.to()))
+        })
+        .unwrap_or(addresses)
 }
 
 fn raw_header(msg: &mail_parser::Message, name: &str) -> Option<String> {
@@ -2213,7 +2274,7 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
         }
     }
 
-    let from = msg.from().and_then(|f| f.first()).and_then(addr_from);
+    let from = named_addrs(msg, "From", msg.from()).into_iter().next();
     let via = resolve_via(msg, from.as_ref());
     // Receiving MTAs prepend their result; older fields may be untrusted.
     // Remove comments before splitting clauses because they may contain
@@ -2271,10 +2332,10 @@ fn parse_headers(msg: &mail_parser::Message) -> ParsedHeaders {
             }
         },
         from,
-        to: collect_addrs(msg.to()),
-        cc: collect_addrs(msg.cc()),
-        bcc: collect_addrs(msg.bcc()),
-        reply_to: collect_addrs(msg.reply_to()),
+        to: named_addrs(msg, "To", msg.to()),
+        cc: named_addrs(msg, "Cc", msg.cc()),
+        bcc: named_addrs(msg, "Bcc", msg.bcc()),
+        reply_to: named_addrs(msg, "Reply-To", msg.reply_to()),
         date_ms: msg.date().map(|d| d.to_timestamp() * 1000),
         references: refs,
         is_automated,
@@ -3062,6 +3123,15 @@ pub fn normalize_subject(subject: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_character_split_between_two_encoded_words_is_joined_in_names_too() {
+        let raw = b"From: =?UTF-8?Q?Jos=C3?= =?UTF-8?Q?=A9?= <jose@example.org>\r\n\
+                    To: Ann <ann@example.org>, =?UTF-8?B?UmVuw6k=?= <r@example.org>\r\n\r\nx";
+        let headers = parse_message(raw).unwrap().headers;
+        assert_eq!(headers.from.unwrap().name.as_deref(), Some("Jos\u{e9}"));
+        assert_eq!(headers.to[1].name.as_deref(), Some("Ren\u{e9}"));
+    }
 
     #[test]
     fn base64_without_its_padding_keeps_every_byte() {

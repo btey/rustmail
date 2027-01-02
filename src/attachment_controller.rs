@@ -408,43 +408,12 @@ pub(crate) fn register(
                 let documents = documents.clone();
                 let saving_all = saving_all.clone();
                 handle.spawn(async move {
-                    let saved: Result<Option<usize>, String> = async {
-                        let mut cached = Vec::with_capacity(files.len());
-                        for file in &files {
-                            let path = core
-                                .get_attachment(file.id)
-                                .await
-                                .map_err(|e| e.to_string())?;
-                            let name = crate::documents::safe_name(
-                                file.filename.as_deref().unwrap_or("attachment"),
-                            );
-                            cached.push((path.into(), name));
-                        }
-                        documents
-                            .export_many(
-                                cached,
-                                crate::documents::DocumentDialog::titled("Save attachments"),
-                            )
-                            .await
-                    }
-                    .await;
+                    let files = files
+                        .into_iter()
+                        .map(|file| (file.id, file.filename))
+                        .collect();
+                    save_all(core, documents, files, weak).await;
                     saving_all.store(false, Ordering::SeqCst);
-                    let status = match saved {
-                        Ok(None) => return,
-                        Ok(Some(count)) => Ok(count),
-                        Err(error) => Err(error),
-                    };
-                    let _ = weak.upgrade_in_event_loop(move |app| {
-                        app.set_sync_status(match status {
-                            Ok(count) => {
-                                crate::UiMessage::detail("Saved {} attachments.", count)
-                            }
-                            Err(error) => crate::UiMessage::detail(
-                                "Could not save the attachments: {}",
-                                error,
-                            ),
-                        });
-                    });
                 });
                 return;
             }
@@ -643,6 +612,44 @@ pub(crate) fn register(
             });
             session.borrow_mut().task = Some(task.abort_handle());
         });
+}
+
+/// Download the attachments `files` (id and name) and save them into a folder
+/// the user picks. The outcome is shown in the main window's status line.
+pub(crate) async fn save_all(
+    core: Arc<rustmail_core::Core>,
+    documents: Arc<dyn crate::documents::DocumentProvider>,
+    files: Vec<(i64, Option<String>)>,
+    app: slint::Weak<AppWindow>,
+) {
+    let saved: Result<Option<usize>, String> = async {
+        let mut cached = Vec::with_capacity(files.len());
+        for (id, name) in &files {
+            let path = core.get_attachment(*id).await.map_err(|e| e.to_string())?;
+            let name = crate::documents::safe_name(name.as_deref().unwrap_or("attachment"));
+            cached.push((path.into(), name));
+        }
+        documents
+            .export_many(
+                cached,
+                crate::documents::DocumentDialog::titled("Save attachments"),
+            )
+            .await
+    }
+    .await;
+    let status = match saved {
+        Ok(None) => return,
+        Ok(Some(count)) => Ok(count),
+        Err(error) => Err(error),
+    };
+    let _ = app.upgrade_in_event_loop(move |app| {
+        app.set_sync_status(match status {
+            Ok(count) => crate::UiMessage::detail("Saved {} attachments.", count),
+            Err(error) => {
+                crate::UiMessage::detail("Could not save the attachments: {}", error)
+            }
+        });
+    });
 }
 
 #[cfg(test)]

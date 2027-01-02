@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-02 03:33+0000\n"
+"POT-Creation-Date: 2027-01-02 03:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -10899,6 +10899,7 @@ msgid "Cancel article…"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint:1499 ui/views/mail-reading-pane.slint:2021
+#: ui/views/mail-reading-pane.slint:1499 ui/views/mail-reading-pane.slint:2021
 msgid "Save all…"
 msgstr ""
 
@@ -11110,7 +11111,7 @@ msgstr ""
 msgid "Close folders"
 msgstr ""
 
-#: ui/views/message-window.slint:100
+#: ui/views/message-window.slint:105
 msgid "Show in main window"
 msgstr ""
 

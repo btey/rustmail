@@ -307,10 +307,13 @@ fn quotable_text(text: Option<&str>, html: Option<&str>) -> Option<String> {
     let linked = html
         .filter(|_| text.is_none_or(|text| !text.contains("http")))
         .and_then(rustmail_core::mime::text_with_links);
-    linked.or_else(|| text.map(str::to_owned)).or_else(|| {
-        html.map(crate::email_document::fallback)
-            .filter(|text| !text.trim().is_empty())
-    })
+    linked
+        .or_else(|| text.map(str::to_owned))
+        .or_else(|| {
+            html.map(crate::email_document::fallback)
+                .filter(|text| !text.trim().is_empty())
+        })
+        .map(crate::email_document::layout_safe)
 }
 
 /// The text shown for an AI error. "ai_not_configured" is a token the screen

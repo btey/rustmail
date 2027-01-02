@@ -18,6 +18,8 @@ pub struct MessageText {
     pub body: String,
     /// File names, one per line.
     pub attachments: Vec<String>,
+    /// Id and name of every attached file, for saving them.
+    pub files: Vec<(i64, Option<String>)>,
 }
 
 /// `Name <address>` or the bare address.
@@ -123,6 +125,12 @@ pub fn text_of(detail: &MessageDetail) -> MessageText {
             .iter()
             .filter(|a| !a.is_inline)
             .filter_map(|a| a.filename.clone())
+            .collect(),
+        files: detail
+            .attachments
+            .iter()
+            .filter(|a| !a.is_inline)
+            .map(|a| (a.id, a.filename.clone()))
             .collect(),
     }
 }

@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-02 03:33+0000\n"
+"POT-Creation-Date: 2027-01-02 03:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -11525,7 +11525,7 @@ msgstr "Largeur de la liste des messages"
 msgid "Close folders"
 msgstr "Fermer les dossiers"
 
-#: ui/views/message-window.slint:100
+#: ui/views/message-window.slint:105
 msgid "Show in main window"
 msgstr "Afficher dans la fenêtre principale"
 

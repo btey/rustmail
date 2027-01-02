@@ -1397,3 +1397,63 @@ async fn one_project_serves_one_list_only() {
         .await
         .unwrap();
 }
+
+/// Mark a task done as the board does, without the sync knowing yet.
+async fn finish(db: &Db, id: i64) {
+    db.write(move |conn| {
+        conn.execute(
+            "UPDATE tasks SET completed_at = 1, percent = 100, sync_state = 'dirty',
+                 updated_at = updated_at + 1000,
+                 column_id = (SELECT id FROM task_columns c WHERE c.project_id = tasks.project_id
+                              AND c.kind = 'done')
+             WHERE id = ?1",
+            [id],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn finishing_a_repeating_task_moves_the_series_on_instead_of_ending_it() {
+    let (db, _dir, bus) = setup().await;
+    let dav = FakeDav::new();
+    let path = dav.put_remote(
+        "water",
+        &todo_text(
+            "water",
+            "Water plants",
+            "DTSTART:20260105T090000Z\r\nDUE:20260105T170000Z\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\n\
+             EXDATE:20260112T090000Z\r\n",
+            utc("2026-01-01T00:00:00"),
+        ),
+    );
+    connect(&db, COLLECTION, "Home").await;
+    sync(&db, &bus, &dav).await.unwrap();
+
+    finish(&db, row(&db, "Water plants").await.id).await;
+    let report = sync(&db, &bus, &dav).await.unwrap();
+    assert!(report.failures.is_empty(), "{report:?}");
+    // The 12th is excluded, so the next round is the 19th.
+    let body = dav.body_of(&path).unwrap();
+    assert!(body.contains("DTSTART:20260119T090000Z"), "{body}");
+    assert!(body.contains("DUE:20260119T170000Z"), "{body}");
+    assert!(body.contains("RRULE:FREQ=WEEKLY;COUNT=1"), "{body}");
+    assert!(body.contains("STATUS:NEEDS-ACTION"), "{body}");
+    assert!(!body.contains("COMPLETED:"), "{body}");
+    let task = row(&db, "Water plants").await;
+    assert_eq!(task.completed, None);
+    assert_eq!(task.due, Some(utc("2026-01-19T17:00:00")));
+    assert_eq!(
+        (task.kind.as_str(), task.state.as_str()),
+        ("inbox", "synced")
+    );
+
+    // That was the last one: finishing it ends the series.
+    finish(&db, task.id).await;
+    sync(&db, &bus, &dav).await.unwrap();
+    let body = dav.body_of(&path).unwrap();
+    assert!(body.contains("STATUS:COMPLETED"), "{body}");
+    assert!(row(&db, "Water plants").await.completed.is_some());
+}

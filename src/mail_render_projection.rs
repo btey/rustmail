@@ -328,7 +328,7 @@ pub(super) fn apply_email(
         reader.set_failed_images(renderer.failed_images());
         reader.set_notice(renderer.notice.clone().unwrap_or_default().into());
         drop(renderer);
-        app.set_selected_plain_text(plain_text.into());
+        app.set_selected_plain_text(crate::email_document::layout_safe(plain_text).into());
         update_email_selection(app, email_renderer);
         apply_cpu_frame(app, rendered);
         return Ok(());
@@ -345,7 +345,7 @@ pub(super) fn apply_email(
     app.set_email_links(ModelRc::new(VecModel::from(
         links.into_iter().map(slint_email_link).collect::<Vec<_>>(),
     )));
-    app.set_selected_plain_text(plain_text.into());
+    app.set_selected_plain_text(crate::email_document::layout_safe(plain_text).into());
     update_email_selection(app, email_renderer);
     app.set_render_status(UiMessage::plain("Message ready."));
     Ok(())
@@ -453,7 +453,7 @@ pub(super) fn sync_reader_metadata(app: &AppWindow, renderer: &Rc<RefCell<GpuEma
     }
     let plain = renderer.plain_text();
     if !plain.is_empty() {
-        app.set_selected_plain_text(plain.into());
+        app.set_selected_plain_text(crate::email_document::layout_safe(plain).into());
     }
 }
 

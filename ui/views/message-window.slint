@@ -19,7 +19,8 @@ export component MessageWindow inherits Window {
     // The message as received, headers and all: nothing to answer from here.
     in property <bool> original: false;
     // "reply", "reply_all" or "forward" (the composer opens in the main
-    // window), "show" (the message in the main window) or "close".
+    // window), "show" (the message in the main window), "save_attachments"
+    // or "close".
     callback act(string);
     title: root.subject;
     min-width: 360px;
@@ -67,7 +68,11 @@ export component MessageWindow inherits Window {
                 Text { visible: root.to != ""; text: root.to; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; }
                 Text { visible: root.cc != ""; text: root.cc; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; }
                 Text { text: root.date; font-size: TypeScale.caption; color: AppTheme.muted; }
-                Text { visible: root.attachments != ""; text: root.attachments; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; }
+                if root.attachments != "" : HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.attachments; font-size: TypeScale.caption; color: AppTheme.muted; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                    Button { text: @tr("Save all…"); width: max(96px, self.content-width + 28px); clicked => { root.act("save_attachments"); } }
+                }
             }
         }
 

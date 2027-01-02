@@ -457,6 +457,116 @@ pub fn render_merged(todo: &VTodo, product: &str, base: Option<&str>) -> String 
     join_folded(out)
 }
 
+/// The server copy `base` moved on to the next date of its repeat rule, for a
+/// task finished here: a task does not repeat on this side, so completing it
+/// would otherwise end the series on the server. `None` when it has no rule or
+/// no date to repeat from, or when this was its last time.
+///
+/// Dates are moved as written (same zone, same date-only form), so a series
+/// keeps its time of day.
+pub fn next_round(base: &str) -> Option<String> {
+    /// The wall-clock time of a value, and how it was written.
+    fn wall(value: &str) -> Option<(NaiveDateTime, &'static str, bool)> {
+        let value = value.trim();
+        if !value.contains('T') {
+            let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
+            return Some((date.and_hms_opt(0, 0, 0)?, "%Y%m%d", false));
+        }
+        let (text, utc) = value
+            .strip_suffix('Z')
+            .map_or((value, false), |text| (text, true));
+        let time = NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%S").ok()?;
+        Some((time, "%Y%m%dT%H%M%S", utc))
+    }
+
+    let mut lines: Vec<String> = unfold(base).into_iter().filter(|l| !l.is_empty()).collect();
+    let begin = lines
+        .iter()
+        .position(|l| l.eq_ignore_ascii_case("BEGIN:VTODO"))?;
+    // The task's own lines: not those of an alarm inside it.
+    let mut own = Vec::new();
+    let mut depth = 0usize;
+    for (at, line) in lines.iter().enumerate().skip(begin + 1) {
+        let upper = line.to_ascii_uppercase();
+        if upper.starts_with("BEGIN:") {
+            depth += 1;
+        } else if upper.starts_with("END:") {
+            if depth == 0 {
+                break;
+            }
+            depth -= 1;
+        } else if depth == 0 {
+            own.push((at, property_name(line)));
+        }
+    }
+    // One changed date of a series is not the series.
+    if own.iter().any(|(_, name)| name == "RECURRENCE-ID") {
+        return None;
+    }
+    let value_of = |at: usize| property_params_value(&lines[at]).map(|(_, value)| value);
+    let find = |wanted: &str| {
+        own.iter()
+            .find(|(_, name)| name == wanted)
+            .map(|(at, _)| *at)
+    };
+    let rule_at = find("RRULE")?;
+    let rule = value_of(rule_at)?.trim().to_owned();
+    let (anchor, format, _) = wall(value_of(find("DTSTART").or_else(|| find("DUE"))?)?)?;
+    let skipped: Vec<NaiveDateTime> = own
+        .iter()
+        .filter(|(_, name)| name == "EXDATE")
+        .filter_map(|(at, _)| value_of(*at))
+        .flat_map(|value| value.split(','))
+        .filter_map(|value| wall(value).map(|(time, ..)| time))
+        .collect();
+    let from = anchor.and_utc().timestamp_millis();
+    const CENTURY: i64 = 100 * 366 * 86_400_000;
+    // Wall-clock times are expanded as UTC, which has no clock changes.
+    let later = crate::caldav::rrule::expand_in_zone(
+        &rule,
+        from,
+        0,
+        !format.contains('T'),
+        None,
+        from,
+        from.saturating_add(CENTURY),
+        Some("UTC"),
+    )?;
+    let (passed, next) = later
+        .iter()
+        .filter_map(|o| DateTime::<Utc>::from_timestamp_millis(o.start))
+        .map(|time| time.naive_utc())
+        .enumerate()
+        .find(|(_, time)| !skipped.contains(time))?;
+    let delta = next - anchor;
+
+    for (at, name) in &own {
+        if name != "DTSTART" && name != "DUE" {
+            continue;
+        }
+        let line = &lines[*at];
+        let (head, value) = line.split_once(':')?;
+        let (time, format, utc) = wall(value)?;
+        let moved = (time + delta).format(format);
+        lines[*at] = format!("{head}:{moved}{}", if utc { "Z" } else { "" });
+    }
+    // The rounds gone by no longer count against a COUNT.
+    let parts: Vec<String> = rule
+        .split(';')
+        .map(|part| match part.split_once('=') {
+            Some((key, count)) if key.eq_ignore_ascii_case("COUNT") => {
+                count.parse::<usize>().map_or_else(
+                    |_| part.to_owned(),
+                    |count| format!("COUNT={}", count.saturating_sub(passed + 1)),
+                )
+            }
+            _ => part.to_owned(),
+        })
+        .collect();
+    lines[rule_at] = format!("RRULE:{}", parts.join(";"));
+    Some(join_folded(lines))
+}
+
 fn tzid_of(params: &str) -> Option<&str> {
     params.split(';').find_map(|part| {
         let (key, value) = part.split_once('=')?;

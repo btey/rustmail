@@ -479,6 +479,10 @@ async fn push_all(
     for row in rows {
         match push_row(db, t, state, project_id, &row).await {
             Ok(Pushed::Sent) => report.pushed += 1,
+            Ok(Pushed::Reopened) => {
+                report.pushed += 1;
+                report.pulled_updated += 1;
+            }
             Ok(Pushed::Deleted) => report.deleted_remote += 1,
             Ok(Pushed::Nothing) => {}
             Ok(Pushed::TookRemote) => report.pulled_updated += 1,
@@ -494,6 +498,8 @@ async fn push_all(
 
 enum Pushed {
     Sent,
+    /// Sent as the next round of a series: the task here changed too.
+    Reopened,
     Deleted,
     Nothing,
     /// A conflict was settled in favour of the server's copy.
@@ -535,17 +541,50 @@ async fn push_row(
         return push_delete(db, t, &abs, &href, project_id, row).await;
     }
 
-    let body = vtodo::render_merged(&row.todo(), PRODID, row.remote_ical.as_deref());
+    let (body, rolled) = outgoing(row, row.remote_ical.as_deref());
     let response = put(t, &abs, &body, conditional(row)).await?;
     match response.status {
         s if (200..300).contains(&s) => {
-            finish_put(db, t, &abs, &href, row, Some(response), &body).await?;
-            Ok(Pushed::Sent)
+            finish_put(db, t, &abs, &href, row, Some(response), &body, rolled).await
         }
         // 412/409: the server's copy changed; 404 on a conditional PUT: it is gone.
-        412 | 409 | 404 => settle_put_conflict(db, t, &abs, &href, project_id, row, &body).await,
+        412 | 409 | 404 => {
+            settle_put_conflict(db, t, &abs, &href, project_id, row, &body, rolled).await
+        }
         s => Err(err(format!("PUT {abs}: HTTP {s}"))),
     }
+}
+
+/// A finished repeating task, moved on to its next date.
+struct Rolled {
+    start: Option<i64>,
+    due: Option<i64>,
+}
+
+/// What to `PUT` for `row`, written into `base`. A finished task that repeats
+/// goes out as the next round of its series instead of as done.
+fn outgoing(row: &PushRow, base: Option<&str>) -> (String, Option<Rolled>) {
+    let next = base
+        .filter(|_| row.completed_at.is_some())
+        .and_then(vtodo::next_round);
+    if let Some(next) = next
+        && let Ok(parsed) = vtodo::parse(&next)
+    {
+        let mut todo = row.todo();
+        todo.completed = None;
+        todo.percent = None;
+        todo.column = Some(ColumnKind::Inbox);
+        todo.start = parsed.start;
+        todo.due = parsed.due;
+        todo.checklist.iter_mut().for_each(|item| item.0 = false);
+        let rolled = Rolled {
+            start: parsed.start,
+            due: parsed.due,
+        };
+        let body = vtodo::render_merged(&todo, PRODID, Some(&next));
+        return (body, Some(rolled));
+    }
+    (vtodo::render_merged(&row.todo(), PRODID, base), None)
 }
 
 fn conditional(row: &PushRow) -> Vec<(&'static str, String)> {
@@ -568,6 +607,7 @@ async fn put(
 
 /// A successful `PUT`: keep the etag (asking for it when the server left it
 /// out of the answer) and clear the dirty mark.
+#[allow(clippy::too_many_arguments)]
 async fn finish_put(
     db: &Db,
     t: &dyn Transport,
@@ -576,7 +616,8 @@ async fn finish_put(
     row: &PushRow,
     response: Option<crate::caldav::DavResponse>,
     sent: &str,
-) -> Result<()> {
+    rolled: Option<Rolled>,
+) -> Result<Pushed> {
     let mut etag = response.and_then(|r| r.etag);
     if etag.is_none()
         && let Ok(head) = t.request("HEAD", abs, None, &[], None).await
@@ -588,14 +629,42 @@ async fn finish_put(
     // What the server now holds is what we sent; the next push merges into it.
     let sent = (sent.len() <= 256 * 1024).then(|| sent.to_owned());
     db.write(move |conn| {
-        conn.execute(
+        let tx = conn.transaction()?;
+        // The series goes on: the task is open again, on its next date. Not
+        // when it was changed again while the answer was on its way.
+        let mut reopened = false;
+        if let Some(rolled) = rolled {
+            let project: i64 =
+                tx.query_row("SELECT project_id FROM tasks WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })?;
+            let column = column_for(&tx, project, ColumnKind::Inbox)?;
+            reopened = tx.execute(
+                "UPDATE tasks SET column_id = ?3, completed_at = NULL, percent = 0,
+                     start_at = ?4, due_at = ?5
+                 WHERE id = ?1 AND updated_at = ?2",
+                params![id, updated, column, rolled.start, rolled.due],
+            )? > 0;
+            if reopened {
+                tx.execute(
+                    "UPDATE task_checklist_items SET done = 0 WHERE task_id = ?1",
+                    [id],
+                )?;
+            }
+        }
+        tx.execute(
             "UPDATE tasks SET
                 sync_state = CASE WHEN updated_at = ?2 THEN 'synced' ELSE 'dirty' END,
                 remote_id = ?3, etag = ?4, remote_ical = ?5
              WHERE id = ?1",
             params![id, updated, href, etag, sent],
         )?;
-        Ok(())
+        tx.commit()?;
+        Ok(if reopened {
+            Pushed::Reopened
+        } else {
+            Pushed::Sent
+        })
     })
     .await
 }
@@ -698,6 +767,7 @@ async fn mark_gone(db: &Db, row: &PushRow) -> Result<()> {
 /// `412`/`409` on a `PUT`: the server's copy changed (or vanished) since we
 /// last read it. The copy changed last wins; our copy then goes up again with
 /// the server's current etag.
+#[allow(clippy::too_many_arguments)]
 async fn settle_put_conflict(
     db: &Db,
     t: &dyn Transport,
@@ -706,6 +776,7 @@ async fn settle_put_conflict(
     project_id: i64,
     row: &PushRow,
     body: &str,
+    rolled: Option<Rolled>,
 ) -> Result<Pushed> {
     let server = t.request("GET", abs, None, &[], None).await?;
     if server.status == 404 {
@@ -714,8 +785,7 @@ async fn settle_put_conflict(
         if !created.ok() {
             return Err(err(format!("PUT {abs}: HTTP {}", created.status)));
         }
-        finish_put(db, t, abs, href, row, Some(created), body).await?;
-        return Ok(Pushed::Sent);
+        return finish_put(db, t, abs, href, row, Some(created), body, rolled).await;
     }
     if !server.ok() {
         return Err(err(format!("GET {abs}: HTTP {}", server.status)));
@@ -752,10 +822,10 @@ async fn settle_put_conflict(
             };
             // Our fields go into the copy the server holds now, so what
             // another program added meanwhile (an alarm, say) is kept.
-            let body = if readable {
-                vtodo::render_merged(&row.todo(), PRODID, Some(&server.body))
+            let (body, rolled) = if readable {
+                outgoing(row, Some(&server.body))
             } else {
-                body.to_owned()
+                (body.to_owned(), rolled)
             };
             let again = put(t, abs, &body, headers).await?;
             if !again.ok() {
@@ -764,8 +834,7 @@ async fn settle_put_conflict(
                     again.status
                 )));
             }
-            finish_put(db, t, abs, href, row, Some(again), &body).await?;
-            Ok(Pushed::Sent)
+            finish_put(db, t, abs, href, row, Some(again), &body, rolled).await
         }
     }
 }
