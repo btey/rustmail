@@ -516,6 +516,12 @@ fn import_account_backup_bytes(
                 settings.send_plain_text = enabled;
             }
             if let Some(enabled) = preferences
+                .get("emptyTrashOnExit")
+                .and_then(|value| value.as_bool())
+            {
+                settings.empty_trash_on_exit = enabled;
+            }
+            if let Some(enabled) = preferences
                 .get("reduceMotion")
                 .and_then(|value| value.as_bool())
             {
@@ -1210,6 +1216,7 @@ pub(super) fn register_data_management_callbacks(
                     "spellingEnabled": settings.spelling_enabled,
                     "spellingLanguages": settings.spelling_languages,
                     "sendPlainText": settings.send_plain_text,
+                    "emptyTrashOnExit": settings.empty_trash_on_exit,
                     "reduceMotion": settings.reduce_motion,
                     "textSize": settings.text_size,
                     "dateOrder": settings.date_order,
@@ -1975,6 +1982,8 @@ pub(super) fn register_data_management_callbacks(
                     crate::spelling::set_languages("");
                     app.global::<crate::WindowChrome>().set_spelling_languages("".into());
                     app.global::<crate::WindowChrome>().set_send_plain_text(false);
+                    app.global::<crate::WindowChrome>()
+                        .set_empty_trash_on_exit(false);
                     if let Some(core) = data_reset_state.borrow().core.clone() {
                         core.set_grouping(rustmail_core::models::MailGrouping::Conversations);
                     }

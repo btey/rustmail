@@ -46,6 +46,7 @@ mod tests {
         assert!(d.spelling_enabled);
         assert!(d.spelling_languages.is_empty());
         assert!(!d.send_plain_text);
+        assert!(!d.empty_trash_on_exit);
         assert!(!d.reduce_motion);
         assert_eq!(d.text_size, "system");
         assert_eq!(d.date_order, "system");
@@ -91,6 +92,7 @@ mod tests {
         s.spelling_enabled = false;
         s.spelling_languages = "en_US, de_DE".into();
         s.send_plain_text = true;
+        s.empty_trash_on_exit = true;
         s.composer_window_size = Some((900, 650));
         s.reduce_motion = true;
         s.text_size = "large".into();
@@ -168,6 +170,7 @@ mod tests {
         assert!(!back.spelling_enabled);
         assert_eq!(back.spelling_languages, "en_US, de_DE");
         assert!(back.send_plain_text);
+        assert!(back.empty_trash_on_exit);
         assert_eq!(back.composer_window_size, Some((900, 650)));
         assert!(back.reduce_motion);
         assert_eq!(back.text_size, "large");

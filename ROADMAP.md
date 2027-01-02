@@ -181,7 +181,11 @@ Not checked in the running app or against another mail program.
 - [x] Save as file: the original `.eml`, downloaded first when needed (25 MB limit).
 - [x] Show full original: headers and raw text in its own window (first 1 MB).
 - [ ] Redirect (resend a message unchanged to someone else).
-- [ ] Empty trash on exit.
+- [x] Empty trash on exit: off by default, under Settings. Quitting waits up to 10 s; emptying that has not started by then is dropped rather than run at the next start. A request already on its way to a server may still finish later. Restarting to lock or switch the profile does not count as quitting. Tested on a local Maildir only.
+- [x] Filter mail from this sender: opens the filter editor with a "From contains" condition; nothing is saved until an action is chosen and the filter added. Not in the separate message window.
+- [x] Add sender to contacts (an address already saved is left as it is). Not in the separate message window.
+- [x] Save all attachments: one folder for all the files of a message; existing files are kept and the new one gets a number. Not in the separate message window.
+- [ ] Saving a single attachment over an existing file fails with "Could not save file" even after the dialog asked to replace it.
 
 ## Database writes
 - [x] Writer transactions take the write lock when they begin (2027-01-01). A transaction that read first and wrote later could fail at once with "database is locked" while another connection was writing (seen as an intermittent ActiveSync test failure; now reproduced by `a_write_that_reads_first_waits_for_another_writer`).

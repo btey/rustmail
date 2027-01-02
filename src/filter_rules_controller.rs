@@ -282,6 +282,40 @@ fn clear_editor(app: &AppWindow) {
     ui.set_edit_actions(ModelRc::new(VecModel::from(vec![default_action()])));
 }
 
+/// A new rule for mail from `sender`, ready in the editor under Settings. It
+/// is not saved until the user picks what it does and adds it.
+pub(super) fn new_rule_for_sender(app: &AppWindow, sender: &rustmail_core::models::Address) {
+    load_into_editor(app, &rule_for_sender(sender));
+    app.global::<FilterRules>().set_status(SharedString::default());
+    app.set_settings_tab("Filters".into());
+    app.set_settings_open(true);
+}
+
+fn rule_for_sender(sender: &rustmail_core::models::Address) -> FilterRule {
+    let email = sender.email.trim().to_owned();
+    let name = sender
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&email)
+        .to_owned();
+    FilterRule {
+        id: String::new(),
+        name,
+        enabled: true,
+        match_all: true,
+        conditions: vec![FilterCondition {
+            field: FilterField::From,
+            op: FilterOp::Contains,
+            name: String::new(),
+            value: email,
+        }],
+        actions: Vec::new(),
+        stop: false,
+    }
+}
+
 fn save(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
@@ -609,6 +643,20 @@ fn server_summary(outcomes: &[rustmail_core::ServerRulesOutcome]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rule_made_from_a_message_matches_its_sender_and_does_nothing_yet() {
+        let rule = rule_for_sender(&rustmail_core::models::Address {
+            name: Some(" Ada ".into()),
+            email: "ada@example.org".into(),
+        });
+        assert_eq!(rule.name, "Ada");
+        assert!(rule.id.is_empty() && rule.actions.is_empty());
+        assert_eq!(rule.conditions.len(), 1);
+        assert_eq!(rule.conditions[0].field, FilterField::From);
+        assert_eq!(rule.conditions[0].op, FilterOp::Contains);
+        assert_eq!(rule.conditions[0].value, "ada@example.org");
+    }
 
     #[test]
     fn the_server_summary_names_each_account_and_the_rule_that_waits() {

@@ -69,6 +69,28 @@ pub trait DocumentProvider: Send + Sync {
     ) -> DocumentFuture<bool> {
         self.export(path, name)
     }
+    /// Saves several documents for one user action. `None` means the user
+    /// chose not to. The default asks for each; the desktop asks for a folder.
+    fn export_many(
+        &self,
+        files: Vec<(PathBuf, String)>,
+        dialog: DocumentDialog,
+    ) -> DocumentFuture<Option<usize>> {
+        let exports = files
+            .into_iter()
+            .map(|(path, name)| self.export_with(path, name, dialog.clone()))
+            .collect::<Vec<_>>();
+        Box::pin(async move {
+            let mut saved = 0;
+            for export in exports {
+                if !export.await? {
+                    break;
+                }
+                saved += 1;
+            }
+            Ok((saved > 0).then_some(saved))
+        })
+    }
     /// Imports the documents for one user action (compose attachments). The
     /// default opens a single-document picker once; hosts with a multi-select
     /// picker override it. `limit` bounds how many copies a host makes;
@@ -127,6 +149,43 @@ pub(crate) fn safe_name(name: &str) -> String {
     }
 }
 
+/// `name`, or `name (2)` and so on while a file of that name is in `folder`.
+/// A link there counts as a file, wherever it points.
+fn free_name(folder: &std::path::Path, name: &str) -> Result<PathBuf, String> {
+    let (stem, extension) = match name.rfind('.') {
+        Some(at) if at > 0 => name.split_at(at),
+        _ => (name, ""),
+    };
+    (1..1000)
+        .map(|number| match number {
+            1 => folder.join(name),
+            _ => {
+                // Room for the number within the 255 bytes a name may have.
+                let mut end = stem.len().min(240_usize.saturating_sub(extension.len()));
+                while !stem.is_char_boundary(end) {
+                    end -= 1;
+                }
+                folder.join(format!("{} ({number}){extension}", &stem[..end]))
+            }
+        })
+        .find(|path| path.symlink_metadata().is_err())
+        .ok_or_else(|| format!("too many files are already named {name}"))
+}
+
+/// Copy cached files into `folder` without replacing anything in it.
+async fn save_into_folder(
+    folder: &std::path::Path,
+    files: &[(PathBuf, String)],
+) -> Result<usize, String> {
+    for (saved, (source, name)) in files.iter().enumerate() {
+        let destination = free_name(folder, name)?;
+        rustmail_core::files::save_cached_file(source, &destination)
+            .await
+            .map_err(|e| format!("{name}: {e} ({saved}/{})", files.len()))?;
+    }
+    Ok(files.len())
+}
+
 #[cfg(desktop)]
 struct DesktopDocuments;
 #[cfg(desktop)]
@@ -170,6 +229,18 @@ impl DocumentProvider for DesktopDocuments {
                 .into_iter()
                 .map(|file| ImportedDocument::source(file.path().to_owned()))
                 .collect())
+        })
+    }
+    fn export_many(
+        &self,
+        files: Vec<(PathBuf, String)>,
+        dialog: DocumentDialog,
+    ) -> DocumentFuture<Option<usize>> {
+        Box::pin(async move {
+            let Some(folder) = dialog.file_dialog().pick_folder().await else {
+                return Ok(None);
+            };
+            save_into_folder(folder.path(), &files).await.map(Some)
         })
     }
     fn export_with(
@@ -289,6 +360,29 @@ mod tests {
         fn export(&self, _path: PathBuf, _name: String) -> DocumentFuture<bool> {
             Box::pin(async { Ok(false) })
         }
+    }
+
+    #[tokio::test]
+    async fn saving_several_files_replaces_nothing_in_the_folder() {
+        let source = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let cached = source.path().join("cached");
+        std::fs::write(&cached, b"new").unwrap();
+        std::fs::write(folder.path().join("a.txt"), b"old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/nowhere", folder.path().join("link")).unwrap();
+        let files = [
+            (cached.clone(), "a.txt".to_owned()),
+            (cached.clone(), "a.txt".to_owned()),
+            (cached.clone(), "link".to_owned()),
+        ];
+        assert_eq!(save_into_folder(folder.path(), &files).await, Ok(3));
+        let read = |name: &str| std::fs::read(folder.path().join(name)).unwrap();
+        assert_eq!(read("a.txt"), b"old");
+        assert_eq!(read("a (2).txt"), b"new");
+        assert_eq!(read("a (3).txt"), b"new");
+        #[cfg(unix)]
+        assert_eq!(read("link (2)"), b"new");
     }
 
     #[tokio::test]

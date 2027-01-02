@@ -2090,6 +2090,32 @@ export component SettingsDialog inherits Rectangle {
                             }
 
                             Rectangle {
+                                height: trash-column.preferred-height;
+                                background: root.surface;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                trash-column := VerticalBox {
+                                    padding-top: 18px;
+                                    padding-right: 20px;
+                                    padding-bottom: 18px;
+                                    padding-left: 20px;
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: @tr("Empty trash on exit");
+                                        description: @tr("Quitting permanently deletes the mail in every account's trash. If a server does not answer within 10 seconds, its trash is left as it is.");
+                                        checked: WindowChrome.empty-trash-on-exit;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => {
+                                            WindowChrome.empty-trash-on-exit = checked;
+                                            WindowChrome.save-empty-trash-on-exit(checked);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
                                 visible: !root.compact && root.launch_at_login_available;
                                 height: self.visible ? 51px + login-title.height + login-description.height + login-note.height : 0px;
                                 background: root.surface;

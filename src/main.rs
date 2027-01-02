@@ -7585,7 +7585,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         // With the composer in its own window the main one stays usable, and a
         // reply must not write over what is being written there.
         // Saving or reading the original does not touch the composer.
-        let reads_only = matches!(action.as_str(), "save_eml" | "view_original");
+        let reads_only = matches!(
+            action.as_str(),
+            "save_eml" | "view_original" | "create_filter" | "add_contact"
+        );
         if !reads_only && app.get_compose_open() && app.global::<ComposerWindowUi>().get_detached() {
             state_for_message_compose.borrow_mut().pending_reply_task = None;
             composer_window::keep_writing(&app);
@@ -7790,6 +7793,46 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             app.global::<AccountMailPreferences>()
                 .invoke_composer_account_changed(account_id);
             app.set_compose_open(true);
+            return;
+        }
+
+        if matches!(action.as_str(), "create_filter" | "add_contact") {
+            let source = runtime_for_message_compose
+                .block_on(core.load_compose_source(&row, conversation_message_id));
+            let source = match source {
+                Ok(source) if !source.from.email.trim().is_empty() => source,
+                Ok(_) => {
+                    app.set_render_status(UiMessage::plain("This message has no sender address."));
+                    return;
+                }
+                Err(error) => {
+                    app.set_render_status(UiMessage::detail(
+                        "Could not read the message: {}",
+                        error,
+                    ));
+                    return;
+                }
+            };
+            if action.as_str() == "create_filter" {
+                filter_rules_controller::new_rule_for_sender(&app, &source.from);
+                return;
+            }
+            match runtime_for_message_compose
+                .block_on(core.add_sender_contact(&source.from, source.account_id))
+            {
+                Ok(true) => app.set_sync_status(UiMessage::detail(
+                    "Added {} to contacts.",
+                    source.from.email,
+                )),
+                Ok(false) => app.set_sync_status(UiMessage::detail(
+                    "{} is already in contacts.",
+                    source.from.email,
+                )),
+                Err(error) => app.set_render_status(UiMessage::detail(
+                    "Could not add the contact: {}",
+                    error,
+                )),
+            }
             return;
         }
 
@@ -10827,6 +10870,15 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     event_loop_result.map_err(|error| {
         renderer_preferences::startup_error(error, use_wgpu && !gpu_startup_completed.get())
     })?;
+    // A restart to lock or switch the profile is not the user quitting.
+    if gpu_startup_error.borrow().is_none() && !profile_lock::restart_requested() {
+        let core = state.borrow().core.clone();
+        if let Some(core) = core
+            && let Err(error) = runtime.block_on(core.empty_trash_on_exit())
+        {
+            tracing::warn!(%error, "could not empty the trash before quitting");
+        }
+    }
     if let Some(error) = gpu_startup_error.borrow_mut().take() {
         return Err(Box::new(renderer_preferences::GpuStartupError(error)));
     }

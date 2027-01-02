@@ -373,6 +373,7 @@ pub(crate) fn register(
     let state = inbox.clone();
     let handle = runtime.handle().clone();
     let pending_thumbnails = thumbnail_pending.clone();
+    let saving_all = Arc::new(std::sync::atomic::AtomicBool::new(false));
     app.global::<MailAttachments>()
         .on_command(move |action, value| {
             let _keep_timer = &timer;
@@ -388,6 +389,65 @@ pub(crate) fn register(
                 return;
             };
             let message = app.global::<EmailReader>().get_message_id();
+            if action == "download-all" {
+                let files = {
+                    let state = state.borrow();
+                    state
+                        .conversation_messages
+                        .iter()
+                        .chain(state.messages.iter())
+                        .find(|m| m.id == message)
+                        .map(|m| m.attachments.clone())
+                        .unwrap_or_default()
+                };
+                // One folder dialog at a time.
+                if files.is_empty() || saving_all.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                let weak = weak.clone();
+                let documents = documents.clone();
+                let saving_all = saving_all.clone();
+                handle.spawn(async move {
+                    let saved: Result<Option<usize>, String> = async {
+                        let mut cached = Vec::with_capacity(files.len());
+                        for file in &files {
+                            let path = core
+                                .get_attachment(file.id)
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            let name = crate::documents::safe_name(
+                                file.filename.as_deref().unwrap_or("attachment"),
+                            );
+                            cached.push((path.into(), name));
+                        }
+                        documents
+                            .export_many(
+                                cached,
+                                crate::documents::DocumentDialog::titled("Save attachments"),
+                            )
+                            .await
+                    }
+                    .await;
+                    saving_all.store(false, Ordering::SeqCst);
+                    let status = match saved {
+                        Ok(None) => return,
+                        Ok(Some(count)) => Ok(count),
+                        Err(error) => Err(error),
+                    };
+                    let _ = weak.upgrade_in_event_loop(move |app| {
+                        app.set_sync_status(match status {
+                            Ok(count) => {
+                                crate::UiMessage::detail("Saved {} attachments.", count)
+                            }
+                            Err(error) => crate::UiMessage::detail(
+                                "Could not save the attachments: {}",
+                                error,
+                            ),
+                        });
+                    });
+                });
+                return;
+            }
             // A profile switch may happen before the lifecycle timer's next
             // tick. Never use a retained attachment ID with a different Core.
             if (action == "page"

@@ -281,6 +281,31 @@ async fn trash_moves_the_file_and_delete_removes_it() {
 }
 
 #[tokio::test]
+async fn emptying_the_trash_before_quitting_deletes_the_files_before_it_returns() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = maildir_fixture(temp.path());
+    let core = start(temp.path()).await;
+    let account = core
+        .add_account_password(args(&root, LocalFormat::Maildir))
+        .await
+        .unwrap();
+    settle(&core, account.id).await;
+    let target = rows(&core)
+        .await
+        .into_iter()
+        .find(|r| r.subject == "Read one")
+        .unwrap();
+    act(&core, ActionKind::Trash, target.thread_id).await;
+    settle(&core, account.id).await;
+    assert_eq!(files(&root.join(".Trash/cur")).len(), 1);
+
+    let limit = std::time::Duration::from_secs(30);
+    assert!(core.empty_trash_before_exit(limit).await.unwrap());
+    assert!(files(&root.join(".Trash/cur")).is_empty());
+    assert!(rows(&core).await.iter().all(|r| r.subject != "Read one"));
+}
+
+#[tokio::test]
 async fn rescans_pick_up_new_removed_and_externally_changed_mail() {
     let temp = tempfile::tempdir().unwrap();
     let root = maildir_fixture(temp.path());

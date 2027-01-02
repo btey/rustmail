@@ -6535,6 +6535,67 @@ impl Core {
         })
     }
 
+    /// Empty every trash folder and wait up to `limit` for it to happen, for
+    /// quitting. What has not started by then is taken out of the queue: run at
+    /// the next start it would delete mail that reached the trash in between.
+    /// Returns whether everything was emptied.
+    pub async fn empty_trash_before_exit(&self, limit: std::time::Duration) -> Result<bool> {
+        let ids = match self.empty_trash(None).await {
+            Ok(result) => result.action_ids,
+            // No account has a trash folder.
+            Err(CoreError::NotFound(_)) => return Ok(true),
+            Err(error) => return Err(error),
+        };
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            let waiting = ids.clone();
+            let left = self
+                .db
+                .read(move |conn| {
+                    let mut left = 0;
+                    for id in waiting {
+                        if repo::actions::get(conn, id)?
+                            .is_some_and(|a| matches!(a.state.as_str(), "pending" | "inflight"))
+                        {
+                            left += 1;
+                        }
+                    }
+                    Ok(left)
+                })
+                .await?;
+            if left == 0 {
+                break;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                self.db
+                    .write(move |conn| {
+                        for id in ids {
+                            conn.execute(
+                                "DELETE FROM pending_actions WHERE id = ?1 AND state = 'pending'",
+                                rusqlite::params![id],
+                            )?;
+                        }
+                        Ok(())
+                    })
+                    .await?;
+                return Ok(false);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let failed = self
+            .db
+            .read(move |conn| {
+                for id in ids {
+                    if repo::actions::get(conn, id)?.is_some_and(|a| a.state == "failed") {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            })
+            .await?;
+        Ok(!failed)
+    }
+
     /// Mark every unread message in one folder as read, through the same
     /// queued action as marking a single thread, so the server follows. Returns
     /// how many threads were changed.
@@ -8120,6 +8181,55 @@ impl Core {
             .await?;
         self.bus.emit(CoreEvent::ContactsUpdated { account_id: 0 });
         Ok(removed)
+    }
+
+    /// Put the sender of a message in the address book. Returns `false`,
+    /// changing nothing, when the address is already there.
+    pub async fn add_sender_contact(
+        &self,
+        name: &str,
+        email: &str,
+        account_id: i64,
+    ) -> Result<bool> {
+        let address = email.trim().to_owned();
+        let known = {
+            let address = address.clone();
+            self.db
+                .read(move |conn| repo::contacts::is_saved_email(conn, &address))
+                .await?
+        };
+        if known {
+            return Ok(false);
+        }
+        // A sender with no name would be listed by an empty one.
+        let name = name.trim();
+        let name = if name.eq_ignore_ascii_case(&address) {
+            ""
+        } else {
+            name
+        };
+        self.save_contact(ContactRecord {
+            id: 0,
+            name: name.to_owned(),
+            email: address,
+            phone: String::new(),
+            company: String::new(),
+            job_title: String::new(),
+            website: String::new(),
+            birthday: String::new(),
+            postal_address: String::new(),
+            notes: String::new(),
+            tags: String::new(),
+            is_favorite: false,
+            interactions: 0,
+            last_interacted: None,
+            account_ids: vec![account_id],
+            is_managed: true,
+            extras: Default::default(),
+            has_photo: false,
+        })
+        .await?;
+        Ok(true)
     }
 
     pub async fn save_contact(&self, record: ContactRecord) -> Result<ContactRecord> {
@@ -12647,6 +12757,68 @@ fn apply_thread_action_only(
 #[cfg(test)]
 mod move_action_validation_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_trash_emptying_that_does_not_finish_before_quitting_is_not_left_queued() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(Paths::for_tests(tmp.path())).await.unwrap();
+        let limit = std::time::Duration::from_millis(200);
+        // No trash folder anywhere: nothing to do.
+        assert!(core.empty_trash_before_exit(limit).await.unwrap());
+        // An account no worker serves, as an unreachable server.
+        core.db
+            .write(|conn| {
+                db::testutil::seed_account(conn);
+                conn.execute(
+                    "INSERT INTO folders (id, account_id, imap_name, role)
+                     VALUES (2, 1, 'Trash', 'trash')",
+                    [],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        assert!(!core.empty_trash_before_exit(limit).await.unwrap());
+        let queued: i64 = core
+            .db
+            .read(|conn| {
+                Ok(conn.query_row("SELECT COUNT(*) FROM pending_actions", [], |row| row.get(0))?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(queued, 0);
+    }
+
+    #[tokio::test]
+    async fn the_sender_of_a_message_is_added_to_contacts_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(Paths::for_tests(tmp.path())).await.unwrap();
+        core.db
+            .write(|conn| {
+                db::testutil::seed_account(conn);
+                Ok(())
+            })
+            .await
+            .unwrap();
+        assert!(
+            core.add_sender_contact("Ada", "ada@example.org", 1)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !core
+                .add_sender_contact("Someone else", "ADA@example.org", 1)
+                .await
+                .unwrap()
+        );
+        let saved = core
+            .db
+            .read(|conn| repo::contacts::list_records(conn, "", 10))
+            .await
+            .unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].name, "Ada");
+    }
 
     #[tokio::test]
     async fn empty_trash_does_not_remove_mail_added_during_provider_purge() {

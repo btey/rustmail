@@ -1758,6 +1758,47 @@ impl CoreMailSource {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn set_empty_trash_on_exit(&self, enabled: bool) -> Result<(), String> {
+        let mut settings = self.load_settings().await?;
+        settings.empty_trash_on_exit = enabled;
+        self.core
+            .set_settings(settings)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Empty the trash folders if the user asked for that when quitting. The
+    /// wait is bounded, so an unreachable server cannot keep the app running.
+    pub async fn empty_trash_on_exit(&self) -> Result<(), String> {
+        if !self.load_settings().await?.empty_trash_on_exit {
+            return Ok(());
+        }
+        let emptied = self
+            .core
+            .empty_trash_before_exit(std::time::Duration::from_secs(10))
+            .await
+            .map_err(|error| error.to_string())?;
+        if !emptied {
+            tracing::warn!("the trash could not be emptied before quitting");
+        }
+        Ok(())
+    }
+
+    pub async fn add_sender_contact(
+        &self,
+        sender: &rustmail_core::models::Address,
+        account_id: i64,
+    ) -> Result<bool, String> {
+        self.core
+            .add_sender_contact(
+                sender.name.as_deref().unwrap_or_default(),
+                &sender.email,
+                account_id,
+            )
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn set_send_plain_text(&self, enabled: bool) -> Result<(), String> {
         let mut settings = self.load_settings().await?;
         settings.send_plain_text = enabled;

@@ -39,6 +39,8 @@ export global WindowChrome {
     // Send messages as plain text only (no HTML part).
     in-out property <bool> send-plain-text: false;
     callback save-send-plain-text(bool);
+    in-out property <bool> empty-trash-on-exit: false;
+    callback save-empty-trash-on-exit(bool);
     // Interface text size: "system", "medium" (11 pt) or "large" (12 pt). The
     // window's default font size follows it; the host mirrors the setting.
     in-out property <string> text-size: "system";

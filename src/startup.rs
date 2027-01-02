@@ -943,6 +943,8 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     app.global::<crate::WindowChrome>()
         .set_send_plain_text(settings.send_plain_text);
     app.global::<crate::WindowChrome>()
+        .set_empty_trash_on_exit(settings.empty_trash_on_exit);
+    app.global::<crate::WindowChrome>()
         .set_text_size(settings.text_size.clone().into());
     crate::date_style::set(&settings.date_order, &settings.clock_format, settings.clock_12h);
     app.global::<crate::WindowChrome>()

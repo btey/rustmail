@@ -894,6 +894,29 @@ pub(super) fn register_settings_preference_callbacks(
         }
     });
 
+    // "Empty trash on exit".
+    let app_weak = app.as_weak();
+    let state_for_trash = Rc::clone(state);
+    let runtime_for_trash = Rc::clone(runtime);
+    app.global::<crate::WindowChrome>()
+        .on_save_empty_trash_on_exit(move |enabled| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let saved = match state_for_trash.borrow().core.clone() {
+                Some(core) => runtime_for_trash.block_on(core.set_empty_trash_on_exit(enabled)),
+                None => Err("no account is connected".to_owned()),
+            };
+            if let Err(error) = saved {
+                app.global::<crate::WindowChrome>()
+                    .set_empty_trash_on_exit(!enabled);
+                app.set_sync_status(UiMessage::detail(
+                    "Could not save the trash setting: {}",
+                    error,
+                ));
+            }
+        });
+
     // "Send as plain text".
     let app_weak = app.as_weak();
     let state_for_plain = Rc::clone(state);

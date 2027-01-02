@@ -2242,6 +2242,9 @@ pub struct Settings {
     /// composer's formatting makes. Drafts keep their formatting.
     #[serde(default)]
     pub send_plain_text: bool,
+    /// Empty every account's trash when the app is quit.
+    #[serde(default)]
+    pub empty_trash_on_exit: bool,
     /// Width and height the separate composer window was left at.
     #[serde(default)]
     pub composer_window_size: Option<(u32, u32)>,
@@ -2843,6 +2846,7 @@ impl Default for Settings {
             spelling_enabled: true,
             spelling_languages: String::new(),
             send_plain_text: false,
+            empty_trash_on_exit: false,
             composer_window_size: None,
             message_window_size: None,
             reduce_motion: false,
