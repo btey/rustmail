@@ -321,6 +321,9 @@ export global I18n {
     ui-message-system(key, argument, second-argument, third-argument) => {
         if (key == "Opened {}") { return @tr("Opened {}", argument); }
         if (key == "Could not open link: {}") { return @tr("Could not open link: {}", argument); }
+        if (key == "This message does not give a mailing list address.") { return @tr("This message does not give a mailing list address."); }
+        if (key == "Could not read the original message: {}") { return @tr("Could not read the original message: {}", argument); }
+        if (key == "Could not save the message: {}") { return @tr("Could not save the message: {}", argument); }
         if (key == "Copied HTML source") { return @tr("Copied HTML source"); }
         if (key == "Copied selected text") { return @tr("Copied selected text"); }
         if (key == "Copied email text") { return @tr("Copied email text"); }

@@ -45,6 +45,52 @@ fn show_list(addresses: &[Address]) -> String {
 /// says so).
 const MAX_BODY_CHARS: usize = 2_000_000;
 
+/// Most of an original message shown as it is.
+const MAX_ORIGINAL_BYTES: usize = 1_000_000;
+
+/// A message exactly as received, headers included, as text that is safe to
+/// show: long ones are cut and say so.
+pub fn original_text(raw: &[u8]) -> String {
+    let cut = &raw[..raw.len().min(MAX_ORIGINAL_BYTES)];
+    let mut text: String = crate::mime::without_bidi_controls(&String::from_utf8_lossy(cut))
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect();
+    if raw.len() > MAX_ORIGINAL_BYTES {
+        text.push_str("\n…");
+    }
+    text
+}
+
+/// The address a mailing list takes posts at, from the `List-Post` header of
+/// a raw message (RFC 2369). `None` without one, or when posting is closed.
+pub fn list_post_address(raw: &[u8]) -> Option<String> {
+    let parsed = mail_parser::MessageParser::default().parse_headers(raw)?;
+    let value = parsed.header_raw("List-Post")?;
+    // `<mailto:list@example.org?subject=x> (comment)`, possibly several URIs.
+    let address = value
+        .split('<')
+        .skip(1)
+        .filter_map(|part| part.split_once('>'))
+        .find_map(|(uri, _)| {
+            let uri = uri.trim();
+            let (scheme, rest) = uri.split_once(':')?;
+            scheme
+                .eq_ignore_ascii_case("mailto")
+                .then(|| rest.split('?').next().unwrap_or(rest).trim())
+        })?;
+    // One plain address, nothing that could name more recipients.
+    let (local, host) = address.split_once('@')?;
+    let plain = !local.is_empty()
+        && host.contains('.')
+        && !host.contains('@')
+        && address.len() <= 254
+        && !address
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || ",;<>()\"%".contains(c));
+    plain.then(|| address.to_owned())
+}
+
 /// The text a window shows for `detail`: its plain-text part, or the HTML part
 /// turned into text. Control characters other than line breaks and tabs, and
 /// bidirectional controls, are removed.
@@ -93,6 +139,30 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_post_header_gives_one_plain_address() {
+        let find = |header: &str| {
+            list_post_address(format!("From: a@x.org\r\n{header}\r\n\r\nbody").as_bytes())
+        };
+        assert_eq!(
+            find("List-Post: <mailto:team@lists.example.org?subject=hi> (moderated)"),
+            Some("team@lists.example.org".into())
+        );
+        assert_eq!(
+            find("List-Post: <https://x.org/post>, <MAILTO:t@l.org>"),
+            Some("t@l.org".into())
+        );
+        for header in [
+            "List-Post: NO (posting not allowed)",
+            "List-Post: <mailto:a@x.org,b@y.org>",
+            "List-Post: <mailto:a%40x@y.org>",
+            "Subject: none",
+        ] {
+            assert_eq!(find(header), None, "{header}");
+        }
+        assert_eq!(original_text(b"A: 1\r\n\r\n\x1b[31mred"), "A: 1\n\n[31mred");
+    }
 
     fn detail(text: Option<&str>, html: Option<&str>) -> MessageDetail {
         MessageDetail {

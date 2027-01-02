@@ -1159,7 +1159,7 @@ export component MailReadingPane inherits Rectangle {
                                 enabled: root.has_selected;
                                 callback perform(string);
                                 perform(action) => {
-                                    if action == "edit_draft" || action == "supersede" || action == "reply" || action == "reply_all" || action == "forward" || action == "forward_attachment" {
+                                    if action == "edit_draft" || action == "supersede" || action == "reply" || action == "reply_all" || action == "forward" || action == "forward_attachment" || action == "reply_list" || action == "edit_as_new" || action == "save_eml" || action == "view_original" {
                                         root.compose_message_action(action);
                                     } else if action == "star" {
                                         root.message_action(root.selected_starred ? "unstar" : "star");
@@ -1229,8 +1229,12 @@ export component MailReadingPane inherits Rectangle {
                                     if root.selected_is_draft : MenuItem { title: @tr("Continue editing"); activated => { message-more-menu.perform("edit_draft"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Reply"); activated => { message-more-menu.perform("reply"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Reply all"); activated => { message-more-menu.perform("reply_all"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Reply to list"); activated => { message-more-menu.perform("reply_list"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Forward"); activated => { message-more-menu.perform("forward"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Forward as attachment"); activated => { message-more-menu.perform("forward_attachment"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Edit as new message"); activated => { message-more-menu.perform("edit_as_new"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Save as file…"); activated => { message-more-menu.perform("save_eml"); } }
+                                    if !root.selected_is_draft : MenuItem { title: @tr("Show full original"); activated => { message-more-menu.perform("view_original"); } }
                                     if !root.selected_is_draft : MenuSeparator {}
                                     if !root.selected_is_draft : MenuItem { title: root.selected_starred ? @tr("Remove star") : @tr("Star message"); activated => { message-more-menu.perform("star"); } }
                                     if !root.selected_is_draft : MenuItem { title: @tr("Manage labels"); activated => { message-more-menu.perform("labels"); } }

@@ -997,6 +997,30 @@ pub(super) fn prepare_supersede(
     }
 }
 
+/// A message written again: the same recipients, subject and text, as a new
+/// message that answers nothing.
+pub(super) fn prepare_edit_as_new(source: &ComposeSource) -> PreparedMessageCompose {
+    let sender_email = reply_sender(
+        &source.sender_identities,
+        std::iter::once(&source.from)
+            .chain(source.to.iter())
+            .chain(source.cc.iter()),
+    )
+    .unwrap_or_else(|| source.default_sender_email.clone());
+    PreparedMessageCompose {
+        account_id: source.account_id,
+        sender_email,
+        to: join_addresses(source.to.iter()),
+        cc: join_addresses(source.cc.iter()),
+        subject: source.subject.clone(),
+        body: source.text_body.clone(),
+        intent: ComposeIntent {
+            mode: "new".to_owned(),
+            ..ComposeIntent::default()
+        },
+    }
+}
+
 pub(super) fn clear_compose(
     app: &AppWindow,
     files: &Rc<RefCell<Vec<ComposeFile>>>,
@@ -1551,6 +1575,18 @@ mod tests {
         assert!(prepared.body.ends_with("Rendered body"));
         assert_eq!(prepared.intent.mode, "forward");
         assert_eq!(prepared.intent.in_reply_to_message_id, None);
+    }
+
+    #[test]
+    fn a_message_written_again_answers_nothing() {
+        let original = source();
+        let prepared = prepare_edit_as_new(&original);
+        assert_eq!(prepared.subject, original.subject);
+        assert_eq!(prepared.body, original.text_body);
+        assert_eq!(prepared.to, join_addresses(original.to.iter()));
+        assert_eq!(prepared.intent.mode, "new");
+        assert_eq!(prepared.intent.in_reply_to_message_id, None);
+        assert!(prepared.intent.quote.is_none());
     }
 
     #[test]

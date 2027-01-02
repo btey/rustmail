@@ -175,6 +175,14 @@ their real-server, native-speaker or Qubes checks have been performed.
   its words.
 Not checked in the running app or against another mail program.
 
+## Claws Mail message commands (2027-01-01; none seen on screen or tried on a real mailbox)
+- [x] Reply to list: a reply addressed to the `List-Post` address alone.
+- [x] Edit as new message: recipients, subject, text and files of a message in a new composer (Bcc of the original is not read).
+- [x] Save as file: the original `.eml`, downloaded first when needed (25 MB limit).
+- [x] Show full original: headers and raw text in its own window (first 1 MB).
+- [ ] Redirect (resend a message unchanged to someone else).
+- [ ] Empty trash on exit.
+
 ## Database writes
 - [x] Writer transactions take the write lock when they begin (2027-01-01). A transaction that read first and wrote later could fail at once with "database is locked" while another connection was writing (seen as an intermittent ActiveSync test failure; now reproduced by `a_write_that_reads_first_waits_for_another_writer`).
 

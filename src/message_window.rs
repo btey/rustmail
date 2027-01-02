@@ -114,6 +114,11 @@ fn show(
         TARGET.with(|slot| *slot.borrow_mut() = Some(target.clone()));
         app.invoke_compose_message_action(action);
     });
+    present(window);
+}
+
+/// Put a window on screen at the usual size and keep it while it is open.
+fn present(window: MessageWindow) {
     window_sizes::restore(window.window(), Which::Message);
     if window.show().is_err() {
         return;
@@ -128,6 +133,33 @@ fn show(
         }
         open.push(window);
     });
+}
+
+/// A message as it was received, headers included.
+pub(crate) fn show_original(subject: &str, text: String) {
+    let Ok(window) = MessageWindow::new() else {
+        return;
+    };
+    window.set_original(true);
+    window.set_subject(subject.into());
+    window.set_body(text.into());
+    let own = window.as_weak();
+    window.window().on_close_requested({
+        let own = own.clone();
+        move || {
+            if let Some(window) = own.upgrade() {
+                window_sizes::remember(window.window(), Which::Message);
+            }
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
+    window.on_act(move |action| {
+        if action == "close" {
+            let own = own.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || close(&own));
+        }
+    });
+    present(window);
 }
 
 pub(super) fn register(

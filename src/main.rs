@@ -7584,7 +7584,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         };
         // With the composer in its own window the main one stays usable, and a
         // reply must not write over what is being written there.
-        if app.get_compose_open() && app.global::<ComposerWindowUi>().get_detached() {
+        // Saving or reading the original does not touch the composer.
+        let reads_only = matches!(action.as_str(), "save_eml" | "view_original");
+        if !reads_only && app.get_compose_open() && app.global::<ComposerWindowUi>().get_detached() {
             state_for_message_compose.borrow_mut().pending_reply_task = None;
             composer_window::keep_writing(&app);
             return;
@@ -7812,6 +7814,52 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| account.email.clone())
             });
+        if reads_only {
+            let original =
+                runtime_for_message_compose.block_on(core.forwardable_original(source.message_id));
+            match original {
+                Ok(bytes) if action == "view_original" => message_window::show_original(
+                    &source.subject,
+                    rustmail_core::message_window::original_text(&bytes),
+                ),
+                Ok(bytes) => save_original(&app, &source.subject, bytes),
+                Err(error) => app.set_render_status(UiMessage::detail(
+                    "Could not read the original message: {}",
+                    error,
+                )),
+            }
+            return;
+        }
+        // "Reply to list" is a reply addressed to the list alone.
+        let list_address = if action.as_str() == "reply_list" {
+            let found = runtime_for_message_compose
+                .block_on(core.forwardable_original(source.message_id))
+                .map(|bytes| rustmail_core::message_window::list_post_address(&bytes));
+            match found {
+                Ok(Some(address)) => Some(address),
+                Ok(None) => {
+                    app.set_render_status(UiMessage::plain(
+                        "This message does not give a mailing list address.",
+                    ));
+                    return;
+                }
+                Err(error) => {
+                    app.set_render_status(UiMessage::detail(
+                        "Could not read the original message: {}",
+                        error,
+                    ));
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let action: slint::SharedString = if list_address.is_some() {
+            "reply".into()
+        } else {
+            action
+        };
+        let as_new = action.as_str() == "edit_as_new";
         // "Forward as attachment" is a forward whose body is left empty and
         // whose attachment is the original message.
         let as_attachment = action.as_str() == "forward_attachment";
@@ -7842,6 +7890,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     prepared.intent.in_reply_to_message_id = Some(source.message_id);
                     prepared
                 })
+        } else if as_new {
+            Ok(compose_controller::prepare_edit_as_new(&source))
         } else {
             prepare_message_compose(
                 &source,
@@ -7874,6 +7924,10 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 Ok(None) => {}
                 Err(error) => tracing::warn!(%error, "newsgroups of the reply not read"),
             }
+        }
+        if let Some(address) = list_address {
+            prepared.to = address;
+            prepared.cc = String::new();
         }
         if as_attachment {
             prepared.body = String::new();
@@ -7927,7 +7981,15 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             } else {
                 prepared.body.as_str()
             };
-            let selection = document.synchronize(editor_body, 0, 0);
+            let mut selection = document.synchronize(editor_body, 0, 0);
+            // A message written again keeps the formatting the editor knows.
+            if as_new
+                && let Some(html) = source.html_body.as_deref()
+                && let Some(formatted) =
+                    document.load_html(&rustmail_core::mime::quotable_html(html))
+            {
+                selection = formatted;
+            }
             editor_for_message_compose.borrow_mut().reset();
             apply_rich_compose(
                 &app,
@@ -7941,7 +8003,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             None => composer_quote::clear(&app),
         }
         // A forward brings along the files of the message it forwards.
-        if prepared.intent.mode == "forward" && !as_attachment {
+        if (prepared.intent.mode == "forward" && !as_attachment) || as_new {
             let ids = compose_controller::attachments_to_forward(&source.attachments);
             if !ids.is_empty() {
                 let core = core.file_core();
@@ -8005,7 +8067,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             TaskSend::offer_checklist(&app, task_id);
             TaskSend::dock(&app, task_id, title.as_str());
         }
-        app.set_compose_mode(action);
+        app.set_compose_mode(if as_new { "new".into() } else { action });
         app.global::<AccountMailPreferences>()
             .invoke_composer_reset();
         app.global::<AccountMailPreferences>()
@@ -11403,6 +11465,30 @@ mod send_warning_tests {
     }
 }
 
+
+/// Ask where to write a message's original and write it there.
+fn save_original(app: &AppWindow, subject: &str, bytes: Vec<u8>) {
+    let name = documents::safe_name(subject);
+    let name: String = name.trim_end_matches('.').chars().take(80).collect();
+    let weak = app.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(file) = rfd::AsyncFileDialog::new()
+            .set_file_name(format!("{name}.eml"))
+            .save_file()
+            .await
+        else {
+            return;
+        };
+        if let Err(error) = file.write(&bytes).await
+            && let Some(app) = weak.upgrade()
+        {
+            app.set_render_status(UiMessage::detail(
+                "Could not save the message: {}",
+                error.to_string(),
+            ));
+        }
+    });
+}
 
 /// The original message as a temporary `.eml` file for the composer to attach.
 /// The file is removed when the composer lets go of it.
