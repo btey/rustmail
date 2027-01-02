@@ -10760,6 +10760,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     } else {
         slint::run_event_loop()
     };
+    composer_window::remember_open();
+    message_window::remember_open();
     event_loop_result.map_err(|error| {
         renderer_preferences::startup_error(error, use_wgpu && !gpu_startup_completed.get())
     })?;

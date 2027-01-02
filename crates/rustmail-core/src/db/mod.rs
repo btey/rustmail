@@ -15,7 +15,7 @@ use crate::{
     models::{StartupPresentation, normalized_window_frame, normalized_workspace_list_pane_width},
 };
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use std::path::{Path, PathBuf};
 use tokio::sync::{mpsc, oneshot};
 
@@ -91,10 +91,7 @@ fn spawn_conn_thread(
     query_only: bool,
 ) -> Result<mpsc::Sender<Command>> {
     let (tx, mut rx) = mpsc::channel::<Command>(JOB_QUEUE_CAPACITY);
-    let conn = open_connection(&path, kind)?;
-    if query_only {
-        configure_query_connection(&conn, kind)?;
-    }
+    let conn = open_job_connection(&path, kind, query_only)?;
     std::thread::Builder::new()
         .name(format!("rustmail-db-{name}"))
         .spawn(move || {
@@ -113,11 +110,7 @@ fn spawn_conn_thread(
                     Command::Run(job) => {
                         let result = (|| {
                             if connection.is_none() {
-                                let conn = open_connection(&path, kind)?;
-                                if query_only {
-                                    configure_query_connection(&conn, kind)?;
-                                }
-                                connection = Some(conn);
+                                connection = Some(open_job_connection(&path, kind, query_only)?);
                             }
                             Ok(())
                         })();
@@ -128,6 +121,20 @@ fn spawn_conn_thread(
         })
         .map_err(CoreError::Io)?;
     Ok(tx)
+}
+
+/// A connection that runs the jobs of one thread.
+fn open_job_connection(path: &Path, kind: StoreKind, query_only: bool) -> Result<Connection> {
+    let mut conn = open_connection(path, kind)?;
+    if query_only {
+        configure_query_connection(&conn, kind)?;
+    } else {
+        // Take the write lock when a transaction begins. A transaction that
+        // reads first and writes later cannot wait for another writer: SQLite
+        // answers "database is locked" at once, whatever the busy timeout.
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
+    }
+    Ok(conn)
 }
 
 fn sqlite_cache_usage(conn: &Connection) -> Result<SqliteCacheUsage> {
@@ -770,6 +777,37 @@ mod startup_preference_tests {
     use super::startup_presentation;
     use crate::models::MIN_WORKSPACE_LIST_PANE_WIDTH;
     use rusqlite::Connection;
+
+    #[tokio::test]
+    async fn a_write_that_reads_first_waits_for_another_writer() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("mail.db");
+        let db = super::Db::open(&path).unwrap();
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "BEGIN IMMEDIATE;
+                 INSERT INTO app_settings (key, value) VALUES ('other', '1');",
+            )
+            .unwrap();
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        db.write(|conn| {
+            let tx = conn.transaction()?;
+            let found: i64 = tx.query_row("SELECT COUNT(*) FROM app_settings", [], |r| r.get(0))?;
+            tx.execute(
+                "INSERT INTO app_settings (key, value) VALUES ('mine', ?1)",
+                [found],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        holder.join().unwrap();
+    }
 
     #[test]
     fn startup_width_is_read_without_opening_the_full_store() {

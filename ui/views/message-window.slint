@@ -2,7 +2,7 @@ import { AppTheme } from "../design-system.slint";
 import { TypeScale } from "../typography.slint";
 import { TextEdit } from "../components/controls.slint";
 import { Button } from "../components/button.slint";
-import { RiskUi, SenderRiskBanner } from "../components/sender-risk.slint";
+import { RiskUi, SenderRiskBanner, PrivacyNote } from "../components/sender-risk.slint";
 import { HorizontalBox } from "std-widgets.slint";
 
 // A message in a window of its own: its header lines and its text, as plain
@@ -70,15 +70,15 @@ export component MessageWindow inherits Window {
 
         warnings := Rectangle {
             x: 16px;
-            y: header.y + header.height + (RiskUi.rows.length > 0 ? 8px : 0px);
+            y: header.y + header.height + (self.height > 0px ? 8px : 0px);
             width: parent.width - 32px;
-            height: RiskUi.rows.length > 0 ? banner.preferred-height : 0px;
-            banner := SenderRiskBanner {
-                visible: RiskUi.rows.length > 0;
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: self.preferred-height;
+            height: notices.preferred-height;
+            notices := VerticalLayout {
+                spacing: 6px;
+                if RiskUi.rows.length > 0 : SenderRiskBanner {}
+                // The text shown here has no links to open, so nothing says
+                // they are cleaned.
+                if RiskUi.hidden-images > 0 || RiskUi.tracked-links > 0 : PrivacyNote { clean-links: false; }
             }
         }
 

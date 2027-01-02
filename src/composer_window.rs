@@ -447,6 +447,13 @@ fn attach(app: &AppWindow) {
     app.global::<ComposerWindowUi>().set_detached(false);
 }
 
+/// Keep the size of a composer window still open when the app quits.
+pub(crate) fn remember_open() {
+    if let Some(bridge) = bridge() {
+        crate::window_sizes::remember(bridge.own.window(), crate::window_sizes::Which::Composer);
+    }
+}
+
 pub(super) fn register(app: &AppWindow) {
     let weak = app.as_weak();
     app.global::<ComposerWindowUi>().on_toggle(move || {

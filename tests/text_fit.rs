@@ -697,6 +697,7 @@ fn tasks_fixture(app: &AppWindow, drawer: bool) {
         collapsed: false,
         wip_limit: 5,
         fixed: id < 3,
+        older: if id == 1 { 1234 } else { 0 },
         cards: model(cards),
     };
     let nav = |key: &str, label: &str| TaskNavRow {

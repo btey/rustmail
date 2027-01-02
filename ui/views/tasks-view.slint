@@ -161,6 +161,8 @@ export struct TaskColumnRow {
     wip-limit: int,
     // Built-in column: cannot be deleted.
     fixed: bool,
+    // Completed tasks not listed until asked for.
+    older: int,
     cards: [TaskCardRow],
 }
 
@@ -2606,6 +2608,9 @@ component TaskTable inherits Rectangle {
 }
 
 component TaskColumnView inherits Rectangle {
+    // A built-in column's name is translated; any other is shown as written.
+    private property <string> shown-name: root.column.fixed && root.column.id >= 0
+        ? TasksUi.column-title(root.column.name) : root.column.name;
     in property <TaskColumnRow> column;
     // A card was clicked: the board takes keyboard focus there.
     callback card-used(int);
@@ -2656,7 +2661,7 @@ component TaskColumnView inherits Rectangle {
         TouchArea {
             clicked => { TasksUi.command("collapse", "" + root.column.id, "0"); }
             accessible-role: button;
-            accessible-label: TasksUi.column-title(root.column.name) + " " + root.column.count;
+            accessible-label: root.shown-name + " " + root.column.count;
         }
         VerticalLayout {
             padding: 10px;
@@ -2669,7 +2674,7 @@ component TaskColumnView inherits Rectangle {
                 horizontal-alignment: center;
             }
             Text {
-                text: TasksUi.column-title(root.column.name);
+                text: root.shown-name;
                 color: AppTheme.heading;
                 font-size: TypeScale.caption;
                 font-weight: 600;
@@ -2707,7 +2712,7 @@ component TaskColumnView inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 1;
-                text: root.column.name != "" ? TasksUi.column-title(root.column.name)
+                text: root.column.name != "" ? root.shown-name
                     : TasksUi.title != "" ? TasksUi.title : TasksText.focus-label(TasksUi.selection);
                 color: AppTheme.heading;
                 font-size: TypeScale.body;
@@ -2833,6 +2838,11 @@ component TaskColumnView inherits Rectangle {
                             }
                         }
                     }
+                }
+                if root.column.older > 0 : Button {
+                    height: 32px;
+                    text: @tr("Show {} older completed tasks", root.column.older);
+                    clicked => { TasksUi.command("show-all-done", "", ""); }
                 }
                 // The design's "+ Add task" row under the last card.
                 if root.column.id >= 0 && !root.adding : Rectangle {

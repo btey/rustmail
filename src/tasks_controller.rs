@@ -254,12 +254,24 @@ struct Extra {
     linked: Option<LinkedTo>,
     /// Display menu: leave the completed tasks off the board.
     hide_done: bool,
+    /// Show every completed task, however old.
+    all_done: bool,
     /// Show the project as a timeline instead of a board or list.
     timeline: bool,
     /// Weeks the timeline window is moved from its home position.
     timeline_shift: i32,
     /// Board columns folded away on the timeline.
     timeline_collapsed: Vec<i64>,
+}
+
+/// Most completed tasks a board column shows before "Show older" is used.
+const RECENT_DONE: usize = 50;
+
+/// The completed tasks, as `(id, completed at)`, that are older than the
+/// [`RECENT_DONE`] newest.
+fn older_done(mut done: Vec<(i64, i64)>) -> std::collections::HashSet<i64> {
+    done.sort_by_key(|&(id, at)| std::cmp::Reverse((at, id)));
+    done.into_iter().skip(RECENT_DONE).map(|(id, _)| id).collect()
 }
 
 /// Who a task is assigned to: a key (the email in lower case, else the
@@ -338,6 +350,8 @@ struct Session {
     timeline_shift: i32,
     /// Board columns folded away on the timeline.
     timeline_collapsed: Vec<i64>,
+    /// "Show older" was used on the open board.
+    all_done: bool,
     /// Sidebar search over project and context names.
     nav: String,
     group: Group,
@@ -434,6 +448,8 @@ struct ColumnSnap {
     wip: i64,
     /// Built-in column (Inbox, Done, ...): it cannot be deleted.
     fixed: bool,
+    /// Completed tasks left off the column until asked for.
+    older: i32,
     cards: Vec<CardSnap>,
 }
 
@@ -899,6 +915,7 @@ async fn load(
     filter.label_id = label_chip.filter(|l| label_map.contains_key(l));
     filter.linked_to = extra.linked;
     let hide_done = extra.hide_done;
+    let all_done = extra.all_done;
     let want_timeline = extra.timeline;
     let timeline_shift = extra.timeline_shift;
     let timeline_collapsed = extra.timeline_collapsed.clone();
@@ -1063,6 +1080,23 @@ async fn load(
     if board {
         let columns = core.task_columns(project_id.unwrap_or_default()).await?;
         snap.move_targets = columns.iter().map(|c| (c.id, c.name.clone())).collect();
+        let older = if all_done {
+            std::collections::HashSet::new()
+        } else {
+            columns
+                .iter()
+                .filter(|c| c.kind == ColumnKind::Done)
+                .flat_map(|c| {
+                    older_done(
+                        tasks
+                            .iter()
+                            .filter(|t| t.column_id == c.id)
+                            .filter_map(|t| t.completed_at.map(|at| (t.id, at)))
+                            .collect(),
+                    )
+                })
+                .collect::<std::collections::HashSet<_>>()
+        };
         snap.columns = columns
             .iter()
             .map(|c| ColumnSnap {
@@ -1075,9 +1109,13 @@ async fn load(
                 collapsed: c.collapsed,
                 wip: c.wip_limit.unwrap_or(0),
                 fixed: c.kind != ColumnKind::Custom,
+                older: tasks
+                    .iter()
+                    .filter(|t| t.column_id == c.id && older.contains(&t.id))
+                    .count() as i32,
                 cards: tasks
                     .iter()
-                    .filter(|t| t.column_id == c.id)
+                    .filter(|t| t.column_id == c.id && !older.contains(&t.id))
                     .map(|t| card(t, &label_map, &context_map, today_end))
                     .collect(),
             })
@@ -1294,6 +1332,7 @@ async fn load(
                 name,
                 icon: String::new(),
                 colour: DEFAULT_COLOUR.into(),
+                older: 0,
                 count: cards.len().to_string(),
                 over_wip: false,
                 collapsed: false,
@@ -1736,7 +1775,13 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
         .into_iter()
         .map(|c| TaskColumnRow {
             id: c.id as i32,
-            name: if c.fixed { ui.invoke_section_title(c.name.as_str().into()) } else { c.name.into() },
+            // A section of a flat list is translated here; a board column is
+            // translated where it is drawn, so renaming it starts from its name.
+            name: if c.fixed && c.id < 0 {
+                ui.invoke_section_title(c.name.as_str().into())
+            } else {
+                c.name.into()
+            },
             icon: c.icon.into(),
             colour: colour(&c.colour),
             count: c.count.into(),
@@ -1744,6 +1789,7 @@ fn apply(ui: &TasksUi<'_>, snap: Snapshot) {
             collapsed: c.collapsed,
             wip_limit: c.wip as i32,
             fixed: c.fixed,
+            older: c.older,
             cards: ModelRc::new(VecModel::from(
                 c.cards
                     .into_iter()
@@ -3236,7 +3282,9 @@ fn dispatch(ctx: &Rc<Ctx>, action: String, args: Vec<String>) {
                 s.context = None;
                 s.assignee = None;
                 s.linked = None;
+                s.all_done = false;
             }
+            "show-all-done" => s.all_done = true,
             "filter-add" => match arg(0).split_once(':') {
                 Some(("label", id)) => s.label = id.parse().ok(),
                 Some(("context", id)) => s.context = id.parse().ok(),
@@ -3331,6 +3379,7 @@ fn dispatch(ctx: &Rc<Ctx>, action: String, args: Vec<String>) {
                     assignee: s.assignee.clone(),
                     linked: s.linked,
                     hide_done: hide_done_now,
+                    all_done: s.all_done,
                     timeline: s.timeline,
                     timeline_shift: s.timeline_shift,
                     timeline_collapsed: s.timeline_collapsed.clone(),
@@ -5152,5 +5201,12 @@ mod tests {
         // An unknown label id is ignored instead of emptying the board.
         let snap = load(&core, &sel, "", None, (Some(9999), None, false, Group::None, Sort::Manual, Extra::default())).await.unwrap();
         assert!(snap.chips.is_empty());
+    }
+
+    #[test]
+    fn only_the_oldest_completed_tasks_are_held_back() {
+        let done: Vec<(i64, i64)> = (1..=53).map(|id| (id, 1000 + id)).collect();
+        assert_eq!(older_done(done), std::collections::HashSet::from([1, 2, 3]));
+        assert!(older_done(vec![(1, 1); RECENT_DONE]).is_empty());
     }
 }

@@ -37,6 +37,16 @@ fn close(window: &slint::Weak<MessageWindow>) {
     }
 }
 
+/// Keep the size of a message window still open when the app quits: the
+/// newest one's.
+pub(crate) fn remember_open() {
+    OPEN.with(|open| {
+        if let Some(window) = open.borrow().iter().rev().find(|w| w.window().is_visible()) {
+            window_sizes::remember(window.window(), Which::Message);
+        }
+    });
+}
+
 fn show(
     app: slint::Weak<AppWindow>,
     state: Rc<RefCell<InboxState>>,
@@ -44,6 +54,7 @@ fn show(
     target: Target,
     text: rustmail_core::message_window::MessageText,
     risks: Vec<rustmail_core::risk::RiskSignal>,
+    privacy: rustmail_core::privacy::PrivacyReport,
 ) {
     let Ok(window) = MessageWindow::new() else {
         return;
@@ -64,6 +75,10 @@ fn show(
     window
         .global::<RiskUi>()
         .set_rows(ModelRc::new(VecModel::from(rows)));
+    let count = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    let ui = window.global::<RiskUi>();
+    ui.set_hidden_images(count(privacy.hidden_images));
+    ui.set_tracked_links(count(privacy.tracked_links));
     let own = window.as_weak();
     window.window().on_close_requested({
         let own = own.clone();
@@ -165,15 +180,19 @@ pub(super) fn register(
                     .message_risks(source.message_id, false)
                     .await
                     .unwrap_or_default();
-                Ok::<_, String>((text, risks))
+                let privacy = engine
+                    .message_privacy(source.message_id, false)
+                    .await
+                    .unwrap_or_default();
+                Ok::<_, String>((text, risks, privacy))
             }
             .await;
             let _ = weak.upgrade_in_event_loop(move |app| match text {
-                Ok((text, risks)) => {
+                Ok((text, risks, privacy)) => {
                     if let Some((state, runtime)) =
                         window_sizes::context()
                     {
-                        show(app.as_weak(), state, runtime, target, text, risks);
+                        show(app.as_weak(), state, runtime, target, text, risks, privacy);
                     }
                 }
                 Err(error) => app.set_render_status(UiMessage::detail(
