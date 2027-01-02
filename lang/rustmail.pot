@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: rustmail 0.1.0\n"
-"POT-Creation-Date: 2027-01-02 03:50+0000\n"
+"POT-Creation-Date: 2027-01-02 04:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -184,8 +184,8 @@ msgstr ""
 msgid "New address-book entry"
 msgstr ""
 
-#: ui/app.slint:195 ui/app.slint:1327 ui/components/composer-fields.slint:108
-#: ui/app.slint:195 ui/app.slint:1327 ui/components/composer-fields.slint:108 ui/dialogs/compose-dialog.slint:40
+#: ui/app.slint:195 ui/app.slint:1329 ui/components/composer-fields.slint:108
+#: ui/app.slint:195 ui/app.slint:1329 ui/components/composer-fields.slint:108 ui/dialogs/compose-dialog.slint:40
 msgid "No connected account"
 msgstr ""
 
@@ -952,7 +952,7 @@ msgstr ""
 msgid "Enter the news server first."
 msgstr ""
 
-#: ui/app.slint:435 ui/app.slint:801
+#: ui/app.slint:435 ui/app.slint:803
 msgid "News server port must be between 1 and 65535."
 msgstr ""
 
@@ -1783,884 +1783,894 @@ msgid "The message was redirected."
 msgstr ""
 
 #: ui/app.slint:670
-msgid "Could not save the sending setting: {}"
+msgid ""
+"{} looks like {}, but it is a different domain. Press Redirect again to send "
+"it anyway."
 msgstr ""
 
 #: ui/app.slint:671
-msgid "Check for mail every must be between 1 and 1440 minutes."
+msgid "You usually write to {}, not {}. Press Redirect again to send it anyway."
 msgstr ""
 
 #: ui/app.slint:672
-msgid "That file is not a PNG, JPEG, GIF or WebP picture."
+msgid "Could not save the sending setting: {}"
 msgstr ""
 
 #: ui/app.slint:673
-msgid "The picture is larger than 2 MB."
+msgid "Check for mail every must be between 1 and 1440 minutes."
 msgstr ""
 
 #: ui/app.slint:674
-msgid "A message can hold up to 10 pictures."
+msgid "That file is not a PNG, JPEG, GIF or WebP picture."
 msgstr ""
 
 #: ui/app.slint:675
-msgid "Could not add the picture: {}"
+msgid "The picture is larger than 2 MB."
 msgstr ""
 
 #: ui/app.slint:676
-msgid "Choose a picture to put in the message"
+msgid "A message can hold up to 10 pictures."
 msgstr ""
 
 #: ui/app.slint:677
-msgid "Could not show the quoted message: {}"
+msgid "Could not add the picture: {}"
 msgstr ""
 
 #: ui/app.slint:678
-msgid "Your answer to the invitation was sent."
+msgid "Choose a picture to put in the message"
 msgstr ""
 
 #: ui/app.slint:679
-msgid "Could not answer the invitation: {}"
+msgid "Could not show the quoted message: {}"
 msgstr ""
 
 #: ui/app.slint:680
-msgid "Some attachments of the original message could not be added."
+msgid "Your answer to the invitation was sent."
 msgstr ""
 
 #: ui/app.slint:681
-msgid "Cancelling the article…"
+msgid "Could not answer the invitation: {}"
 msgstr ""
 
 #: ui/app.slint:682
-msgid "The article was cancelled."
+msgid "Some attachments of the original message could not be added."
 msgstr ""
 
 #: ui/app.slint:683
-msgid "Could not cancel the article: {}"
+msgid "Cancelling the article…"
 msgstr ""
 
 #: ui/app.slint:684
-msgid "Spelling setting changed for this session."
+msgid "The article was cancelled."
 msgstr ""
 
 #: ui/app.slint:685
-msgid "Could not save the spelling setting: {}"
+msgid "Could not cancel the article: {}"
 msgstr ""
 
 #: ui/app.slint:686
-msgid "Motion setting changed for this session."
+msgid "Spelling setting changed for this session."
 msgstr ""
 
 #: ui/app.slint:687
-msgid "Date format changed for this session."
+msgid "Could not save the spelling setting: {}"
 msgstr ""
 
 #: ui/app.slint:688
-msgid "Date format saved."
+msgid "Motion setting changed for this session."
 msgstr ""
 
 #: ui/app.slint:689
-msgid "Could not save the date format: {}"
+msgid "Date format changed for this session."
 msgstr ""
 
 #: ui/app.slint:690
-msgid "Text size changed for this session."
+msgid "Date format saved."
 msgstr ""
 
 #: ui/app.slint:691
-msgid "Text size saved."
+msgid "Could not save the date format: {}"
 msgstr ""
 
 #: ui/app.slint:692
-msgid "Could not save the text size: {}"
+msgid "Text size changed for this session."
 msgstr ""
 
 #: ui/app.slint:693
-msgid "Motion setting saved."
+msgid "Text size saved."
 msgstr ""
 
 #: ui/app.slint:694
-msgid "Conversation view changed for this session."
+msgid "Could not save the text size: {}"
 msgstr ""
 
 #: ui/app.slint:695
-msgid "Could not save the conversation view: {}"
+msgid "Motion setting saved."
 msgstr ""
 
 #: ui/app.slint:696
-msgid "Could not save the motion setting: {}"
+msgid "Conversation view changed for this session."
 msgstr ""
 
 #: ui/app.slint:697
-msgid "Type a search first, then save it."
+msgid "Could not save the conversation view: {}"
 msgstr ""
 
 #: ui/app.slint:698
-msgid "Saved the search “{}”."
+msgid "Could not save the motion setting: {}"
 msgstr ""
 
 #: ui/app.slint:699
-msgid "Could not save the search: {}"
+msgid "Type a search first, then save it."
 msgstr ""
 
 #: ui/app.slint:700
-msgid "Renamed the search “{}”."
+msgid "Saved the search “{}”."
 msgstr ""
 
 #: ui/app.slint:701
-msgid "Could not rename the search: {}"
+msgid "Could not save the search: {}"
 msgstr ""
 
 #: ui/app.slint:702
-msgid "Updated the search “{}”."
+msgid "Renamed the search “{}”."
 msgstr ""
 
 #: ui/app.slint:703
-msgid "Could not update the search: {}"
+msgid "Could not rename the search: {}"
 msgstr ""
 
 #: ui/app.slint:704
-msgid "Could not remove the search: {}"
+msgid "Updated the search “{}”."
 msgstr ""
 
 #: ui/app.slint:705
-msgid "Import mail files"
+msgid "Could not update the search: {}"
 msgstr ""
 
 #: ui/app.slint:706
-msgid "Thunderbird import cancelled."
+msgid "Could not remove the search: {}"
 msgstr ""
 
 #: ui/app.slint:707
-msgid "Local data storage is unavailable for the Thunderbird import."
+msgid "Import mail files"
 msgstr ""
 
 #: ui/app.slint:708
-msgid "No qube with this name: {}"
+msgid "Thunderbird import cancelled."
 msgstr ""
 
 #: ui/app.slint:709
-msgid "Could not send the attachment to a qube: {}"
+msgid "Local data storage is unavailable for the Thunderbird import."
 msgstr ""
 
 #: ui/app.slint:710
-msgid "Could not send the message to a qube: {}"
+msgid "No qube with this name: {}"
 msgstr ""
 
 #: ui/app.slint:711
-msgid "Could not save the Qubes OS settings: {}"
+msgid "Could not send the attachment to a qube: {}"
 msgstr ""
 
 #: ui/app.slint:712
-msgid "Could not import the Thunderbird profile: {}"
+msgid "Could not send the message to a qube: {}"
 msgstr ""
 
 #: ui/app.slint:713
-msgid "Importing Thunderbird mail: folder {} of {}: {}"
+msgid "Could not save the Qubes OS settings: {}"
 msgstr ""
 
 #: ui/app.slint:714
+msgid "Could not import the Thunderbird profile: {}"
+msgstr ""
+
+#: ui/app.slint:715
+msgid "Importing Thunderbird mail: folder {} of {}: {}"
+msgstr ""
+
+#: ui/app.slint:716
 msgid ""
 "Thunderbird profile imported: {} messages, {} already there, {} problems. "
 "Open the Thunderbird import account to read them."
 msgstr ""
 
-#: ui/app.slint:715
+#: ui/app.slint:717
 msgid ""
 "Thunderbird import stopped: {} messages filed, {} already there, {} "
 "problems. Run it again to continue."
 msgstr ""
 
-#: ui/app.slint:716
+#: ui/app.slint:718
 msgid ""
 "Thunderbird profile imported: {} messages, {} contacts and {} filter rules "
 "or saved searches added. Open the Thunderbird import account to read the "
 "mail."
 msgstr ""
 
-#: ui/app.slint:717
+#: ui/app.slint:719
 msgid ""
 "Thunderbird profile imported: {} messages and {} contacts added; {} "
 "problems. Open the Thunderbird import account to read the mail."
 msgstr ""
 
-#: ui/app.slint:718
+#: ui/app.slint:720
 msgid ""
 "Thunderbird profile imported: {} messages and {} attachments saved as files; "
 "{} problems."
 msgstr ""
 
-#: ui/app.slint:719
+#: ui/app.slint:721
 msgid ""
 "Imported {} messages; {} were already in the folder and {} could not be used."
 msgstr ""
 
-#: ui/app.slint:720
+#: ui/app.slint:722
 msgid "The messages are still being filed; they will appear shortly."
 msgstr ""
 
-#: ui/app.slint:721
+#: ui/app.slint:723
 msgid "Import stopped. What was filed stays in the folder."
 msgstr ""
 
-#: ui/app.slint:722
+#: ui/app.slint:724
 msgid "Could not import mail: {}"
 msgstr ""
 
-#: ui/app.slint:723
+#: ui/app.slint:725
 msgid "Blocked {}. Their mail now goes to Spam."
 msgstr ""
 
-#: ui/app.slint:724
+#: ui/app.slint:726
 msgid "Could not block the sender: {}"
 msgstr ""
 
-#: ui/app.slint:725
+#: ui/app.slint:727
 msgid "Label added."
 msgstr ""
 
-#: ui/app.slint:726
+#: ui/app.slint:728
 msgid "Label removed."
 msgstr ""
 
-#: ui/app.slint:727
+#: ui/app.slint:729
 msgid "Label created and added."
 msgstr ""
 
-#: ui/app.slint:728
+#: ui/app.slint:730
 msgid "Label created."
 msgstr ""
 
-#: ui/app.slint:729
+#: ui/app.slint:731
 msgid "Label updated."
 msgstr ""
 
-#: ui/app.slint:730
+#: ui/app.slint:732
 msgid "Label deleted."
 msgstr ""
 
-#: ui/app.slint:731
+#: ui/app.slint:733
 msgid "Could not update label: {}"
 msgstr ""
 
-#: ui/app.slint:732
+#: ui/app.slint:734
 msgid "Could not save label: {}"
 msgstr ""
 
-#: ui/app.slint:733
+#: ui/app.slint:735
 msgid "Could not delete label: {}"
 msgstr ""
 
-#: ui/app.slint:734
+#: ui/app.slint:736
 msgid "Folder created."
 msgstr ""
 
-#: ui/app.slint:735
+#: ui/app.slint:737
 msgid "Folder renamed."
 msgstr ""
 
-#: ui/app.slint:736
+#: ui/app.slint:738
 msgid "Folder deleted."
 msgstr ""
 
-#: ui/app.slint:737
+#: ui/app.slint:739
 msgid "Could not create folder: {}"
 msgstr ""
 
-#: ui/app.slint:738
+#: ui/app.slint:740
 msgid "Could not rename folder: {}"
 msgstr ""
 
-#: ui/app.slint:739
+#: ui/app.slint:741
 msgid "Could not delete folder: {}"
 msgstr ""
 
-#: ui/app.slint:740
+#: ui/app.slint:742
 msgid "Could not close preview: {}"
 msgstr ""
 
-#: ui/app.slint:741
+#: ui/app.slint:743
 msgid "Opened the system print view."
 msgstr ""
 
-#: ui/app.slint:742
+#: ui/app.slint:744
 msgid "Could not print message: {}"
 msgstr ""
 
-#: ui/app.slint:743
+#: ui/app.slint:745
 msgid "Opened the message in your browser."
 msgstr ""
 
-#: ui/app.slint:744
+#: ui/app.slint:746
 msgid "Could not open message in browser: {}"
 msgstr ""
 
-#: ui/app.slint:745
+#: ui/app.slint:747
 msgid "Connect an account before replying or forwarding."
 msgstr ""
 
-#: ui/app.slint:746
+#: ui/app.slint:748
 msgid "Choose a message first."
 msgstr ""
 
-#: ui/app.slint:747
+#: ui/app.slint:749
 msgid "Finish or close the message you are writing first."
 msgstr ""
 
-#: ui/app.slint:748
+#: ui/app.slint:750
 msgid "Only drafts can be reopened for editing."
 msgstr ""
 
-#: ui/app.slint:749
+#: ui/app.slint:751
 msgid "Could not open draft: {}"
 msgstr ""
 
-#: ui/app.slint:750
+#: ui/app.slint:752
 msgid "Could not open draft: invalid account identifier"
 msgstr ""
 
-#: ui/app.slint:751
+#: ui/app.slint:753
 msgid "Connected account"
 msgstr ""
 
-#: ui/app.slint:752
+#: ui/app.slint:754
 msgid "Could not forward as attachment: {}"
 msgstr ""
 
-#: ui/app.slint:753
+#: ui/app.slint:755
 msgid "Could not attach the original message: {}"
 msgstr ""
 
-#: ui/app.slint:754
+#: ui/app.slint:756
 msgid "Could not open composer: {}"
 msgstr ""
 
-#: ui/app.slint:755
+#: ui/app.slint:757
 msgid "Could not open composer: invalid account identifier"
 msgstr ""
 
-#: ui/app.slint:760
+#: ui/app.slint:762
 msgid "Attach files to this email"
 msgstr ""
 
-#: ui/app.slint:761
+#: ui/app.slint:763
 msgid "Could not add attachments: {}"
 msgstr ""
 
-#: ui/app.slint:762
+#: ui/app.slint:764
 msgid "Added 1 attachment."
 msgstr ""
 
-#: ui/app.slint:763
+#: ui/app.slint:765
 msgid "Added {} attachments."
 msgstr ""
 
-#: ui/app.slint:764
+#: ui/app.slint:766
 msgid ""
 "Attachments added: {}. Skipped: {} (duplicate, unreadable, or over the 25 MB "
 "total limit)."
 msgstr ""
 
-#: ui/app.slint:765
+#: ui/app.slint:767
 msgid "Attachment removed."
 msgstr ""
 
-#: ui/app.slint:766
+#: ui/app.slint:768
 msgid "Choose the account this message should be sent from."
 msgstr ""
 
-#: ui/app.slint:767
+#: ui/app.slint:769
 msgid "Choose a verified sender identity for this message."
 msgstr ""
 
-#: ui/app.slint:768
+#: ui/app.slint:770
 msgid "This message has no subject. Press Send again to send it anyway."
 msgstr ""
 
-#: ui/app.slint:769
+#: ui/app.slint:771
 msgid ""
 "The message mentions an attachment, but none is attached. Press Send again "
 "to send it anyway."
 msgstr ""
 
-#: ui/app.slint:770
+#: ui/app.slint:772
 msgid ""
 "{} looks like {}, but it is a different domain. Press Send again to send it "
 "anyway."
 msgstr ""
 
-#: ui/app.slint:771
+#: ui/app.slint:773
 msgid "You usually write to {}, not {}. Press Send again to send it anyway."
 msgstr ""
 
-#: ui/app.slint:772
+#: ui/app.slint:774
 msgid ""
 "This answers a conversation inside {}, but also goes to {}. Press Send again "
 "to send it anyway."
 msgstr ""
 
-#: ui/app.slint:773
+#: ui/app.slint:775
 msgid ""
 "{} has signed mail with a key, but this message is not encrypted. Press Send "
 "again to send it anyway."
 msgstr ""
 
-#: ui/app.slint:774
+#: ui/app.slint:776
 msgid ""
 "This goes to {} people who can all see each other. Press Send again to send "
 "it anyway."
 msgstr ""
 
-#: ui/app.slint:775
+#: ui/app.slint:777
 msgid "Connect an account before saving or sending mail."
 msgstr ""
 
-#: ui/app.slint:776
+#: ui/app.slint:778
 msgid "Message queued for delivery (action {})."
 msgstr ""
 
-#: ui/app.slint:777
+#: ui/app.slint:779
 msgid "Sending message…"
 msgstr ""
 
-#: ui/app.slint:778
+#: ui/app.slint:780
 msgid "Message sent."
 msgstr ""
 
-#: ui/app.slint:779
+#: ui/app.slint:781
 msgid "Send cancelled."
 msgstr ""
 
-#: ui/app.slint:780
+#: ui/app.slint:782
 msgid "Send cancelled. Your message is back in the editor."
 msgstr ""
 
-#: ui/app.slint:781
+#: ui/app.slint:783
 msgid "Message was not sent: {} Your draft is preserved."
 msgstr ""
 
-#: ui/app.slint:782
+#: ui/app.slint:784
 msgid "Draft saved locally (#{})."
 msgstr ""
 
-#: ui/app.slint:783
+#: ui/app.slint:785
 msgid ""
 "A newsgroup post is not sent by email. Clear To, Cc and Bcc to post it, or "
 "clear Groups to reply by email."
 msgstr ""
 
-#: ui/app.slint:784
+#: ui/app.slint:786
 msgid "Press Delete again to delete this task."
 msgstr ""
 
-#: ui/app.slint:785
+#: ui/app.slint:787
 msgid "Compose failed: {}"
 msgstr ""
 
-#: ui/app.slint:786
+#: ui/app.slint:788
 msgid "\"{}\" is not a newsgroup name."
 msgstr ""
 
-#: ui/app.slint:787
+#: ui/app.slint:789
 msgid "Connect an account before managing email templates."
 msgstr ""
 
-#: ui/app.slint:788
+#: ui/app.slint:790
 msgid "Could not load email templates: {}"
 msgstr ""
 
-#: ui/app.slint:789
+#: ui/app.slint:791
 msgid "Enter a template name."
 msgstr ""
 
-#: ui/app.slint:790
+#: ui/app.slint:792
 msgid "Enter the send date as YYYY-MM-DD and the time as HH:MM."
 msgstr ""
 
-#: ui/app.slint:791
+#: ui/app.slint:793
 msgid "That time has already passed."
 msgstr ""
 
-#: ui/app.slint:792
+#: ui/app.slint:794
 msgid "Add a subject or message to the template."
 msgstr ""
 
-#: ui/app.slint:793
+#: ui/app.slint:795
 msgid "Email template saved."
 msgstr ""
 
-#: ui/app.slint:794
+#: ui/app.slint:796
 msgid "Could not save email template: {}"
 msgstr ""
 
-#: ui/app.slint:795
+#: ui/app.slint:797
 msgid "Email template deleted."
 msgstr ""
 
-#: ui/app.slint:796
+#: ui/app.slint:798
 msgid "Could not delete email template: {}"
 msgstr ""
 
-#: ui/app.slint:797
+#: ui/app.slint:799
 msgid "Email template is no longer available."
 msgstr ""
 
-#: ui/app.slint:798
+#: ui/app.slint:800
 msgid "Email template inserted."
 msgstr ""
 
-#: ui/app.slint:799
+#: ui/app.slint:801
 msgid "Email template inserted, but its usage could not be saved: {}"
 msgstr ""
 
-#: ui/app.slint:800
+#: ui/app.slint:802
 msgid "IMAP port must be between 1 and 65535."
 msgstr ""
 
-#: ui/app.slint:802
+#: ui/app.slint:804
 msgid "SMTP port must be between 1 and 65535."
 msgstr ""
 
-#: ui/app.slint:803
+#: ui/app.slint:805
 msgid "Local mail data is unavailable. Retry startup."
 msgstr ""
 
-#: ui/app.slint:804
+#: ui/app.slint:806
 msgid "Discovering JMAP and checking capabilities…"
 msgstr ""
 
-#: ui/app.slint:805
+#: ui/app.slint:807
 msgid "Certificate imported. Connect to verify the server."
 msgstr ""
 
-#: ui/app.slint:806
+#: ui/app.slint:808
 msgid "Could not load account preferences: {}"
 msgstr ""
 
-#: ui/app.slint:807
+#: ui/app.slint:809
 msgid ""
 "Your edited signature was preserved. Choose No signature to keep it as "
 "message text before inserting another."
 msgstr ""
 
-#: ui/app.slint:808
+#: ui/app.slint:810
 msgid "Certificate import failed: {}"
 msgstr ""
 
-#: ui/app.slint:809
+#: ui/app.slint:811
 msgid "Paste the PEM certificate into the certificate field."
 msgstr ""
 
-#: ui/app.slint:810
+#: ui/app.slint:812
 msgid "Testing IMAP and SMTP connections…"
 msgstr ""
 
-#: ui/app.slint:811
+#: ui/app.slint:813
 msgid "Checking the mail folder…"
 msgstr ""
 
-#: ui/app.slint:812
+#: ui/app.slint:814
 msgid "Connecting to the news server…"
 msgstr ""
 
-#: ui/app.slint:817
+#: ui/app.slint:819
 msgid ""
 "Another browser authorization is already in progress; finish it or choose "
 "Cancel."
 msgstr ""
 
-#: ui/app.slint:818 ui/dialogs/settings-dialog.slint:2560
-#: ui/app.slint:818 ui/dialogs/settings-dialog.slint:2560 ui/dialogs/settings-dialog.slint:2603
-#: ui/app.slint:818 ui/dialogs/settings-dialog.slint:2560 ui/dialogs/settings-dialog.slint:2603 ui/views/onboarding-view.slint:167
-#: ui/app.slint:818 ui/dialogs/settings-dialog.slint:2560 ui/dialogs/settings-dialog.slint:2603 ui/views/onboarding-view.slint:167
+#: ui/app.slint:820 ui/dialogs/settings-dialog.slint:2560
+#: ui/app.slint:820 ui/dialogs/settings-dialog.slint:2560 ui/dialogs/settings-dialog.slint:2603
+#: ui/app.slint:820 ui/dialogs/settings-dialog.slint:2560 ui/dialogs/settings-dialog.slint:2603 ui/views/onboarding-view.slint:167
+#: ui/app.slint:820 ui/dialogs/settings-dialog.slint:2560 ui/dialogs/settings-dialog.slint:2603 ui/views/onboarding-view.slint:167
 msgid "Add app keys in Sign-in settings to enable this provider."
 msgstr ""
 
-#: ui/app.slint:819
+#: ui/app.slint:821
 msgid "Choose Gmail or Outlook OAuth."
 msgstr ""
 
-#: ui/app.slint:820 ui/components/exchange-setup.slint:416
+#: ui/app.slint:822 ui/components/exchange-setup.slint:416
 msgid "Complete sign-in in your browser, or choose Cancel here."
 msgstr ""
 
-#: ui/app.slint:821
+#: ui/app.slint:823
 msgid "Enter the Exchange mailbox address first."
 msgstr ""
 
-#: ui/app.slint:822
+#: ui/app.slint:824
 msgid "Open the sign-in address, then paste the address the browser ends on."
 msgstr ""
 
-#: ui/app.slint:823
+#: ui/app.slint:825
 msgid "Enter the code at the sign-in address, then wait here."
 msgstr ""
 
-#: ui/app.slint:824
+#: ui/app.slint:826
 msgid "Checking the sign-in with Microsoft Graph…"
 msgstr ""
 
-#: ui/app.slint:825
+#: ui/app.slint:827
 msgid "Exchange sign-in failed: {}"
 msgstr ""
 
-#: ui/app.slint:826
+#: ui/app.slint:828
 msgid "Exchange sign-in cancelled."
 msgstr ""
 
-#: ui/app.slint:827
+#: ui/app.slint:829
 msgid "Cancelling browser sign-in…"
 msgstr ""
 
-#: ui/app.slint:828
+#: ui/app.slint:830
 msgid "Finishing browser sign-in…"
 msgstr ""
 
-#: ui/app.slint:829
+#: ui/app.slint:831
 msgid "Could not use that browser address: {}"
 msgstr ""
 
-#: ui/app.slint:830
+#: ui/app.slint:832
 msgid "Calendar core is unavailable."
 msgstr ""
 
-#: ui/app.slint:831
+#: ui/app.slint:833
 msgid "Account no longer exists."
 msgstr ""
 
-#: ui/app.slint:832
+#: ui/app.slint:834
 msgid "Authorize calendar access in your browser."
 msgstr ""
 
-#: ui/app.slint:833
+#: ui/app.slint:835
 msgid "OAuth app keys saved."
 msgstr ""
 
-#: ui/app.slint:834
+#: ui/app.slint:836
 msgid "{} OAuth settings saved."
 msgstr ""
 
-#: ui/app.slint:835
+#: ui/app.slint:837
 msgid "OAuth settings failed: {}"
 msgstr ""
 
-#: ui/app.slint:836
+#: ui/app.slint:838
 msgid "Network proxy saved."
 msgstr ""
 
-#: ui/app.slint:837
+#: ui/app.slint:839
 msgid "Network proxy login saved."
 msgstr ""
 
-#: ui/app.slint:838
+#: ui/app.slint:840
 msgid "Network proxy failed: {}"
 msgstr ""
 
-#: ui/app.slint:839
+#: ui/app.slint:841
 msgid "Mail refresh failed: {}"
 msgstr ""
 
-#: ui/app.slint:840 ui/views/mail-list-pane.slint:193
+#: ui/app.slint:842 ui/views/mail-list-pane.slint:193
 msgid "Searching the server…"
 msgstr ""
 
-#: ui/app.slint:841
+#: ui/app.slint:843
 msgid "Server search finished."
 msgstr ""
 
-#: ui/app.slint:842
+#: ui/app.slint:844
 msgid "Server search added {} messages to the list."
 msgstr ""
 
-#: ui/app.slint:843
+#: ui/app.slint:845
 msgid "Server search failed: {}"
 msgstr ""
 
-#: ui/app.slint:844
+#: ui/app.slint:846
 msgid "Mail filter failed: {}"
 msgstr ""
 
-#: ui/app.slint:845
+#: ui/app.slint:847
 msgid "Mail pagination failed: {}"
 msgstr ""
 
-#: ui/app.slint:846
+#: ui/app.slint:848
 msgid "Could not mark message as read: {}"
 msgstr ""
 
-#: ui/app.slint:847 ui/views/mail-reading-pane.slint:305
-#: ui/app.slint:847 ui/views/mail-reading-pane.slint:305 ui/views/mail-reading-pane.slint:1528
+#: ui/app.slint:849 ui/views/mail-reading-pane.slint:305
+#: ui/app.slint:849 ui/views/mail-reading-pane.slint:305 ui/views/mail-reading-pane.slint:1528
 msgid "Loading message…"
 msgstr ""
 
-#: ui/app.slint:855 ui/components/workspace-navigation.slint:583
-#: ui/app.slint:855 ui/components/workspace-navigation.slint:583 ui/dialogs/settings-dialog.slint:3499
-#: ui/app.slint:855 ui/components/workspace-navigation.slint:583 ui/dialogs/settings-dialog.slint:3499 ui/tray.slint:19 ui/views/onboarding-view.slint:132
+#: ui/app.slint:857 ui/components/workspace-navigation.slint:583
+#: ui/app.slint:857 ui/components/workspace-navigation.slint:583 ui/dialogs/settings-dialog.slint:3499
+#: ui/app.slint:857 ui/components/workspace-navigation.slint:583 ui/dialogs/settings-dialog.slint:3499 ui/tray.slint:19 ui/views/onboarding-view.slint:132
 msgid "Rustmail"
 msgstr ""
 
-#: ui/app.slint:1559 ui/app.slint:1584
+#: ui/app.slint:1561 ui/app.slint:1586
 msgid "Global Labels (local only)"
 msgstr ""
 
-#: ui/app.slint:2547
+#: ui/app.slint:2549
 msgid ""
 "Drop files here to attach them (hold Shift to put pictures in the message)"
 msgstr ""
 
-#: ui/app.slint:2547
+#: ui/app.slint:2549
 msgid "Drop files here to start a message with them"
 msgstr ""
 
-#: ui/app.slint:2600
+#: ui/app.slint:2602
 msgid "Cancel this article?"
 msgstr ""
 
-#: ui/app.slint:2602
+#: ui/app.slint:2604
 msgid ""
 "A cancel message asks the news servers to remove your article for everyone. "
 "Servers may ignore it."
 msgstr ""
 
-#: ui/app.slint:2603 ui/app.slint:2630 ui/components/calendar.slint:1004
-#: ui/app.slint:2603 ui/app.slint:2630 ui/components/calendar.slint:1004
+#: ui/app.slint:2605 ui/app.slint:2632 ui/components/calendar.slint:1004
+#: ui/app.slint:2605 ui/app.slint:2632 ui/components/calendar.slint:1004
 msgid "This action cannot be undone."
 msgstr ""
 
-#: ui/app.slint:2604
+#: ui/app.slint:2606
 msgid "Cancel article"
 msgstr ""
 
-#: ui/app.slint:2621
+#: ui/app.slint:2623
 msgid "Empty Trash?"
 msgstr ""
 
-#: ui/app.slint:2621 ui/views/files-view.slint:539
+#: ui/app.slint:2623 ui/views/files-view.slint:539
 msgid "Delete permanently?"
 msgstr ""
 
-#: ui/app.slint:2625
+#: ui/app.slint:2627
 msgid "Permanently delete all messages in Trash across every connected account?"
 msgstr ""
 
-#: ui/app.slint:2626
+#: ui/app.slint:2628
 msgid "Permanently delete all messages in this account’s Trash?"
 msgstr ""
 
-#: ui/app.slint:2628
+#: ui/app.slint:2630
 msgid "Permanently delete the selected conversations from Trash?"
 msgstr ""
 
-#: ui/app.slint:2629
+#: ui/app.slint:2631
 msgid "Permanently delete this conversation from Trash?"
 msgstr ""
 
-#: ui/app.slint:2631
+#: ui/app.slint:2633
 msgid "Empty Trash"
 msgstr ""
 
-#: ui/app.slint:2631 ui/views/files-view.slint:621
-#: ui/app.slint:2631 ui/views/files-view.slint:621
+#: ui/app.slint:2633 ui/views/files-view.slint:621
+#: ui/app.slint:2633 ui/views/files-view.slint:621
 msgid "Delete permanently"
 msgstr ""
 
-#: ui/app.slint:2653
+#: ui/app.slint:2655
 msgid "Mark as read?"
 msgstr ""
 
-#: ui/app.slint:2655
+#: ui/app.slint:2657
 msgid "Mark every conversation in this folder as read?"
 msgstr ""
 
-#: ui/app.slint:2657 ui/components/filter-rules.slint:166
-#: ui/app.slint:2657 ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:862
-#: ui/app.slint:2657 ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:862 ui/views/mail-reading-pane.slint:911
-#: ui/app.slint:2657 ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:862 ui/views/mail-reading-pane.slint:911
+#: ui/app.slint:2659 ui/components/filter-rules.slint:166
+#: ui/app.slint:2659 ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:862
+#: ui/app.slint:2659 ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:862 ui/views/mail-reading-pane.slint:911
+#: ui/app.slint:2659 ui/components/filter-rules.slint:166 ui/views/mail-list-pane.slint:862 ui/views/mail-reading-pane.slint:911
 msgid "Mark as read"
 msgstr ""
 
-#: ui/app.slint:2691
+#: ui/app.slint:2693
 msgid "Importing mail"
 msgstr ""
 
-#: ui/app.slint:2695
+#: ui/app.slint:2697
 msgid "Stop importing"
 msgstr ""
 
-#: ui/app.slint:2696 ui/dialogs/settings-dialog.slint:2980
+#: ui/app.slint:2698 ui/dialogs/settings-dialog.slint:2980
 msgid "Hide"
 msgstr ""
 
-#: ui/app.slint:2877
+#: ui/app.slint:2879
 msgid "Mailbox startup failed"
 msgstr ""
 
-#: ui/app.slint:2883
+#: ui/app.slint:2885
 msgid "Rustmail could not open local storage"
 msgstr ""
 
-#: ui/app.slint:2896
+#: ui/app.slint:2898
 msgid "Diagnostic ID: {}"
 msgstr ""
 
-#: ui/app.slint:2899
+#: ui/app.slint:2901
 msgid "Diagnostic ID {}"
 msgstr ""
 
-#: ui/app.slint:2904 ui/views/mail-list-pane.slint:675
-#: ui/app.slint:2904 ui/views/mail-list-pane.slint:675
+#: ui/app.slint:2906 ui/views/mail-list-pane.slint:675
+#: ui/app.slint:2906 ui/views/mail-list-pane.slint:675
 msgid "Retry"
 msgstr ""
 
-#: ui/app.slint:2912 ui/components/copyable-diagnostic.slint:43
+#: ui/app.slint:2914 ui/components/copyable-diagnostic.slint:43
 msgid "Copy diagnostics"
 msgstr ""
 
-#: ui/app.slint:2985 ui/app.slint:3082 ui/app.slint:3140
-#: ui/app.slint:2985 ui/app.slint:3082 ui/app.slint:3140
+#: ui/app.slint:2987 ui/app.slint:3084 ui/app.slint:3142
+#: ui/app.slint:2987 ui/app.slint:3084 ui/app.slint:3142
 msgid "Dismiss"
 msgstr ""
 
-#: ui/app.slint:3017 ui/app.slint:3022
+#: ui/app.slint:3019 ui/app.slint:3024
 msgid "Sent and linked"
 msgstr ""
 
-#: ui/app.slint:3040
+#: ui/app.slint:3042
 msgid "Task moved to Waiting for"
 msgstr ""
 
-#: ui/app.slint:3040
+#: ui/app.slint:3042
 msgid "Task marked as done"
 msgstr ""
 
-#: ui/app.slint:3049
+#: ui/app.slint:3051
 msgid "Follow-up in {} days"
 msgstr ""
 
-#: ui/app.slint:3058
+#: ui/app.slint:3060
 msgid "Follow-up added to the calendar"
 msgstr ""
 
-#: ui/app.slint:3068
+#: ui/app.slint:3070
 msgid "Back to board"
 msgstr ""
 
-#: ui/app.slint:3127 ui/components/linked-task-banner.slint:116
-#: ui/app.slint:3127 ui/components/linked-task-banner.slint:116
-#: ui/app.slint:3127 ui/components/linked-task-banner.slint:116 ui/components/task-reply.slint:23
+#: ui/app.slint:3129 ui/components/linked-task-banner.slint:116
+#: ui/app.slint:3129 ui/components/linked-task-banner.slint:116
+#: ui/app.slint:3129 ui/components/linked-task-banner.slint:116 ui/components/task-reply.slint:23
 msgid "Open task"
 msgstr ""
 
 #. The active tab follows the open conversation or mailbox.
-#: ui/app.slint:3171 ui/components/workspace-navigation.slint:162
-#: ui/app.slint:3171 ui/components/workspace-navigation.slint:162
-#: ui/app.slint:3171 ui/components/workspace-navigation.slint:162
+#: ui/app.slint:3173 ui/components/workspace-navigation.slint:162
+#: ui/app.slint:3173 ui/components/workspace-navigation.slint:162
+#: ui/app.slint:3173 ui/components/workspace-navigation.slint:162
 msgid "Settings"
 msgstr ""
 
-#: ui/app.slint:3173 ui/components/workspace-navigation.slint:126
-#: ui/app.slint:3173 ui/components/workspace-navigation.slint:126
-#: ui/app.slint:3173 ui/components/workspace-navigation.slint:126
-#: ui/app.slint:3173 ui/components/workspace-navigation.slint:126 ui/dialogs/settings-dialog.slint:3106
+#: ui/app.slint:3175 ui/components/workspace-navigation.slint:126
+#: ui/app.slint:3175 ui/components/workspace-navigation.slint:126
+#: ui/app.slint:3175 ui/components/workspace-navigation.slint:126
+#: ui/app.slint:3175 ui/components/workspace-navigation.slint:126 ui/dialogs/settings-dialog.slint:3106
 msgid "Tasks"
 msgstr ""
 
@@ -10817,7 +10827,7 @@ msgstr ""
 msgid "Forward as attachment"
 msgstr ""
 
-#: ui/views/mail-reading-pane.slint:1235
+#: ui/views/mail-reading-pane.slint:1235 ui/views/message-window.slint:107
 msgid "Redirect…"
 msgstr ""
 
@@ -10833,11 +10843,11 @@ msgstr ""
 msgid "Show full original"
 msgstr ""
 
-#: ui/views/mail-reading-pane.slint:1244
+#: ui/views/mail-reading-pane.slint:1244 ui/views/message-window.slint:121
 msgid "Filter mail from this sender…"
 msgstr ""
 
-#: ui/views/mail-reading-pane.slint:1245
+#: ui/views/mail-reading-pane.slint:1245 ui/views/message-window.slint:120
 msgid "Add sender to contacts"
 msgstr ""
 
@@ -11111,7 +11121,7 @@ msgstr ""
 msgid "Close folders"
 msgstr ""
 
-#: ui/views/message-window.slint:105
+#: ui/views/message-window.slint:108
 msgid "Show in main window"
 msgstr ""
 

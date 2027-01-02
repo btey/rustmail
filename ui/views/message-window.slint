@@ -19,7 +19,9 @@ export component MessageWindow inherits Window {
     // The message as received, headers and all: nothing to answer from here.
     in property <bool> original: false;
     // "reply", "reply_all" or "forward" (the composer opens in the main
-    // window), "show" (the message in the main window), "save_attachments"
+    // window), "redirect", "add_contact", "create_filter" (their dialog or
+    // outcome is in the main window), "show" (the message in the main window),
+    // "save_attachments"
     // or "close".
     callback act(string);
     title: root.subject;
@@ -102,12 +104,26 @@ export component MessageWindow inherits Window {
             Button { text: @tr("Reply"); width: max(96px, self.content-width + 28px); clicked => { root.act("reply"); } }
             Button { text: @tr("Reply all"); width: max(96px, self.content-width + 28px); clicked => { root.act("reply_all"); } }
             Button { text: @tr("Forward"); width: max(96px, self.content-width + 28px); clicked => { root.act("forward"); } }
+            Button { text: @tr("Redirect…"); width: max(96px, self.content-width + 28px); clicked => { root.act("redirect"); } }
             Button { text: @tr("Show in main window"); width: max(96px, self.content-width + 28px); clicked => { root.act("show"); } }
+        }
+
+        sender-actions := HorizontalBox {
+            x: 16px;
+            y: actions.y + actions.height + (root.original ? 0px : 8px);
+            width: parent.width - 32px;
+            height: root.original ? 0px : 36px;
+            visible: !root.original;
+            padding: 0px;
+            spacing: 8px;
+            alignment: start;
+            Button { text: @tr("Add sender to contacts"); width: max(96px, self.content-width + 28px); clicked => { root.act("add_contact"); } }
+            Button { text: @tr("Filter mail from this sender…"); width: max(96px, self.content-width + 28px); clicked => { root.act("create_filter"); } }
         }
 
         TextEdit {
             x: 16px;
-            y: actions.y + actions.height + 8px;
+            y: sender-actions.y + sender-actions.height + 8px;
             width: parent.width - 32px;
             height: parent.height - self.y - 16px;
             read-only: true;

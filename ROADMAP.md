@@ -186,6 +186,10 @@ Not checked in the running app or against another mail program.
 - [x] Add sender to contacts (an address already saved is left as it is). Not in the separate message window.
 - [x] Save all attachments: one folder for all the files of a message; existing files are kept and the new one gets a number. Not in the separate message window.
 - [x] Hostile HTML in the renderer (F2): a test lays out and paints deep nesting, huge spans, grids and sizes, very long words and stacked accents. Two stalled it (62 s and 84 s in a debug build): text with over 10,000 characters with nowhere to break, or over 32 marks on one letter, is now shown as plain text with the run broken up. Limits: not a fuzzer; long threads and memory not measured.
+- [x] The message being written is saved as a draft every 30 s and on quit; discarding removes a draft made only this way. Limits: a crash can lose the last 30 s; an address still being typed is left out; discarding a reopened draft keeps what was autosaved into it.
+- [x] Quitting sends what is only waiting out the undo-send delay (waits up to 20 s; otherwise it goes at the next start). Scheduled messages and retries stay queued.
+- [x] Redirect asks about a lookalike or unusual address, as sending does.
+- [x] A message window has Redirect, Add sender to contacts and Filter mail from this sender (the three lines below that say "not in the separate message window" are out of date for these and for saving attachments).
 - [x] Finishing a repeating CalDAV task moves its series to the next date and reopens it, instead of marking the whole series done on the server. It happens at the next sync. Limits: the rules the calendar can expand only (others, and `RDATE`, are left as before); an `UNTIL` is compared without time zones; never run against a real server.
 - [x] Text with a run that cannot be laid out quickly is also broken up in the plain-text view, reply/forward quotes and message windows (not timed in those views).
 - [x] Sender and recipient names split between two encoded words are joined (subjects already were).

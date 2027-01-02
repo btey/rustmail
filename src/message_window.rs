@@ -115,8 +115,13 @@ fn show(
             return;
         };
         crate::window_controller::activate(&app, None);
-        // Nothing being written is replaced.
-        if app.get_compose_open() {
+        // Nothing being written is replaced. Filing, forwarding on as it is
+        // and saving the sender do not touch the composer.
+        let writes = !matches!(
+            action.as_str(),
+            "create_filter" | "add_contact" | "redirect"
+        );
+        if writes && app.get_compose_open() {
             crate::composer_window::keep_writing(&app);
             return;
         }

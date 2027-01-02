@@ -6972,6 +6972,57 @@ impl Core {
         }
     }
 
+    /// Send now, before quitting, what is only being held for the undo-send
+    /// delay: the person pressed Send and did not take it back. Messages
+    /// scheduled for later, and retries after a failure, stay queued. Waits up
+    /// to `limit`; returns how many are still queued, to go at the next start.
+    pub async fn send_held_before_exit(&self, limit: std::time::Duration) -> Result<usize> {
+        let held = self
+            .db
+            .read(|conn| {
+                let window = repo::settings::get(conn)?.undo_send_seconds * 1000 + 1000;
+                let mut statement = conn.prepare(
+                    "SELECT id FROM pending_actions WHERE kind = 'send' AND state = 'pending'
+                     AND attempts = 0 AND not_before <= ?1",
+                )?;
+                Ok(statement
+                    .query_map([now_ms() + window], |row| row.get::<_, i64>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?)
+            })
+            .await?;
+        for &id in &held {
+            self.send_now(id).await?;
+        }
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            let ids = held.clone();
+            // A failed attempt is not waited for: its retry is later.
+            let (unsent, trying) = self
+                .db
+                .read(move |conn| {
+                    let (mut unsent, mut trying) = (0, 0);
+                    for id in ids {
+                        if let Some(action) = repo::actions::get(conn, id)?
+                            && matches!(action.state.as_str(), "pending" | "inflight" | "failed")
+                        {
+                            unsent += 1;
+                            if action.state == "inflight"
+                                || (action.state == "pending" && action.attempts == 0)
+                            {
+                                trying += 1;
+                            }
+                        }
+                    }
+                    Ok((unsent, trying))
+                })
+                .await?;
+            if trying == 0 || tokio::time::Instant::now() >= deadline {
+                return Ok(unsent);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+
     /// Wait for one explicitly requested send to finish.
     ///
     /// The pending-action queue remains the durable owner of delivery, but an

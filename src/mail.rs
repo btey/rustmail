@@ -1787,6 +1787,19 @@ impl CoreMailSource {
         Ok(())
     }
 
+    /// Send what is only waiting out the undo-send delay, before quitting.
+    pub async fn send_held_before_exit(&self) -> Result<(), String> {
+        let unsent = self
+            .core
+            .send_held_before_exit(std::time::Duration::from_secs(20))
+            .await
+            .map_err(|error| error.to_string())?;
+        if unsent > 0 {
+            tracing::warn!(unsent, "messages stay queued for the next start");
+        }
+        Ok(())
+    }
+
     pub async fn add_sender_contact(
         &self,
         sender: &rustmail_core::models::Address,
@@ -1800,6 +1813,25 @@ impl CoreMailSource {
             )
             .await
             .map_err(|error| error.to_string())
+    }
+
+    pub async fn redirect_warnings(
+        &self,
+        message_id: i64,
+        to: &str,
+    ) -> Vec<rustmail_core::send_guard::GuardWarning> {
+        let to = parse_recipients(to)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|address| address.email)
+            .collect();
+        self.core
+            .redirect_warnings(message_id, to)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "recipient check failed");
+                Vec::new()
+            })
     }
 
     pub async fn redirect_message(&self, message_id: i64, to: &str) -> Result<(), String> {

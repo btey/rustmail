@@ -1794,3 +1794,82 @@ async fn a_redirected_message_leaves_over_smtp_with_resent_headers() {
     assert!(message.contains("As it was."));
     smtp_task.await.unwrap();
 }
+
+#[tokio::test]
+async fn a_message_still_in_its_undo_delay_is_sent_before_quitting() {
+    let (smtp_port, delivered, smtp_task) = smtp_test_and_delivery_server().await;
+    let temp = tempfile::tempdir().unwrap();
+    let mail = temp.path().join("Mail");
+    for sub in ["cur", "new", "tmp"] {
+        std::fs::create_dir_all(mail.join(sub)).unwrap();
+    }
+    let credentials = Arc::new(DevelopmentFileCredentialStore::new(
+        temp.path().join("credentials.json"),
+    ));
+    let core = Core::start_mail_ui_with_credentials(Paths::for_tests(temp.path()), credentials)
+        .await
+        .unwrap();
+    let mut connection = settings(ConnectionSecurity::Tls);
+    connection.local_path = mail.to_string_lossy().into_owned();
+    let account = core
+        .add_account_password(AddPasswordAccountArgs {
+            smtp_password: None,
+            client_key_pem: None,
+            email: "sender@example.com".into(),
+            display_name: None,
+            username: "bridge-user".into(),
+            password: "password".into(),
+            mail_protocol: MailProtocol::Local,
+            jmap_url: String::new(),
+            imap_host: String::new(),
+            imap_port: 0,
+            smtp_host: "127.0.0.1".into(),
+            smtp_port,
+            connection,
+        })
+        .await
+        .unwrap();
+    let draft = |subject: &str| SaveDraftArgs {
+        draft_id: None,
+        account_id: account.id,
+        from: None,
+        to: vec![Address {
+            name: None,
+            email: "next@example.com".into(),
+        }],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        subject: subject.into(),
+        body_text: "Text".into(),
+        body_html: None,
+        mode: "new".into(),
+        in_reply_to_message_id: None,
+        attachments: Vec::new(),
+    };
+    let later = core.save_draft(draft("Tomorrow")).await.unwrap();
+    core.queue_send(QueueSendArgs {
+        draft_id: later,
+        send_at: Some(now_ms() + 86_400_000),
+    })
+    .await
+    .unwrap();
+    let held = core.save_draft(draft("Just pressed Send")).await.unwrap();
+    core.queue_send(QueueSendArgs {
+        draft_id: held,
+        send_at: None,
+    })
+    .await
+    .unwrap();
+
+    let unsent = core
+        .send_held_before_exit(std::time::Duration::from_secs(8))
+        .await
+        .unwrap();
+    assert_eq!(unsent, 0);
+    let message = tokio::time::timeout(std::time::Duration::from_secs(2), delivered)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(message.contains("Subject: Just pressed Send"), "{message}");
+    smtp_task.await.unwrap();
+}

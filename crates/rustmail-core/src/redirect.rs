@@ -41,6 +41,29 @@ fn resent(raw: &[u8], from: &str, to: &[String], date: &str, message_id: &str) -
 }
 
 impl Core {
+    /// What the send guard would ask before this message goes to `to`.
+    pub async fn redirect_warnings(
+        &self,
+        message_id: i64,
+        to: Vec<String>,
+    ) -> Result<Vec<crate::send_guard::GuardWarning>> {
+        use crate::send_guard::GuardWarning;
+        let account_id = self
+            .db
+            .read(move |conn| crate::db::repo::messages::detail(conn, message_id))
+            .await?
+            .account_id;
+        let mut warnings = self.send_warnings(account_id, to, Vec::new(), None).await?;
+        // The others speak of replying and of encrypting, which this is not.
+        warnings.retain(|warning| {
+            matches!(
+                warning,
+                GuardWarning::Lookalike { .. } | GuardWarning::OtherAddress { .. }
+            )
+        });
+        Ok(warnings)
+    }
+
     /// Send the message on to `to`. Returns once the server has taken it.
     pub async fn redirect_message(&self, message_id: i64, to: Vec<String>) -> Result<()> {
         if to.is_empty() || to.len() > MAX_RECIPIENTS {

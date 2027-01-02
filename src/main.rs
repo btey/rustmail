@@ -18,6 +18,7 @@ mod compose_controller;
 mod compose_editor;
 mod auto_recipients;
 mod composer_news;
+mod compose_autosave;
 mod contacts;
 mod data_controller;
 mod document_preview;
@@ -3797,6 +3798,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let redirect_app = app.as_weak();
         let redirect_state = Rc::clone(&state);
         let redirect_runtime = Rc::clone(&runtime);
+        // The address a question was already asked about, and how many were.
+        let asked = Cell::new((String::new(), 0usize));
         app.global::<RedirectUi>().on_send(move || {
             let Some(app) = redirect_app.upgrade() else {
                 return;
@@ -3808,9 +3811,19 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             if ui.get_busy() || ui.get_address().trim().is_empty() {
                 return;
             }
+            let (message_id, to) = (i64::from(ui.get_message_id()), ui.get_address().to_string());
+            if app.global::<SafetyUi>().get_send_guard() {
+                let (about, count) = asked.take();
+                let count = if about == to { count } else { 0 };
+                let warnings = redirect_runtime.block_on(core.redirect_warnings(message_id, &to));
+                if let Some(warning) = warnings.into_iter().nth(count) {
+                    ui.set_status(translated(&app, &redirect_question(warning)));
+                    asked.set((to, count + 1));
+                    return;
+                }
+            }
             ui.set_busy(true);
             ui.set_status("".into());
-            let (message_id, to) = (i64::from(ui.get_message_id()), ui.get_address().to_string());
             let weak = redirect_app.clone();
             redirect_runtime.spawn(async move {
                 let result = core.redirect_message(message_id, &to).await;
@@ -8170,6 +8183,19 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         app.set_compose_open(true);
     });
 
+    let autosave = Rc::new(compose_autosave::Autosave {
+        app: app.as_weak(),
+        state: Rc::clone(&state),
+        runtime: Rc::clone(&runtime),
+        files: Rc::clone(&compose_files),
+        document: Rc::clone(&compose_document),
+        intent: Rc::clone(&compose_intent),
+        session: Rc::clone(&compose_session),
+        sending: Rc::clone(&compose_send_action),
+        pace: Default::default(),
+        made: Default::default(),
+    });
+    let _autosave_timer = autosave.watch();
     let app_weak = app.as_weak();
     let files_for_close = Rc::clone(&compose_files);
     let session_for_close = Rc::clone(&compose_session);
@@ -8178,11 +8204,13 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let contacts_for_close = Rc::clone(&compose_contacts);
     let intent_for_close = Rc::clone(&compose_intent);
     let send_action_for_close = Rc::clone(&compose_send_action);
+    let autosave_for_close = Rc::clone(&autosave);
     app.on_close_compose(move || {
         if let Some(app) = app_weak.upgrade() {
             if send_action_for_close.get().is_some() {
                 return;
             }
+            autosave_for_close.discard();
             clear_compose(
                 &app,
                 &files_for_close,
@@ -10920,13 +10948,18 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     event_loop_result.map_err(|error| {
         renderer_preferences::startup_error(error, use_wgpu && !gpu_startup_completed.get())
     })?;
+    // A message still being written is kept as a draft.
+    autosave.save(true);
     // A restart to lock or switch the profile is not the user quitting.
     if gpu_startup_error.borrow().is_none() && !profile_lock::restart_requested() {
         let core = state.borrow().core.clone();
-        if let Some(core) = core
-            && let Err(error) = runtime.block_on(core.empty_trash_on_exit())
-        {
-            tracing::warn!(%error, "could not empty the trash before quitting");
+        if let Some(core) = core {
+            if let Err(error) = runtime.block_on(core.send_held_before_exit()) {
+                tracing::warn!(%error, "could not send the held messages before quitting");
+            }
+            if let Err(error) = runtime.block_on(core.empty_trash_on_exit()) {
+                tracing::warn!(%error, "could not empty the trash before quitting");
+            }
         }
     }
     if let Some(error) = gpu_startup_error.borrow_mut().take() {
@@ -11520,6 +11553,25 @@ fn guard_message(warning: rustmail_core::send_guard::GuardWarning) -> UiMessage 
             "This goes to {} people who can all see each other. Press Send again to send it anyway.",
             count,
         ),
+    }
+}
+
+/// The send guard's question, for the Redirect dialog.
+fn redirect_question(warning: rustmail_core::send_guard::GuardWarning) -> UiMessage {
+    use rustmail_core::send_guard::GuardWarning;
+    match warning {
+        GuardWarning::Lookalike { address, like } => UiMessage::arguments(
+            "{} looks like {}, but it is a different domain. Press Redirect again to send it anyway.",
+            address,
+            like,
+        ),
+        GuardWarning::OtherAddress { address, usual } => UiMessage::arguments(
+            "You usually write to {}, not {}. Press Redirect again to send it anyway.",
+            usual,
+            address,
+        ),
+        // Not asked here: see `Core::redirect_warnings`.
+        _ => UiMessage::EMPTY,
     }
 }
 
