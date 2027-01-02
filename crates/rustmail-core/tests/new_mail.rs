@@ -87,7 +87,15 @@ async fn an_ignored_conversation_is_read_and_not_announced() {
             .is_empty()
     );
     core.read_ignored_arrivals(vec![1, 2]).await.unwrap();
-    assert_eq!(unread(core.clone()).await, 0);
+    // The core's own loop may have taken this arrival first (it also hears the
+    // mark-read above) and still be marking it.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while unread(core.clone()).await != 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the new arrival is marked read");
 
     // Marked unread again by hand: left alone.
     core.db
